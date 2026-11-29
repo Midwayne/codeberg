@@ -21,7 +21,7 @@ export async function executeRun(run: SearchRun, generate: ChatGenerator, sessio
   await chatScope.run(join(sessions.dir, run.record.chatId), () => toolJournal.run(context, async () => {
     let generation: Awaited<ReturnType<ChatGenerator>> | undefined;
     try {
-      generation = await generate({ messages: run.record.messages, selection: run.record.selection,
+      generation = await generate({ messages: await run.journal.history(run.record), selection: run.record.selection,
         signal: run.controller.signal, runId: run.record.id });
       await consumeRun(run, generation.stream);
       if (run.record.status === 'running') run.record.status = 'completed';

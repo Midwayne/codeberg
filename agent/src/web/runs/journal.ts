@@ -1,6 +1,8 @@
-import { mkdir, open, readFile, rm, type FileHandle } from 'node:fs/promises';
-import { join } from 'node:path';
-import { ifMissing, writeJsonAtomic } from '../../core/fs.js';
+import { createHash } from 'node:crypto';
+import { mkdir, open, readFile, rm, rmdir, unlink, utimes, type FileHandle } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import type { UIMessage } from 'ai';
+import { ifMissing, writeAtomic, writeJsonAtomic } from '../../core/fs.js';
 import type { JournalEntry, RunRecord } from './types.js';
 
 const MAX_JOURNAL_BYTES = 32 * 1024 * 1024;
@@ -17,6 +19,8 @@ export class RunJournal {
   private flushing: Promise<void> | undefined;
   private file: FileHandle | undefined;
   private bytes = 0;
+  /** Message files this journal added, so a discarded admission leaves none behind. */
+  private readonly created: string[] = [];
 
   constructor(readonly directory: string) {}
 
@@ -25,14 +29,60 @@ export class RunJournal {
     await this.save(record);
   }
 
-  save(record: RunRecord): Promise<void> {
-    return writeJsonAtomic(join(this.directory, 'run.json'), record);
+  /**
+   * Every run of a chat repeats the history before it, so each message is stored
+   * once under `.runs/<chat id>/.messages/<sha256>.json` and `run.json` lists
+   * their hashes. A long chat's runs then cost one copy of the chat, not one each.
+   */
+  async save(record: RunRecord): Promise<void> {
+    record.messageRefs ??= record.messages ? await this.storeMessages(record.messages) : [];
+    const { messages: _inline, ...stored } = record;
+
+    await writeJsonAtomic(join(this.directory, 'run.json'), stored);
+  }
+
+  /** The run's history, read from the shared message folder unless it is already held. */
+  async history(record: RunRecord): Promise<UIMessage[]> {
+    if (record.messages) return record.messages;
+
+    const messages: UIMessage[] = [];
+    for (const hash of record.messageRefs ?? []) {
+      messages.push(JSON.parse(await readFile(join(this.messagesDir, `${hash}.json`), 'utf8')) as UIMessage);
+    }
+
+    return messages;
+  }
+
+  private get messagesDir(): string {
+    return join(dirname(this.directory), '.messages');
+  }
+
+  private async storeMessages(messages: UIMessage[]): Promise<string[]> {
+    const refs: string[] = [];
+    for (const message of messages) {
+      const json = JSON.stringify(message);
+      const hash = createHash('sha256').update(json).digest('hex');
+      const path = join(this.messagesDir, `${hash}.json`);
+      const now = new Date();
+      // Content-addressed: an existing file already holds exactly this message.
+      if (!(await utimes(path, now, now).then(() => true, ifMissing(false)))) {
+        await writeAtomic(path, json);
+        this.created.push(path);
+      }
+
+      refs.push(hash);
+    }
+
+    return refs;
   }
 
   /** Only discard an admission that failed before generation could start. */
   async discard(): Promise<void> {
     await this.close();
     await rm(this.directory, { recursive: true, force: true });
+    await Promise.all(this.created.splice(0).map((path) => unlink(path).catch(() => undefined)));
+    // Only succeeds when no other run of the chat still uses the folder.
+    await rmdir(this.messagesDir).catch(() => undefined);
   }
 
   /** Finishes pending appends and releases the events file; a later append reopens it. */
@@ -119,6 +169,23 @@ export class RunJournal {
       }
     }
 
-    return { record: JSON.parse(json), entries: lines.filter(Boolean).map((line) => JSON.parse(line)) };
+    return { record: await this.compact(JSON.parse(json) as RunRecord), entries: lines.filter(Boolean).map((line) => JSON.parse(line)) };
+  }
+
+  /** Runs saved with their history inline are rewritten to reference the shared message folder. */
+  private async compact(record: RunRecord): Promise<RunRecord> {
+    if (!record.messages) return record;
+
+    try {
+      record.messageRefs = await this.storeMessages(record.messages);
+      await this.save(record);
+    } catch {
+      // Still readable inline; the next read tries again.
+      return record;
+    }
+
+    const { messages: _inline, ...compacted } = record;
+
+    return compacted;
   }
 }

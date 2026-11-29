@@ -1,5 +1,5 @@
 import type { UIMessage } from 'ai';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -252,5 +252,71 @@ describe('chat-specific model', () => {
 
   it('cannot be set on a chat that was never saved', async () => {
     expect(await tempStore().setModel('missing', { key: 'openai:large', effort: 'high' })).toBeNull();
+  });
+});
+
+describe('large chats', () => {
+  function toolMsg(id: string, output: string): UIMessage {
+    return {
+      id,
+      role: 'assistant',
+      parts: [{ type: 'tool-read', toolCallId: 't1', state: 'output-available', input: {}, output: { text: output } }],
+    } as unknown as UIMessage;
+  }
+
+  it('stores long values beside the chat and loads them back unchanged', async () => {
+    const store = tempStore();
+    const big = 'é'.repeat(300 * 1024);
+    const messages = [userMsg('u1', 'read it'), toolMsg('a1', big)];
+    await store.upsert({ id: 'big', title: 'Big', messages });
+
+    const file = readFileSync(join(store.dir, 'big.json'), 'utf8');
+    expect(file.length).toBeLessThan(10_000);
+    expect(readdirSync(join(store.dir, '.blobs', 'big'))).toHaveLength(1);
+    expect((await store.load('big'))?.messages).toEqual(messages);
+  });
+
+  it('lists chats from metadata without parsing their messages', async () => {
+    const store = tempStore();
+    await store.upsert({ id: 'a', title: 'Kept', messages: [userMsg('1', 'hi')] });
+    // A fresh store with no cache: a current sidecar must be enough.
+    const other = new WebSessionStore(store.dir);
+    const meta = JSON.parse(readFileSync(join(store.dir, '.meta', 'a.json'), 'utf8'));
+    writeFileSync(join(store.dir, '.meta', 'a.json'), JSON.stringify({ ...meta, meta: { ...meta.meta, title: 'From sidecar' } }));
+
+    expect((await other.list()).map((row) => row.title)).toEqual(['From sidecar']);
+    expect(await other.meta('a')).toMatchObject({ title: 'From sidecar', turns: 1 });
+  });
+
+  it('ignores a sidecar left behind by a write that did not refresh it', async () => {
+    const store = tempStore();
+    await store.upsert({ id: 'a', title: 'Old', messages: [userMsg('1', 'hi')] });
+    // An older release rewrites the chat file without touching the sidecar.
+    const record = JSON.parse(readFileSync(join(store.dir, 'a.json'), 'utf8'));
+    writeFileSync(join(store.dir, 'a.json'), JSON.stringify({ ...record, title: 'New title', updatedAt: record.updatedAt + 1 }));
+
+    expect((await new WebSessionStore(store.dir).list()).map((row) => row.title)).toEqual(['New title']);
+  });
+
+  it('removes sidecar and blobs with the chat', async () => {
+    const store = tempStore();
+    await store.upsert({ id: 'big', messages: [toolMsg('a1', 'x'.repeat(300 * 1024))] });
+    await store.remove('big');
+
+    expect(existsSync(join(store.dir, '.meta', 'big.json'))).toBe(false);
+    expect(existsSync(join(store.dir, '.blobs', 'big'))).toBe(false);
+  });
+
+  it('searches newest chats first and stops at 100 results', async () => {
+    const store = tempStore();
+    for (let index = 0; index < 3; index++) {
+      const messages = Array.from({ length: 60 }, (_, n) => userMsg(`${index}-${n}`, 'needle here'));
+      await store.save({ id: `c${index}`, title: `Chat ${index}`, createdAt: index, updatedAt: index, messages });
+    }
+
+    const results = await store.search('needle');
+    expect(results).toHaveLength(100);
+    expect(new Set(results.map((row) => row.id))).toEqual(new Set(['c2', 'c1']));
+    expect((await store.list('needle')).map((row) => row.id)).toEqual(['c2', 'c1', 'c0']);
   });
 });

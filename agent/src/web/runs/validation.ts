@@ -4,6 +4,9 @@ import type { WebSessionStore } from '../sessions/store.js';
 import { RunError, type RunInput } from './types.js';
 
 export async function validateHistory(sessions: WebSessionStore, input: RunInput) {
+  // Only chats a server run owns are checked, so the others skip reading their messages.
+  if (!(await sessions.meta(input.chatId))?.serverRunId) return;
+
   const record = await sessions.load(input.chatId);
   if (!record?.serverRunId) return;
 

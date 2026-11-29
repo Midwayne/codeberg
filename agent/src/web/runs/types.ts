@@ -14,7 +14,11 @@ export interface RunInput {
   trigger?: string;
 }
 
-export interface RunRecord extends RunInput {
+export interface RunRecord extends Omit<RunInput, 'messages'> {
+  /** The history this run answered. Held only while needed; read it with `runHistory`. */
+  messages?: UIMessage[];
+  /** Hashes of that history in the chat's shared message folder, as saved in `run.json`. */
+  messageRefs?: string[];
   id: string;
   fingerprint: string;
   status: RunStatus;

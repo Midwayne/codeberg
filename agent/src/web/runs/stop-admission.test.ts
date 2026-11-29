@@ -41,7 +41,7 @@ it('confirms Stop when cancellation rejects an admission already validating hist
   await runs.initialize();
   let release!: () => void;
   const validation = new Promise<null>((resolve) => { release = () => resolve(null); });
-  const load = vi.spyOn(sessions, 'load').mockImplementationOnce(async () => validation);
+  const load = vi.spyOn(sessions, 'meta').mockImplementationOnce(async () => validation);
   const admission = runs.admit({ chatId: 'chat', requestId: 'request',
     messages: [{ id: 'user', role: 'user', parts: [{ type: 'text', text: 'Find auth' }] }],
   }).catch((error: unknown) => error);

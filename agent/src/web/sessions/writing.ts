@@ -1,5 +1,6 @@
-import { join } from 'node:path';
 import { writeJsonAtomic } from '../../core/fs.js';
+import { prune, spill } from './blobs.js';
+import { chatPath, writeMeta } from './meta.js';
 import { load } from './reading.js';
 import type { WebSessionRecord } from './records.js';
 import type { ModelSelection } from '../../core/model-types.js';
@@ -145,8 +146,15 @@ export async function rename(
   });
 }
 
-export function write(state: WebSessionStoreState, record: WebSessionRecord): Promise<void> {
-  return writeJsonAtomic(join(state.dir, `${record.id}.json`), record);
+/**
+ * Blobs land before the chat file that references them, so a crash never leaves
+ * a dangling reference; blobs the new file no longer uses are pruned afterwards.
+ */
+export async function write(state: WebSessionStoreState, record: WebSessionRecord): Promise<void> {
+  const { value: messages, refs } = await spill(state.dir, record.id, record.messages);
+  await writeJsonAtomic(chatPath(state.dir, record.id), { ...record, messages });
+  await writeMeta(state, record);
+  await prune(state.dir, record.id, refs);
 }
 
 export async function serial<T>(

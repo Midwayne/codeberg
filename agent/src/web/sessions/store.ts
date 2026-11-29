@@ -1,5 +1,6 @@
 import { remove, removeOlder } from './deletion.js';
-import { list, load, search } from './reading.js';
+import type { WebSessionMeta } from './meta.js';
+import { list, load, meta, search } from './reading.js';
 import type { WebSessionRecord, WebSessionSearchResult, WebSessionSummary } from './records.js';
 import { WebSessionStoreState } from './state.js';
 import { markRead, rename, save, setFlags, setModel, upsert } from './writing.js';
@@ -59,6 +60,11 @@ export class WebSessionStore {
     return load(this.state, id);
   }
 
+  /** Title, flags and run id without the messages; prefer this when messages are not needed. */
+  meta(id: string): Promise<WebSessionMeta | null> {
+    return meta(this.state, id);
+  }
+
   /** All sessions, newest first. Corrupt/unreadable files are skipped. */
   list(query = ''): Promise<WebSessionSummary[]> {
     return list(this.state, query);
@@ -79,6 +85,7 @@ export class WebSessionStore {
   }
 }
 
+export type { WebSessionMeta } from './meta.js';
 export type { WebSessionRecord, WebSessionSearchResult, WebSessionSummary } from './records.js';
 
 export { isValidSessionId, normalizeSessionTitle } from './records.js';

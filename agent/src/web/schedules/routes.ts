@@ -40,7 +40,7 @@ export async function routeSchedules(req: IncomingMessage, res: ServerResponse, 
 }
 
 async function summarize(runs: SearchRuns, job: ScheduledRun): Promise<ScheduleSummary> {
-  const session = await runs.sessions.load(job.chatId);
+  const session = await runs.sessions.meta(job.chatId);
   const run = ['running', 'cancelled'].includes(job.status)
     ? await runs.findRequest(job.chatId, requestId(job)) : undefined;
 

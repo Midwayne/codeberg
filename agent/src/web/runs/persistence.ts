@@ -9,7 +9,7 @@ export async function saveRunSession(sessions: WebSessionStore, run: SearchRun, 
   const existing = await sessions.load(run.record.chatId);
   // An older recovered run cannot overwrite a newer turn or resurrect a deleted chat.
   if (!existing || existing.serverRunId !== run.record.id) return;
-  if (JSON.stringify(existing.messages) === JSON.stringify(messages)) return;
+  if (sameMessages(existing.messages, messages)) return;
 
   const record = await sessions.upsert({
     id: run.record.chatId,
@@ -24,7 +24,7 @@ export async function saveRunSession(sessions: WebSessionStore, run: SearchRun, 
 }
 
 async function runMessages(run: SearchRun): Promise<UIMessage[]> {
-  const messages = [...run.record.messages];
+  const messages = [...await run.journal.history(run.record)];
   let assistant: UIMessage | undefined;
   const stream = new ReadableStream({ start(controller) {
     for (const chunk of run.events) controller.enqueue(chunk);
@@ -37,4 +37,9 @@ async function runMessages(run: SearchRun): Promise<UIMessage[]> {
   if (assistant) messages.push(assistant);
 
   return messages;
+}
+
+/** Same result as comparing the whole histories as JSON, without building two chat-sized strings. */
+function sameMessages(a: UIMessage[], b: UIMessage[]): boolean {
+  return a.length === b.length && a.every((message, index) => JSON.stringify(message) === JSON.stringify(b[index]));
 }

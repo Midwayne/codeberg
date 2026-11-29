@@ -58,7 +58,7 @@ export class SearchRuns {
 
   async find(chatId: string, id?: string): Promise<SearchRun | undefined> {
     await this.initialize();
-    id ??= (await this.sessions.load(chatId))?.serverRunId;
+    id ??= (await this.sessions.meta(chatId))?.serverRunId;
     if (!id || !isValidSessionId(chatId) || !isValidSessionId(id)) return undefined;
 
     const live = this.active.get(chatId);
@@ -171,7 +171,7 @@ export class SearchRuns {
   private async recover(): Promise<void> {
     await this.background.initialize();
     for (const summary of await this.sessions.list()) {
-      const session = await this.sessions.load(summary.id);
+      const session = await this.sessions.meta(summary.id);
       if (!session?.serverRunId) continue;
 
       const run = await this.load(join(this.sessions.dir, '.runs', session.id, session.serverRunId));

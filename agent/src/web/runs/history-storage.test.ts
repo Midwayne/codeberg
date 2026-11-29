@@ -1,0 +1,61 @@
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, expect, it } from 'vitest';
+import type { UIMessage } from 'ai';
+
+import { RunJournal } from './journal.js';
+import type { RunRecord } from './types.js';
+
+const dirs: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+});
+
+async function chatRuns(): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), 'codeberg-run-history-'));
+  dirs.push(dir);
+
+  return join(dir, '.runs', 'chat');
+}
+
+function user(id: string, text: string): UIMessage {
+  return { id, role: 'user', parts: [{ type: 'text', text }] };
+}
+
+function record(id: string, messages: UIMessage[]): RunRecord {
+  return { chatId: 'chat', requestId: id, id, fingerprint: 'f', status: 'completed', createdAt: 1, messages };
+}
+
+it('stores a history shared by several runs once and reads it back in order', async () => {
+  const root = await chatRuns();
+  const history = [user('u1', 'first'), user('u2', 'second')];
+  await new RunJournal(join(root, 'run1')).create(record('run1', history.slice(0, 1)));
+  await new RunJournal(join(root, 'run2')).create(record('run2', history));
+
+  expect(await readdir(join(root, '.messages'))).toHaveLength(2);
+  const saved = JSON.parse(await readFile(join(root, 'run2', 'run.json'), 'utf8')) as RunRecord;
+  expect(saved.messages).toBeUndefined();
+  expect(saved.messageRefs).toHaveLength(2);
+
+  const journal = new RunJournal(join(root, 'run2'));
+  const loaded = (await journal.read())!.record;
+  expect(loaded.messages).toBeUndefined();
+  expect(await journal.history(loaded)).toEqual(history);
+});
+
+it('rewrites a run saved with its history inline and keeps the history', async () => {
+  const root = await chatRuns();
+  const history = [user('u1', 'old format')];
+  await mkdir(join(root, 'old'), { recursive: true });
+  await writeFile(join(root, 'old', 'run.json'), JSON.stringify(record('old', history)));
+
+  const journal = new RunJournal(join(root, 'old'));
+  const loaded = (await journal.read())!.record;
+
+  expect(await journal.history(loaded)).toEqual(history);
+  const saved = JSON.parse(await readFile(join(root, 'old', 'run.json'), 'utf8')) as RunRecord;
+  expect(saved.messages).toBeUndefined();
+  expect(saved.messageRefs).toHaveLength(1);
+});

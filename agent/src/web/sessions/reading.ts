@@ -1,130 +1,111 @@
-import { readFile, readdir, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { readFile, readdir } from 'node:fs/promises';
 import { messageSearchHits } from '../../core/session-search.js';
-import {
-  type WebSessionRecord,
-  type WebSessionSearchResult,
-  type WebSessionSummary,
-  countTurns,
-  isUnread,
-} from './records.js';
+import { restore } from './blobs.js';
+import { chatPath, readMeta, summaryOf, type WebSessionMeta } from './meta.js';
+import type { WebSessionRecord, WebSessionSearchResult, WebSessionSummary } from './records.js';
 import type { WebSessionStoreState } from './state.js';
+
+const MAX_SEARCH_RESULTS = 100;
 
 export async function load(
   state: WebSessionStoreState,
   id: string,
 ): Promise<WebSessionRecord | null> {
   try {
-    const raw = await readFile(join(state.dir, `${id}.json`), 'utf8');
+    const raw = await readFile(chatPath(state.dir, id), 'utf8');
 
-    return JSON.parse(raw) as WebSessionRecord;
+    return await restore(state.dir, id, JSON.parse(raw) as WebSessionRecord, raw);
   } catch {
     return null;
   }
 }
 
-type Match = { summary: WebSessionSummary; record: WebSessionRecord };
+/** A chat's title, flags and turn count without reading its messages when avoidable. */
+export function meta(state: WebSessionStoreState, id: string): Promise<WebSessionMeta | null> {
+  return readMeta(state, id, () => load(state, id));
+}
 
 export async function list(state: WebSessionStoreState, query = ''): Promise<WebSessionSummary[]> {
-  if (!query.trim()) return listAll(state);
-
-  return (await matching(state, query)).map((match) => match.summary);
-}
-
-/**
- * The unfiltered sidebar list runs after every save, so it re-reads only chats
- * whose files changed since the last listing (other processes included).
- */
-async function listAll(state: WebSessionStoreState): Promise<WebSessionSummary[]> {
-  const ids = await chatIds(state);
-  const summaries: WebSessionSummary[] = [];
-
-  for (const id of ids) {
-    const summary = await cachedSummary(state, id);
-    if (summary) summaries.push(summary);
-  }
-
-  for (const id of state.summaries.keys()) {
-    if (!ids.includes(id)) state.summaries.delete(id);
-  }
-
-  return summaries.sort((a, b) => b.updatedAt - a.updatedAt);
-}
-
-async function cachedSummary(state: WebSessionStoreState, id: string): Promise<WebSessionSummary | undefined> {
-  const info = await stat(join(state.dir, `${id}.json`), { bigint: true }).catch(() => undefined);
-  if (!info) return undefined;
-
-  const version = `${info.ino}:${info.size}:${info.mtimeNs}`;
-  const cached = state.summaries.get(id);
-  if (cached?.version === version) return cached.summary;
-
-  const record = await load(state, id);
-  if (!record) return undefined;
-
-  const summary = summarize(record);
-  state.summaries.set(id, { version, summary });
-
-  return summary;
-}
-
-async function chatIds(state: WebSessionStoreState): Promise<string[]> {
-  const files = await readdir(state.dir).catch(() => [] as string[]);
-
-  return files.filter((file) => file.endsWith('.json')).map((file) => file.slice(0, -'.json'.length));
-}
-
-/** Loads each saved chat once; callers that need message text reuse the record. */
-async function matching(state: WebSessionStoreState, query: string): Promise<Match[]> {
-  const matches: Match[] = [];
+  const metas = await allMetas(state);
   const needle = query.trim().toLocaleLowerCase();
-  for (const id of await chatIds(state)) {
-    const record = await load(state, id);
-    if (
-      record &&
-      (!needle ||
-        record.title.toLocaleLowerCase().includes(needle) ||
-        messageSearchHits(record.messages, needle).length > 0)
-    ) {
-      matches.push({ summary: summarize(record), record });
-    }
-  }
+  if (!needle) return metas.map(summaryOf);
 
-  return matches.sort((a, b) => b.summary.updatedAt - a.summary.updatedAt);
-}
+  const summaries: WebSessionSummary[] = [];
+  await eachMatch(state, metas, needle, (found) => {
+    summaries.push(summaryOf(found));
+  });
 
-function summarize(record: WebSessionRecord): WebSessionSummary {
-  return {
-    id: record.id,
-    title: record.title,
-    updatedAt: record.updatedAt,
-    turns: countTurns(record.messages),
-    pinned: record.pinned === true,
-    archived: record.archived === true,
-    ...(record.parentId ? { parentId: record.parentId } : {}),
-    ...(isUnread(record) ? { unread: true as const } : {}),
-  };
+  return summaries;
 }
 
 export async function search(
   state: WebSessionStoreState,
   query: string,
 ): Promise<WebSessionSearchResult[]> {
-  if (!query.trim()) return [];
+  const needle = query.trim().toLocaleLowerCase();
+  if (!needle) return [];
 
   const results: WebSessionSearchResult[] = [];
-  for (const { summary, record } of await matching(state, query)) {
-    if (record.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())) {
-      results.push({ ...summary, role: 'title', snippet: record.title });
+  await eachMatch(state, await allMetas(state), needle, (found, record) => {
+    const summary = summaryOf(found);
+    if (found.title.toLocaleLowerCase().includes(needle)) {
+      results.push({ ...summary, role: 'title', snippet: found.title });
     }
 
     for (const hit of messageSearchHits(record.messages, query)) {
       results.push({ ...summary, ...hit });
-      if (results.length >= 100) break;
+      if (results.length >= MAX_SEARCH_RESULTS) break;
     }
 
-    if (results.length >= 100) break;
-  }
+    return results.length >= MAX_SEARCH_RESULTS;
+  });
 
   return results;
+}
+
+/**
+ * Every chat's metadata, newest first. The sidebar list runs after every save,
+ * so this re-reads only chats whose files changed (other processes included).
+ */
+async function allMetas(state: WebSessionStoreState): Promise<WebSessionMeta[]> {
+  const ids = await chatIds(state);
+  const metas: WebSessionMeta[] = [];
+
+  for (const id of ids) {
+    const found = await meta(state, id);
+    if (found) metas.push(found);
+  }
+
+  const present = new Set(ids);
+  for (const id of state.metas.keys()) {
+    if (!present.has(id)) state.metas.delete(id);
+  }
+
+  return metas.sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+/**
+ * Visits matching chats newest first, reading one chat's messages at a time so
+ * a search never holds more than one chat in memory. A visitor returning true stops.
+ */
+async function eachMatch(
+  state: WebSessionStoreState,
+  metas: WebSessionMeta[],
+  needle: string,
+  visit: (found: WebSessionMeta, record: WebSessionRecord) => boolean | void,
+): Promise<void> {
+  for (const found of metas) {
+    const record = await load(state, found.id);
+    if (!record) continue;
+
+    const matches = found.title.toLocaleLowerCase().includes(needle) ||
+      messageSearchHits(record.messages, needle).length > 0;
+    if (matches && visit(found, record)) return;
+  }
+}
+
+async function chatIds(state: WebSessionStoreState): Promise<string[]> {
+  const files = await readdir(state.dir).catch(() => [] as string[]);
+
+  return files.filter((file) => file.endsWith('.json')).map((file) => file.slice(0, -'.json'.length));
 }

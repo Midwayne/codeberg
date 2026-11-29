@@ -6,7 +6,7 @@ import { BackgroundError } from './store.js';
 
 export async function backgroundSchedules(runs: SearchRuns): Promise<ScheduleSummary[]> {
   return Promise.all((await runs.background.listAll()).map(async (job) => {
-    const session = await runs.sessions.load(job.chatId);
+    const session = await runs.sessions.meta(job.chatId);
     const status = job.status === 'cancelling' ? 'running' : job.status === 'interrupted' ? 'failed' : job.status;
 
     return { id: job.id, chatId: job.chatId, chatTitle: session?.title ?? 'Deleted chat', chatDeleted: !session,

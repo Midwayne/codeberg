@@ -76,9 +76,9 @@ async function saveSession(
   }
 
   if (parentId) {
-    const existing = await store.load(id);
+    const existing = await store.meta(id);
     // A deleted parent must not prevent subsequent saves of its branch.
-    if (existing?.parentId !== parentId && !(await store.load(parentId))) {
+    if (existing?.parentId !== parentId && !(await store.meta(parentId))) {
       return sendText(res, 404, 'parent conversation not found in this project');
     }
   }
