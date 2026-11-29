@@ -3,9 +3,10 @@ Skills give the agent reusable instructions for tasks such as API review or arch
 ## Write a skill
 
 1. Open **Settings → Skills**.
-2. Enter a name, description, and instructions, then **Add skill**.
+2. Choose the current project or **All projects**.
+3. Enter a name, description, and instructions, then **Add skill**.
 
-The skill is saved in `~/.codeberg/skills/<name>/SKILL.md` and applies to every project. Names use letters, numbers, dashes, or underscores and must be unique. Describe when the skill should run, what to check, expected output, and boundaries.
+A project skill is saved in Codeberg home's `projects/<id>/skills/`; an **All projects** skill in `~/.codeberg/skills/`. Names use letters, numbers, dashes, or underscores and must be unique in that scope. Describe when the skill should run, what to check, expected output, and boundaries.
 
 ## Import Markdown
 
@@ -35,12 +36,13 @@ Other filenames can supply a derived name in the preview. Invalid files show ind
 
 ## Discovery and scope
 
-Skills are read from exactly two folders, in this order:
+Skills are read from these folders; a later one overrides a skill of the same name in an earlier one:
 
 1. `~/.agents/skills`
-2. `~/.codeberg/skills` (Codeberg home's `skills/`), which overrides a skill of the same name in the first
+2. `~/.codeberg/skills` (Codeberg home's `skills/`)
+3. The selected project's `projects/<id>/skills/` in Codeberg home
 
-No other folder is searched: not `~/.cursor/skills`, not `.agents`, `.cursor`, or `.codeberg` folders inside a repository, and not project storage. Every skill applies to every project.
+No other folder is searched: not `~/.cursor/skills`, and not `.agents`, `.cursor`, or `.codeberg` folders inside a repository.
 
 Each folder accepts Markdown files or directories containing `SKILL.md`. Inspect effective skills and scopes in Settings. Changes apply to the next chat turn; active streams retain their current context.
 

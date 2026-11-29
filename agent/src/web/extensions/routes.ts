@@ -60,7 +60,11 @@ async function listExtensions(state: ExtensionStoreState, env: NodeJS.ProcessEnv
         return { name, kind, scope: await mcpScope(name, mcp.files, state.home, env) };
       }),
     ),
-    skills: skills.map(({ name, description }) => ({ name, description, scope: 'global' })),
+    skills: skills.map(({ name, description, file }) => ({
+      name,
+      description,
+      scope: env.CODEBERG_PROJECT_HOME && file.startsWith(`${env.CODEBERG_PROJECT_HOME}/`) ? 'project' : 'global',
+    })),
     warnings: mcp.warnings,
   };
 }

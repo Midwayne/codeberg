@@ -61,7 +61,7 @@ Check callers before editing.
 });
 
 describe('discoverSkills', () => {
-  it('reads only ~/.agents/skills and ~/.codeberg/skills, codeberg winning a name clash', async () => {
+  it('reads ~/.agents/skills, ~/.codeberg/skills, then project storage, later ones winning', async () => {
     const home = mkdtempSync(join(tmpdir(), 'cberg-skills-home-'));
     const project = mkdtempSync(join(tmpdir(), 'cberg-skills-proj-'));
     const projectHome = mkdtempSync(join(tmpdir(), 'cberg-skills-phome-'));
@@ -71,19 +71,17 @@ describe('discoverSkills', () => {
     writeSkill(join(home, '.cursor', 'skills', 'cursor-only'), 'cursor-only', 'not read');
     writeSkill(join(project, '.codeberg', 'skills', 'repo-only'), 'repo-only', 'not read');
     writeSkill(join(project, '.agents', 'skills', 'repo-agents'), 'repo-agents', 'not read');
-    writeSkill(join(projectHome, 'skills', 'project-only'), 'project-only', 'not read');
+    writeSkill(join(projectHome, 'skills', 'project-only'), 'project-only', 'from project');
+    writeSkill(join(projectHome, 'skills', 'notes'), 'notes', 'project notes');
 
     const found = await discoverSkills({
-      env: {
-        HOME: home,
-        CODEBERG_HOME: join(home, '.codeberg'),
-        CODEBERG_ROOTS: `repo\t${project}`,
-        CODEBERG_PROJECT_HOME: projectHome,
-      },
+      env: { CODEBERG_ROOTS: `repo\t${project}`, CODEBERG_PROJECT_HOME: projectHome },
+      userRoots: [join(home, '.agents', 'skills'), join(home, '.codeberg', 'skills')],
     });
 
-    expect(found.map((skill) => skill.name)).toEqual(['notes', 'review']);
+    expect(found.map((skill) => skill.name)).toEqual(['notes', 'project-only', 'review']);
     expect(found.find((skill) => skill.name === 'review')?.description).toBe('from codeberg');
+    expect(found.find((skill) => skill.name === 'notes')?.description).toBe('project notes');
   });
 
   it('publishes an index and allows the skill directory', async () => {

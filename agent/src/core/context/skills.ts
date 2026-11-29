@@ -19,7 +19,7 @@ export interface SkillSummary {
 
 interface DiscoverSkillsOptions {
   env?: NodeJS.ProcessEnv;
-  /** Skill roots, later ones overriding the same name. Defaults to
+  /** Global skill roots, later ones overriding the same name. Defaults to
    *  ~/.agents/skills, then $CODEBERG_HOME/skills (~/.codeberg/skills). */
   userRoots?: readonly string[];
 }
@@ -28,13 +28,17 @@ const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build']);
 const MAX_DEPTH = 5;
 
 /**
- * Find SKILL.md files in ~/.agents/skills and ~/.codeberg/skills only. A
- * skill in ~/.codeberg/skills overrides one of the same name in
- * ~/.agents/skills. Repositories and projects are not searched.
+ * Find SKILL.md files in ~/.agents/skills, ~/.codeberg/skills, then the
+ * selected project's storage (`$CODEBERG_PROJECT_HOME/skills`). Later roots
+ * override the same name, so a project skill wins over a global one.
+ * Repository folders are not searched.
  */
 export async function discoverSkills(opts: DiscoverSkillsOptions = {}): Promise<SkillSummary[]> {
   const env = opts.env ?? process.env;
-  const roots = opts.userRoots ?? defaultUserSkillRoots(env);
+  const roots = [
+    ...(opts.userRoots ?? defaultUserSkillRoots(env)),
+    ...(env.CODEBERG_PROJECT_HOME ? [join(env.CODEBERG_PROJECT_HOME, 'skills')] : []),
+  ];
 
   const byName = new Map<string, SkillSummary>();
   for (const root of roots) {
@@ -83,7 +87,8 @@ export async function publishSkills(
 }
 
 function defaultUserSkillRoots(env: NodeJS.ProcessEnv): string[] {
-  return [join(env.HOME?.trim() || homedir(), '.agents', 'skills'), join(codebergHome(env), 'skills')];
+  // Both folders use the same home: codebergHome falls back to homedir() as well.
+  return [join(homedir(), '.agents', 'skills'), join(codebergHome(env), 'skills')];
 }
 
 async function findSkillFiles(root: string): Promise<string[]> {
