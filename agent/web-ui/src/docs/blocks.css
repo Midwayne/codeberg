@@ -29,19 +29,19 @@
 .docs-heading-link:focus-visible { opacity: 1; }
 
 /* Numbered lists read as steps. */
-.docs-prose ol:not(.docs-checklist ol) {
+.docs-prose ol:not(.docs-checklist ol, .docs-figure ol) {
   counter-reset: docs-step;
   list-style: none;
   padding-inline-start: 0;
 }
 
-.docs-prose ol:not(.docs-checklist ol) > li {
+.docs-prose ol:not(.docs-checklist ol, .docs-figure ol) > li {
   position: relative;
   counter-increment: docs-step;
   padding-inline-start: 2.25rem;
 }
 
-.docs-prose ol:not(.docs-checklist ol) > li::before {
+.docs-prose ol:not(.docs-checklist ol, .docs-figure ol) > li::before {
   content: counter(docs-step);
   position: absolute;
   top: 0.2rem;

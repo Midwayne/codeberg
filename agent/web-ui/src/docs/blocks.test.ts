@@ -46,3 +46,27 @@ it('keeps an unclosed container as plain markdown rather than dropping text', ()
 
   expect(parseDocBlocks(markdown)).toEqual([{ kind: 'markdown', text: markdown }]);
 });
+
+it('reads flow steps, loop targets, and named diagrams', () => {
+  const [flow, loop, diagram] = parseDocBlocks([
+    '::: flow How it works',
+    '- Index — Chunks and a graph.',
+    '- Answer — With `citations`.',
+    ':::',
+    '::: loop 2 Sleep cycle',
+    '- Start — Once.',
+    '- Sleep — Wait.',
+    '- Check — Then decide.',
+    ':::',
+    '::: diagram context-window',
+    'Illustrative numbers.',
+    ':::',
+  ].join('\n'));
+
+  expect(flow).toEqual({ kind: 'flow', title: 'How it works', steps: [
+    { title: 'Index', text: 'Chunks and a graph.' },
+    { title: 'Answer', text: 'With `citations`.' },
+  ] });
+  expect(loop).toMatchObject({ kind: 'flow', title: 'Sleep cycle', loop: 2 });
+  expect(diagram).toEqual({ kind: 'diagram', name: 'context-window', caption: 'Illustrative numbers.' });
+});

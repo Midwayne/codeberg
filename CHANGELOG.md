@@ -26,6 +26,7 @@ are in the git history.
 ### Changed
 
 - The docs are shorter and easier to scan, with expandable details, tabs for choices such as providers, and a setup checklist on Getting started.
+- The docs now include step-through diagrams and interactive visualizations of how answers are built, how search ranks results, how chat context stays bounded, and how subagents work.
 - Skills are no longer read from `~/.cursor/skills` or from `.agents`, `.cursor`, and `.codeberg` skill folders inside repositories. `~/.agents/skills`, `~/.codeberg/skills`, and project skill storage are still read, in that order.
 - Changing themes now animates, with a reveal from your click, a blur, a wipe, or a fade.
 - A new chat now shows just a greeting and the composer, centered, without starter prompts.

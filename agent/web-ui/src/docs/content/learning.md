@@ -1,5 +1,13 @@
 You review every example before it is used. Data and settings belong to the selected project. To make answers better without training, see [Knowledge](/docs/knowledge).
 
+::: flow From chat to training data
+- Record — With **Record chats and feedback** on, answers, tool runs, and your ratings are saved locally.
+- Derive — **Dataset capture** turns them into candidate examples: retrieval pairs, solved answers, preference pairs, RL tasks.
+- Review — In **Training**, you choose **Teach the agent** or **Test the agent** for each example.
+- Export — `codeberg learning export` writes approved examples as local JSONL.
+- Train elsewhere — Fine-tuning and RL runs happen outside Codeberg; held-out examples feed [Evaluations](/docs/evaluations).
+:::
+
 > **Codeberg collects, reviews, exports, and evaluates data.** Training jobs and RL runners run outside the app.
 
 ## What you can collect

@@ -96,12 +96,16 @@ All switches are in **Settings → Learning** for the selected project. Choose t
 
 ## Keep knowledge current
 
-Each finding remembers its cited files and their contents.
+Each finding remembers its cited files and their contents, so it can follow the code:
 
-1. When a cited file changes, the finding is hidden from chats at once.
-2. With **Automatic source refresh** on, it is rewritten from what the new code still supports; disproven claims are dropped.
-3. If the code no longer confirms it, it stays **needs verification** until a new confirmed answer repairs it.
-4. A later confirmed answer on the same topic replaces it rather than adding a duplicate.
+::: loop 2 A finding's life
+- Confirm — You rate an answer **Solved** or **Mostly correct**; claims quoted from current source are saved.
+- Recall — New chats see the finding and can build on it, still checking current code.
+- Code changes — A cited file changes, and the finding is hidden from chats at once.
+- Refresh — With **Automatic source refresh** on, it is rewritten from what the new code still supports; disproven claims are dropped. If nothing can be confirmed, it stays **needs verification** until a new confirmed answer repairs it.
+:::
+
+A later confirmed answer on the same topic replaces a finding rather than adding a duplicate.
 
 Refresh only follows cited files. If behavior moved elsewhere, ask again and rate the new answer. Work-style notes change only when you say so.
 

@@ -98,6 +98,13 @@ Start this scan once. Check in two minutes; if it is still running,
 choose when to check again. Keep checking until it completes, then summarize.
 ```
 
+::: loop 2 Work that outlasts a turn
+- Start — `start_background_tool` launches the job and returns a job ID at once.
+- Sleep — `sleep_agent` ends the turn with a continuation prompt and a wake-up time. No model runs while it waits.
+- Wake and check — A new turn in the same chat reads `background_tool_status`. Still running? The agent picks a new delay and sleeps again.
+- Answer — Once the job finishes, the agent reads the result and writes the summary.
+:::
+
 The chat shows a **Sleeping · wakes in 10m** divider that counts down, then **Woke up**. Each wake-up resumes in the same chat under a **Resuming scheduled task…** divider; select it to read the prompt. No model runs while the agent sleeps.
 
 | Tool | Does |
@@ -144,6 +151,10 @@ When a request needs several independent checks, the agent hands each to a subag
 Check the health, error-rate metrics, and last hour of logs for checkout,
 billing, and search in staging. Summarize anything unusual.
 ```
+
+::: diagram subagents
+Each subagent starts from its own brief, runs at the same time as the others, and returns a short report.
+:::
 
 ### Watch subagents work
 

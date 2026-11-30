@@ -120,7 +120,11 @@ retain prerequisites, defaults, scope, costs, and recovery steps when shortening
 Keep the main path visible and fold reference detail, limits, and edge cases into
 `::: details Title` blocks. Use `::: tabs` (with `== Label` panes) for alternatives
 such as providers, `::: checklist` for a multi-step setup path, and `::: cards` for
-"next" links. Close every block with `:::`; blocks do not nest and must not contain
+"next" links. Explain a process with `::: flow Title` (or `::: loop <step> Title`
+for a repeating one), one `- Step — explanation` line per step, and embed a
+bespoke visualization with `::: diagram <name>` from
+`agent/web-ui/src/docs/diagrams/registry.tsx`. Add a diagram only where it explains
+something prose cannot; it must honor reduced motion and offer pause. Close every block with `:::`; blocks do not nest and must not contain
 `##` headings (see `agent/web-ui/src/docs/blocks.ts`).
 
 Keep the two goals distinct: Knowledge accumulates useful codebase findings so

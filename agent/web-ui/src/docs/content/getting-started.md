@@ -105,6 +105,13 @@ Name a file, symbol, or service when you can:
 Trace this HTTP route to its database query. Cite each file and symbol.
 ```
 
+::: flow What happens when you ask
+- Index — Codeberg has already split your project into chunks, mapped symbols and calls into a graph, and, with semantic search on, embedded each chunk.
+- Plan — The chat model reads your question and picks tools: semantic or exact search, symbol lookups, call traces, file reads.
+- Gather — Tools run against your local index and files. Large results are saved and previewed so the chat stays within budget.
+- Answer — The model writes the answer with numbered citations to files and lines. Expand any tool result to see the evidence.
+:::
+
 Type `/` for commands such as `/enhance`. A status line such as **Searching the code** shows what the agent is doing. Expand tool results to see the evidence, and check cited source before acting on an answer.
 
 ::: cards

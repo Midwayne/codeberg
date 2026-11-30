@@ -223,7 +223,11 @@ Long chats stay within the model's budget automatically:
 - As history grows, older large tool results are replaced with a note naming the saved file. The agent rereads them when needed.
 - Older exchanges are summarized only when history still nears the budget. Recent messages and the current request stay whole.
 
-Watch it with the context ring beside **Send**; see [See what fills the context](/docs/chats#see-what-fills-the-context).
+::: diagram context-window
+Drag the slider or press play. Proportions are illustrative; exact thresholds are listed below.
+:::
+
+Watch a real chat with the context ring beside **Send**; see [See what fills the context](/docs/chats#see-what-fills-the-context).
 
 ::: details Exact thresholds and recovery
 | Rule | Value |

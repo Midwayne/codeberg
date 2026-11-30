@@ -5,17 +5,20 @@
  */
 export type DocTab = { label: string; text: string };
 export type DocCard = { title: string; href: string; text: string };
+export type DocStep = { title: string; text: string };
 
 export type DocBlock =
   | { kind: 'markdown'; text: string }
   | { kind: 'details'; title: string; text: string }
   | { kind: 'tabs'; tabs: DocTab[] }
   | { kind: 'checklist'; items: string[] }
-  | { kind: 'cards'; cards: DocCard[] };
+  | { kind: 'cards'; cards: DocCard[] }
+  | { kind: 'flow'; title: string; steps: DocStep[]; loop?: number }
+  | { kind: 'diagram'; name: string; caption: string };
 
 type Container = { kind: string; title: string; lines: string[] };
 
-const opening = /^::: (details|tabs|checklist|cards)(?: (.+))?$/;
+const opening = /^::: (details|tabs|checklist|cards|flow|loop|diagram)(?: (.+))?$/;
 
 export function parseDocBlocks(markdown: string): DocBlock[] {
   const blocks: DocBlock[] = [];
@@ -65,6 +68,12 @@ function containerBlock({ kind, title, lines }: Container): DocBlock {
       return { kind, items: listItems(body) };
     case 'cards':
       return { kind, cards: listItems(body).map(card) };
+    case 'flow':
+      return { kind, title, steps: listItems(body).map(step) };
+    case 'loop':
+      return loopFlow(title, listItems(body).map(step));
+    case 'diagram':
+      return { kind, name: title, caption: body.join(' ').trim() };
     default:
       throw new Error(`Unknown docs container: ${kind}`);
   }
@@ -92,4 +101,18 @@ function card(item: string): DocCard {
   if (!match) return { title: item, href: '#', text: '' };
 
   return { title: match[1]!, href: match[2]!, text: match[3]! };
+}
+
+/** `::: loop 2 Title` returns to step 2 after the last step. */
+function loopFlow(heading: string, steps: DocStep[]): DocBlock {
+  const match = /^(\d+) (.+)$/.exec(heading);
+  const loop = Math.min(Math.max(Number(match?.[1] ?? 1), 1), steps.length);
+
+  return { kind: 'flow', title: match?.[2] ?? heading, steps, loop };
+}
+
+function step(item: string): DocStep {
+  const [title, ...text] = item.split(' — ');
+
+  return { title: title!.trim(), text: text.join(' — ').trim() };
 }

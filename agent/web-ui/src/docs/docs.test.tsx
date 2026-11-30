@@ -7,6 +7,7 @@ import { DocsArticle } from './article';
 import { docPages, findDocPage, documentHeadings } from './catalog';
 import { parseDocBlocks } from './blocks';
 import { readingMinutes } from './body';
+import { diagramNames } from './diagrams/registry';
 
 it('offers documentation without leaving an active conversation', () => {
   const html = renderToStaticMarkup(<DocsLink />);
@@ -104,8 +105,13 @@ it('keeps published topics, cross-links, and section anchors consistent', () => 
       expect(headings.map((heading) => heading.id), `${page.id} links to missing #${match[1]}`).toContain(match[1]);
     }
 
+    for (const line of page.content.split('\n').filter((text) => text.startsWith(':::'))) {
+      expect(line, `${page.id} has a malformed container line`).toMatch(/^:::$|^::: (details|tabs|checklist|cards|flow|loop|diagram)\b/);
+    }
+
     for (const block of parseDocBlocks(page.content)) {
       if (block.kind === 'markdown') expect(block.text, `${page.id} has an unclosed container`).not.toMatch(/^::: /m);
+      if (block.kind === 'diagram') expect(diagramNames, `${page.id} uses unknown diagram`).toContain(block.name);
     }
   }
 });

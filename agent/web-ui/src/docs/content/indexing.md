@@ -13,6 +13,11 @@ A **chunk** is a piece of source with a path and line range. An **embedding** tu
 
 `search_code` and `hybrid_search` take the 64 chunks closest in meaning, then reorder them 70% by similarity and 30% by exact query words. Identifiers are split, so `retryWithBackoff` matches "retry backoff". The reported `score` and `min_score` stay pure similarity. To find an exact name anywhere, use `grep` or `find_symbol`.
 
+::: diagram semantic-ranking
+Toggle the keyword match: the chunk that uses both query words moves ahead of slightly closer neighbours. Scores are illustrative.
+:::
+
+
 ## Start without an embedding model
 
 ```sh
@@ -107,12 +112,13 @@ Jina ONNX embeds the first **512 tokens** (about 2 KB) of each chunk. Indexes bu
 
 The startup project indexes at launch; others start on first use. The panel at the bottom left can be minimized.
 
-| Status | Means |
-| --- | --- |
-| **Scanning files** | Reading and parsing; chunk total not known yet. |
-| **1,500 / 2,600** | Chunks stored so far, cached ones included. |
-| **Building graph** | Graph work for the current repository. |
-| **Finalizing search** | Final resolution and saving. |
+::: flow Indexing stages
+- Scan files — Read and parse each file. The panel shows **Scanning files** with a file count; the chunk total is not known yet.
+- Store chunks — Split files into chunks and store them, embedding each one when semantic search is on. The panel shows counts such as **1,500 / 2,600**.
+- Build graph — Resolve symbols, calls, and imports for the current repository: **Building graph**.
+- Finalize — Finish graph resolution and save search data: **Finalizing search**.
+- Watch — Stay ready and re-index only the files that change.
+:::
 
 Counts are per stage, not a whole-project percentage, and may pause during embedding batches. Large cold indexes can take several minutes. Chat, grep, and file tools work immediately; index-only tools say preparation is in progress.
 
