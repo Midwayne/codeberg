@@ -3,6 +3,7 @@
 
 from pathlib import Path
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -19,12 +20,24 @@ def free_port():
         return str(sock.getsockname()[1])
 
 
+def check_single_web_build(dist):
+    """Every entry bundle shipped must be the one index.html loads; a leftover
+    from an earlier build doubles the web UI's size in the download."""
+    web = dist / "libexec/agent/web-ui/dist"
+    loaded = set(re.findall(r'assets/(index-[^"]+)', (web / "index.html").read_text()))
+    shipped = {path.name for path in (web / "assets").glob("index-*")}
+    stale = sorted(shipped - loaded)
+    if stale:
+        raise RuntimeError(f"release ships web UI bundles from an earlier build: {', '.join(stale)}")
+
+
 def smoke(archive):
     with tempfile.TemporaryDirectory(prefix="codeberg smoke ") as work:
         root = Path(work)
         dist = root / "relocated"
         dist.mkdir()
         subprocess.run(["tar", "-xzf", archive, "-C", str(dist)], check=True)
+        check_single_web_build(dist)
         env = {key: value for key, value in os.environ.items()
                if not key.startswith(("CODEBERG_", "CBERG_", "ONNXRUNTIME", "DYLD_", "LD_"))}
         tools = root / "tools"
