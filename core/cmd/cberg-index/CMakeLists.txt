@@ -15,6 +15,7 @@ set(CBERG_INDEX_ENGINE_SOURCES
   repo_state.c
   nested_roots.c
   chunk_batch.c
+  parse_pool.c
   query_chunks.c
   query_graph.c
   embedding.c
@@ -67,6 +68,7 @@ cberg_index_test(test_cberg_wipe test_wipe.c wipe.c)
 cberg_index_engine_test(test_cberg_engine test_engine.c)
 cberg_index_engine_test(test_cberg_bootstrap test_bootstrap.c)
 cberg_index_engine_test(test_cberg_warm_restart test_warm_restart.c)
+cberg_index_engine_test(test_cberg_parse_pool test_parse_pool.c)
 cberg_index_engine_test(test_workspace_graph test_workspace_graph.c)
 cberg_index_engine_test(test_cberg_graph_queries test_graph_queries.c)
 cberg_index_engine_test(test_cberg_hits test_hits.c)

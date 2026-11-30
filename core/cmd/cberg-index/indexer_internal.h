@@ -80,6 +80,8 @@ void repo_free_exclusions(cberg_repo *r);
 /* Chunk one file and, when the repo has a graph, extract its fragment.
  * *out is NULL when the file yields no chunks. Only OOM is an error. */
 cberg_status repo_parse_file(cberg_repo *r, const char *abs, const char *rel, cberg_chunk_list **out, cberg_graph_fragment **out_frag);
+/* repo_parse_file with a caller-owned chunker, for parsing off the main thread. */
+cberg_status repo_parse_file_with(cberg_repo *r, cberg_chunker *chunker, const char *abs, const char *rel, cberg_chunk_list **out, cberg_graph_fragment **out_frag);
 
 /* cberg_graph_apply resolver backed by a chunk table (ctx). */
 cberg_status repo_graph_key_resolver(void *ctx, const char *key, uint64_t *out_id);

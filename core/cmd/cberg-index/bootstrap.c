@@ -2,6 +2,7 @@
 
 #include "indexer_internal.h"
 
+#include "parse_pool.h"
 #include "pathutil.h"
 #include "../../src/graph/graph_snapshot.h"
 
@@ -9,37 +10,6 @@
 #include <stdlib.h>
 
 /* ------------------------------------------------------------- cold start */
-
-typedef struct {
-    cberg_repo *repo;
-    chunk_batch *batch;
-    cberg_status err;
-    size_t files;
-} walk_ctx;
-
-static int bootstrap_cb(const char *abs, const char *rel, void *v) {
-    walk_ctx *ctx = v;
-    if (++ctx->files % 1000 == 0) {
-        fprintf(stderr, "cberg-index[%s]: scanned %zu files...\n", ctx->repo->key, ctx->files);
-    }
-
-    /* The total is unknown until the walk ends; report files seen so far so
-     * the scan shows movement instead of an empty meter. */
-    atomic_store(&ctx->repo->progress_completed, ctx->files);
-
-    cberg_chunk_list *list = NULL;
-    cberg_graph_fragment *frag = NULL;
-    cberg_status st = repo_parse_file(ctx->repo, abs, rel, &list, &frag);
-    if (st == CBERG_OK) {
-        st = chunk_batch_add_file(ctx->batch, list, frag);
-    }
-
-    if (st != CBERG_OK) {
-        ctx->err = st;
-        return -1;
-    }
-    return 0;
-}
 
 /* Capture the tree as the baseline the next restart diffs against. */
 static void build_manifest(cberg_repo *r) {
@@ -62,16 +32,24 @@ static void build_manifest(cberg_repo *r) {
  * chunk table was restored but no manifest was: in the latter case unchanged
  * chunks still keep their ids, so sync re-embeds nothing. */
 static cberg_status walk_and_sync(cberg_repo *r) {
-    chunk_batch batch;
-    chunk_batch_init(&batch);
-
-    walk_ctx ctx = {.repo = r, .batch = &batch};
-    if (cberg_fs_walk_files(r->root, &r->exclusions, bootstrap_cb, &ctx) != 0) {
-        chunk_batch_reset(&batch);
-        return ctx.err != CBERG_OK ? ctx.err : CBERG_ERR_IO;
+    parse_set parsed;
+    cberg_status st = parse_tree(r, &parsed);
+    if (st != CBERG_OK) {
+        return st;
     }
 
-    cberg_status st = repo_sync_table(r, &batch);
+    /* Batch in walk order, so chunk ids match a single-threaded pass. */
+    chunk_batch batch;
+    chunk_batch_init(&batch);
+    for (size_t i = 0; st == CBERG_OK && i < parsed.len; i++) {
+        st = chunk_batch_add_file(&batch, parsed.files[i].list, parsed.files[i].frag);
+        parsed.files[i].list = NULL;
+        parsed.files[i].frag = NULL;
+    }
+    parse_set_free(&parsed);
+    if (st == CBERG_OK) {
+        st = repo_sync_table(r, &batch);
+    }
     chunk_batch_reset(&batch);
     if (st != CBERG_OK) {
         return st;
@@ -84,33 +62,17 @@ static cberg_status walk_and_sync(cberg_repo *r) {
 
 /* ---------------------------------------------------------- graph rebuild */
 
-typedef struct {
-    cberg_repo *repo;
-    cberg_status err;
-} graph_walk_ctx;
+/* Applies one re-parsed file's graph fragment; its chunks stay as they are. */
+static void apply_rebuilt_fragment(cberg_repo *r, const parsed_file *file) {
+    if (file->frag == NULL) {
+        return;
+    }
 
-static int graph_rebuild_cb(const char *abs, const char *rel, void *v) {
-    graph_walk_ctx *ctx = v;
-    cberg_repo *r = ctx->repo;
-
-    cberg_chunk_list *list = NULL;
-    cberg_graph_fragment *frag = NULL;
-    cberg_status st = repo_parse_file(r, abs, rel, &list, &frag);
+    r->state_dirty = 1;
+    cberg_status st = cberg_graph_apply(r->graph, file->frag, repo_graph_key_resolver, r->table);
     if (st != CBERG_OK) {
-        ctx->err = st;
-        return -1;
+        fprintf(stderr, "cberg-index[%s]: warning: graph rebuild failed for '%s': %s\n", r->key, file->rel, cberg_status_str(st));
     }
-
-    if (frag != NULL) {
-        r->state_dirty = 1;
-        st = cberg_graph_apply(r->graph, frag, repo_graph_key_resolver, r->table);
-        if (st != CBERG_OK) {
-            fprintf(stderr, "cberg-index[%s]: warning: graph rebuild failed for '%s': %s\n", r->key, rel, cberg_status_str(st));
-        }
-        cberg_graph_fragment_free(frag);
-    }
-    cberg_chunk_list_free(list);
-    return 0;
 }
 
 /* Full graph re-extraction from source. Used when the chunk table restored
@@ -125,10 +87,17 @@ static void rebuild_graph(cberg_repo *r) {
     fprintf(stderr, "cberg-index[%s]: graph sidecar missing or stale; re-extracting\n", r->key);
     repo_progress_begin(r, "graph", 0, 0);
 
-    graph_walk_ctx ctx = {.repo = r};
-    if (cberg_fs_walk_files(r->root, &r->exclusions, graph_rebuild_cb, &ctx) != 0) {
-        cberg_status why = ctx.err != CBERG_OK ? ctx.err : CBERG_ERR_IO;
+    parse_set parsed;
+    cberg_status why = parse_tree(r, &parsed);
+    if (why != CBERG_OK) {
         fprintf(stderr, "cberg-index[%s]: warning: graph rebuild walk failed (%s); graph is partial\n", r->key, cberg_status_str(why));
+    }
+
+    for (size_t i = 0; why == CBERG_OK && i < parsed.len; i++) {
+        apply_rebuilt_fragment(r, &parsed.files[i]);
+    }
+    if (why == CBERG_OK) {
+        parse_set_free(&parsed);
     }
     repo_resolve_imports(r);
 }

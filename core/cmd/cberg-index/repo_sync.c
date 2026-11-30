@@ -118,6 +118,10 @@ static cberg_status read_source(cberg_repo *r, const char *abs, const char *rel,
 }
 
 cberg_status repo_parse_file(cberg_repo *r, const char *abs, const char *rel, cberg_chunk_list **out, cberg_graph_fragment **out_frag) {
+    return repo_parse_file_with(r, r->eng->chunker, abs, rel, out, out_frag);
+}
+
+cberg_status repo_parse_file_with(cberg_repo *r, cberg_chunker *chunker, const char *abs, const char *rel, cberg_chunk_list **out, cberg_graph_fragment **out_frag) {
     *out = NULL;
     if (out_frag != NULL) {
         *out_frag = NULL;
@@ -137,7 +141,7 @@ cberg_status repo_parse_file(cberg_repo *r, const char *abs, const char *rel, cb
     }
 
     cberg_chunk_list *list = NULL;
-    st = cberg_chunker_analyze(r->eng->chunker, lang, rel, data, len, &list, r->graph != NULL ? out_frag : NULL);
+    st = cberg_chunker_analyze(chunker, lang, rel, data, len, &list, r->graph != NULL ? out_frag : NULL);
     if (st == CBERG_OK && list != NULL) {
         st = cberg_chunk_list_hash_bodies(list, data, len);
     }

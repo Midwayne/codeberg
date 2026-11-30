@@ -26,6 +26,7 @@ are in the git history.
 
 ### Changed
 
+- Adding a project indexes its files several times faster on multi-core machines.
 - Projects open faster after a restart when no files changed, and Codeberg no longer rewrites the whole index each time it starts or stops.
 - Saved files show up in search sooner: updating the index after an edit is much faster in large projects.
 - The code graph behind symbol and reference lookups uses less than half the disk space and less memory, and loads faster.
