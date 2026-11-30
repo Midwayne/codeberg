@@ -93,6 +93,18 @@ cberg_status repo_sync_table(cberg_repo *r, chunk_batch *batch);
 cberg_status repo_sync_chunks(cberg_repo *r, chunk_batch *batch, cberg_changes *out_ch);
 cberg_status repo_sync_vectors(cberg_repo *r, const cberg_changes *ch);
 
+/* Embeds rows into r->index without holding r->mu, taking it around each add
+ * (main thread only, so the rows stay valid). Progress counts toward total. */
+cberg_status repo_embed_rows_unlocked(cberg_repo *r, const cberg_stored_chunk *const *rows, size_t count, size_t total);
+/* Re-embeds the whole table into a fresh index, with retries. Caller holds r->mu. */
+cberg_status repo_rebuild_vectors(cberg_repo *r);
+
+/* repo_pending.c: embeds one window of the vectors a bootstrap queued, and
+ * saves the deferred sidecars after the last one. */
+cberg_status repo_embed_pending_step(cberg_repo *r);
+/* Nonzero while any repo still has queued vectors. */
+int cberg_engine_embedding(const cberg_engine *eng);
+
 /* Re-index `rechunk` paths from disk and drop `deleted` ones. Both arrays are
  * borrowed. */
 cberg_status repo_apply_path_changes(cberg_repo *r, char **rechunk, size_t rechunk_n, char **deleted, size_t deleted_n);

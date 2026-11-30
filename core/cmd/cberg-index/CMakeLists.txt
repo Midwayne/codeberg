@@ -12,6 +12,7 @@ set(CBERG_INDEX_ENGINE_SOURCES
   watch_loop.c
   repo_sync.c
   repo_vectors.c
+  repo_pending.c
   repo_state.c
   nested_roots.c
   chunk_batch.c

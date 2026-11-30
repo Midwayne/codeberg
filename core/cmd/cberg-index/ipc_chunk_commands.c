@@ -1,4 +1,5 @@
 #include "ipc_internal.h"
+#include "indexer_internal.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -46,7 +47,7 @@ void ipc_handle_status(cberg_engine *eng, int fd) {
                                   cberg_engine_chunk_count(eng),
                                   cberg_indexer_version(),
                                   eng->vectors ? "true" : "false",
-                                  (!eng->bootstrapped || eng->updating) ? "true" : "false");
+                                  (!eng->bootstrapped || eng->updating || cberg_engine_embedding(eng)) ? "true" : "false");
     for (size_t i = 0; i < eng->repos_len && off + 512 < sizeof(resp); i++) {
         cberg_repo *r = eng->repos[i];
         char esc_key[256];

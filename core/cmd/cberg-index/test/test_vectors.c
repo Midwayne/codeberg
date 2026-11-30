@@ -5,6 +5,7 @@
  * embedder length-sorted and in bounded calls, and the sort must not scramble
  * which chunk ids receive which vector. */
 #include "indexer.h"
+#include "indexer_internal.h"
 #include "ipc.h"
 
 #include <stdio.h>
@@ -338,16 +339,32 @@ static void cleanup(const char *root, const char *work) {
 typedef struct {
     cberg_repo *repo;
     cberg_status status;
+    int open_while_pending;   /* ready for queries while vectors were queued */
+    int table_saved_early;    /* chunk table on disk before its vectors landed */
+    int table_saved_after;
+    atomic_int finished;
 } bootstrap_task;
 
+/* Bootstraps, then drains queued vectors the way the watch loop does. */
 static void *run_bootstrap(void *ctx) {
     bootstrap_task *task = ctx;
-    task->status = cberg_repo_bootstrap(task->repo);
+    cberg_repo *r = task->repo;
+    task->status = cberg_repo_bootstrap(r);
+
+    task->open_while_pending = cberg_repo_ready(r) && atomic_load(&r->embedding);
+    task->table_saved_early = access(r->chunks_path, F_OK) == 0;
+    while (task->status == CBERG_OK && atomic_load(&r->embedding)) {
+        task->status = repo_embed_pending_step(r);
+    }
+    task->table_saved_after = access(r->chunks_path, F_OK) == 0;
+
+    atomic_store(&task->finished, 1);
     return NULL;
 }
 
 static void bootstrap_with_progress(cberg_repo *r) {
     bootstrap_task task = {.repo = r};
+    atomic_init(&task.finished, 0);
     pthread_t thread;
     int started = pthread_create(&thread, NULL, run_bootstrap, &task);
     CHECK(started == 0, "bootstrap thread starts");
@@ -356,7 +373,7 @@ static void bootstrap_with_progress(cberg_repo *r) {
     }
 
     int observed = 0;
-    for (int i = 0; i < 10000 && !cberg_repo_ready(r); i++) {
+    for (int i = 0; i < 10000 && !atomic_load(&task.finished); i++) {
         size_t completed = atomic_load(&r->progress_completed);
         size_t total = atomic_load(&r->progress_total);
         if (strcmp(atomic_load(&r->progress_phase), "embedding") == 0 && completed > 0 && completed < total) {
@@ -369,6 +386,9 @@ static void bootstrap_with_progress(cberg_repo *r) {
 
     pthread_join(thread, NULL);
     CHECK(task.status == CBERG_OK, "bootstrap");
+    CHECK(task.open_while_pending, "repo answers queries while its vectors are queued");
+    CHECK(!task.table_saved_early, "chunk table is not saved before its vectors land");
+    CHECK(task.table_saved_after, "chunk table is saved once its vectors land");
     CHECK(observed, "completed chunks increase before embedding finishes");
     CHECK(atomic_load(&r->progress_total) == cberg_repo_chunk_count(r), "progress total includes duplicate chunks");
     CHECK(atomic_load(&r->progress_completed) == atomic_load(&r->progress_total), "completed count reaches the real total");

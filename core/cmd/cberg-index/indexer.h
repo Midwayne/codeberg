@@ -48,7 +48,18 @@ typedef struct cberg_repo {
 
     pthread_mutex_t mu;
     int ready;
-    int state_dirty; /* table or graph changed since their sidecars were saved; guarded by mu */
+    int state_dirty;    /* table or graph changed since their sidecars were saved; guarded by mu */
+    int manifest_dirty; /* a manifest save was deferred while vectors were pending */
+
+    /* Vectors a bootstrap left for the watch loop to embed, so the repo is
+     * searchable by text and graph while they land. Chunk ids, looked up again
+     * per window since syncs move table entries. Main thread only. */
+    int defer_vectors; /* set during bootstrap: syncs queue upserts here */
+    uint64_t *pending_ids;
+    size_t pending_len;
+    size_t pending_next;
+    size_t pending_done; /* chunks embedded so far, for progress */
+    atomic_int embedding; /* pending vectors remain; status reports indexing */
     atomic_size_t published_chunks; /* health snapshots never take mu */
     atomic_int published_ready;
     atomic_size_t progress_completed;

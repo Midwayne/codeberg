@@ -286,7 +286,11 @@ cberg_status cberg_repo_bootstrap(cberg_repo *r) {
     atomic_store(&r->progress_active, 1);
     repo_progress_begin(r, "counting", 0, 0);
 
+    /* Vectors are queued for the watch loop so the repo opens for text and
+     * graph queries as soon as its chunks and graph are built. */
+    r->defer_vectors = 1;
     cberg_status st = bootstrap_locked(r);
+    r->defer_vectors = 0;
     if (st == CBERG_OK) {
         r->ready = 1;
     }

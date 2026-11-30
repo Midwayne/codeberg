@@ -156,6 +156,15 @@ static void release_free_memory(cberg_engine *eng) {
 #endif
 }
 
+static cberg_status engine_embed_pending(cberg_engine *eng) {
+    for (size_t i = 0; i < eng->repos_len; i++) {
+        if (atomic_load(&eng->repos[i]->embedding)) {
+            return repo_embed_pending_step(eng->repos[i]);
+        }
+    }
+    return CBERG_OK;
+}
+
 cberg_status cberg_engine_run(cberg_engine *eng) {
     /* Start dirty: bootstrap ran just before the loop. */
     int dirty = 1;
@@ -172,6 +181,16 @@ cberg_status cberg_engine_run(cberg_engine *eng) {
         if (handled != 0) {
             dirty = 1;
         }
+
+        /* Queued vectors land between watch passes; no idle sleep until done. */
+        if (handled == 0 && cberg_engine_embedding(eng)) {
+            st = engine_embed_pending(eng);
+            if (st != CBERG_OK) {
+                return st;
+            }
+            continue;
+        }
+
         if (handled == 0) {
             /* Trim once per busy->idle transition, off every request path. */
             if (dirty) {

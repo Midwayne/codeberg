@@ -114,6 +114,7 @@ static void repo_close(cberg_repo *r) {
     }
     cberg_graph_free(r->graph);
     cberg_import_cache_free(r->import_cache);
+    free(r->pending_ids);
     repo_free_exclusions(r);
     free(r->key);
     free(r->root);
@@ -136,6 +137,7 @@ static cberg_repo *repo_new(cberg_engine *eng, const char *key, const char *root
     pthread_mutex_init(&r->mu, NULL);
     atomic_init(&r->published_chunks, 0);
     atomic_init(&r->published_ready, 0);
+    atomic_init(&r->embedding, 0);
     atomic_init(&r->progress_completed, 0);
     atomic_init(&r->progress_total, 0);
     atomic_init(&r->progress_phase, "pending");

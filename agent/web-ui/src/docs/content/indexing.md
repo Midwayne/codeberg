@@ -113,14 +113,15 @@ Jina ONNX embeds the first **512 tokens** (about 2 KB) of each chunk. Indexes bu
 The startup project indexes at launch; others start on first use. The panel at the bottom left can be minimized.
 
 ::: flow Indexing stages
-- Scan files — Read and parse each file. The panel shows **Scanning files** with a file count; the chunk total is not known yet.
-- Store chunks — Split files into chunks and store them, embedding each one when semantic search is on. The panel shows counts such as **1,500 / 2,600**.
-- Build graph — Resolve symbols, calls, and imports for the current repository: **Building graph**.
-- Finalize — Finish graph resolution and save search data: **Finalizing search**.
+- Scan files — Read, parse, and chunk every file on all CPU cores. The panel shows **Scanning files** with a file count; the chunk total is not known yet.
+- Ready for search — Chunks, symbols, calls, and imports are stored. Symbol, graph, and text search answer from here.
+- Embed chunks — With semantic search on, embed each chunk in the background. The panel shows **Indexing chunks** with counts such as **1,500 / 2,600**; semantic results fill in as batches land.
 - Watch — Stay ready and re-index only the files that change.
 :::
 
-Counts are per stage, not a whole-project percentage, and may pause during embedding batches. Large cold indexes can take several minutes. Chat, grep, and file tools work immediately; index-only tools say preparation is in progress.
+Counts are per stage, not a whole-project percentage. **Building graph** appears only when a saved graph has to be rebuilt. Chat, grep, and file tools work immediately; index-only tools say preparation is in progress until scanning finishes.
+
+Embedding is the slow stage: a large project can take several minutes, or much longer on CPU only. Edits you save during it are still indexed. The index is saved once embedding finishes, so if you stop Codeberg before then, the next start scans and embeds the project again.
 
 ::: details When the indexer stops
 - A dropped status check keeps the last progress and retries; repeated failures show a warning until the connection returns.

@@ -6,6 +6,7 @@
 #include "fileio.h"
 #include "u64map.h"
 
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -342,7 +343,19 @@ typedef struct {
     size_t *done;
     size_t total;
     size_t mark;
+    pthread_mutex_t *index_mu; /* taken around each add; NULL when the caller holds r->mu */
 } unique_sink;
+
+static cberg_status add_vector(unique_sink *u, uint64_t id, const float *vec) {
+    if (u->index_mu == NULL) {
+        return cberg_index_add(u->index, id, vec);
+    }
+
+    pthread_mutex_lock(u->index_mu);
+    cberg_status st = cberg_index_add(u->index, id, vec);
+    pthread_mutex_unlock(u->index_mu);
+    return st;
+}
 
 /* Fan one representative's vector out to every chunk sharing its body. */
 static cberg_status add_group_vector(void *v, size_t item, const float *vec) {
@@ -351,7 +364,7 @@ static cberg_status add_group_vector(void *v, size_t item, const float *vec) {
     size_t k = u->base + item;
 
     for (size_t m = g->group_start[k]; m < g->group_start[k + 1]; m++) {
-        cberg_status st = cberg_index_add(u->index, u->rows[g->members[m]]->id, vec);
+        cberg_status st = add_vector(u, u->rows[g->members[m]]->id, vec);
         if (st != CBERG_OK) {
             return st;
         }
@@ -366,12 +379,35 @@ static cberg_status add_group_vector(void *v, size_t item, const float *vec) {
     return CBERG_OK;
 }
 
+/* Embeds each group's representative, a window at a time. */
+static cberg_status embed_group_windows(cberg_repo *r, const cberg_stored_chunk *const *rows, const body_groups *groups, unique_sink *sink) {
+    size_t window_cap = groups->count < EMBED_WINDOW ? groups->count : EMBED_WINDOW;
+    const cberg_stored_chunk **window = malloc(window_cap * sizeof(*window));
+    if (window == NULL) {
+        return CBERG_ERR_OUT_OF_MEMORY;
+    }
+
+    cberg_status st = CBERG_OK;
+    for (size_t g = 0; g < groups->count && st == CBERG_OK; g += EMBED_WINDOW) {
+        size_t window_len = groups->count - g < EMBED_WINDOW ? groups->count - g : EMBED_WINDOW;
+        for (size_t b = 0; b < window_len; b++) {
+            window[b] = rows[groups->reps[g + b]];
+        }
+
+        sink->base = g;
+        st = embed_window(r, window, window_len, add_group_vector, sink);
+    }
+
+    free(window);
+    return st;
+}
+
 /*
  * Embed unique bodies only; duplicates reuse their representative's vector.
  * Bodies are read per embed window (representatives only) and released once
  * embedded rather than held for the whole upsert.
  */
-static cberg_status embed_unique(cberg_repo *r, cberg_index *index, const cberg_stored_chunk *const *rows, size_t count, int show, size_t *done, size_t total, size_t *out_unique) {
+static cberg_status embed_unique(cberg_repo *r, cberg_index *index, const cberg_stored_chunk *const *rows, size_t count, int show, size_t *done, size_t total, size_t *out_unique, pthread_mutex_t *index_mu) {
     if (out_unique != NULL) {
         *out_unique = 0;
     }
@@ -385,13 +421,6 @@ static cberg_status embed_unique(cberg_repo *r, cberg_index *index, const cberg_
         return st;
     }
 
-    size_t window_cap = groups.count < EMBED_WINDOW ? groups.count : EMBED_WINDOW;
-    const cberg_stored_chunk **window = malloc(window_cap * sizeof(*window));
-    if (window == NULL) {
-        body_groups_free(&groups);
-        return CBERG_ERR_OUT_OF_MEMORY;
-    }
-
     unique_sink sink = {
         .repo = r,
         .index = index,
@@ -401,23 +430,14 @@ static cberg_status embed_unique(cberg_repo *r, cberg_index *index, const cberg_
         .done = done,
         .total = total,
         .mark = (*done / PROGRESS_STEP + 1) * PROGRESS_STEP,
+        .index_mu = index_mu,
     };
 
-    for (size_t g = 0; g < groups.count && st == CBERG_OK; g += EMBED_WINDOW) {
-        size_t window_len = groups.count - g < EMBED_WINDOW ? groups.count - g : EMBED_WINDOW;
-        for (size_t b = 0; b < window_len; b++) {
-            window[b] = rows[groups.reps[g + b]];
-        }
-
-        sink.base = g;
-        st = embed_window(r, window, window_len, add_group_vector, &sink);
-    }
-
+    st = embed_group_windows(r, rows, &groups, &sink);
     if (st == CBERG_OK && out_unique != NULL) {
         *out_unique = groups.count;
     }
 
-    free(window);
     body_groups_free(&groups);
     return st;
 }
@@ -447,7 +467,7 @@ static cberg_status embed_upserts(cberg_repo *r, const cberg_changes *ch) {
     int show = upsert_len >= PROGRESS_MIN;
     size_t done = 0;
     size_t unique = 0;
-    cberg_status st = embed_unique(r, r->index, rows, upsert_len, show, &done, upsert_len, &unique);
+    cberg_status st = embed_unique(r, r->index, rows, upsert_len, show, &done, upsert_len, &unique, NULL);
     free(rows);
 
     if (st == CBERG_OK && show && unique < upsert_len) {
@@ -559,7 +579,7 @@ static cberg_status embed_table(cberg_repo *r, cberg_index *target) {
     size_t done = 0;
     int show = count >= PROGRESS_MIN;
     repo_progress_begin(r, "embedding", count, 0);
-    cberg_status st = embed_unique(r, target, rows, count, show, &done, count, NULL);
+    cberg_status st = embed_unique(r, target, rows, count, show, &done, count, NULL, NULL);
 
     free(rows);
     return st;
@@ -619,7 +639,44 @@ static cberg_status rebuild_index(cberg_repo *r) {
     return rebuild_by_swap(r);
 }
 
+cberg_status repo_rebuild_vectors(cberg_repo *r) {
+    return with_vector_retry(r, "index rebuild", rebuild_index_op, NULL);
+}
+
+cberg_status repo_embed_rows_unlocked(cberg_repo *r, const cberg_stored_chunk *const *rows, size_t count, size_t total) {
+    int show = total >= PROGRESS_MIN;
+    return embed_unique(r, r->index, rows, count, show, &r->pending_done, total, NULL, &r->mu);
+}
+
+/* Removes deleted vectors now and queues every upsert for the watch loop. */
+static cberg_status queue_vectors(cberg_repo *r, const cberg_changes *ch) {
+    cberg_status st = remove_deleted(r, ch);
+    size_t upserts = ch->added_len + ch->modified_len;
+    if (st != CBERG_OK || upserts == 0) {
+        return st;
+    }
+
+    uint64_t *grown = realloc(r->pending_ids, (r->pending_len + upserts) * sizeof(*grown));
+    if (grown == NULL) {
+        return CBERG_ERR_OUT_OF_MEMORY;
+    }
+    r->pending_ids = grown;
+
+    for (size_t i = 0; i < ch->added_len; i++) {
+        r->pending_ids[r->pending_len++] = ch->added[i].id;
+    }
+    for (size_t i = 0; i < ch->modified_len; i++) {
+        r->pending_ids[r->pending_len++] = ch->modified[i].id;
+    }
+    atomic_store(&r->embedding, 1);
+    return CBERG_OK;
+}
+
 cberg_status repo_sync_vectors(cberg_repo *r, const cberg_changes *ch) {
+    if (r->defer_vectors && r->eng->vectors && r->index != NULL) {
+        return queue_vectors(r, ch);
+    }
+
     cberg_status st = with_vector_retry(r, "vector apply", apply_vectors_op, (void *)ch);
     if (st != CBERG_OK) {
         r->ready = 0;

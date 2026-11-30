@@ -5,6 +5,12 @@
 #include <stdio.h>
 #include <string.h>
 
+/* While queued vectors are still landing, the table and manifest on disk must
+ * keep describing the last fully embedded state; they are saved afterwards. */
+static int saves_deferred(const cberg_repo *r) {
+    return atomic_load(&r->embedding);
+}
+
 void repo_progress_begin(cberg_repo *r, const char *phase, size_t total, size_t completed) {
     atomic_store(&r->progress_total, 0);
     atomic_store(&r->progress_completed, completed);
@@ -28,6 +34,11 @@ void repo_save_manifest(cberg_repo *r) {
     if (r->manifest_path == NULL || r->manifest == NULL) {
         return;
     }
+    if (saves_deferred(r)) {
+        r->manifest_dirty = 1;
+        return;
+    }
+    r->manifest_dirty = 0;
     cberg_status st = cberg_manifest_save(r->manifest, r->manifest_path);
     if (st != CBERG_OK) {
         fprintf(stderr, "cberg-index[%s]: warning: could not persist manifest: %s\n", r->key, cberg_status_str(st));
@@ -49,6 +60,11 @@ static int save_graph(cberg_repo *r) {
 /* The table and graph stay dirty until both sidecars are written, so a failed
  * save is retried at shutdown. */
 void repo_save_tables(cberg_repo *r) {
+    if (saves_deferred(r)) {
+        r->state_dirty = 1;
+        return;
+    }
+
     int table_saved = save_chunk_table(r);
     int graph_saved = save_graph(r);
 
