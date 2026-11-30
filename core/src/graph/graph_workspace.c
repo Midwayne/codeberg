@@ -92,7 +92,7 @@ static cberg_status workspace_copy_nodes(cberg_graph *out, const cberg_graph *so
                 return status;
 
             graph_node_rec *copy = &out->nodes[out->nodes_len - 1];
-            copy->repo = cberg_arena_strdup(out->arena, repo);
+            copy->repo = graph_intern(out, repo);
             copy->native_id = original->pub.id;
             if (copy->repo == NULL)
                 return CBERG_ERR_OUT_OF_MEMORY;

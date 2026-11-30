@@ -3,6 +3,7 @@
 #include "indexer_internal.h"
 
 #include "pathutil.h"
+#include "../../src/graph/graph_snapshot.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -148,6 +149,11 @@ static int restore_graph(cberg_repo *r) {
 
     cberg_graph_free(r->graph);
     r->graph = loaded;
+
+    /* An older snapshot format still loads; save it again in the current one. */
+    if (cberg_graph_snapshot_outdated(loaded)) {
+        r->state_dirty = 1;
+    }
     return 1;
 }
 
@@ -245,6 +251,9 @@ static cberg_status sync_restored(cberg_repo *r, cberg_manifest *saved, int grap
     if (!changed && graph_restored) {
         if (baseline_moved) {
             repo_save_manifest(r);
+        }
+        if (r->state_dirty) {
+            repo_save_tables(r);
         }
         return CBERG_OK;
     }

@@ -80,6 +80,9 @@ struct cberg_graph {
     cberg_u64map *ref_by_dst; /* dst id -> head ref index+1 (dst != 0 only) */
     cberg_strmap *ref_by_name;
     cberg_strmap *ref_by_path;
+    cberg_strmap *strings; /* interned record strings -> their single arena copy */
+    int strings_interned;  /* set while loading: record strings already come from `strings` */
+    int snapshot_outdated; /* loaded from an older snapshot format */
 };
 
 /* ------------------------------------------------------------------ store */
@@ -90,6 +93,13 @@ uint64_t graph_file_id(const char *path);
 
 /* The live node with this id, or NULL. */
 graph_node_rec *graph_node_rec_by_id(const cberg_graph *g, uint64_t id);
+
+/* The graph's one arena copy of s (NULL for NULL, or on OOM). Records share
+ * these copies, so a path or module name is stored once however many nodes
+ * and refs name it. */
+const char *graph_intern(cberg_graph *g, const char *s);
+/* Interns len bytes at s (not NUL-terminated). */
+const char *graph_intern_n(cberg_graph *g, const char *s, size_t len);
 
 /* Both copy their argument (strings included) into the store and index it. */
 cberg_status graph_add_node(cberg_graph *g, const cberg_graph_node *pub);

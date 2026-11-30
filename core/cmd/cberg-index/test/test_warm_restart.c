@@ -192,6 +192,40 @@ static void test_changed_restart(void) {
     CHECK(!same_time(applied.graph, closed.graph), "shutdown persists an unsaved graph change");
 }
 
+/* A graph snapshot in an older format is rewritten once, so later starts
+ * read the current, smaller format even when no file changes. */
+static void test_outdated_graph_upgrades(void) {
+    char path[700];
+    snprintf(path, sizeof(path), "%s.graph", sidecar_base);
+
+    FILE *f = fopen(path, "wb");
+    CHECK(f != NULL, "write old graph snapshot");
+    if (f == NULL) {
+        return;
+    }
+    const uint32_t version = 4;
+    const uint64_t empty = 0;
+    fwrite("CBG1", 1, 4, f);
+    fwrite(&version, sizeof version, 1, f);
+    fwrite(&empty, sizeof empty, 1, f);
+    fwrite(&empty, sizeof empty, 1, f);
+    fclose(f);
+
+    cberg_engine eng;
+    if (start(&eng) != NULL) {
+        cberg_engine_close(&eng);
+    }
+
+    uint32_t written = 0;
+    f = fopen(path, "rb");
+    if (f != NULL) {
+        fseek(f, 4, SEEK_SET);
+        CHECK(fread(&written, sizeof written, 1, f) == 1, "read graph version");
+        fclose(f);
+    }
+    CHECK(written > version, "old graph snapshot is rewritten in the current format");
+}
+
 int main(void) {
     char tmpl[] = "/tmp/cberg-warm-XXXXXX";
     if (mkdtemp(tmpl) == NULL) {
@@ -220,6 +254,7 @@ int main(void) {
 
     test_unchanged_restart();
     test_changed_restart();
+    test_outdated_graph_upgrades();
 
     char cleanup[300];
     snprintf(cleanup, sizeof(cleanup), "rm -rf %s", tmpl);

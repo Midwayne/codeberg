@@ -262,6 +262,119 @@ static void test_persistence(graph_corpus *c) {
     CHECK(cberg_graph_load(path, &loaded) == CBERG_ERR_NOT_FOUND, "missing file loads as NOT_FOUND");
 }
 
+/* Writes a hand-built snapshot in the previous (version 4) layout, where
+ * every record spells out its own strings. */
+static void put_u32(FILE *f, uint32_t v) {
+    fwrite(&v, sizeof v, 1, f);
+}
+
+static void put_u64(FILE *f, uint64_t v) {
+    fwrite(&v, sizeof v, 1, f);
+}
+
+static void put_str(FILE *f, const char *s) {
+    if (s == NULL) {
+        put_u32(f, 0xFFFFFFFFu);
+        return;
+    }
+    put_u32(f, (uint32_t)strlen(s));
+    fwrite(s, 1, strlen(s), f);
+}
+
+static void put_v4_function(FILE *f, uint64_t id, const char *name, const char *qname) {
+    put_u64(f, id);
+    put_u32(f, CBERG_GNODE_FUNCTION);
+    put_u32(f, CBERG_LANG_C);
+    for (int i = 0; i < 4; i++) {
+        put_u32(f, 1);
+    }
+    put_str(f, name);
+    put_str(f, qname);
+    put_str(f, "a.c");
+}
+
+static void write_v4_snapshot(const char *path) {
+    FILE *f = fopen(path, "wb");
+    CHECK(f != NULL, "open v4 snapshot");
+    if (f == NULL) {
+        return;
+    }
+
+    fwrite("CBG1", 1, 4, f);
+    put_u32(f, 4);
+    put_u64(f, 2);
+    put_u64(f, 1);
+
+    put_v4_function(f, 1, "helper", "a.c::helper");
+    put_v4_function(f, 2, "main", "a.c::main");
+
+    put_u64(f, 2); /* main calls helper, resolved by name */
+    put_u64(f, 0);
+    put_u32(f, 3);
+    put_u32(f, CBERG_GEDGE_CALLS);
+    put_str(f, "helper");
+    put_str(f, "a.c");
+    put_str(f, NULL);
+    put_str(f, NULL);
+    fclose(f);
+}
+
+/* Snapshots from the previous format still load, so upgrading does not force
+ * every project to re-parse its graph. */
+static void test_previous_format_loads(void) {
+    char path[] = "/tmp/cberg_graph_v4_XXXXXX";
+    int fd = mkstemp(path);
+    CHECK(fd >= 0, "mkstemp");
+    if (fd < 0) {
+        return;
+    }
+    close(fd);
+    write_v4_snapshot(path);
+
+    cberg_graph *loaded = NULL;
+    CHECK(cberg_graph_load(path, &loaded) == CBERG_OK, "v4 snapshot loads");
+    if (loaded != NULL) {
+        const cberg_graph_node *node = cberg_graph_node_by_id(loaded, 1);
+        CHECK(node != NULL && strcmp(node->name, "helper") == 0 && strcmp(node->path, "a.c") == 0, "v4 node strings survive");
+
+        cberg_graph_edge edges[4];
+        size_t n = 0;
+        CHECK(cberg_graph_edges_to(loaded, 1, CBERG_GEDGE_CALLS, edges, 4, &n) == CBERG_OK && n == 1, "v4 call resolves");
+        cberg_graph_free(loaded);
+    }
+    unlink(path);
+}
+
+/* A snapshot cut short anywhere loads as NOT_FOUND (cold rebuild). */
+static void test_truncated_snapshot(graph_corpus *c) {
+    char path[] = "/tmp/cberg_graph_cut_XXXXXX";
+    int fd = mkstemp(path);
+    CHECK(fd >= 0, "mkstemp");
+    if (fd < 0) {
+        return;
+    }
+    close(fd);
+    CHECK(cberg_graph_save(c->graph, path) == CBERG_OK, "graph save");
+
+    FILE *f = fopen(path, "rb");
+    long size = 0;
+    if (f != NULL) {
+        fseek(f, 0, SEEK_END);
+        size = ftell(f);
+        fclose(f);
+    }
+    CHECK(size > 64, "snapshot has content");
+
+    for (long cut = 20; cut < size; cut += size / 7 + 1) {
+        CHECK(truncate(path, cut) == 0, "truncate snapshot");
+        cberg_graph *loaded = NULL;
+        CHECK(cberg_graph_load(path, &loaded) == CBERG_ERR_NOT_FOUND, "truncated snapshot loads as NOT_FOUND");
+        cberg_graph_free(loaded);
+        CHECK(cberg_graph_save(c->graph, path) == CBERG_OK, "graph re-save");
+    }
+    unlink(path);
+}
+
 static void test_invalid_args(void) {
     CHECK(cberg_graph_new(NULL) == CBERG_ERR_INVALID_ARGUMENT, "graph_new NULL");
     cberg_graph_free(NULL); /* NULL-safe */
@@ -494,6 +607,8 @@ int main(void) {
     test_build_and_query(&corpus);
     test_trace(&corpus);
     test_persistence(&corpus); /* before incremental edits mutate the corpus */
+    test_truncated_snapshot(&corpus);
+    test_previous_format_loads();
     test_incremental(&corpus);
     test_invalid_args();
     corpus_close(&corpus);

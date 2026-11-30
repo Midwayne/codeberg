@@ -99,9 +99,9 @@ cberg_status graph_add_node(cberg_graph *g, const cberg_graph_node *pub) {
     graph_node_rec *rec = &g->nodes[g->nodes_len];
     memset(rec, 0, sizeof(*rec));
     rec->pub = *pub;
-    rec->pub.name = cberg_arena_strdup(g->arena, pub->name);
-    rec->pub.qname = cberg_arena_strdup(g->arena, pub->qname);
-    rec->pub.path = pub->path != NULL ? cberg_arena_strdup(g->arena, pub->path) : NULL;
+    rec->pub.name = graph_intern(g, pub->name);
+    rec->pub.qname = graph_intern(g, pub->qname);
+    rec->pub.path = graph_intern(g, pub->path);
     if (rec->pub.name == NULL || rec->pub.qname == NULL || (pub->path != NULL && rec->pub.path == NULL)) {
         memset(rec, 0, sizeof(*rec));
         return CBERG_ERR_OUT_OF_MEMORY;
@@ -148,7 +148,38 @@ static cberg_status refs_reserve_one(cberg_graph *g) {
     return CBERG_OK;
 }
 
-/* Copies tpl into rec, duplicating its strings into the graph arena. */
+const char *graph_intern(cberg_graph *g, const char *s) {
+    if (s == NULL || g->strings_interned) {
+        return s;
+    }
+
+    uint64_t existing = 0;
+    if (cberg_strmap_get(g->strings, s, &existing)) {
+        return (const char *)(uintptr_t)existing;
+    }
+
+    const char *copy = cberg_arena_strdup(g->arena, s);
+    if (copy == NULL || cberg_strmap_set(g->strings, copy, (uint64_t)(uintptr_t)copy) != CBERG_OK) {
+        return NULL;
+    }
+    return copy;
+}
+
+const char *graph_intern_n(cberg_graph *g, const char *s, size_t len) {
+    const char *copy = cberg_arena_dup(g->arena, s, len);
+    if (copy == NULL) {
+        return NULL;
+    }
+
+    /* A repeated table entry reuses the first copy; the arena keeps the spare. */
+    uint64_t existing = 0;
+    if (cberg_strmap_get(g->strings, copy, &existing)) {
+        return (const char *)(uintptr_t)existing;
+    }
+    return cberg_strmap_set(g->strings, copy, (uint64_t)(uintptr_t)copy) == CBERG_OK ? copy : NULL;
+}
+
+/* Copies tpl into rec, pointing its strings at the graph's interned copies. */
 static cberg_status ref_copy(cberg_graph *g, const graph_ref_rec *tpl, graph_ref_rec *rec) {
     memset(rec, 0, sizeof(*rec));
     rec->src = tpl->src;
@@ -159,10 +190,10 @@ static cberg_status ref_copy(cberg_graph *g, const graph_ref_rec *tpl, graph_ref
     rec->resolution = tpl->resolution;
     rec->binding = tpl->binding;
 
-    rec->module = tpl->module != NULL ? cberg_arena_strdup(g->arena, tpl->module) : NULL;
-    rec->owner = tpl->owner != NULL ? cberg_arena_strdup(g->arena, tpl->owner) : NULL;
-    rec->name = tpl->name != NULL ? cberg_arena_strdup(g->arena, tpl->name) : NULL;
-    rec->path = cberg_arena_strdup(g->arena, tpl->path);
+    rec->module = graph_intern(g, tpl->module);
+    rec->owner = graph_intern(g, tpl->owner);
+    rec->name = graph_intern(g, tpl->name);
+    rec->path = graph_intern(g, tpl->path);
     if (rec->path == NULL || (tpl->name != NULL && rec->name == NULL) ||
         (tpl->module != NULL && rec->module == NULL) || (tpl->owner != NULL && rec->owner == NULL)) {
         memset(rec, 0, sizeof(*rec));
@@ -262,7 +293,7 @@ static cberg_status compact_nodes(const cberg_graph *g, cberg_graph *fresh) {
         st = graph_add_node(fresh, &rec->pub);
         if (st == CBERG_OK && rec->repo != NULL) {
             graph_node_rec *copy = &fresh->nodes[fresh->nodes_len - 1];
-            copy->repo = cberg_arena_strdup(fresh->arena, rec->repo);
+            copy->repo = graph_intern(fresh, rec->repo);
             copy->native_id = rec->native_id;
             st = copy->repo != NULL ? CBERG_OK : CBERG_ERR_OUT_OF_MEMORY;
         }
@@ -298,6 +329,7 @@ static void graph_free_storage(cberg_graph *g) {
     cberg_u64map_free(g->ref_by_dst);
     cberg_strmap_free(g->ref_by_name);
     cberg_strmap_free(g->ref_by_path);
+    cberg_strmap_free(g->strings);
 }
 
 static cberg_status graph_compact(cberg_graph *g) {
@@ -346,14 +378,16 @@ cberg_status cberg_graph_new(cberg_graph **out_graph) {
     }
     g->arena = cberg_arena_new();
     g->node_by_id = cberg_u64map_new(1024);
-    g->node_by_name = cberg_strmap_new(1024);
-    g->node_by_path = cberg_strmap_new(1024);
+    /* Every key is an interned arena string that lives as long as the maps. */
+    g->strings = cberg_strmap_new_borrowed(4096);
+    g->node_by_name = cberg_strmap_new_borrowed(1024);
+    g->node_by_path = cberg_strmap_new_borrowed(1024);
     g->ref_by_src = cberg_u64map_new(1024);
     g->ref_by_dst = cberg_u64map_new(1024);
-    g->ref_by_name = cberg_strmap_new(1024);
-    g->ref_by_path = cberg_strmap_new(1024);
+    g->ref_by_name = cberg_strmap_new_borrowed(1024);
+    g->ref_by_path = cberg_strmap_new_borrowed(1024);
     if (g->arena == NULL || g->node_by_id == NULL || g->node_by_name == NULL || g->node_by_path == NULL ||
-        g->ref_by_src == NULL || g->ref_by_dst == NULL || g->ref_by_name == NULL || g->ref_by_path == NULL) {
+        g->ref_by_src == NULL || g->ref_by_dst == NULL || g->ref_by_name == NULL || g->ref_by_path == NULL || g->strings == NULL) {
         cberg_graph_free(g);
         return CBERG_ERR_OUT_OF_MEMORY;
     }
