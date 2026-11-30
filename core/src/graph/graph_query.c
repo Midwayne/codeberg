@@ -51,6 +51,32 @@ static int emit_ref_candidates(const cberg_graph *g, const graph_ref_rec *ref, i
     return 0;
 }
 
+uint64_t graph_file_node_at(const cberg_graph *g, const char *path) {
+    uint64_t head = 0;
+    if (g == NULL || path == NULL || !cberg_strmap_get(g->node_by_path, path, &head)) {
+        return 0;
+    }
+
+    /* The chain runs newest first; without a qname match, keep the oldest
+     * (lowest index) node, as a scan in index order would. */
+    uint64_t oldest = 0;
+    for (uint32_t i = (uint32_t)head; i != 0; i = g->nodes[i - 1].path_next) {
+        const graph_node_rec *rec = &g->nodes[i - 1];
+        if (rec->dead || rec->pub.kind != CBERG_GNODE_FILE) {
+            continue;
+        }
+        if (g->scope != NULL && (rec->repo == NULL || strcmp(rec->repo, g->scope) != 0)) {
+            continue;
+        }
+
+        if (rec->pub.qname != NULL && strcmp(rec->pub.qname, path) == 0) {
+            return rec->pub.id;
+        }
+        oldest = rec->pub.id;
+    }
+    return oldest;
+}
+
 /* DEFINES edges from a FILE to its symbols, synthesized from the path index
  * rather than stored. */
 static int emit_defines_from(const cberg_graph *g, const graph_node_rec *rec, graph_edge_sink sink, void *ctx) {

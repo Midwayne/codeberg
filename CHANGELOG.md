@@ -27,6 +27,7 @@ are in the git history.
 ### Changed
 
 - Projects open faster after a restart when no files changed, and Codeberg no longer rewrites the whole index each time it starts or stops.
+- Saved files show up in search sooner: updating the index after an edit is much faster in large projects.
 - The working indicator is calmer during tool calls: each status stays readable instead of flickering, and the shine rests between passes.
 - Tool calls, subagent runs, and reasoning fold into one line per reply; select it to see them in a side panel.
 - The docs are shorter and easier to scan, with expandable details, tabs for choices such as providers, and a setup checklist on Getting started.

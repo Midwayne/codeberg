@@ -98,33 +98,26 @@ static const char *find_file_for_import(pkg_index *idx, const char *imp) {
     while (needle[0] == '.' && needle[1] == '.' && (needle[2] == '/' || needle[2] == '\\')) {
         needle += 3;
     }
-    size_t nlen = strlen(needle);
-    if (nlen == 0) {
+    if (needle[0] == '\0') {
         return NULL;
     }
-    const char *found = NULL;
-    for (size_t i = 0; i < idx->file_len; i++) {
-        const char *p = idx->file_paths[i];
-        const char *dot = strrchr(p, '.');
-        size_t plen = dot != NULL ? (size_t)(dot - p) : strlen(p);
-        int match = 0;
-        if (plen == nlen && strncmp(p, needle, nlen) == 0) {
-            match = 1;
-        } else if (plen > nlen && p[plen - nlen - 1] == '/' && strncmp(p + plen - nlen, needle, nlen) == 0) {
-            match = 1;
-        } else if (strncmp(p, needle, nlen) == 0 && p[nlen] == '/') {
-            /* Directory package: needle/xxx.ext (Go packages, Python packages). */
-            match = 1;
-        }
-        if (!match) {
-            continue;
-        }
-        if (found != NULL && strcmp(found, p) != 0) {
-            return NULL; /* ambiguous */
-        }
-        found = p;
+
+    /* A file whose stem is needle or ends in "/needle", or the one file under
+     * a directory package "needle/" (Go packages, Python packages). */
+    uint64_t by_stem = 0;
+    uint64_t by_dir = 0;
+    int stem_hit = cberg_strmap_get(idx->stem_match, needle, &by_stem);
+    int dir_hit = cberg_strmap_get(idx->dir_match, needle, &by_dir);
+    if ((stem_hit && by_stem == IMPORT_AMBIGUOUS) || (dir_hit && by_dir == IMPORT_AMBIGUOUS)) {
+        return NULL;
     }
-    return found;
+
+    const char *stem_file = stem_hit ? (const char *)(uintptr_t)by_stem : NULL;
+    const char *dir_file = dir_hit ? (const char *)(uintptr_t)by_dir : NULL;
+    if (stem_file != NULL && dir_file != NULL && strcmp(stem_file, dir_file) != 0) {
+        return NULL; /* ambiguous */
+    }
+    return stem_file != NULL ? stem_file : dir_file;
 }
 
 /* Collects the ids of every FILE node. Ids, not node pointers: rewriting an
@@ -159,7 +152,7 @@ static cberg_status collect_file_ids(cberg_graph *graph, size_t node_count, uint
 static const char *import_target_path(cberg_graph *graph, pkg_index *idx, uint64_t file_id, const char *imp) {
     if (import_is_relative(imp)) {
         const cberg_graph_node *source = cberg_graph_node_by_id(graph, file_id);
-        return source != NULL ? cberg_graph_relative_file(source->path, imp, idx->file_paths, idx->file_len) : NULL;
+        return source != NULL ? cberg_graph_relative_file_sorted(source->path, imp, idx->sorted_paths, idx->file_len) : NULL;
     }
 
     uint64_t mapped = 0;
@@ -172,8 +165,14 @@ static const char *import_target_path(cberg_graph *graph, pkg_index *idx, uint64
 
 /* The FILE node for path: the exact qname match, else the first candidate;
  * 0 when there is none. Looked up afresh each time since compaction may
- * have moved nodes. */
+ * have moved nodes. The path index answers almost every lookup; the scan
+ * remains for nodes stored under another spelling of the path. */
 static uint64_t file_node_id(cberg_graph *graph, const char *path) {
+    uint64_t indexed = graph_file_node_at(graph, path);
+    if (indexed != 0) {
+        return indexed;
+    }
+
     const cberg_graph_node *targets[8];
     size_t nt = 0;
     if (cberg_graph_find_nodes(graph, NULL, CBERG_GNODE_MASK(CBERG_GNODE_FILE), path, targets, 8, &nt) != CBERG_OK || nt == 0) {

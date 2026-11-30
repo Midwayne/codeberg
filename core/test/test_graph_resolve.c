@@ -480,6 +480,44 @@ static void test_cached_resolution(void) {
     rm_tree(root);
 }
 
+/* A path-like import names the one file whose stem ends with it; when two
+ * files share that ending it stays MODULE instead of picking either. */
+static void test_suffix_import_needs_one_file(int ambiguous) {
+    char tmpl[] = "/tmp/cberg_suffix_XXXXXX";
+    char *root = mkdtemp(tmpl);
+    CHECK(root != NULL, "mkdtemp");
+    if (root == NULL) {
+        return;
+    }
+
+    const char *body = "export const v = 1;\n";
+    const char *app = "import \"lib.util\";\n";
+    write_file(root, "a/lib.util.ts", body);
+    if (ambiguous) {
+        write_file(root, "b/lib.util.ts", body);
+    }
+    write_file(root, "app.ts", app);
+
+    graph_corpus c;
+    CHECK(corpus_open(&c) == 0, "corpus open");
+    CHECK(corpus_index(&c, CBERG_LANG_TYPESCRIPT, "a/lib.util.ts", body) == CBERG_OK, "index a");
+    if (ambiguous) {
+        CHECK(corpus_index(&c, CBERG_LANG_TYPESCRIPT, "b/lib.util.ts", body) == CBERG_OK, "index b");
+    }
+    CHECK(corpus_index(&c, CBERG_LANG_TYPESCRIPT, "app.ts", app) == CBERG_OK, "index app");
+    CHECK(cberg_graph_resolve_imports(c.graph, root) == CBERG_OK, "resolve");
+
+    if (ambiguous) {
+        CHECK(still_module(&c, "app.ts", "lib.util"), "shared stem ending stays MODULE");
+        CHECK(!edge_to_file(&c, "app.ts", "a/lib.util.ts"), "did not pick a/lib.util.ts");
+    } else {
+        CHECK(edge_to_file(&c, "app.ts", "a/lib.util.ts"), "unique stem ending resolves");
+    }
+
+    corpus_close(&c);
+    rm_tree(root);
+}
+
 int main(void) {
     test_cached_resolution();
     test_stdlib_not_rewritten();
@@ -490,6 +528,8 @@ int main(void) {
     test_resolve_survives_compact();
     test_ambiguous_import_stays_module();
     test_ambiguous_extension_skips_entrypoint();
+    test_suffix_import_needs_one_file(0);
+    test_suffix_import_needs_one_file(1);
     if (failures == 0) {
         printf("ok - resolve_imports\n");
     }

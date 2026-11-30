@@ -248,11 +248,80 @@ static void map_rust_sources(pkg_index *idx) {
     }
 }
 
+/* Records path under key, or marks key ambiguous when another file has it. */
+static cberg_status lookup_put(cberg_strmap *map, const char *key, const char *path) {
+    uint64_t existing = 0;
+    if (!cberg_strmap_get(map, key, &existing)) {
+        return cberg_strmap_set(map, key, (uint64_t)(uintptr_t)path);
+    }
+
+    if (existing != IMPORT_AMBIGUOUS && strcmp((const char *)(uintptr_t)existing, path) != 0) {
+        return cberg_strmap_set(map, key, IMPORT_AMBIGUOUS);
+    }
+    return CBERG_OK;
+}
+
+/* Indexes one path for find_file_for_import: its stem (cut at the last '.'
+ * anywhere in the path) and every stem suffix that starts after a '/', plus
+ * every directory prefix. Keys are arena copies. */
+static cberg_status index_path_lookups(pkg_index *idx, const char *path) {
+    const char *dot = strrchr(path, '.');
+    size_t stem_len = dot != NULL ? (size_t)(dot - path) : strlen(path);
+    char *stem = cberg_arena_dup(idx->arena, path, stem_len);
+    char *dirs = cberg_arena_strdup(idx->arena, path);
+    if (stem == NULL || dirs == NULL) {
+        return CBERG_ERR_OUT_OF_MEMORY;
+    }
+
+    cberg_status st = stem_len > 0 ? lookup_put(idx->stem_match, stem, path) : CBERG_OK;
+    for (size_t i = 0; st == CBERG_OK && i < stem_len; i++) {
+        if (stem[i] == '/' && stem[i + 1] != '\0') {
+            st = lookup_put(idx->stem_match, stem + i + 1, path);
+        }
+    }
+
+    for (size_t i = 0; st == CBERG_OK && dirs[i] != '\0'; i++) {
+        if (dirs[i] == '/' && i > 0) {
+            char *prefix = cberg_arena_dup(idx->arena, dirs, i);
+            st = prefix != NULL ? lookup_put(idx->dir_match, prefix, path) : CBERG_ERR_OUT_OF_MEMORY;
+        }
+    }
+    return st;
+}
+
+static int compare_paths(const void *a, const void *b) {
+    return strcmp(*(char *const *)a, *(char *const *)b);
+}
+
+/* The lookup structures find_file_for_import and relative imports search. */
+static cberg_status build_path_lookups(pkg_index *idx) {
+    idx->stem_match = cberg_strmap_new(4096);
+    idx->dir_match = cberg_strmap_new(1024);
+    idx->sorted_paths = malloc((idx->file_len + 1) * sizeof(*idx->sorted_paths));
+    if (idx->stem_match == NULL || idx->dir_match == NULL || idx->sorted_paths == NULL) {
+        return CBERG_ERR_OUT_OF_MEMORY;
+    }
+
+    if (idx->file_len > 0) {
+        memcpy(idx->sorted_paths, idx->file_paths, idx->file_len * sizeof(*idx->sorted_paths));
+        qsort(idx->sorted_paths, idx->file_len, sizeof(*idx->sorted_paths), compare_paths);
+    }
+
+    cberg_status st = CBERG_OK;
+    for (size_t i = 0; st == CBERG_OK && i < idx->file_len; i++) {
+        st = index_path_lookups(idx, idx->file_paths[i]);
+    }
+    return st;
+}
+
 void cberg_import_cache_free(cberg_import_cache *cache) {
     if (cache == NULL) {
         return;
     }
     free(cache->file_paths);
+    free(cache->sorted_paths);
+    cberg_strmap_free(cache->stem_match);
+    cberg_strmap_free(cache->dir_match);
     cberg_strmap_free(cache->file_set);
     cberg_strmap_free(cache->import_to_file);
     cberg_arena_free(cache->arena);
@@ -294,6 +363,13 @@ cberg_status graph_import_index_build(const char *root, const cberg_exclusions *
     map_js_sources(idx);
     map_python_sources(idx);
     map_rust_sources(idx);
+
+    cberg_status st = build_path_lookups(idx);
+    if (st != CBERG_OK) {
+        cberg_import_cache_free(idx);
+        return st;
+    }
+
     *out = idx;
     return CBERG_OK;
 }

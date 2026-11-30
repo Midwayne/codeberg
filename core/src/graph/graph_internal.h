@@ -99,6 +99,12 @@ int cberg_graph_reference_use(TSNode reference);
 cberg_status cberg_graph_rewrite_import(cberg_graph *graph, uint64_t src_file_id, uint64_t old_dst, uint64_t new_dst, const char *new_name);
 /* Borrows strings from files; returns NULL when resolution is absent/ambiguous. */
 const char *cberg_graph_relative_file(const char *source, const char *import, char *const *files, size_t count);
+/* cberg_graph_relative_file over files already in strcmp order: binary search
+ * replaces the linear scans, with the same result. */
+const char *cberg_graph_relative_file_sorted(const char *source, const char *import, char *const *files, size_t count);
+/* The live FILE node stored under exactly path that the graph's repo scope
+ * allows, preferring one whose qname is path; 0 when there is none. */
+uint64_t graph_file_node_at(const cberg_graph *graph, const char *path);
 cberg_status cberg_graph_reset_imports(cberg_graph *graph);
 
 #endif /* CBERG_GRAPH_INTERNAL_H */
