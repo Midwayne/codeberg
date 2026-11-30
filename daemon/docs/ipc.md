@@ -43,10 +43,14 @@ Response:
 
 - `ready` — bootstrap finished and at least one repo is searchable; a repo that
   failed to bootstrap stays `ready:false` in `repos` without holding the whole
-  daemon unhealthy.
+  daemon unhealthy. Bootstrap ends once chunks and the graph are built; with
+  vectors enabled, the first embedding pass then runs in the watch loop, so
+  `ready:true` can arrive while `indexing` is still true and vector search is
+  still filling in.
 - `vectors_enabled` — `CBERG_MODEL` and `CBERG_INDEX_PATH` are set.
 - `progress` — optional `{repo, phase, completed, total}` snapshot. `phase` is `counting`, `graph`, `embedding`, or `finalizing`. Graph work counts files; embedding/finalizing counts chunks, including reused cached/duplicate chunks. `total:0` means the total is not known yet. Counts describe the active repository and stage.
-- `indexing` — bootstrap or a watched update is building search and graph data.
+- `indexing` — bootstrap, a watched update, or a queued embedding pass is
+  building search and graph data.
   Commands return `ok:false` with an `index building; use grep, glob or read_file while indexing and graph creation finish` error instead of waiting for build locks.
 - Status reads published snapshots without taking the repo or embedder lock.
   Chunk counts update after chunk synchronization; readiness updates when a
