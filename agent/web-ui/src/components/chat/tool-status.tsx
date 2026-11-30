@@ -26,7 +26,7 @@ export function ToolPending({ name, part }: ToolPendingProps) {
 
   return (
     <div className="my-2 flex items-center gap-2 text-xs text-muted-foreground">
-      <Loader2 className="size-3.5 animate-spin" />
+      <Loader2 aria-hidden className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none" />
       <span>
         Running <span className="font-mono">{name}</span>
         {label ? ` — “${label}”` : ''}…

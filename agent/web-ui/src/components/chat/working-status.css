@@ -27,46 +27,54 @@
 }
 
 /*
- * A soft highlight sweeps across the label, and each new label fades up into place.
- * The sweep runs while the chat stream keeps the main thread busy, so it moves only
- * transforms: a masked bright copy slides right while its text slides back left,
- * keeping the glyphs still and leaving the work to the compositor.
+ * A soft highlight passes across the label now and then, and each new label fades in
+ * place without moving. The sweep rests between passes so it reads as "still working"
+ * without pulling the eye away from the answer. It moves only transforms: a masked
+ * bright copy slides right while its text slides back left, keeping the glyphs still
+ * and leaving the work to the compositor while the chat stream keeps the main thread busy.
  */
 @media (prefers-reduced-motion: no-preference) {
   .working-label {
-    color: color-mix(in oklab, var(--foreground) 55%, transparent);
-    animation: working-label-in 320ms cubic-bezier(0.83, 0, 0.17, 1) both;
+    animation: working-label-in 160ms ease-out both;
   }
 
   .working-shine {
     position: absolute;
     inset: 0;
     display: block;
-    color: var(--foreground);
-    /* A label-wide soft band with gentle easing keeps the glow on the text most of each loop. */
+    color: color-mix(in oklab, var(--foreground) 90%, transparent);
     mask-image: linear-gradient(90deg, transparent, #000 50%, transparent);
-    animation: working-sweep 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+    animation: working-sweep 4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
   }
 
   .working-shine-text {
     display: block;
-    animation: working-sweep-counter 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+    animation: working-sweep-counter 4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
   }
+}
+
+/* Keyboard users asked for immediate UI; keep the status still for them too. */
+:root[data-ui-motion='instant'] .working-label {
+  animation: none;
+}
+
+:root[data-ui-motion='instant'] .working-shine {
+  display: none;
 }
 
 @keyframes working-label-in {
   from {
     opacity: 0;
-    transform: translateY(0.25rem);
   }
 }
 
+/* The pass takes the first half of each loop; the label rests for the second half. */
 @keyframes working-sweep {
   from { transform: translateX(-100%); }
-  to { transform: translateX(100%); }
+  50%, to { transform: translateX(100%); }
 }
 
 @keyframes working-sweep-counter {
   from { transform: translateX(100%); }
-  to { transform: translateX(-100%); }
+  50%, to { transform: translateX(-100%); }
 }

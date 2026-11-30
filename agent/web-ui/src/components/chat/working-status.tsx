@@ -1,6 +1,7 @@
 import type { ChatStatus, UIMessage } from 'ai';
 
 import { useElapsedSeconds } from './use-elapsed';
+import { useSteadyValue } from './use-steady-value';
 import { loaderForTurn, WorkingLoader } from './working-loader';
 import { formatElapsed, turnCount, workingPhase } from './working-phase';
 
@@ -8,6 +9,9 @@ import './working-status.css';
 
 /* The waiting label changes every few seconds so long turns still feel alive. */
 const LABEL_SECONDS = 4;
+
+/* Each label stays readable for at least this long, however fast tools finish. */
+const LABEL_HOLD_MS = 1200;
 
 type WorkingStatusProps = { status: ChatStatus; messages: UIMessage[]; steering?: boolean };
 export function WorkingStatus({ status, messages, steering }: WorkingStatusProps) {
@@ -22,7 +26,9 @@ type WorkingIndicatorProps = { messages: UIMessage[] };
 function WorkingIndicator({ messages }: WorkingIndicatorProps) {
   const seconds = useElapsedSeconds();
 
-  const phase = workingPhase(messages, Math.floor(seconds / LABEL_SECONDS));
+  const latest = workingPhase(messages, Math.floor(seconds / LABEL_SECONDS));
+  const phase = useSteadyValue(latest, `${latest.kind}:${latest.label}`, LABEL_HOLD_MS);
+
   const elapsed = formatElapsed(seconds);
   const label = `${phase.label}…`;
 

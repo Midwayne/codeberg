@@ -1,6 +1,6 @@
 import { isCanvasDrawing } from '../../canvas/conversation';
 import { getToolName } from 'ai';
-import { Brain, Loader2, Wrench } from 'lucide-react';
+import { Brain, Wrench } from 'lucide-react';
 
 import { Response } from './response';
 import { ToolViewRouter } from './tool-views';
@@ -63,9 +63,9 @@ function ActivityGroup({ parts }: ActivityGroupProps) {
   });
   return (
     <Collapsible
-      icon={running ? <Loader2 className="size-3.5 animate-spin" /> : <Wrench className="size-3.5" />}
+      icon={<Wrench className="size-3.5" />}
       title={title}
-      badge={running ? <span>Running…</span> : undefined}
+      badge={running ? <span className="shrink-0">Running…</span> : undefined}
     >
       <div className="space-y-1">
         {parts.map((part, i) =>

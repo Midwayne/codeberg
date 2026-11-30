@@ -15,12 +15,22 @@ describe('working phase', () => {
     expect(toolLabel('custom_mcp_tool')).toBe('Using a tool');
   });
 
-  it('returns to waiting once a tool has finished', () => {
+  it('reviews the results once a tool has finished instead of rotating waiting labels', () => {
     const messages: UIMessage[] = [{ id: 'answer', role: 'assistant', parts: [
       { type: 'dynamic-tool', toolName: 'grep', toolCallId: 'search', state: 'output-available', input: {}, output: '' },
     ] }];
 
-    expect(workingPhase(messages, 0).kind).toBe('waiting');
+    expect(workingPhase(messages, 0)).toEqual({ kind: 'tool', label: 'Reviewing the results' });
+    expect(workingPhase(messages, 1)).toEqual({ kind: 'tool', label: 'Reviewing the results' });
+  });
+
+  it('keeps reviewing the results when the next step has opened but not yet produced a part', () => {
+    const messages: UIMessage[] = [{ id: 'answer', role: 'assistant', parts: [
+      { type: 'dynamic-tool', toolName: 'grep', toolCallId: 'search', state: 'output-available', input: {}, output: '' },
+      { type: 'step-start' },
+    ] }];
+
+    expect(workingPhase(messages, 0).label).toBe('Reviewing the results');
   });
 
   it('reads static tool part names', () => {

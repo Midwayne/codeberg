@@ -63,15 +63,29 @@ export function workingPhase(messages: UIMessage[], tick: number): WorkingPhase 
   const waiting: WorkingPhase = { kind: 'waiting', label: waitingLabel(turn, tick) };
   if (latest?.role !== 'assistant') return waiting;
 
-  const part = latest.parts.at(-1);
-  if (part && isToolUIPart(part) && part.state !== 'output-available' && part.state !== 'output-error') {
-    const name = part.type === 'dynamic-tool' ? part.toolName : part.type.slice('tool-'.length);
-    return { kind: 'tool', label: toolLabel(name) };
-  }
+  /* A new step opens with a bare marker before its first part; read past it. */
+  const part = latest.parts.filter((entry) => entry.type !== 'step-start').at(-1);
+  if (part && isToolUIPart(part)) return toolPhase(part);
 
   if (part?.type === 'reasoning' && part.state === 'streaming') return { kind: 'reasoning', label: 'Reasoning' };
 
   return waiting;
+}
+
+type ToolPart = Extract<UIMessage['parts'][number], { toolCallId: string }>;
+
+/*
+ * Between tool calls the model reads what came back. Naming that step keeps the label
+ * steady instead of flashing a random waiting phrase between each pair of tools.
+ */
+function toolPhase(part: ToolPart): WorkingPhase {
+  if (part.state === 'output-available' || part.state === 'output-error') {
+    return { kind: 'tool', label: 'Reviewing the results' };
+  }
+
+  const name = part.type === 'dynamic-tool' ? part.toolName : part.type.slice('tool-'.length);
+
+  return { kind: 'tool', label: toolLabel(name) };
 }
 
 /* Elapsed time stays hidden for quick turns, then reads like "12s" or "1m 05s". */
