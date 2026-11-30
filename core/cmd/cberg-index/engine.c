@@ -88,11 +88,16 @@ static void repo_close(cberg_repo *r) {
         return;
     }
     /* On a clean shutdown after bootstrap, refresh the baseline so the next start
-     * re-chunks nothing it doesn't have to. Skipped on early-open failures (not
-     * ready) to avoid overwriting good state with a half-built one. */
+     * re-chunks nothing it doesn't have to, and write only what changed since the
+     * last save. Skipped on early-open failures (not ready) to avoid overwriting
+     * good state with a half-built one. */
     if (r->ready) {
-        repo_refresh_manifest(r);
-        repo_save_state(r);
+        if (repo_refresh_manifest(r)) {
+            repo_save_manifest(r);
+        }
+        if (r->state_dirty) {
+            repo_save_tables(r);
+        }
     }
     if (r->index != NULL) {
         cberg_index_save(r->index);

@@ -76,8 +76,7 @@ static cberg_status repo_apply_watched(cberg_repo *r, const path_changes *change
          * refreshed on close. Re-resolve imports so new relative/module paths
          * become FILE edges without waiting for a cold restart. */
         repo_resolve_imports(r);
-        repo_save_chunk_table(r);
-        repo_save_graph(r);
+        repo_save_tables(r);
     }
 
     repo_publish_status(r);

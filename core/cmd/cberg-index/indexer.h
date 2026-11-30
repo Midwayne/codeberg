@@ -48,6 +48,7 @@ typedef struct cberg_repo {
 
     pthread_mutex_t mu;
     int ready;
+    int state_dirty; /* table or graph changed since their sidecars were saved; guarded by mu */
     atomic_size_t published_chunks; /* health snapshots never take mu */
     atomic_int published_ready;
     atomic_size_t progress_completed;

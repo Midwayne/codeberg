@@ -101,6 +101,7 @@ static int graph_rebuild_cb(const char *abs, const char *rel, void *v) {
     }
 
     if (frag != NULL) {
+        r->state_dirty = 1;
         st = cberg_graph_apply(r->graph, frag, repo_graph_key_resolver, r->table);
         if (st != CBERG_OK) {
             fprintf(stderr, "cberg-index[%s]: warning: graph rebuild failed for '%s': %s\n", r->key, rel, cberg_status_str(st));
@@ -160,10 +161,15 @@ static cberg_manifest *load_manifest(const cberg_repo *r) {
 
 /* Re-chunk what the diff added or modified and drop what it deleted. The
  * diff's paths borrow from the manifests it compared; both must outlive
- * this call. */
+ * this call. An empty diff leaves the restored state exactly as it was. */
 static cberg_status apply_manifest_diff(cberg_repo *r, const cberg_manifest_changes *diff) {
     size_t rechunk_n = diff->added_len + diff->modified_len;
     char **rechunk = NULL;
+
+    if (rechunk_n == 0 && diff->deleted_len == 0) {
+        fprintf(stderr, "cberg-index[%s]: warm restart: no changes since last run\n", r->key);
+        return CBERG_OK;
+    }
 
     if (rechunk_n > 0) {
         rechunk = malloc(rechunk_n * sizeof(*rechunk));
@@ -191,8 +197,9 @@ static cberg_status apply_manifest_diff(cberg_repo *r, const cberg_manifest_chan
 
 /* Diff the saved tree against a fresh rebuild (stat-only for unchanged
  * files) and re-chunk only what changed. On success *out_current is the
- * fresh tree, owned by the caller. */
-static cberg_status sync_since(cberg_repo *r, const cberg_manifest *saved, cberg_manifest **out_current) {
+ * fresh tree, owned by the caller, and *out_changed says whether any file
+ * was added, modified, or deleted. */
+static cberg_status sync_since(cberg_repo *r, const cberg_manifest *saved, cberg_manifest **out_current, int *out_changed) {
     cberg_manifest *current = NULL;
     cberg_status st = cberg_manifest_rebuild_ex(saved, r->root, &r->exclusions, &current);
     if (st != CBERG_OK) {
@@ -202,6 +209,7 @@ static cberg_status sync_since(cberg_repo *r, const cberg_manifest *saved, cberg
     cberg_manifest_changes diff = {0};
     st = cberg_manifest_diff(saved, current, &diff);
     if (st == CBERG_OK) {
+        *out_changed = diff.added_len + diff.modified_len + diff.deleted_len > 0;
         st = apply_manifest_diff(r, &diff);
         cberg_manifest_diff_free(&diff);
     }
@@ -212,6 +220,42 @@ static cberg_status sync_since(cberg_repo *r, const cberg_manifest *saved, cberg
     }
 
     *out_current = current;
+    return CBERG_OK;
+}
+
+/* Bring a restored table and graph up to date with the tree on disk. Takes
+ * ownership of saved. */
+static cberg_status sync_restored(cberg_repo *r, cberg_manifest *saved, int graph_restored) {
+    cberg_manifest *current = NULL;
+    int changed = 0;
+    cberg_status st = sync_since(r, saved, &current, &changed);
+    if (st != CBERG_OK) {
+        cberg_manifest_free(saved);
+        return st;
+    }
+
+    int baseline_moved = repo_manifest_changed(saved, current);
+    cberg_manifest_free(saved);
+    cberg_manifest_free(r->manifest);
+    r->manifest = current; /* the fresh tree becomes the new baseline */
+
+    /* Nothing changed: the restored graph already holds every resolved import,
+     * and the sidecars on disk are current. The import cache builds lazily on
+     * the first later change. */
+    if (!changed && graph_restored) {
+        if (baseline_moved) {
+            repo_save_manifest(r);
+        }
+        return CBERG_OK;
+    }
+
+    if (graph_restored) {
+        repo_resolve_imports(r);
+    } else {
+        rebuild_graph(r); /* the diff only re-parsed changed files; cover the rest */
+    }
+
+    repo_save_state(r);
     return CBERG_OK;
 }
 
@@ -240,24 +284,7 @@ static cberg_status bootstrap_warm(cberg_repo *r) {
         return st;
     }
 
-    cberg_manifest *current = NULL;
-    st = sync_since(r, saved, &current);
-    cberg_manifest_free(saved);
-    if (st != CBERG_OK) {
-        return st;
-    }
-
-    cberg_manifest_free(r->manifest);
-    r->manifest = current; /* the fresh tree becomes the new baseline */
-
-    if (graph_restored) {
-        repo_resolve_imports(r);
-    } else {
-        rebuild_graph(r); /* the diff only re-parsed changed files; cover the rest */
-    }
-
-    repo_save_state(r);
-    return CBERG_OK;
+    return sync_restored(r, saved, graph_restored);
 }
 
 /* Warm when prior state is on disk, cold otherwise. */

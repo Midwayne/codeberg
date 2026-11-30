@@ -59,12 +59,14 @@ void repo_publish_status(cberg_repo *r);
 
 /* ------------------------------------------------------------ persistence */
 
-/* Best-effort: failures are logged and leave the previous sidecar in place. */
-void repo_save_chunk_table(cberg_repo *r);
-void repo_save_graph(cberg_repo *r);
+/* Best-effort: failures are logged and leave the previous sidecar in place.
+ * Saving the chunk table and graph clears state_dirty only when both land. */
+void repo_save_tables(cberg_repo *r);
+void repo_save_manifest(cberg_repo *r);
 void repo_save_state(cberg_repo *r); /* chunk table + manifest + graph */
 
-void repo_refresh_manifest(cberg_repo *r);
+int repo_manifest_changed(const cberg_manifest *prev, const cberg_manifest *next);
+int repo_refresh_manifest(cberg_repo *r); /* nonzero when the baseline changed */
 void repo_resolve_imports(cberg_repo *r);
 
 /* nested_roots.c: a root leaves out other configured roots inside it. Link

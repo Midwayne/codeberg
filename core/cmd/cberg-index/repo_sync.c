@@ -49,6 +49,7 @@ cberg_status repo_sync_chunks(cberg_repo *r, chunk_batch *batch, cberg_changes *
     if (st != CBERG_OK) {
         return st;
     }
+    r->state_dirty = 1;
     apply_graph_fragments(r, batch);
     atomic_store(&r->published_chunks, cberg_chunk_table_len(r->table));
     if (out_ch != NULL) {
@@ -193,6 +194,7 @@ static void drop_graph_files(cberg_repo *r, char **paths, size_t paths_n) {
 
     for (size_t i = 0; i < paths_n; i++) {
         cberg_graph_remove_file(r->graph, paths[i]);
+        r->state_dirty = 1;
     }
 }
 
