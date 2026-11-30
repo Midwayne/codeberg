@@ -47,7 +47,7 @@ are in the git history.
 - The agent now decides how many subagents to start, up to 64 per request and 64 running at once in a chat (was 8).
 - Follow-up messages in long chats send only the new message instead of the whole conversation, so they start sooner over slow connections.
 - Long chats use far less server CPU on each step of an answer.
-- The bundled Node.js runtime is updated to 22.23.5, which includes security fixes.
+- The bundled Node.js runtime is updated to Node.js 26 (26.13.1 LTS).
 
 ### Fixed
 

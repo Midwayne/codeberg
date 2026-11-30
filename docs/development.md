@@ -12,7 +12,7 @@ running `make`; embedding runtimes and Python depend on the features you enable.
 |------------|-----|------------------|---------------------|
 | C toolchain + `make` | compile `libcodeberg` / `cberg-index` | `xcode-select --install` | `build-essential` |
 | **CMake** ≥ 3.20 | configure the C core | `brew install cmake` | `cmake` |
-| **Go** ≥ 1.22 | build the launcher and `codeberg-d` | `brew install go` | `golang-go` |
+| **Go** ≥ 1.27 | build the launcher and `codeberg-d` | `brew install go` | Install from [go.dev/dl](https://go.dev/dl/) (distribution `golang-go` packages are usually older) |
 | **Node** 22.13+ (22.x) or ≥ 24 + **npm** | build and run the TypeScript agent | `brew install node` | Install a supported Node version (distribution `nodejs` packages may be older) |
 | `git` | fetch the tree-sitter submodules | `brew install git` | `git` |
 | **ONNX Runtime** | Jina ONNX embeddings (optional) | `brew install onnxruntime` | [release tarball](https://github.com/microsoft/onnxruntime/releases) or `ONNXRUNTIME_ROOT` |
@@ -65,7 +65,7 @@ binary, and installs `python3-pip` automatically on apt hosts.
 
 ## Clone and run
 
-Install Git and Go 1.25+ first so you can clone the repository and build the
+Install Git and Go 1.27+ first so you can clone the repository and build the
 launcher:
 
 ```sh

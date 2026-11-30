@@ -6,7 +6,7 @@ repo="$(cd "$(dirname "$0")/.." && pwd)"
 dist="${1:-$repo/dist}"
 output="${2:-$repo/build/release}"
 version=$(tr -d '\n' < "$repo/VERSION")
-node_version=v22.23.5
+node_version=v26.13.1
 os=$(uname -s | tr '[:upper:]' '[:lower:]')
 case "$(uname -m)" in
     arm64|aarch64) arch=arm64 ;;

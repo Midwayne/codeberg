@@ -3,7 +3,7 @@
 Codeberg's release workflow builds macOS arm64, macOS x64, and Linux x64
 archives. Supported systems are macOS 14+ and glibc Linux (Ubuntu 22.04+).
 The C core is built on each target; the Go daemon and launcher, agent production
-modules, browser UI, database MCP server, Node 22, ripgrep, ONNX Runtime, and
+modules, browser UI, database MCP server, Node 26, ripgrep, ONNX Runtime, and
 non-system native dependencies are included. Models and Python are not bundled.
 Python embedding adapters need Python 3.10+ with venv/pip. Jina ONNX and
 `--no-vector` work without Python for embeddings.

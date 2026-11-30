@@ -186,12 +186,15 @@ at `~/.codeberg/index/codeberg.usearch.*`. An explicitly configured
 
 ### Dependencies (auto-installed)
 
-The build needs a C toolchain + `make`, **CMake**, **Go** ≥ 1.22, **Node** ≥ 22
+The build needs a C toolchain + `make`, **CMake**, **Go** ≥ 1.27, **Node** ≥ 22
 + npm, and `git`. **ONNX Runtime** is needed only for ONNX embeddings. Before
 building, the launcher checks each and installs the missing ones through the host
-package manager — **Homebrew** on macOS, **apt** on Linux (`onnxruntime` is not in
-apt; install a [release](https://github.com/microsoft/onnxruntime/releases) and
-set `ONNXRUNTIME_ROOT`). The core can build without ONNX, so a missing ONNX
+package manager — **Homebrew** on macOS, **apt** on Linux (apt's Go is usually
+too old, so install Go from [go.dev/dl](https://go.dev/dl/); an older Go works if
+it may fetch the required toolchain, i.e. `GOTOOLCHAIN` is not `local`.
+`onnxruntime` is not in apt; install a
+[release](https://github.com/microsoft/onnxruntime/releases) and set
+`ONNXRUNTIME_ROOT`). The core can build without ONNX, so a missing ONNX
 runtime only warns; the other build dependencies are required. ONNX checks are skipped when embeddings
 are disabled or the selected model uses another runtime. `codeberg doctor` lists
 what's present.

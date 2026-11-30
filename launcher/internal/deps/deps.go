@@ -41,8 +41,9 @@ func requirements(onnx bool) []requirement {
 		{label: "make", check: hasBin("make"), brewPkg: "", aptPkg: "build-essential",
 			note: "C toolchain — on macOS run: xcode-select --install"},
 		{label: "cmake", check: hasBin("cmake"), brewPkg: "cmake", aptPkg: "cmake"},
-		{label: "go", check: hasBin("go"), brewPkg: "go", aptPkg: "golang-go",
-			note: "Go >=1.22 — https://go.dev/dl/"},
+		// Distribution Go (apt's golang-go) is usually older than go.mod requires, so it is not installed from apt.
+		{label: "go", check: hasSupportedGo, brewPkg: "go",
+			note: "Go >=" + requiredGo + " — https://go.dev/dl/ (distribution packages are usually older)"},
 		{label: "node", check: hasSupportedNode, brewPkg: "node", aptPkg: "nodejs",
 			note: "Node.js 22 or newer with AbortSignal.any — https://nodejs.org/"},
 		{label: "npm", check: hasBin("npm"), brewPkg: "node", aptPkg: "npm",
