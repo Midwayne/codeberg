@@ -29,7 +29,7 @@ export function DetachedSubagentRun({ detached }: { detached: DetachedSubagents 
   return <SubagentRun name={detached.name} part={progressPart(detached.args, progress) as ToolView} badge={badge} />;
 }
 
-function useSubagentProgress(chatId: string, jobId: string): SubagentProgress | undefined {
+export function useSubagentProgress(chatId: string, jobId: string): SubagentProgress | undefined {
   const { fetch: api } = useProjectApi();
   const [progress, setProgress] = useState<SubagentProgress>();
 

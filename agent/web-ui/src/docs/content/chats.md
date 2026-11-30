@@ -110,6 +110,7 @@ Type `/` in the composer to list commands. Each applies to its own message only.
 
 ## Read answers
 
+- Tool calls, subagent runs, and reasoning fold into one line in the reply, such as **3 tool calls · 1 subagent run**. It shows **Running…** while work continues and **In background** while background subagents run. Select it to open the **Activity** panel beside the chat (over the chat on narrow screens); close it with **×**, **Esc**, or the same line.
 - Hover or focus a numbered citation for its path and lines; click to copy.
 - Scroll up to stop following new output; scroll to the bottom to resume.
 - Links in answers ask **Open external link?** first.

@@ -158,7 +158,7 @@ Each subagent starts from its own brief, runs at the same time as the others, an
 
 ### Watch subagents work
 
-Each call shows as a card with a row per subagent: **Queued**, **Running**, **Done**, **Stopped at its step limit**, or **Failed**. Running rows show the current step and tool. Select a row for its report, brief, tokens, and transcript path.
+Select the reply's activity line to open the **Activity** panel, where each call shows as a card with a row per subagent: **Queued**, **Running**, **Done**, **Stopped at its step limit**, or **Failed**. Running rows show the current step and tool. Select a row for its report, brief, tokens, and transcript path.
 
 ::: details How subagents behave
 | | |
@@ -178,7 +178,7 @@ Each subagent makes its own requests: eight tasks cost about eight small investi
 
 ### Sleep while subagents work
 
-For a long sweep, the agent can run `run_subagents` as a [background tool](#let-a-long-tool-work-while-the-agent-sleeps) and sleep on its job ID, waking when they finish. The card shows **In background** and keeps updating.
+For a long sweep, the agent can run `run_subagents` as a [background tool](#let-a-long-tool-work-while-the-agent-sleeps) and sleep on its job ID, waking when they finish. The reply's activity line shows **In background** until they finish, and the card in the **Activity** panel keeps updating.
 
 ### Turn subagents on or off
 

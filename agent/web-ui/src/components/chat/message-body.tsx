@@ -1,7 +1,8 @@
 import { isCanvasDrawing } from '../../canvas/conversation';
 import { getToolName } from 'ai';
-import { Brain, Wrench } from 'lucide-react';
+import { Brain } from 'lucide-react';
 
+import { ActivityChip, isToolPart } from './activity-chip';
 import { Response } from './response';
 import { ToolViewRouter } from './tool-views';
 import { Collapsible } from '../ui';
@@ -11,7 +12,6 @@ import { staysVisible } from '../../lib/background-subagents';
 import type {
   AttachmentProps,
   AnyPart,
-  ActivityGroupProps,
   ToolView,
   PartProps,
   ReasoningProps,
@@ -36,51 +36,11 @@ function Attachment({ file }: AttachmentProps) {
   );
 }
 
-function isToolPart(part: AnyPart): boolean {
-  return part.type === 'dynamic-tool' || part.type.startsWith('tool-');
-}
-
-/** Folded into the "N tool calls" group; canvas drawings, subagent runs, and sleeps stay visible. */
+/** Folded into the activity chip; canvas drawings and sleeps stay in the reply. */
 export function isActivityPart(part: AnyPart): boolean {
   if (part.type === 'reasoning') return true;
 
   return isToolPart(part) && !isCanvasDrawing(part as ToolView) && !staysVisible(getToolName(part as Parameters<typeof getToolName>[0]), part as ToolView);
-}
-
-function ActivityGroup({ parts }: ActivityGroupProps) {
-  const toolCount = parts.filter(isToolPart).length;
-  const reasoningCount = parts.length - toolCount;
-  const title = [
-    toolCount && `${toolCount} tool call${toolCount === 1 ? '' : 's'}`,
-    reasoningCount && `${reasoningCount} reasoning trace${reasoningCount === 1 ? '' : 's'}`,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-  const running = parts.some((part) => {
-    if (!isToolPart(part)) return false;
-    const state = (part as ToolView).state;
-    return state !== 'output-available' && state !== 'output-error';
-  });
-  return (
-    <Collapsible
-      icon={<Wrench className="size-3.5" />}
-      title={title}
-      badge={running ? <span className="shrink-0">Running…</span> : undefined}
-    >
-      <div className="space-y-1">
-        {parts.map((part, i) =>
-          isToolPart(part) ? (
-            <ToolViewRouter
-              key={'toolCallId' in part ? `tool:${String(part.toolCallId)}` : `tool:${i}`}
-              part={part as ToolView}
-            />
-          ) : (
-            <Part key={`reasoning:${i}`} part={part} />
-          ),
-        )}
-      </div>
-    </Collapsible>
-  );
 }
 
 export function Part({ part }: PartProps) {
@@ -107,11 +67,12 @@ function Reasoning({ text }: ReasoningProps) {
 
 type MessageBodyProps = Pick<Parameters<typeof Message>[0], 'message'> & {
   isUser: boolean;
+  activityKey: string;
   firstActivityIndex: number;
   activityParts: AnyPart[];
 };
 
-export function MessageBody({ isUser, message, firstActivityIndex, activityParts }: MessageBodyProps) {
+export function MessageBody({ isUser, message, activityKey, firstActivityIndex, activityParts }: MessageBodyProps) {
   return (
     <div
       className={cn(
@@ -132,7 +93,7 @@ export function MessageBody({ isUser, message, firstActivityIndex, activityParts
         message.parts.map((part, i) =>
           isActivityPart(part) ? (
             i === firstActivityIndex ? (
-              <ActivityGroup key="activity" parts={activityParts} />
+              <ActivityChip key="activity" parts={activityParts} activityKey={activityKey} />
             ) : null
           ) : (
             <Part key={i} part={part} />

@@ -12,6 +12,7 @@ import { useTurnQueue } from './use-turn-queue';
 import { WorkingStatus } from './working-status';
 import { QueuedFollowUps } from './queued-follow-ups';
 
+import { ChatActivityLayout } from './chat-activity-layout';
 import { MessageList } from './message-list';
 import { MessageRail } from './message-rail';
 import { PromptInput } from './prompt-input';
@@ -110,7 +111,7 @@ export function ChatView(state: ChatViewProps) {
   }, [ready, regenerate]);
 
   return (
-    <>
+    <ChatActivityLayout messages={state.messages}>
       <div className="relative flex min-h-0 flex-1 flex-col">
         <ChatCanvasActions messages={state.messages} sessionId={state.sessionId} />
         <div ref={state.scrollRef} className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
@@ -139,7 +140,7 @@ export function ChatView(state: ChatViewProps) {
 
       {/* Equal space below the composer centers a new chat's greeting and composer. */}
       {empty && <div aria-hidden="true" className="hidden flex-1 sm:block" />}
-    </>
+    </ChatActivityLayout>
   );
 }
 

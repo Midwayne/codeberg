@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { detachedSubagents, loadSubagentProgress, progressPart, settled, staysVisible, statusSubagents } from './background-subagents';
+import { detachedSubagents, isSubagentActivity, loadSubagentProgress, progressPart, settled, staysVisible, statusSubagents } from './background-subagents';
 
 const tasks = [{ description: 'Check checkout', prompt: 'p1' }, { description: 'Check billing', prompt: 'p2' }];
 
@@ -68,25 +68,27 @@ describe('statusSubagents', () => {
 });
 
 describe('staysVisible', () => {
-  it('keeps subagent runs, detached ones, and sleeps out of the folded tool group', () => {
+  it('keeps only sleeps in the reply; subagent runs fold with the other tools', () => {
     const detached = { type: 'tool-start_background_tool', state: 'output-available', input: { tool: 'run_subagents', args: { tasks } }, output: { id: 'j', chatId: 'c' } };
 
-    expect(staysVisible('run_subagents', { type: 'tool-run_subagents' })).toBe(true);
     expect(staysVisible('sleep_agent', { type: 'tool-sleep_agent', state: 'output-available' })).toBe(true);
-    expect(staysVisible('start_background_tool', detached)).toBe(true);
+    expect(staysVisible('sleep_agent', { type: 'tool-sleep_agent', state: 'output-error' })).toBe(false);
+    expect(staysVisible('run_subagents', { type: 'tool-run_subagents' })).toBe(false);
+    expect(staysVisible('start_background_tool', detached)).toBe(false);
   });
+});
 
-  it('folds a follow-up refused before any subagent ran', () => {
+describe('isSubagentActivity', () => {
+  it('counts foreground and detached runs but not a follow-up refused before any subagent ran', () => {
+    const detached = { type: 'tool-start_background_tool', state: 'output-available', input: { tool: 'run_subagents', args: { tasks } }, output: { id: 'j', chatId: 'c' } };
     const refused = { type: 'tool-message_subagent', state: 'output-error', errorText: 'Unknown subagent sa_x' };
     const stopped = { ...refused, output: { results: [{ agent_id: 'sa_x', status: 'failed' }] } };
 
-    expect(staysVisible('message_subagent', refused)).toBe(false);
-    expect(staysVisible('message_subagent', stopped)).toBe(true);
-  });
-
-  it('folds ordinary tools and refused sleeps', () => {
-    expect(staysVisible('grep', { type: 'tool-grep', state: 'output-available' })).toBe(false);
-    expect(staysVisible('sleep_agent', { type: 'tool-sleep_agent', state: 'output-error' })).toBe(false);
+    expect(isSubagentActivity('run_subagents', { type: 'tool-run_subagents' })).toBe(true);
+    expect(isSubagentActivity('start_background_tool', detached)).toBe(true);
+    expect(isSubagentActivity('message_subagent', stopped)).toBe(true);
+    expect(isSubagentActivity('message_subagent', refused)).toBe(false);
+    expect(isSubagentActivity('grep', { type: 'tool-grep', state: 'output-available' })).toBe(false);
   });
 });
 

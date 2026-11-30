@@ -2,6 +2,8 @@ import type { UIMessage } from 'ai';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 
+import { ActivityPanel } from './activity-panel';
+import { ActivitySelectionContext } from './activity-selection';
 import { Message } from './message';
 import { SubagentRun } from './subagent-run';
 
@@ -42,7 +44,7 @@ it('shows finished reports, with a single report open by default', () => {
   expect(html).toContain('/ctx/subagents/sa_1.json');
 });
 
-it('keeps subagent runs out of the collapsed tool-call group', () => {
+it('folds subagent runs into the activity chip and shows their live card in the side panel', () => {
   const message: UIMessage = { id: 'a1', role: 'assistant', parts: [
     { type: 'tool-grep', toolCallId: 'g', state: 'output-available', input: {}, output: [] },
     { type: 'tool-run_subagents', toolCallId: 's', state: 'input-available', input },
@@ -50,8 +52,28 @@ it('keeps subagent runs out of the collapsed tool-call group', () => {
 
   const html = renderToStaticMarkup(<Message message={message} />);
 
-  expect(html).toContain('1 tool call');
-  expect(html).toContain('Starting 2 subagents');
+  expect(html).toContain('1 tool call · 1 subagent run');
+  expect(html).toContain('· Running…');
+  expect(html).not.toContain('Starting 2 subagents');
+  expect(renderPanel('a1', [message])).toContain('Starting 2 subagents');
+});
+
+it('keeps the chip running while subagent progress streams, and marks a detached run as in the background', () => {
+  const streaming: UIMessage = { id: 'a4', role: 'assistant', parts: [
+    { type: 'tool-run_subagents', toolCallId: 's', state: 'output-available', preliminary: true, input, output: { results: [] } },
+  ] as never };
+  const detached: UIMessage = { id: 'a5', role: 'assistant', parts: [
+    { type: 'tool-start_background_tool', toolCallId: 'b', state: 'output-available',
+      input: { tool: 'run_subagents', args: input }, output: { id: 'job', chatId: 'chat' } },
+  ] as never };
+
+  expect(renderToStaticMarkup(<Message message={streaming} />)).toContain('1 subagent run</span><span class="shrink-0">· Running…');
+
+  const background = renderToStaticMarkup(<Message message={detached} />);
+
+  expect(background).toContain('1 subagent run');
+  expect(background).toContain('· In background');
+  expect(background).not.toContain('Running…');
 });
 
 it('shows a status check of background subagents as one folded line, not a second card', () => {
@@ -65,9 +87,11 @@ it('shows a status check of background subagents as one folded line, not a secon
   ] as never };
 
   const html = renderToStaticMarkup(<Message message={message} />);
+  const panel = renderPanel('a2', [message]);
 
   expect(html).toContain('1 tool call');
-  expect(html).toContain('Read reports from 2 background subagents');
+  expect(panel).toContain('Read reports from 2 background subagents');
+  expect(panel).not.toContain('checkout is fine');
   expect(html).not.toContain('checkout is fine');
   expect(html).not.toContain('2 subagents finished');
 });
@@ -83,3 +107,11 @@ it('folds a follow-up the agent sent to an unknown subagent with the other tool 
   expect(html).toContain('1 tool call');
   expect(html).not.toContain('Subagent follow-up');
 });
+
+function renderPanel(openKey: string, messages: UIMessage[]): string {
+  return renderToStaticMarkup(
+    <ActivitySelectionContext.Provider value={{ panelId: 'p', openKey, toggle: () => {}, close: () => {} }}>
+      <ActivityPanel messages={messages} />
+    </ActivitySelectionContext.Provider>,
+  );
+}

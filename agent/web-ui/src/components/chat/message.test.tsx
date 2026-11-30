@@ -72,7 +72,7 @@ describe('assistant activity group', () => {
     expect(html).not.toContain('Updating knowledge base');
     expect(renderToStaticMarkup(<Message message={message} conversationId="chat" learningEnabled={false} />)).not.toContain('Rate this answer');
   });
-  it('wraps reasoning and tools in one disclosure while keeping their individual disclosures', () => {
+  it('folds reasoning and tools into one chip where they ran, leaving their details for the side panel', () => {
     const message = {
       id: 'assistant-1',
       role: 'assistant',
@@ -81,36 +81,39 @@ describe('assistant activity group', () => {
         { type: 'reasoning', text: 'Thinking first' },
         { type: 'dynamic-tool', toolCallId: 'a', toolName: 'grep', state: 'output-available', input: { pattern: 'x' }, output: [] },
         { type: 'text', text: 'Last' },
-        { type: 'reasoning', text: 'Thinking again' },
-        { type: 'dynamic-tool', toolCallId: 'b', toolName: 'glob', state: 'output-available', input: { pattern: '*' }, output: [] },
+        { type: 'dynamic-tool', toolCallId: 'b', toolName: 'glob', state: 'input-available', input: { pattern: '*' } },
       ],
     } as UIMessage;
 
     const html = renderToStaticMarkup(<Message message={message} />);
-    expect(html).toContain('2 tool calls · 2 reasoning traces');
-    expect(html.match(/<details/g)).toHaveLength(5); // group + tools + reasoning panels
+
+    expect(html).toContain('2 tool calls · 1 reasoning trace');
+    expect(html).toContain('· Running…');
+    expect(html).toContain('aria-expanded="false"');
     expect(html.indexOf('First')).toBeLessThan(html.indexOf('2 tool calls'));
-    expect(html.indexOf('2 tool calls')).toBeLessThan(html.indexOf('Thinking first'));
-    expect(html.indexOf('Thinking first')).toBeLessThan(html.indexOf('0 grep match'));
-    expect(html.indexOf('0 grep match')).toBeLessThan(html.indexOf('Thinking again'));
-    expect(html.indexOf('Thinking again')).toBeLessThan(html.indexOf('0 glob results'));
-    expect(html.indexOf('0 glob results')).toBeLessThan(html.indexOf('Last'));
+    expect(html.indexOf('2 tool calls')).toBeLessThan(html.indexOf('Last'));
+
+    expect(html).not.toContain('Thinking first');
+    expect(html).not.toContain('0 grep match');
+    expect(html).not.toContain('<details');
   });
 
-  it('groups reasoning even when no tools were called', () => {
+  it('summarizes reasoning even when no tools were called', () => {
     const message = { id: 'thinking', role: 'assistant', parts: [
       { type: 'reasoning', text: 'Step one' },
       { type: 'reasoning', text: 'Step two' },
     ] } as UIMessage;
+
     const html = renderToStaticMarkup(<Message message={message} />);
+
     expect(html).toContain('2 reasoning traces');
-    expect(html.match(/<details/g)).toHaveLength(3);
+    expect(html).not.toContain('Running…');
   });
 
-  it('does not add an empty group to text-only or user messages', () => {
+  it('does not add an empty chip to text-only or user messages', () => {
     for (const role of ['assistant', 'user'] as const) {
       const message = { id: role, role, parts: [{ type: 'text', text: 'Hello' }] } as UIMessage;
-      expect(renderToStaticMarkup(<Message message={message} />)).not.toContain('<details');
+      expect(renderToStaticMarkup(<Message message={message} />)).not.toContain('aria-expanded');
     }
   });
 });

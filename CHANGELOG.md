@@ -25,7 +25,8 @@ are in the git history.
 
 ### Changed
 
-- The working indicator is calmer during tool calls: each status stays readable instead of flickering, the shine rests between passes, and the tool group no longer spins.
+- The working indicator is calmer during tool calls: each status stays readable instead of flickering, and the shine rests between passes.
+- Tool calls, subagent runs, and reasoning fold into one line per reply; select it to see them in a side panel.
 - The docs are shorter and easier to scan, with expandable details, tabs for choices such as providers, and a setup checklist on Getting started.
 - The docs now include step-through diagrams and interactive visualizations of how answers are built, how search ranks results, how chat context stays bounded, and how subagents work.
 - Skills are no longer read from `~/.cursor/skills` or from `.agents`, `.cursor`, and `.codeberg` skill folders inside repositories. `~/.agents/skills`, `~/.codeberg/skills`, and project skill storage are still read, in that order.

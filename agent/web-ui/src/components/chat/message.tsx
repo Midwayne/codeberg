@@ -61,6 +61,7 @@ export const Message = memo(function Message({
       {scheduled ? <ScheduledFollowUp message={message} /> : <MessageBody
         isUser={isUser}
         message={message}
+        activityKey={domId ?? message.id}
         firstActivityIndex={firstActivityIndex}
         activityParts={activityParts}
       />}
@@ -78,8 +79,6 @@ export const Message = memo(function Message({
 });
 
 export type AttachmentProps = { file: Extract<AnyPart, { type: 'file' }> };
-
-export type ActivityGroupProps = { parts: AnyPart[] };
 
 export type PartProps = { part: AnyPart };
 

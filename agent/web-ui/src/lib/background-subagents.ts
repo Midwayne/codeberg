@@ -94,14 +94,16 @@ function resultsOf(value: unknown): SubagentReport[] | undefined {
 }
 
 /**
- * Subagent runs (foreground or detached) and sleeps stay out of the folded
- * tool group. A status check folds: the detached card that started the job
- * already shows its live rows and reports, so they appear once.
+ * Sleeps stay in the reply: they mark a pause in the turn's timeline. Everything
+ * else, subagent runs included, folds into the activity chip and its side panel.
  */
 export function staysVisible(name: string, part: Part): boolean {
-  if (isSubagentTool(name)) return !isRejectedFollowUp(name, part);
+  return name === 'sleep_agent' && part.state !== 'output-error';
+}
 
-  if (name === 'sleep_agent') return part.state !== 'output-error';
+/** Subagent work: a foreground or detached run, or a follow-up to one. */
+export function isSubagentActivity(name: string, part: Part): boolean {
+  if (isSubagentTool(name)) return !isRejectedFollowUp(name, part);
 
   return Boolean(detachedSubagents(name, part));
 }
