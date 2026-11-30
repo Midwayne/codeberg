@@ -1,62 +1,55 @@
-Start with [Learning](/docs/learning) to capture candidates and approve **Test the agent** examples with independent ground truth.
+Start in [Learning](/docs/learning): approve examples with **Test the agent** and give them independent ground truth.
 
 ## Automatic evaluations
 
-Enable **Enable learning**, **Dataset capture**, and **Evaluations** in **Settings → Learning**. Configure the chat model, and optionally the **Evaluation judge**, in **Models**.
+1. In **Settings → Learning**, turn on **Enable learning**, **Dataset capture**, and **Evaluations**.
+2. In **Models**, set the chat model and, optionally, the **Evaluation judge**.
+3. Approve a test example. Codeberg evaluates it, and rescans at startup and every two minutes.
 
-Approving a test example queues an evaluation. Codeberg also scans on startup and every two minutes. Model changes queue new comparisons; matching completed runs are reused across scans and restarts.
-
-| Stage | Behavior |
+| Stage | Does |
 | --- | --- |
-| Retrieve | Search the current project's index for up to ten passages. |
-| Answer | Ask the selected chat model for a fresh answer. |
-| Judge | Score the output with the **Evaluation judge** model, which defaults to the chat model. Skipped when the judge is off. |
-| Record | Save metrics and task, commit, model, effort, and rubric provenance. |
-
-This read-only baseline excludes historical answers, reviewed references, history recall, and knowledge recall from answer generation. It does not run the full interactive agent or an RL environment. Commit mismatches are skipped; Codeberg does not restore repositories or isolate uncommitted edits.
-
-Inspect results:
+| Retrieve | Search the project index for up to ten passages |
+| Answer | Ask the chat model for a fresh answer |
+| Judge | Score it with the judge (skipped when off) |
+| Record | Save scores with task, commit, model, and rubric |
 
 ```sh
 codeberg learning eval-reports
 ```
 
-The project API also exposes `/api/learning/evaluations`. Statuses include completed, retrying, failed, superseded, and skipped. Feedback/model/repository changes invalidate in-flight comparisons; saved output and scores let retries reuse completed calls.
-
-One task runs at a time. Each model request is limited to **2,048 output tokens** and **two minutes**. Oversized judge evidence fails explicitly. Transient errors retry with backoff for at most five attempts.
-
-Turning off any required switch pauses new work; an in-flight request can finish. Automatic calls cost provider tokens and appear under learning usage. Calibrate judge scores against human review before using them as release gates.
+::: details How runs behave
+- This is a read-only baseline: no past answers, knowledge, or history recall, and not the full interactive agent.
+- Examples whose commit does not match are skipped; repositories are not restored.
+- Model changes queue new comparisons; matching finished runs are reused.
+- One task at a time; each request is capped at 2,048 output tokens and two minutes. Errors retry up to five times.
+- Statuses: completed, retrying, failed, superseded, skipped. The API is `/api/learning/evaluations`.
+- Calls cost tokens and appear under learning usage. Calibrate judge scores against human review before gating releases on them.
+:::
 
 ## Choose the judge
 
-The judge scores only the main agent's answers: the chat model's fresh answer, compared with the answer you reviewed. Subagent reports are never judged, and recorded answers never include them.
+The judge scores the chat model's fresh answer against the one you reviewed; subagent reports are never judged. By default it is the chat model grading itself, so results are marked `self_graded: true`. Choose a different model at least as capable under **Models → Evaluation judge** (terminal: `CODEBERG_JUDGE_MODEL`).
 
-The judge defaults to **Same as chat model**, so out of the box the chat model grades its own answers. Models tend to favor their own output, so the evaluation report marks those results `self_graded: true` (in `/api/learning/evaluations`), and **Models** shows a note. For a more independent check, choose a different model that is at least as capable as the chat model under **Models → Evaluation judge**. The learning model judges only if you choose it here. In the terminal, set `CODEBERG_JUDGE_MODEL=provider:model`.
-
-To skip model judging, turn **Evaluation judge** off in **Models**, or set `CODEBERG_JUDGE_USE=false` in the terminal. Evaluations still run the chat model's answer and score it with the checks that need no model: exact match against the reviewed `expected` value, and valid JSON when the example's `output_format` is `json`. An example with neither gets no score. To stop evaluations entirely, turn off **Evaluations** in **Settings → Learning**.
-
-Changing or turning off the judge queues new comparisons, like any model change. The judge's calls count as learning usage.
+Turn the judge off (terminal: `CODEBERG_JUDGE_USE=false`) to score with model-free checks only: exact match against `expected`, and valid JSON when `output_format` is `json`. Examples with neither get no score. Changing the judge queues new comparisons.
 
 ## Score retrieval runs
 
 ```sh
-codeberg learning metrics
-codeberg learning score runs.jsonl
+codeberg learning metrics             # past attempts vs. reviewed answers
+codeberg learning score runs.jsonl    # results from an external model or agent
 ```
 
-`metrics` scores historical attempts against reviewed oracles. `score` scores results submitted by an external model or agent. Reports cover retrieval recall, file/symbol hits, task success, tools, tokens, and latency. These commands score recorded runs rather than execute a model.
+Reports cover retrieval recall, file and symbol hits, success, tools, tokens, and latency. These score recorded runs; they do not run a model.
 
 ## Score candidate outputs
 
-Add an independent `expected` value to the reviewed oracle. For JSON, optionally add `"output_format":"json"`; for example:
+Give the reviewed example an independent `expected` value, optionally with `"output_format":"json"`:
 
 ```json
 {"expected":"3","output_format":"json"}
 ```
 
-Retrieval examples also need their file, repository, symbol, or dependency-path oracle. Solved ratings and recorded answers are not substituted for ground truth.
-
-Each line of `runs.jsonl` supplies an exported eval ID and candidate output. Model and actual retrieved context are optional:
+Then supply one line per candidate in `runs.jsonl` (`model` and `context` optional) and score it:
 
 ```json
 {"eval_id":"example-...","output":"3","model":"candidate-v1","context":["The function returns 3."]}
@@ -66,32 +59,28 @@ Each line of `runs.jsonl` supplies an exported eval ID and candidate output. Mod
 codeberg learning score-outputs runs.jsonl
 ```
 
-| Default metric | Checks |
+| Metric | Checks |
 | --- | --- |
-| `exact_match` | Literal equality, ignoring object key order. Strings and objects differ. |
-| `valid_json` | JSON syntax when requested by the oracle; not schema validation. |
+| `exact_match` | Literal equality, ignoring key order |
+| `valid_json` | JSON syntax only, not a schema |
 
-Neither metric judges the meaning of prose.
+Neither judges the meaning of prose. Retrieval examples also need their file, symbol, or path answer.
 
 ## Add a model judge
-
-Select a configured provider and model explicitly:
 
 ```sh
 codeberg learning score-outputs runs.jsonl --judge provider:model
 ```
 
-This sends the question, candidate output, and applicable reference/context to the provider and incurs costs.
+This sends the question, output, and reference or context to the provider, and costs tokens.
 
 | Metric | Compares |
 | --- | --- |
-| Factuality | Candidate claims against the reviewed expected answer. |
-| Faithfulness | Claims against context actually given to the candidate. Context support does not establish truth. |
+| Factuality | Claims against the reviewed expected answer |
+| Faithfulness | Claims against the context the candidate was given |
 
-Versioned rubrics return 0, 0.5, or 1 with a short explanation. Judge scores do not approve training data automatically.
+Rubrics return 0, 0.5, or 1 with a short reason. Judge scores never approve training data.
 
 ## Compare reports
 
-Keep the same task IDs and pinned candidate/judge models. Reports retain dataset revisions, commits, model labels, and rubric versions; scoring does not rerun candidates or restore repositories.
-
-Each metric has a mean and scored/skipped/error counts. Missing reference or context skips the affected check. Provider or malformed-response errors are separate and cause a nonzero CLI exit. Missing runs are listed and excluded from means; compare coverage as well as quality. Unknown or duplicate IDs are rejected.
+Keep task IDs and candidate and judge models fixed between reports. Each metric has a mean with scored, skipped, and error counts; compare coverage as well as quality. Missing runs are listed and left out of means. Provider errors exit nonzero; unknown or duplicate IDs are rejected.

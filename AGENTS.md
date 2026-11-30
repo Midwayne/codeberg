@@ -117,6 +117,11 @@ steps for setup, fenced examples for copyable input, and tables for choices or
 limits. Keep Getting started focused on the first successful question. Put
 detailed workflows in linked guides, avoid repeating reference material, and
 retain prerequisites, defaults, scope, costs, and recovery steps when shortening.
+Keep the main path visible and fold reference detail, limits, and edge cases into
+`::: details Title` blocks. Use `::: tabs` (with `== Label` panes) for alternatives
+such as providers, `::: checklist` for a multi-step setup path, and `::: cards` for
+"next" links. Close every block with `:::`; blocks do not nest and must not contain
+`##` headings (see `agent/web-ui/src/docs/blocks.ts`).
 
 Keep the two goals distinct: Knowledge accumulates useful codebase findings so
 the agent answers better as Codeberg is used more. Learning collects reviewed

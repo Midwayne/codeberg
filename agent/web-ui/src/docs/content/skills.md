@@ -1,24 +1,18 @@
-Skills give the agent reusable instructions for tasks such as API review or architecture explanations. [MCP servers](/docs/mcps) separately provide callable tools.
+Use skills for repeatable tasks such as API reviews or architecture walkthroughs. For callable tools, use [MCP servers](/docs/mcps).
 
 ## Write a skill
 
 1. Open **Settings → Skills**.
 2. Choose the current project or **All projects**.
-3. Enter a name, description, and instructions, then **Add skill**.
+3. Enter a name, a description of when to use it, and the instructions, then **Add skill**.
 
-A project skill is saved in Codeberg home's `projects/<id>/skills/`; an **All projects** skill in `~/.codeberg/skills/`. Names use letters, numbers, dashes, or underscores and must be unique in that scope. Describe when the skill should run, what to check, expected output, and boundaries.
+Good instructions say what to check, what to produce, and what to avoid. Names use letters, numbers, `-`, or `_` and must be unique in their scope.
 
 ## Import Markdown
 
-Choose **Choose skill files**, or drop files onto **Import skill files**. Review the preview, then **Import**.
+Choose **Choose skill files**, or drop files on **Import skill files**. Review the preview, then **Import**. Up to 20 UTF-8 `.md` files, 256 KB each; existing names are never overwritten.
 
-| Limit | Value |
-| --- | --- |
-| Files | Up to 20 UTF-8 `.md` files. |
-| Size | 256 KB per file. |
-| Existing names | Not overwritten. |
-
-A reusable `SKILL.md` needs YAML frontmatter:
+A `SKILL.md` needs frontmatter:
 
 ```md
 ---
@@ -32,26 +26,24 @@ Check request validation, status codes, compatibility, and tests.
 Explain each issue's concrete impact and cite the source.
 ```
 
-Other filenames can supply a derived name in the preview. Invalid files show individual errors; failed files remain available for review or retry after partial success.
+Other filenames get a derived name in the preview. Failed files stay listed so you can fix and retry them.
 
 ## Discovery and scope
 
-Skills are read from these folders; a later one overrides a skill of the same name in an earlier one:
+Read in this order; a later folder overrides the same name:
 
 1. `~/.agents/skills`
-2. `~/.codeberg/skills` (Codeberg home's `skills/`)
-3. The selected project's `projects/<id>/skills/` in Codeberg home
+2. `~/.codeberg/skills` (**All projects**)
+3. The project's `projects/<id>/skills/` in Codeberg home
 
-No other folder is searched: not `~/.cursor/skills`, and not `.agents`, `.cursor`, or `.codeberg` folders inside a repository.
-
-Each folder accepts Markdown files or directories containing `SKILL.md`. Inspect effective skills and scopes in Settings. Changes apply to the next chat turn; active streams retain their current context.
+No other folder is read: not `~/.cursor/skills`, and not `.agents`, `.cursor`, or `.codeberg` folders inside repositories. Each folder takes Markdown files or directories with a `SKILL.md`. Changes apply on the next turn.
 
 ## Use a skill
 
-Mention its name or describe a task matching its trigger:
+Name it, or describe a task that matches its description:
 
 ```text
 Use review-api-change to review this endpoint.
 ```
 
-The agent sees the catalog and reads relevant instructions. Skills do not install executables or connect providers/services; configure those separately.
+Skills only add instructions; they do not install programs or connect services.

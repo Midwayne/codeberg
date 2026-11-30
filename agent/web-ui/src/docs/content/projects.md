@@ -1,82 +1,71 @@
+A project is a directory, such as one team's folder, holding one or more repositories.
+
 ## Add a project
 
-A project is a directory, such as one team's folder. It can hold one repository or several.
-
-1. Run `codeberg`, then choose **Add project**.
-2. Select an existing directory on the Codeberg host with **Choose folder**, or enter an absolute path. On Linux, the picker needs `zenity` or `kdialog` and a desktop session; manual entry works without them.
-3. Choose **Add project**. Codeberg finds the repositories inside the directory and indexes each one on its own; there is nothing to configure.
+1. Choose **Add project**.
+2. Pick a directory with **Choose folder**, or type an absolute path.
+3. Choose **Add project**. Codeberg finds the repositories inside and indexes each one; nothing to configure.
 
 ```text
-team-a/            project directory: README, docs, and other loose files
+team-a/            project directory: README, docs, loose files
 ├── api/           repository (.git)
 ├── storage/       repository (go.mod)
 └── docs/          part of team-a
 ```
 
+On Linux, the folder picker needs `zenity` or `kdialog` and a desktop; typing a path always works.
+
 ## Repositories in a project
 
-Codeberg indexes each repository on its own, so imports resolve inside each one and traces can follow calls from one repository into another. Files outside any repository stay searchable under the project directory. Each file is indexed once, under the innermost folder that holds it.
+A folder up to three levels deep becomes a repository when it has `.git` or a build manifest (`go.mod`, `package.json`, `Cargo.toml`, `pyproject.toml`, `setup.py`, `pom.xml`, `build.gradle`, `Gemfile`, `CMakeLists.txt`). Files outside any repository are still searchable.
 
-| A folder becomes a repository when it has | Examples |
-| --- | --- |
-| Version control | `.git` |
-| A build manifest | `go.mod`, `package.json`, `Cargo.toml`, `pyproject.toml`, `setup.py`, `pom.xml`, `build.gradle`, `Gemfile`, `CMakeLists.txt` |
+Repositories in one project share a graph, so traces can follow calls from one into another. See [Cross-repo graph](/docs/indexing#follow-dependencies-across-repositories).
 
-Codeberg looks up to three folders deep and does not split a repository it has found, so a monorepo's own packages stay together. Hidden folders and dependency folders such as `node_modules` are skipped. A directory that is itself a repository is indexed as one.
+::: details How discovery works
+- Each file is indexed once, under its innermost repository. A found repository is never split, so monorepo packages stay together.
+- Hidden folders and dependency folders such as `node_modules` are skipped.
+- Discovery reruns at each start: new clones appear and removed ones drop after a restart.
+- **Settings → Projects** lists the repositories found.
+- Each repository's MCP servers load with the project's. Repository skill folders are not read; see [Skills](/docs/skills).
+- The agent learns the repository keys when it starts; ones added later it finds with the `repos` tool.
+:::
 
-Codeberg looks again each time it starts, so a repository cloned into the directory is picked up after the next restart, and a removed one is dropped. Projects added before Codeberg found repositories are split the same way on their next start; their repositories are indexed once, and chats and knowledge stay with the project. **Settings → Projects** lists the project directory and the repositories found.
-
-Each repository's MCP servers are loaded alongside the project directory's. Skills come from `~/.agents/skills`, `~/.codeberg/skills`, and the project's own skill storage; repository skill folders are not read.
-
-Each directory belongs to one project. Adding a directory that is already a project opens that project instead of creating a second one. Directories inside another project's directory can be their own projects; each project keeps its own index, chats, and knowledge.
-
-Projects return on later launches. With no projects, the daemon stays idle and the app shows **Add a project to get started**. Codeberg's own directory is not automatically added.
-
-For an explicit startup project:
+::: details Startup projects and overlaps
+Name a startup project from the terminal:
 
 ```sh
 codeberg /absolute/project-dir
-# Or: codeberg --root /absolute/project-dir
 ```
 
-A startup project indexes exactly the directories you name, without looking for repositories inside. To have Codeberg find them, add the directory with **Add project** instead.
+It indexes exactly what you name, without looking for repositories inside. Each directory belongs to one project; adding it again opens the existing one. A directory inside another project can be its own project. Codeberg's own directory is never added automatically.
+:::
 
 ## Switch projects
 
-Use the sidebar's project selector; open the sidebar on phones. Selection belongs to the current tab and its `?project=` URL, so different tabs can use different projects.
-
-Responses and queued follow-ups keep running in their original chats when you switch. Returning restores the selected chat and progress. See [Chats](/docs/chats).
+Use the project selector in the sidebar. Each tab keeps its own project (`?project=` in the URL). Running responses keep going in their chats while you switch. See [Chats](/docs/chats).
 
 ## Scope and identity
 
-| Project-specific | Shared |
+| Per project | Shared |
 | --- | --- |
-| Source roots, watcher, indexes | Provider credentials and model choices |
+| Source roots, index, watcher | Provider keys and model choices |
 | Chats, branches, feedback | Global MCP servers and skills |
-| Knowledge, learning history, datasets | Usage accounting |
-| Project MCP servers, skills, database spec | Appearance within the same browser |
+| Knowledge, learning, datasets | Usage |
+| Project MCP servers, skills, database spec | Appearance (per browser) |
 
-IDs follow the canonical source path. Symlinks to the same directory share a project. Renaming its display label keeps history; moving the directory changes its identity. Do not merge histories by moving catalog files.
-
-Older multi-repository startup configurations remain one **Existing workspace**, preserving their repository keys and combined search.
-
-Repositories in the same project share one graph: structural search and references inspect all of them, and import-backed edges can cross between them. Repository keys distinguish identical file paths and symbol IDs. The agent's instructions list the project's repository keys, read when the agent starts for a model. When you add a repository later, the agent finds it with the `repos` tool. Separate projects stay isolated. See [Cross-repo graph setup and limits](/docs/indexing#follow-dependencies-across-repositories).
+A project's ID follows its real path: symlinks share a project, renaming the label keeps history, moving the directory makes a new project. Older multi-repository setups stay as one **Existing workspace**.
 
 ## Inspect or rename
 
-Open **Settings → Projects** to see the project directory, its repositories, IDs, config directories, and current selection. Use the copy controls to locate files.
-
-Choose **Rename**, edit the label, then **Save name**. **Cancel** keeps the original label.
+**Settings → Projects** shows each project's directory, repositories, IDs, and config folders, with copy buttons. Choose **Rename**, edit, then **Save name**.
 
 ## Delete a project
 
-Choose **Settings → Projects → Delete project**.
+**Settings → Projects → Delete project**, then pick:
 
-| Option | Result when the same directory is added again |
+| Option | If you add the directory again |
 | --- | --- |
-| **Delete indexed files only** | Reuses retained chats, history, knowledge, and configuration; rebuilds search indexes. |
-| **Delete entire history, including knowledge** | Starts fresh; saved project data is permanently removed. |
+| **Delete indexed files only** | Chats, knowledge, and config return; search is rebuilt. |
+| **Delete entire history, including knowledge** | Starts fresh; saved data is gone for good. |
 
-Both remove the catalog entry and leave source files on disk. Wait for active requests and background learning before deleting; retry a busy error afterward.
-
-Deleting the current project selects another. Deleting the last returns to **Add project**, including after restart with the same optional directory argument. See [Data and maintenance](/docs/storage) before cleanup.
+Both leave source files untouched. Deleting the current project selects another; deleting the last one returns to **Add project**. Wait for running chats and learning to finish, or retry after a busy error. See [Data and maintenance](/docs/storage).

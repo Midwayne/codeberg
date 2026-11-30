@@ -10,6 +10,7 @@ import { DocsSearchTrigger } from './search-trigger';
 import { DocsSearchDialog } from './search-dialog';
 import './styles.css';
 import './motion.css';
+import './blocks.css';
 
 type DocsPageProps = {
   path?: string;

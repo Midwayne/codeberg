@@ -69,6 +69,7 @@ function sections(markdown: string): SearchSection[] {
 
 function plainText(markdown: string) {
   return markdown.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/^::: \w+ ?|^:::$|^== /gm, '')
     .replace(/^```.*$/gm, '').replace(/^[#>|-]+\s*/gm, '')
     .replace(/[`*]/g, '').replace(/\s+/g, ' ').trim();
 }

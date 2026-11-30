@@ -1,14 +1,14 @@
-MCP servers connect the agent to external tools, such as issue trackers or databases. Built-in source tools work without MCP.
+Add servers for issue trackers, databases, and other services. Built-in source tools work without them.
 
 ## Add a server
 
 1. Open **Settings → MCP servers**.
 2. Choose the current project or **All projects**.
-3. Enter a unique name and one server configuration object.
-4. Choose **Add MCP server**; use it on the next chat turn.
+3. Enter a unique name and the server's configuration.
+4. Choose **Add MCP server**. It is available on the next chat turn.
 
-For an HTTP server, replace the endpoint:
-
+::: tabs
+== HTTP server
 ```json
 {
   "url": "https://your-service.example/mcp",
@@ -17,8 +17,8 @@ For an HTTP server, replace the endpoint:
   }
 }
 ```
-
-For a local process, install the executable separately:
+== Local process
+Install the executable first:
 
 ```json
 {
@@ -27,13 +27,14 @@ For a local process, install the executable separately:
 }
 ```
 
-Local processes connect with the standard MCP `initialize` handshake and have 15 seconds to start, so slower launchers such as `uvx` or `npx` work. Remote HTTP and SSE servers can also negotiate newer MCP protocol versions.
+Processes get 15 seconds to start, so `uvx` and `npx` launchers work.
+:::
 
-A saved entry does not confirm the server is reachable. MCP tools may change external data; check capabilities and state the intended actions in your request.
+Saving does not prove the server is reachable; check Settings warnings. MCP tools can change outside data, so say what actions you allow.
 
 ## Configure a file
 
-Global `~/.codeberg/mcp.json` wraps named servers in `mcpServers`:
+`~/.codeberg/mcp.json` holds shared servers under `mcpServers`:
 
 ```json
 {
@@ -47,61 +48,60 @@ Global `~/.codeberg/mcp.json` wraps named servers in `mcpServers`:
 }
 ```
 
-Discovery order, lowest priority first:
-
-1. Global `mcp.json`.
-2. `.cursor/mcp.json`, then `.codeberg/mcp.json`, in the project directory and each of its repositories.
-3. Extra files in `CODEBERG_MCP_CONFIG`.
-4. Selected project's stored configuration.
-
-Later definitions replace matching names. `servers` is also accepted; `mcpServers` wins collisions within a file.
-
-To reuse another file:
-
-```sh
-codeberg config set CODEBERG_MCP_CONFIG=~/.cursor/mcp.json
-```
-
-| Placeholder | Resolves to |
+| Placeholder | Becomes |
 | --- | --- |
-| `${env:NAME}`, `${NAME}` | Process environment value. |
-| `${workspaceFolder}` | Selected project directory. |
-| `${userHome}` | User home directory. |
+| `${env:NAME}`, `${NAME}` | Environment value |
+| `${workspaceFolder}` | Selected project directory |
+| `${userHome}` | Your home directory |
 
-Export extension secrets before launching; arbitrary secret names in launcher config are not forwarded. Restart after environment changes.
+Export secrets before launching; secret names saved in Codeberg config are not forwarded. Reuse another file with `codeberg config set CODEBERG_MCP_CONFIG=~/.cursor/mcp.json`.
+
+::: details Discovery order
+Lowest priority first; later definitions replace the same name:
+
+1. Global `mcp.json`
+2. `.cursor/mcp.json`, then `.codeberg/mcp.json`, in the project directory and each repository
+3. Files in `CODEBERG_MCP_CONFIG`
+4. The project's stored configuration
+
+`servers` is accepted too; `mcpServers` wins within a file.
+:::
 
 ## Tool loading
 
-The agent sees server catalogs and loads relevant tools through `load_mcp_tools`. Names use `mcp_<server>_<tool>` and cannot replace built-ins.
+The agent sees each server's catalog and loads what it needs with `load_mcp_tools`. Tools are named `mcp_<server>_<tool>` and never replace built-ins. With the [script playground](/docs/tools#optional-script-playground) on, scripts can call loaded read-only tools.
 
-With the [script playground](/docs/tools#optional-script-playground) on, `run_script` can also call loaded MCP tools that the server marks read-only, or every loaded tool from servers listed in `CODEBERG_SCRIPT_MCP`.
-
-For handshake or credential failures, inspect Settings warnings and project logs. Set `CODEBERG_MCP_USE=false` to disable file-configured servers.
+For handshake or key failures, check Settings warnings and project logs. `CODEBERG_MCP_USE=false` turns off file-configured servers.
 
 ## Database MCP
 
-The built-in server supports MongoDB, PostgreSQL, and Redis. It needs its binary, a connection spec, and `CODEBERG_DBMCP_USE=true`. Source installs can run `make build-dbmcp`.
+The built-in server supports MongoDB, PostgreSQL, and Redis.
 
-Create `spec.yml` or `spec.yaml` in the project's config directory shown in Settings. For example:
+1. Get the binary (source installs: `make build-dbmcp`).
+2. Create `spec.yml` in the project's config directory shown in Settings:
 
-```yaml
-connections:
-  - name: app
-    type: postgres
-    uri: ${POSTGRES_URI}
-    access: read_only
-```
+   ```yaml
+   connections:
+     - name: app
+       type: postgres
+       uri: ${POSTGRES_URI}
+       access: read_only
+   ```
 
-Export the credential, choose the intended access level, and restart. `CODEBERG_DBMCP_BIN` overrides the executable; legacy workspaces may retain `CODEBERG_DBMCP_SPEC` paths.
+3. Export the credential, set `CODEBERG_DBMCP_USE=true`, and restart.
 
-Database MCP is independent of `CODEBERG_MCP_USE`. A configured server named `databases` replaces the built-in command.
+Before querying, the agent finds the matching statement and its call site in your code. It shows any new query it writes, explains what it reads or changes, and runs it only after you agree.
 
-When a database server is connected, the agent finds the matching statement and its call site in your indexed code before it queries the live database. If you ask it to write a new query, it shows the query, explains what it reads or changes, and runs it only after you agree. A statement or connection you give explicitly is followed as written.
-
-These rules apply to the built-in server and to any connected server whose name or tool names mention a database, such as `postgres`, `mysql`, `sql`, `mongo`, or `redis`. Name a custom database server that way so the agent follows them. Custom `instructions` in `models.yml` replace these rules too.
+::: details Overrides and custom database servers
+- `CODEBERG_DBMCP_BIN` overrides the binary; older workspaces may keep `CODEBERG_DBMCP_SPEC` paths.
+- The database server ignores `CODEBERG_MCP_USE`. A server you configure named `databases` replaces the built-in one.
+- The query rules also apply to any server whose name or tools mention `postgres`, `mysql`, `sql`, `mongo`, or `redis`, so name custom database servers that way.
+- A statement or connection you give explicitly is used as written.
+- Custom `instructions` in `models.yml` replace these rules.
+:::
 
 ## Long-running calls
 
-The agent can use [background tools and sleep](/docs/tools#let-a-long-tool-work-while-the-agent-sleeps) to start a call once and choose when to check its result. Calls keep their MCP connection after the turn ends; they still depend on Codeberg, the MCP process and any service timeouts.
+The agent can [start a call in the background and sleep](/docs/tools#let-a-long-tool-work-while-the-agent-sleeps), checking back later. If a server returns its own job handle, the agent saves it, sleeps, and calls that server's status tool; use the server's cancel tool to stop the job.
 
-If a server already returns a native job handle, the agent can save it in a continuation prompt, sleep, then call that server's status tool. Use its native cancellation tool for the external job. Restarting Codeberg or editing MCP settings can restart a server; in-memory jobs may disappear. Codeberg marks unfinished detached invocations interrupted rather than replaying uncertain actions.
+Restarting Codeberg or editing MCP settings can restart a server and lose its in-memory jobs. Unfinished background calls are marked interrupted, never replayed.

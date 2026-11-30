@@ -109,6 +109,12 @@
 .docs-prose td code,
 .docs-prose th code {
   font-size: 0.875rem;
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+
+.docs-prose [data-streamdown='table-wrapper'] {
+  overflow-x: auto;
 }
 
 .docs-prose [data-streamdown='code-block'] {

@@ -1,52 +1,44 @@
-Post-training adapts existing embedding models or LLMs using task-specific data. Reinforcement learning (RL) uses tasks and rewards. Records and settings belong to the selected project.
+You review every example before it is used. Data and settings belong to the selected project. To make answers better without training, see [Knowledge](/docs/knowledge).
 
-[Knowledge](/docs/knowledge) has a separate goal: saving codebase findings that improve future answers.
+> **Codeberg collects, reviews, exports, and evaluates data.** Training jobs and RL runners run outside the app.
 
 ## What you can collect
 
-| Data | Intended use |
+| Data | For |
 | --- | --- |
-| Query, relevant chunks, reviewed hard negatives | Embedding or reranker training. |
-| Solved answers and successful tool trajectories | Supervised LLM post-training. |
-| Chosen/rejected answers to the same question | Preference tuning. |
-| Tasks, commits, tool observations, verifiable outcomes | RL environment construction. |
+| Query, relevant chunks, reviewed hard negatives | Embedding or reranker training |
+| Solved answers and tool trajectories | Supervised LLM post-training |
+| Chosen vs. rejected answers to one question | Preference tuning |
+| Tasks, commits, observations, verifiable outcomes | Reinforcement learning (RL) environments |
 
-A **hard negative** is a plausible retrieval result reviewed as irrelevant. An uncited file is not automatically a negative.
-
-Recorded attempts can include ordered tools and observations, source evidence, commits, and model/token/timing metadata. Private model reasoning is excluded. A commit identifies the source version; it does not package a runnable environment.
-
-> **Codeberg collects, reviews, exports, and evaluates data.** Model weight updates, training jobs, and executable RL runners run outside the app.
+A **hard negative** is a plausible search result reviewed as irrelevant; an uncited file is not one automatically. Records include tools, observations, evidence, commits, and model and timing metadata, but never private model reasoning.
 
 ## Enable collection
 
-Open **Settings → Learning** for the project.
+In **Settings → Learning** for the project:
 
-| Control | Purpose |
+| Switch | Does |
 | --- | --- |
+| **Enable learning** | Master switch for learning, knowledge, and notes. |
 | **Record chats and feedback** | Save interaction history. |
-| **Dataset capture** | Derive candidates; choose example types separately. |
-| **Training review** | Enable training approvals. |
-| **Evaluations** | Enable held-out approvals and automatic evaluation runs. |
-| **Enable learning** | Master switch for history, datasets, knowledge, and work-style notes. |
+| **Dataset capture** | Derive candidates; pick example types separately. |
+| **Training review** | Allow training approvals. |
+| **Evaluations** | Allow held-out approvals and automatic evaluations. |
 
-Knowledge and **Learn how you work** have separate switches on this page; see [Memory settings](/docs/knowledge#memory-settings). Both can be used without training-data collection. The master switch pauses all these workflows while preserving data and choices; an in-flight model request may finish.
+Knowledge has its own [switches](/docs/knowledge#memory-settings) and works without collecting training data.
 
 ## Review examples
 
-Open **Training** in the header when training review is enabled.
+With training review on, open **Training** in the header:
 
-| Decision | Meaning |
+| Choice | Means |
 | --- | --- |
-| **Teach the agent** | Approve training data. No fine-tuning request is sent. |
-| **Test the agent** | Reserve a held-out example for evaluation; may queue model calls when evaluations are enabled. |
+| **Teach the agent** | Approve as training data. Nothing is trained. |
+| **Test the agent** | Hold out for evaluation; may queue model calls. |
 
-Evaluation needs independent ground truth: expected files, symbols, a dependency path, a reproducible test, or a reviewed answer. An answer's own citations are proposed evidence, not proof.
-
-Codeberg checks related question and evidence-file families when separating training from evaluation. Keep evaluation families held out. Changed feedback can invalidate approval; review the current revision before exporting again.
+Evaluations need independent ground truth: expected files, symbols, a dependency path, a test, or a reviewed answer. An answer's own citations are not proof. Codeberg keeps related questions on the same side of the train/test split. Changed feedback can undo an approval, so review again before re-exporting.
 
 ## Export data
-
-Commands write local JSONL and print their paths:
 
 ```sh
 codeberg learning export --type query-positive-negative
@@ -55,37 +47,35 @@ codeberg learning export --type preference
 codeberg learning export --type eval
 ```
 
-The CLI uses the saved default project unless internal keyed roots are supplied. A browser tab's project selection does not change that default. Training exports need current approvals and can be empty before review.
+Each writes local JSONL and prints its path. The CLI uses the saved default project, not a browser tab's selection. Exports can be empty before review.
 
-| Type | Output |
+::: details Export types
+| Type | Contains |
 | --- | --- |
-| `embedding`, `query-positive-negative` | Retrieval examples; the latter includes query, positive source, and reviewed negative source. |
-| `openai-chat` | Approved solved standalone user/assistant pairs. Full trajectories stay in source records. |
-| `preference` | Chosen/rejected pairs for the exact same question and interaction. |
-| `eval` | Current held-out examples and reviewed oracles. |
-| `knowledge` | Versioned knowledge artifacts for offline review or indexing. |
+| `embedding`, `query-positive-negative` | Retrieval examples; the latter adds a reviewed negative |
+| `openai-chat` | Approved solved user/assistant pairs |
+| `preference` | Chosen/rejected pairs for the same question |
+| `eval` | Held-out examples with their reviewed answers |
+| `knowledge` | Versioned knowledge for offline review |
 
-For automatic evaluations and external model comparisons, see [Evaluations](/docs/evaluations).
+For automatic evaluations and comparing models, see [Evaluations](/docs/evaluations).
+:::
 
 ## Build an RL environment
 
-Codeberg derives RLVR candidates (reinforcement learning with verifiable rewards): tasks, provenance, tools, successful trajectories, and proposed verifiers/rewards. Verifiers require review; recorded test output alone does not establish that a check can be rerun.
+Codeberg derives candidates for RL with verifiable rewards: tasks, provenance, tools, successful runs, and proposed rewards. Proposed checks need review; recorded test output does not prove a check can rerun. There is no `--type rlvr` export or built-in trainer; candidates are in training review and the local records.
 
-An external runner still needs:
-
-| Piece | Required work |
+::: details What an external runner still needs
+| Piece | Work |
 | --- | --- |
-| Reset | Restore the pinned commit, dependencies, fixtures, indexes, and per-episode state. |
-| Actions | Define tools, observations, permissions, and resource limits. |
-| Reward | Validate an independent oracle or tests; define success and investigation costs. |
-| Evaluation | Set episode budgets and keep task families held out. |
+| Reset | Restore the pinned commit, dependencies, fixtures, indexes, per-episode state |
+| Actions | Tools, observations, permissions, limits |
+| Reward | A validated independent check; success and cost rules |
+| Evaluation | Episode budgets and held-out task families |
 
-For a route-tracing task, an oracle might specify the required files, symbols, and dependency path at a pinned commit. A runner checks the answer's evidence and records cost.
-
-There is no dedicated `--type rlvr` export or built-in RL trainer. Candidates and payloads are available in training review and local dataset records.
+For a route-tracing task, the check might list the required files, symbols, and path at a pinned commit.
+:::
 
 ## Costs and cleanup
 
-Recording history and deriving candidates use no model calls. Training approval starts no training. Automatic evaluations use the chat model and the evaluation judge and appear under learning usage; external training has its own compute costs.
-
-To disable the subsystem, save `CODEBERG_LEARNING_USE=false` and restart. Existing data remains. Index-only deletion retains it; full project-history deletion removes learning and knowledge. See [Data and maintenance](/docs/storage).
+Recording and deriving candidates make no model calls, and approval starts no training. Automatic evaluations use the chat model and judge, shown under learning usage. `CODEBERG_LEARNING_USE=false` turns the subsystem off after a restart and keeps data. Deleting only indexes keeps it; deleting full project history removes it. See [Data and maintenance](/docs/storage).

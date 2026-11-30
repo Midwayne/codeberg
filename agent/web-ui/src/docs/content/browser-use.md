@@ -1,18 +1,18 @@
-Browser Use returns text and visited URLs to the same Codeberg chat.
+Results come back to your chat as text and visited URLs.
 
 ## Set up
 
-1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and Chrome or Chromium **on the Codeberg host**.
+1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and Chrome or Chromium on the machine running Codeberg.
 2. Declare `inputs: [text, vision]` for the browser model in [models.yml](/docs/models#add-a-model-catalog).
-3. Enable **Settings → Tools → Browser Use**, then send a new turn.
+3. Turn on **Settings → Tools → Browser Use** and send a new message:
 
 ```text
 Open https://example.com and report the page title.
 ```
 
-The switch defaults off and starts no worker by itself. First use installs pinned `browser-use` 0.13.11. It needs network access and writable cache/temp directories. Python **>=3.11 and <4.0** is supported; uv downloads an interpreter only if none is compatible. Browser Use may download Chromium if no browser is found.
+First use installs `browser-use` 0.13.11, which needs network access and writable cache folders. uv fetches Python 3.11+ only if none is installed; Browser Use may download Chromium.
 
-On Linux, a visible browser requires a desktop session and system libraries. For a host without a desktop:
+On Linux without a desktop, run headless:
 
 ```sh
 CODEBERG_BROWSER_HEADLESS=true codeberg
@@ -20,52 +20,44 @@ CODEBERG_BROWSER_HEADLESS=true codeberg
 
 ## Choose the browser model
 
-By default, Browser Use uses the selected chat model and provider credentials. To override it, export before startup:
+It uses your chat model by default. To use another, export before starting:
 
 ```sh
 CODEBERG_BROWSER_MODEL=openai:your-model-name codeberg
 ```
 
-Supported providers are `openai`, `anthropic`, and `google`. The override must match a vision-capable provider/model declared in the catalog. Unknown and text-only models cannot start sessions, even with screenshots off. A text-only main chat can delegate to an eligible override.
-
-If uv is outside PATH, export `CODEBERG_BROWSER_UV=/absolute/path/to/uv`. Browser variables are **environment only**, not saved launcher-config keys.
+It must be an `openai`, `anthropic`, or `google` model declared with vision in the catalog, even with screenshots off. A text-only chat model can still delegate to it. If uv is not on PATH, export `CODEBERG_BROWSER_UV=/absolute/path/to/uv`. Browser variables are environment only.
 
 ## Screenshots
 
-**Settings → Tools → Browser vision** controls screenshot access and defaults off. With it off, the agent uses page content. The vision-capable-model requirement still applies.
-
-Changes affect the next delegated task, including retained-session follow-ups. Active tasks keep their setting. `CODEBERG_BROWSER_VISION=true` sets the terminal and initial browser preference; a saved app preference wins.
+**Settings → Tools → Browser vision** (off by default) lets the browser agent see screenshots; otherwise it reads page content. Changes apply to the next task.
 
 ## Keep and reuse a browser
 
-New sessions use fresh temporary profiles. Tasks close them by default. Ask explicitly to retain one:
+Each task gets a fresh temporary profile and closes it when done, unless you ask:
 
 ```text
 Open https://example.com and leave the browser open so I can inspect it.
 ```
 
-| Request | Behavior |
+| Ask | Does |
 | --- | --- |
-| “Continue in that browser” | Reuses the returned `session_id`, tabs, cookies, logins, and temporary files. Keeps it open by default. |
-| “List my retained browsers” | Uses `browser_sessions` for the current chat. |
-| “Close that browser” | Uses `browser_close`; removes the temporary profile and files. |
+| "Continue in that browser" | Reuses its tabs, cookies, and logins |
+| "List my retained browsers" | Shows this chat's open sessions |
+| "Close that browser" | Closes it and deletes its files |
 
-A retained session keeps its original model/provider across chat-model changes. Screenshot preferences are checked per task. Another chat, including a fork, cannot use its ID. Sessions have no idle expiration or model calls while idle; headless sessions remain invisible.
-
-Sessions close when explicitly closed, their chat/project is deleted, Browser Use is disabled, or Codeberg exits. One-shot CLI sessions close on command exit. IDs do not survive restart; stale IDs report an error rather than opening a replacement browser.
+::: details Session rules
+A kept session uses its original model and is only usable from its own chat (not branches). It costs nothing while idle and never expires, but closes when you close it, delete its chat or project, turn off Browser Use, or quit Codeberg. Session IDs do not survive a restart.
+:::
 
 ## Stop or recover
 
-Codeberg waits for the browser result without making main-agent model calls. There is no Codeberg wall-clock deadline or fixed step limit; Browser Use and provider timeouts still apply.
+There is no Codeberg time or step limit on a task; Browser Use and provider timeouts still apply. **Stop** or a failure closes that task's browser. Results say whether the task completed, stopped short, or failed.
 
-**Stop** or failure during a browser task closes that browser, including a continued session. Stopping another task does not close an idle browser. Disabling Browser Use prevents new tasks and closes retained sessions. `CODEBERG_WEB_USE=false` disables all built-in web tools.
+> **Cancelling cannot undo completed actions.** Browser tasks can fill forms and reach local apps, including localhost. Say what actions are allowed, and check the site before retrying an interrupted write.
 
-> **Completed actions cannot be undone by cancellation.** Browser tasks can interact with forms and local apps, including localhost. State permitted actions in your request and verify the destination before retrying an interrupted write. The `fetch_url` private-network setting does not restrict Browser Use.
-
-Results distinguish completed, incomplete, and failed tasks. Manually closed browsers fail on their next task. See [Troubleshooting](/docs/troubleshooting#browser-use-does-not-start-or-finish) for setup errors.
+`CODEBERG_WEB_USE=false` turns off all web tools. Setup errors: [Troubleshooting](/docs/troubleshooting#browser-use-does-not-start-or-finish).
 
 ## Privacy and costs
 
-The worker and browser run locally. Remote providers receive task instructions, page content, and screenshots when enabled. Browser Use model calls incur provider costs and are **excluded from Codeberg's Usage totals**. Browser Use Cloud, telemetry, and cloud sync are disabled.
-
-New sessions do not reuse your personal browser profile or logins. Temporary profiles, downloads, and task files last until session closure; results may remain in saved chats and context. The integration returns text and URLs rather than downloaded files or screenshots. Runtime packages remain cached. See [Data and maintenance](/docs/storage).
+The worker and browser run locally and never use your personal profile. Your model provider receives the task, page content, and screenshots if enabled. Browser Use calls cost provider tokens and are **not counted in Usage**. Browser Use Cloud, telemetry, and sync are off. Temporary files last until the session closes. See [Data and maintenance](/docs/storage).

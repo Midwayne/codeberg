@@ -1,16 +1,35 @@
-Codeberg searches your codebase and answers with source references.
+Codeberg searches your codebase and answers with source references. Five steps to your first answer:
+
+::: checklist
+- [Install](#install) Codeberg with one command.
+- [Launch](#launch) it and open the browser.
+- [Connect a model](#connect-a-model) and its API key.
+- [Add a project](#add-a-project) directory.
+- [Ask a question](#ask-a-question) and check the cited source.
+:::
 
 ## Install
 
-Prebuilt packages support **macOS 14+** (Apple Silicon and Intel) and **Linux x64 with glibc** (Ubuntu 22.04+).
+::: tabs
+== Prebuilt
+For **macOS 14+** (Apple Silicon or Intel) and **Linux x64 with glibc** (Ubuntu 22.04+):
 
 ```sh
 curl -fsSL https://github.com/Midwayne/codeberg/releases/latest/download/install.sh | sh
 ```
 
-The installer verifies checksums, bundles Node and native libraries, and links `~/.local/bin/codeberg`. Follow its printed PATH instructions if needed. Windows and Alpine/musl packages are unavailable.
+The installer verifies checksums, bundles Node and native libraries, and links `~/.local/bin/codeberg`. Follow its PATH hint if one is printed.
+== From source
+From a Codeberg checkout, with the development toolchains installed:
 
-For a source install, run `./launcher/install.sh` from a Codeberg checkout. This requires the development toolchains and is also the fallback when no prebuilt release is published.
+```sh
+./launcher/install.sh
+```
+
+Use this when no prebuilt release fits your platform.
+:::
+
+Windows and Alpine/musl packages are not available.
 
 ## Launch
 
@@ -18,11 +37,12 @@ For a source install, run `./launcher/install.sh` from a Codeberg checkout. This
 codeberg
 ```
 
-The terminal shows the installed version and a progress line, then the browser URL. Open `http://127.0.0.1:48088` if the browser does not open automatically. Keep the terminal running; **Ctrl+C** stops Codeberg.
+Open `http://127.0.0.1:48088` if the browser does not open by itself. Keep the terminal running; **Ctrl+C** stops Codeberg.
 
-Codeberg always starts. Until a chat model is usable, the browser shows only these docs, with a **Finish setting up Codeberg** checklist that lists exactly which settings are missing. Follow it with [Connect a model](#connect-a-model), restart, and choose **Check again**.
+Until a chat model works, the app shows only these docs with a **Finish setting up Codeberg** checklist of what is missing. Fix it, restart, and choose **Check again**.
 
-New installs use local **EmbeddingGemma 2** for semantic search. First setup needs Python 3.10+, network access, and several GB of disk space. Existing embedding choices are retained. If the model cannot be prepared, for example offline, Codeberg starts without semantic search and prints a warning; run `codeberg build` to retry.
+::: details Semantic search setup and skipping it
+New installs use local **EmbeddingGemma 2** for semantic search. First setup needs Python 3.10+, network access, and several GB of disk. If it cannot be prepared (for example offline), Codeberg starts without semantic search and prints a warning; run `codeberg build` to retry.
 
 To start without embedding downloads:
 
@@ -30,68 +50,87 @@ To start without embedding downloads:
 codeberg --no-vector
 ```
 
-Exact text, file, symbol, and graph tools still work; semantic search tools are omitted. For the bundled ONNX alternative without Python, use `codeberg --embedding jina-onnx`. See [Indexing and search](/docs/indexing) for all options.
+Exact text, file, symbol, and graph tools still work. For the bundled ONNX model without Python, use `codeberg --embedding jina-onnx` (source installs). See [Indexing and search](/docs/indexing).
+:::
 
 ## Connect a model
 
-Choose a model your provider account supports. This name is illustrative:
+Pick your provider, set a model your account can use, then add the key:
 
+::: tabs
+== OpenAI
 ```sh
 codeberg config set CODEBERG_MODEL=openai:gpt-4o
 codeberg config edit
 ```
 
-Add your credential to the opened config file, save, and restart Codeberg:
-
 ```ini
 OPENAI_API_KEY=replace-with-your-key
 ```
+== Anthropic
+```sh
+codeberg config set CODEBERG_MODEL=anthropic:claude-sonnet-4-5
+codeberg config edit
+```
 
-Keep real keys out of repositories and screenshots. Anthropic and Google are also supported. See [Models and credentials](/docs/models) for provider setup.
+```ini
+ANTHROPIC_API_KEY=replace-with-your-key
+```
+== Google
+```sh
+codeberg config set CODEBERG_MODEL=google:gemini-2.5-pro
+codeberg config edit
+```
+
+```ini
+GOOGLE_GENERATIVE_AI_API_KEY=replace-with-your-key
+```
+:::
+
+Model names are examples. Save the file and restart Codeberg. Keep real keys out of repositories and screenshots. More options: [Models and credentials](/docs/models).
 
 ## Add a project
 
-1. Choose **Add project → Choose folder**, or enter an absolute path.
-2. Confirm the directory and optional display name.
-3. Ask a question while indexing runs in the background.
+1. Choose **Add project → Choose folder**, or type an absolute path.
+2. Confirm the directory and an optional display name.
+3. Start asking while indexing runs in the background.
 
-Select a directory on the machine running Codeberg. The picker does not upload it. Projects are saved for later launches; manage them in **Settings → Projects**.
+The folder stays on the machine running Codeberg; nothing is uploaded. Manage projects in **Settings → Projects**.
 
 ## Ask a question
 
-Name a file, symbol, or service when you can. For example:
+Name a file, symbol, or service when you can:
 
 ```text
 Trace this HTTP route to its database query. Cite each file and symbol.
 ```
 
-A new chat shows a greeting and the composer. Type your question, or type `/` to see commands such as `/enhance`.
+Type `/` for commands such as `/enhance`. A status line such as **Searching the code** shows what the agent is doing. Expand tool results to see the evidence, and check cited source before acting on an answer.
 
-While the agent works, a status line under your message shows what it is doing, such as **Searching the code** or **Reading files**, and how long the step has taken.
-
-Expand tool results to inspect the evidence. Check cited source before acting on an answer.
-
-| Next task | Guide |
-| --- | --- |
-| Keep working across chats or recover a response | [Chats](/docs/chats) |
-| Connect external tools | [MCP servers](/docs/mcps) |
-| Add reusable instructions | [Skills](/docs/skills) |
-| Change startup settings | [Configuration](/docs/configuration) |
-| Resolve a setup error | [Troubleshooting](/docs/troubleshooting) |
+::: cards
+- [Chats](/docs/chats) — Branch, recover, and run work in the background.
+- [MCP servers](/docs/mcps) — Connect issue trackers, databases, and other tools.
+- [Skills](/docs/skills) — Give the agent reusable instructions.
+- [Troubleshooting](/docs/troubleshooting) — Fix setup and indexing errors.
+:::
 
 ## Update
 
-Stop Codeberg, re-run the installer, restart, and reload existing browser tabs. Your configuration and models under `~/.codeberg` are preserved; previous packages remain in the install directory.
+Stop Codeberg, re-run the installer, restart, and reload open tabs. Settings and models in `~/.codeberg` are kept. Codeberg prints a notice at startup when a newer stable release exists, and shows [What's new](/docs/whats-new) once after an update.
 
-Stable builds check for a newer release at startup and print a terminal notice. Installation is manual; an offline or failed check does not block startup.
-
-After an update, the app opens **What's new** once with that release's notes. You can read every release in [What's new](/docs/whats-new).
-
-Installer overrides apply to `sh`; custom paths must be absolute. Replace this example version with a published release tag:
+::: details Pin a version or change install paths
+Replace the example tag with a published release:
 
 ```sh
 curl -fsSL https://github.com/Midwayne/codeberg/releases/latest/download/install.sh \
   | CODEBERG_VERSION=v0.1.2 sh
 ```
 
-`CODEBERG_VERSION` pins a published release. `CODEBERG_INSTALL_DIR` overrides `~/.local/share/codeberg`; `CODEBERG_BIN_DIR` overrides `~/.local/bin`.
+| Variable | Default |
+| --- | --- |
+| `CODEBERG_VERSION` | Latest release |
+| `CODEBERG_INSTALL_DIR` | `~/.local/share/codeberg` |
+| `CODEBERG_BIN_DIR` | `~/.local/bin` |
+
+Custom paths must be absolute. Previous packages stay in the install directory. An offline or failed update check never blocks startup.
+:::
