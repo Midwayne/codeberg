@@ -18,6 +18,8 @@ export class RunJournal {
   private queue: Pending[] = [];
   private flushing: Promise<void> | undefined;
   private file: FileHandle | undefined;
+  /** After close, each append releases its file once written instead of holding it for the next one. */
+  private closed = false;
   private bytes = 0;
   /** Message files this journal added, so a discarded admission leaves none behind. */
   private readonly created: string[] = [];
@@ -85,10 +87,15 @@ export class RunJournal {
     await rmdir(this.messagesDir).catch(() => undefined);
   }
 
-  /** Finishes pending appends and releases the events file; a later append reopens it. */
+  /** Finishes pending appends and releases the events file; a later append reopens it only while writing. */
   async close(): Promise<void> {
-    await this.flushing;
+    this.closed = true;
+    while (this.flushing) await this.flushing;
 
+    await this.release();
+  }
+
+  private async release(): Promise<void> {
     const file = this.file;
     this.file = undefined;
     await file?.close();
@@ -135,6 +142,7 @@ export class RunJournal {
       this.file ??= await open(join(this.directory, 'events.jsonl'), 'a', 0o600);
       await this.file.writeFile(batch.map((entry) => entry.line).join(''));
       await this.file.sync();
+      if (this.closed) await this.release();
     } catch (error) {
       await this.file?.close().catch(() => undefined);
       this.file = undefined;
