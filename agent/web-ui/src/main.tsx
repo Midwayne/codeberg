@@ -5,6 +5,7 @@ import { Root } from './setup/root';
 import { applyTheme, loadTheme } from './lib/themes';
 import { trackThemeOrigin } from './lib/theme-transition';
 import { trackMotionInput } from './lib/motion-input';
+import { reloadOnStaleBuild } from './lib/stale-build';
 import '@/index.css';
 import '@/motion.css';
 import '@/loading.css';
@@ -22,6 +23,9 @@ import.meta.hot?.dispose(stopThemeOrigin);
 
 const stopMotionInput = trackMotionInput();
 import.meta.hot?.dispose(stopMotionInput);
+
+const stopStaleBuild = reloadOnStaleBuild({ target: window, reload: () => location.reload(), storage: sessionStorage });
+import.meta.hot?.dispose(stopStaleBuild);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

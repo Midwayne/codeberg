@@ -9,15 +9,17 @@ import type { SearchRun } from './types.js';
 export async function submitSearch(res: ServerResponse, body: Record<string, unknown> | null,
   selection: ResolvedModelSelection | undefined, runs: SearchRuns): Promise<void> {
   const messages = Array.isArray(body?.messages) ? body.messages : [];
-  if (!messages.length || messages.some((message) => !validMessage(message))) {
+  const history = readHistory(body?.history);
+  if (history === null || (!messages.length && !history?.length) || messages.some((message) => !validMessage(message))) {
     return sendText(res, 400, 'expected UI messages with ids, roles, and parts');
   }
 
   const requestId = typeof body?.requestId === 'string' ? body.requestId
-    : String(messages.at(-1).id);
+    : String(messages.at(-1)?.id ?? history?.at(-1));
   // A RunError carries its status to the server's error handler.
   const run = await runs.admit({ chatId: typeof body?.id === 'string' ? body.id : randomUUID(),
-    requestId, messages, selection, trigger: typeof body?.trigger === 'string' ? body.trigger : undefined });
+    requestId, messages, ...(history ? { history } : {}), selection,
+    trigger: typeof body?.trigger === 'string' ? body.trigger : undefined });
   pipeRun(res, runs, run, 0);
 }
 
@@ -64,4 +66,11 @@ function validMessage(value: unknown): value is UIMessage {
 
   return typeof message.id === 'string' && ['user', 'assistant', 'system'].includes(message.role)
     && Array.isArray(message.parts);
+}
+
+/** Message ids of a compact request; `undefined` when absent, `null` when malformed. */
+function readHistory(value: unknown): string[] | undefined | null {
+  if (value === undefined) return undefined;
+
+  return Array.isArray(value) && value.every((id) => typeof id === 'string') ? value : null;
 }

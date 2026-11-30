@@ -25,6 +25,13 @@ export async function serveStatic(
 
         return true;
       } catch {
+        // A build file the current build lacks must fail loudly, so an old open page reloads onto the new build.
+        if (urlPath.startsWith('/assets/')) {
+          res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+          res.end('not found');
+
+          return true;
+        }
         // not an asset — fall through to the SPA index
       }
     }
@@ -32,7 +39,8 @@ export async function serveStatic(
 
   try {
     const html = await readFile(join(staticRoot, 'index.html'));
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    // Revalidated on every visit, so a browser never keeps an index naming build files that are gone.
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
     res.end(html);
 
     return true;

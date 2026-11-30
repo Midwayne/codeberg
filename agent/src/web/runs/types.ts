@@ -10,11 +10,13 @@ export interface RunInput {
   chatId: string;
   requestId: string;
   messages: UIMessage[];
+  /** Ordered ids of the full history when `messages` carries only what the server may lack. */
+  history?: string[];
   selection?: ResolvedModelSelection;
   trigger?: string;
 }
 
-export interface RunRecord extends Omit<RunInput, 'messages'> {
+export interface RunRecord extends Omit<RunInput, 'messages' | 'history'> {
   /** The history this run answered. Held only while needed; read it with `runHistory`. */
   messages?: UIMessage[];
   /** Hashes of that history in the chat's shared message folder, as saved in `run.json`. */

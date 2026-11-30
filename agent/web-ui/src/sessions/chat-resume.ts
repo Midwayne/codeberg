@@ -55,7 +55,8 @@ async function loadSavedChat(id: string, intent: number, existing: WorkspaceChat
       return;
     }
 
-    const next = existing ?? createChat(record.id, record.messages, record.parentId, record.title, { model: record.model, saved: true });
+    const origin = { model: record.model, saved: true, serverRun: Boolean(record.serverRunId) };
+    const next = existing ?? createChat(record.id, record.messages, record.parentId, record.title, origin);
     if (intent !== transitionIntent.current) return;
 
     if (record.serverRunId) next.turns.reconnect(next.chat.resumeStream);

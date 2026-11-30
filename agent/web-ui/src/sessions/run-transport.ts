@@ -2,6 +2,7 @@ import { DefaultChatTransport, type ChatTransport, type UIMessage } from 'ai';
 import type { Chat } from '@ai-sdk/react';
 import { reconnectingStream, resumeWithoutAbortError, retryAdmission } from './run-reconnect';
 import { jsonInit } from '../lib/http';
+import { runRequestBody, runStatusUrl, runStreamUrl } from './run-request';
 
 type Submission = Parameters<ChatTransport<UIMessage>['sendMessages']>[0];
 
@@ -15,6 +16,7 @@ export class RunTransport implements ChatTransport<UIMessage> {
   private signal?: AbortSignal;
   private resumed?: AbortController;
   private messages?: () => UIMessage[];
+  private serverHistory?: () => boolean;
   private submission?: Submission;
   private replaying = false;
 
@@ -26,7 +28,8 @@ export class RunTransport implements ChatTransport<UIMessage> {
       if (runId) this.runId = runId;
 
       return response;
-    }, prepareReconnectToStreamRequest: ({ id }) => ({ api: this.reconnectUrl(id) }) });
+    }, prepareReconnectToStreamRequest: ({ id }) => ({ api: runStreamUrl(id, this.runId, this.after) }),
+    prepareSendMessagesRequest: (request) => ({ body: runRequestBody(request, this.serverHistory?.() === true) }) });
   }
 
   sendMessages: ChatTransport<UIMessage>['sendMessages'] = async (request) => {
@@ -58,8 +61,10 @@ export class RunTransport implements ChatTransport<UIMessage> {
     });
   };
 
-  bindMessages(read: () => UIMessage[]): void {
+  /** `serverHistory`: the server owns this chat's saved history, so requests can omit what it already has. */
+  bindMessages(read: () => UIMessage[], serverHistory?: () => boolean): void {
     this.messages = read;
+    this.serverHistory = serverHistory;
   }
 
   /** An idle history reload must discover the latest server run from its chat ID. */
@@ -77,6 +82,9 @@ export class RunTransport implements ChatTransport<UIMessage> {
   get isReplaying(): boolean {
     return this.replaying;
   }
+
+  /** The server accepted the current turn as a run, which saves the transcript itself. */
+  get accepted(): boolean { return this.runId !== undefined; }
 
   private async prepareResume(chatId: string): Promise<'missing' | 'idle' | 'resume'> {
     const response = await this.api(this.statusUrl(chatId));
@@ -167,22 +175,13 @@ export class RunTransport implements ChatTransport<UIMessage> {
   }
 
   private statusUrl(chatId: string): string {
-    const identity = this.runId ? `runId=${encodeURIComponent(this.runId)}`
-      : this.requestId ? `requestId=${encodeURIComponent(this.requestId)}` : '';
-
-    return `/api/chat/${encodeURIComponent(chatId)}/run${identity ? `?${identity}` : ''}`;
+    return runStatusUrl(chatId, this.runId, this.requestId);
   }
 
   private checkOwnership(run: { requestId?: string }): void {
     if (this.requestId && !this.runId && run.requestId !== this.requestId) {
       throw new Error('Chat changed in another tab. Reload it before continuing.');
     }
-  }
-
-  private reconnectUrl(chatId: string): string {
-    const query = this.runId ? `runId=${encodeURIComponent(this.runId)}&after=${this.after}` : 'after=0';
-
-    return `/api/chat/${encodeURIComponent(chatId)}/stream?${query}`;
   }
 
   private follow(stream: ReadableStream<import('ai').UIMessageChunk>, chatId: string, signal?: AbortSignal) {

@@ -45,12 +45,14 @@ are in the git history.
 - Tool results from the task the agent is working on now stay in its context longer; results from earlier turns are cleared first.
 - Subagent briefs now state a clear goal and, when the method is known, specific numbered steps.
 - The agent now decides how many subagents to start, up to 64 per request and 64 running at once in a chat (was 8).
+- Follow-up messages in long chats send only the new message instead of the whole conversation, so they start sooner over slow connections.
 
 ### Fixed
 
 - Scheduled and repeating runs no longer draw diagrams because the message that scheduled them had **Diagram** on.
 - A search pattern the agent gives its working list can no longer freeze Codeberg.
 - Generated theme art that would freeze the page when drawn is refused.
+- After Codeberg updates, a page that was already open reloads onto the new version instead of failing when you open settings or a reply.
 
 ### Removed
 

@@ -156,9 +156,11 @@ define [`$CODEBERG_HOME/models.yml`](../docs/models.md) and open **Model setting
 in the top-right corner. With a catalog, `CODEBERG_MODEL` is optional for the
 web server; the chosen settings persist across launches.
 
-The chat route (`POST /api/chat`) is stateless: the browser holds the
-conversation and re-sends it each turn,
-mapping straight onto ai-sdk's `pipeAgentUIStreamToResponse`. If `web-ui/dist` is
+The chat route (`POST /api/chat`) starts a server-owned run that saves the
+chat itself. A new chat sends its full `messages`; once a server run owns
+the chat, the browser sends the ordered message ids as `history` and only the
+messages after the last answer, and the server rebuilds the rest from its saved
+copy (409 when the two no longer line up). If `web-ui/dist` is
 not built, the server falls back to a dependency-free single-file page, so
 `codeberg-web` still works with no frontend build at all.
 
@@ -166,7 +168,7 @@ not built, the server falls back to a dependency-free single-file page, so
 
 | Method | Path | Does |
 |---|---|---|
-| `POST` | `/api/chat` | send `{ messages }`, stream the agent's reply (ai-sdk UI-message SSE) |
+| `POST` | `/api/chat` | send `{ messages }`, or `{ history, messages }` for a chat a server run owns; stream the agent's reply (ai-sdk UI-message SSE) |
 | `GET` | `/api/meta` | `{ title, capabilities }`: `title` names the default chat model (each chat may choose its own); `capabilities.learning` says whether learning history is on |
 | `POST` | `/api/themes/generate` | send `{ prompt, animated?, base? }`; the chat model designs a theme → `{ theme }` (the web UI validates it before use) |
 | `GET` | `/api/commands` | the prompt-hook catalog that drives the `/` autocomplete (see [Commands](#commands)) |

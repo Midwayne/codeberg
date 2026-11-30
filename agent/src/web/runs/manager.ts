@@ -11,6 +11,7 @@ import { saveRunSession } from './persistence.js';
 import { notify, runStream } from './stream.js';
 import { RunError, type ChatGenerator, type RunInput, type SearchRun } from './types.js';
 import { validateHistory } from './validation.js';
+import { restoreHistory } from './history.js';
 import { RunScheduler } from '../schedules/scheduler.js';
 import { BackgroundJobs } from '../background/manager.js';
 import { withRunScope } from './scope.js';
@@ -102,7 +103,9 @@ export class SearchRuns {
     }
 
     const id = hash(`${input.chatId}:${input.requestId}`).slice(0, 32);
-    const fingerprint = hash(JSON.stringify([input.messages, input.trigger]));
+    // A compact request is fingerprinted as sent, so a retried request finds its run before history is rebuilt.
+    const sent = input.history ? [input.messages, input.trigger, input.history] : [input.messages, input.trigger];
+    const fingerprint = hash(JSON.stringify(sent));
     const existing = await this.find(input.chatId, id);
     if (existing) {
       if (existing.record.fingerprint !== fingerprint) throw new RunError(409, 'request id reused with different messages');
@@ -111,6 +114,7 @@ export class SearchRuns {
     }
     if (this.active.has(input.chatId)) throw new RunError(409, 'This chat has an active search. Reconnect or stop it first.');
 
+    await restoreHistory(this.sessions, input);
     await validateHistory(this.sessions, input);
     this.stops.check(id);
     const journal = new RunJournal(join(this.sessions.dir, '.runs', input.chatId, id));

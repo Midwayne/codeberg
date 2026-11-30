@@ -55,7 +55,8 @@ export type CreateChat = (
 ) => WorkspaceChat;
 
 /** A chat's own model, and whether it came from a record the server already has. */
-export type ChatOrigin = { model?: ModelSelection | null; saved?: boolean };
+/** `serverRun`: a server run owns the saved messages, so sends need no browser save first. */
+export type ChatOrigin = { model?: ModelSelection | null; saved?: boolean; serverRun?: boolean };
 
 interface CreateWorkspaceChatOptions {
   id: string;
@@ -79,6 +80,8 @@ export function createWorkspaceChat(options: CreateWorkspaceChatOptions): Worksp
   const model = new ChatModelChoice(options.origin?.model ?? null, options.origin?.saved === true, options.persistModel);
   const persistence = chatPersistence({
     serverOwned,
+    serverSaved: () => runTransport?.accepted === true,
+    serverRun: options.origin?.serverRun,
     id,
     get title() { return workspace.title; },
     get parentId() { return workspace.parentId; },
@@ -86,18 +89,16 @@ export function createWorkspaceChat(options: CreateWorkspaceChatOptions): Worksp
     persist,
     onPersist,
     disposed: () => disposed,
-    setMessages: (next) => {
-      chat.messages = next;
-    },
+    setMessages: (next) => { chat.messages = next; },
   });
-  const savedTransport = persistingTransport(chatModelTransport(transport ?? runTransport!, model), persistence.save);
+  const savedTransport = persistingTransport(chatModelTransport(transport ?? runTransport!, model), persistence.submit);
   const chat = new Chat<UIMessage>({
     id,
     messages,
     transport: savedTransport,
     onFinish: withSceneEvent(persistence.onFinish),
   });
-  const turns = createTurnQueue(chat, savedTransport.isPending, runTransport);
+  const turns = createTurnQueue(chat, savedTransport.isPending, runTransport, persistence.serverRun);
 
   const workspace: WorkspaceChat = {
     id,
@@ -135,8 +136,8 @@ function withSceneEvent(persist: FinishHandler): FinishHandler {
   };
 }
 
-function createTurnQueue(chat: Chat<UIMessage>, isPending: () => boolean, transport?: RunTransport) {
-  transport?.bindMessages(() => chat.messages);
+function createTurnQueue(chat: Chat<UIMessage>, isPending: () => boolean, transport?: RunTransport, serverRun?: () => boolean) {
+  transport?.bindMessages(() => chat.messages, serverRun);
 
   return new TurnQueue(chat, transport ? {
     stop: async () => {

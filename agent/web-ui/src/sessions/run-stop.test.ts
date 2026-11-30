@@ -60,8 +60,10 @@ it.each(['stop', 'steer'])('synchronizes authoritative history after %s even if 
     workspace.turns.resume();
   }
   await vi.waitFor(() => expect(posts).toHaveLength(2));
-  expect(posts[1]!.messages.slice(0, 2)).toEqual(canonical);
+  // The follow-up names the synchronized history; the server rebuilds its content from the saved chat.
+  expect(posts[1]!.history.slice(0, 2)).toEqual(canonical.map((message) => message.id));
   await vi.waitFor(() => expect(workspace.chat.status).toBe('ready'));
+  expect(workspace.chat.messages.slice(0, 2)).toEqual(canonical);
 });
 
 it('cancels locally when Stop is pressed before the initial save finishes', async () => {
@@ -89,7 +91,9 @@ it('cancels locally when Stop is pressed before the initial save finishes', asyn
 it('still stops an existing server run while manual Retry waits for a history save', async () => {
   let finishSave!: () => void;
   const saving = new Promise<void>((resolve) => { finishSave = resolve; });
+  // Saves fail while offline, so the chat's model choice still rides on the next message save.
   const persist = vi.fn(async () => {});
+  persist.mockRejectedValueOnce(new TypeError('offline')).mockRejectedValueOnce(new TypeError('offline'));
   let canonical: UIMessage[] = [];
   const api = vi.fn<typeof fetch>(async (url, options) => {
     if (String(url).endsWith('/stop')) return Response.json({ ok: true });
@@ -100,7 +104,8 @@ it('still stops an existing server run while manual Retry waits for a history sa
     throw new TypeError('offline');
   });
   const workspace = createWorkspaceChat({ id: 'chat', messages: [],
-    transport: new RunTransport(api, () => Promise.resolve()), serverOwned: true, persist });
+    transport: new RunTransport(api, () => Promise.resolve()), serverOwned: true, persist,
+    origin: { model: { key: 'openai:large', effort: 'high' } } });
   await workspace.chat.sendMessage({ text: 'Find auth' });
   await vi.waitFor(() => expect(persist).toHaveBeenCalledTimes(2));
   expect(workspace.chat.status).toBe('error');

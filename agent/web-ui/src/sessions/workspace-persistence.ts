@@ -8,6 +8,10 @@ import type { ChatModelChoice } from './chat-model';
 
 type PersistenceOptions = {
   serverOwned?: boolean;
+  /** The server accepted the finished turn as a run and saves it without a browser upload. */
+  serverSaved?: () => boolean;
+  /** The saved record already belongs to a server run, which keeps its messages and ignores browser copies. */
+  serverRun?: boolean;
   id: string;
   title?: string;
   parentId?: string;
@@ -23,49 +27,85 @@ type PersistenceOptions = {
 export function chatPersistence(options: PersistenceOptions) {
   let saving = Promise.resolve();
   let latest: UIMessage[] = [];
+  let serverRun = options.serverRun === true;
   const state = new ChatSaveState(() => save(latest));
 
-  const save = (messages: UIMessage[]) => {
-    if (options.disposed() || !messages.length) return Promise.resolve();
+  // Only a server-owned chat with no unsaved model choice can skip a message save.
+  const serverKeeps = () => options.serverOwned === true && options.model?.forMessageSave() === undefined;
 
-    latest = messages;
-    const record: WorkspaceChatSave = {
-      id: options.id,
-      title: options.title ?? deriveTitle(messages),
-      messages,
-      ...(options.parentId ? { parentId: options.parentId } : {}),
-    };
-
-    saving = saving.catch(() => undefined).then(async () => {
-      if (options.disposed()) return;
-
-      // Read when this save runs: an earlier save may already have stored the choice.
-      const model = options.model?.forMessageSave();
-      if (model !== undefined) record.model = model;
-
-      try {
-        await options.persist(record);
-        options.model?.messageSaved(record.model);
-        state.saved();
-        options.onPersist?.();
-      } catch (error) {
-        state.failed(error);
-        throw error;
-      }
-    });
+  const enqueue = (task: () => Promise<void> | void): Promise<void> => {
+    saving = saving.catch(() => undefined).then(() => (options.disposed() ? undefined : task()));
 
     return saving;
   };
 
-  return { save, state, onFinish: finishPersistence(options, save), settled: () => saving.catch(() => undefined) };
+  const save = (messages: UIMessage[]): Promise<void> => {
+    if (options.disposed() || !messages.length) return Promise.resolve();
+
+    latest = messages;
+    const record = saveRecord(options, messages);
+
+    return enqueue(() => writeRecord(options, state, record));
+  };
+
+  // The server stores a submitted message when it admits the run, so a chat it owns needs no upload first.
+  const submit = (messages: UIMessage[]): Promise<void> => {
+    if (!serverRun || !serverKeeps()) return save(messages);
+
+    latest = messages;
+
+    return enqueue(() => options.onPersist?.());
+  };
+
+  // A turn the server ran is already on disk.
+  const finishedOnServer = () => {
+    if (!serverKeeps() || !options.serverSaved?.()) return false;
+
+    serverRun = true;
+    void enqueue(() => {
+      state.saved();
+      options.onPersist?.();
+    });
+
+    return true;
+  };
+
+  return { save, submit, state, onFinish: finishPersistence(options, save, finishedOnServer),
+    serverRun: () => serverRun, settled: () => saving.catch(() => undefined) };
+}
+
+function saveRecord(options: PersistenceOptions, messages: UIMessage[]): WorkspaceChatSave {
+  return {
+    id: options.id,
+    title: options.title ?? deriveTitle(messages),
+    messages,
+    ...(options.parentId ? { parentId: options.parentId } : {}),
+  };
+}
+
+async function writeRecord(options: PersistenceOptions, state: ChatSaveState, record: WorkspaceChatSave) {
+  // Read when this save runs: an earlier save may already have stored the choice.
+  const model = options.model?.forMessageSave();
+  if (model !== undefined) record.model = model;
+
+  try {
+    await options.persist(record);
+    options.model?.messageSaved(record.model);
+    state.saved();
+    options.onPersist?.();
+  } catch (error) {
+    state.failed(error);
+    throw error;
+  }
 }
 
 function finishPersistence(
   options: PersistenceOptions,
   save: (messages: UIMessage[]) => Promise<void>,
+  finishedOnServer: () => boolean,
 ): NonNullable<ChatInit<UIMessage>['onFinish']> {
   return ({ messages, isError, isAbort }) => {
-    if (options.disposed()) return;
+    if (options.disposed() || finishedOnServer()) return;
 
     const finished = !options.serverOwned && (isAbort || isError)
       ? interruptedMessages(messages, isError ? 'Response interrupted. Retry to continue.' : 'Stopped by user.')
