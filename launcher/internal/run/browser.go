@@ -20,7 +20,9 @@ func openBrowserWhenReady(port string) {
 			openBrowser("http://" + addr)
 			return
 		}
-		time.Sleep(200 * time.Millisecond)
+
+		// Node binds within a few hundred milliseconds; notice it promptly.
+		time.Sleep(50 * time.Millisecond)
 	}
 }
 

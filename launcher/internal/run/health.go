@@ -13,12 +13,10 @@ import (
 )
 
 // defaultHealthDeadline bounds how long we wait for the daemon to serve
-// /health. The daemon only starts its HTTP server after the indexer reports
-// ready, and a *first* index of a large tree — parse every file, embed every
-// chunk through ONNX — routinely runs past six minutes, which used to trip the
-// old deadline and force a second `codeberg` run (the rebuilt index then warm-
-// starts). Fifteen minutes covers a cold index of a large repo; override with
-// CODEBERG_HEALTH_TIMEOUT (any Go duration, e.g. "30m") for the truly huge.
+// /health. The daemon serves it within about 100ms and reports indexing
+// progress there rather than holding it back, so this only matters when the
+// daemon is stuck. Fifteen minutes keeps the old allowance for a first index;
+// override with CODEBERG_HEALTH_TIMEOUT (any Go duration, e.g. "30m").
 const defaultHealthDeadline = 15 * time.Minute
 
 // healthDeadline returns the configured wait, honoring CODEBERG_HEALTH_TIMEOUT
@@ -58,6 +56,22 @@ func awaitDaemon(c *config.Config, term *console.Terminal, progress *startupTee,
 	return err
 }
 
+// A warm daemon answers within about 100ms, so the first seconds poll often;
+// a long cold first index then falls back to the slower interval.
+const (
+	healthPollFast   = 50 * time.Millisecond
+	healthPollSlow   = 500 * time.Millisecond
+	healthFastWindow = 5 * time.Second
+)
+
+func healthPollDelay(waited time.Duration) time.Duration {
+	if waited < healthFastWindow {
+		return healthPollFast
+	}
+
+	return healthPollSlow
+}
+
 // waitHealthy polls GET <url>/health until it returns 2xx, the daemon exits, or
 // the deadline passes.
 func waitHealthy(daemonURL string, daemonStopped <-chan struct{}, deadline time.Duration) error {
@@ -66,9 +80,7 @@ func waitHealthy(daemonURL string, daemonStopped <-chan struct{}, deadline time.
 
 	client := &http.Client{Timeout: 2 * time.Second}
 	url := daemonURL + "/health"
-
-	ticker := time.NewTicker(500 * time.Millisecond)
-	defer ticker.Stop()
+	start := time.Now()
 
 	for {
 		if healthy(ctx, client, url) {
@@ -82,7 +94,7 @@ func waitHealthy(daemonURL string, daemonStopped <-chan struct{}, deadline time.
 		case <-ctx.Done():
 			return fmt.Errorf("daemon did not become healthy within %s "+
 				"(raise it with CODEBERG_HEALTH_TIMEOUT, e.g. 30m, for a very large first index)", deadline)
-		case <-ticker.C:
+		case <-time.After(healthPollDelay(time.Since(start))):
 		}
 	}
 }
