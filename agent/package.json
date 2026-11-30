@@ -32,22 +32,22 @@
     "node": "^22.13.0 || >=24"
   },
   "dependencies": {
-    "@ai-sdk/anthropic": "^4.0.71",
-    "@ai-sdk/google": "^4.0.87",
-    "@ai-sdk/mcp": "^2.0.65",
-    "@ai-sdk/openai": "^4.0.83",
-    "@ai-sdk/openai-compatible": "^3.0.62",
+    "@ai-sdk/anthropic": "^4.0.112",
+    "@ai-sdk/google": "^4.0.129",
+    "@ai-sdk/mcp": "^2.0.107",
+    "@ai-sdk/openai": "^4.0.126",
+    "@ai-sdk/openai-compatible": "^3.0.97",
     "@ai-sdk/provider-utils": "^5.0.53",
-    "ai": "^7.0.126",
+    "ai": "^7.0.186",
     "yaml": "^2.9.1"
   },
   "devDependencies": {
-    "@types/node": "^22.0.0",
-    "@typescript-eslint/parser": "^8.71.1",
-    "eslint": "^10.12.0",
-    "tsup": "^8.5.1",
-    "typescript": "^5.8.0",
-    "vitest": "^4.1.11"
+    "@types/node": "^22.20.7",
+    "@typescript-eslint/parser": "^8.74.0",
+    "eslint": "^10.16.0",
+    "tsup": "^9.0.0",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
   },
   "overrides": {
     "esbuild": "^0.28.2",

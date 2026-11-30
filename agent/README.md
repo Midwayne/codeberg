@@ -21,7 +21,7 @@ for prerequisites, persistence, and re-enabling embeddings.
 
 ## Development checks
 
-Use Node.js 22.13+ on the 22.x line, or Node.js 24+.
+Use Node.js 22.18+ on the 22.x line, or Node.js 24.11+, to build and test (the build tool needs it); running needs 22.13+ or 24+.
 Run `npm run lint` to check production TypeScript under `src/` and `web-ui/src/`.
 Functions must be at most 50 lines and source files must stay under 200 lines
 (199 maximum).

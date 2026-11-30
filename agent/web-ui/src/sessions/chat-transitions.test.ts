@@ -65,6 +65,9 @@ it.each(['preflight', 'streaming'])('sends follow-ups queued during resumed-stre
         return new ReadableStream({ start(controller) {
           stream = controller;
           controller.enqueue({ type: 'start', messageId: 'resumed' });
+          // A chat reports streaming once content arrives, not on the start chunk alone.
+          controller.enqueue({ type: 'text-start', id: 'text' });
+          controller.enqueue({ type: 'text-delta', id: 'text', delta: 'Resumed answer' });
         } });
       },
     },
@@ -79,6 +82,7 @@ it.each(['preflight', 'streaming'])('sends follow-ups queued during resumed-stre
   expect(send).not.toHaveBeenCalled();
   resume();
   await expect.poll(() => workspace.chat.status).toBe('streaming');
+  stream.enqueue({ type: 'text-end', id: 'text' });
   stream.enqueue({ type: 'finish' });
   stream.close();
 

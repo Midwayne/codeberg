@@ -1,3 +1,3 @@
 module codeberg.org/codeberg/launcher
 
-go 1.22
+go 1.25

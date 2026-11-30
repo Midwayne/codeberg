@@ -65,7 +65,7 @@ binary, and installs `python3-pip` automatically on apt hosts.
 
 ## Clone and run
 
-Install Git and Go 1.22+ first so you can clone the repository and build the
+Install Git and Go 1.25+ first so you can clone the repository and build the
 launcher:
 
 ```sh
