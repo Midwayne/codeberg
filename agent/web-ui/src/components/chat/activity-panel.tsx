@@ -6,20 +6,24 @@ import { activitySummary, isToolPart } from './activity-chip';
 import { useActivitySelection } from './activity-selection';
 import { Part, isActivityPart } from './message-body';
 import { ToolViewRouter } from './tool-views';
+import { useRetainedScroll } from './use-retained-scroll';
 import { markerId, userPromptText } from '../../lib/message-rail';
 import { isScheduledFollowUp } from '@agent/core/schedules/messages';
 import type { AnyPart, ToolView } from './message';
 
-type ActivityPanelProps = { messages: UIMessage[] };
+/** `hidden` keeps the panel mounted under a source opened from it, so expanded rows and scroll survive. */
+type ActivityPanelProps = { messages: UIMessage[]; hidden?: boolean };
 
 /** The selected reply's tool calls, subagent runs, and reasoning, beside the transcript instead of inside it. */
-export function ActivityPanel({ messages }: ActivityPanelProps) {
+export function ActivityPanel({ messages, hidden = false }: ActivityPanelProps) {
   const { panelId, openKey, close } = useActivitySelection();
   const closeRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLOListElement>(null);
 
   const selected = openKey ? selectedReply(messages, openKey) : undefined;
 
   useOpenFocus(openKey, closeRef);
+  useRetainedScroll(listRef, !hidden);
 
   // A regenerated or branched-away reply leaves nothing to show; forget it so a later reply cannot reopen it.
   const stale = Boolean(openKey && !selected);
@@ -37,12 +41,14 @@ export function ActivityPanel({ messages }: ActivityPanelProps) {
     <aside
       id={panelId}
       aria-label="Activity"
+      hidden={hidden}
+      inert={hidden}
       onKeyDown={(event) => event.key === 'Escape' && close()}
       className="activity-panel absolute inset-y-0 right-0 z-40 flex w-[min(26rem,100%)] flex-col border-l border-border bg-background shadow-xl lg:static lg:z-auto lg:shadow-none"
     >
       <ActivityPanelHeader title={title} running={running} prompt={selected.prompt} closeRef={closeRef} onClose={close} />
 
-      <ol className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-2">
+      <ol ref={listRef} className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-2">
         {parts.map((part, index) => (
           <li key={partKey(part, index)} className="min-w-0">
             <ActivityStep part={part} />

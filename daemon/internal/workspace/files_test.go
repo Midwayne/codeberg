@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -32,11 +33,12 @@ func readFileReference(data string, startLine, endLine uint32, maxBytes int) Fil
 	}
 
 	content := strings.Join(lines[start-1:end], "\n")
-	if len(content) > maxBytes {
+	truncated := len(content) > maxBytes
+	if truncated {
 		content = content[:maxBytes]
 	}
 
-	return FileContent{Content: content, StartLine: start, EndLine: end, TotalLines: total}
+	return FileContent{Content: content, StartLine: start, EndLine: end, TotalLines: total, Truncated: truncated}
 }
 
 func TestReadFileMatchesWholeFileSemantics(t *testing.T) {
@@ -122,7 +124,9 @@ func TestReadFileErrors(t *testing.T) {
 		t.Fatalf("missing file: %v", err)
 	}
 
-	if _, err := w.ReadFile("main", "dir", 0, 0); err == nil || !strings.Contains(err.Error(), "codeberg: read file") {
+	// A directory is "not found" as a file, so callers trying several repos move on to the next.
+	_, err := w.ReadFile("main", "dir", 0, 0)
+	if !errors.Is(err, ErrNotFound) || !strings.Contains(err.Error(), "is a directory") {
 		t.Fatalf("directory: %v", err)
 	}
 }

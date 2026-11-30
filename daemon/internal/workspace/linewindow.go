@@ -18,6 +18,10 @@ type lineWindow struct {
 	line   uint32
 	window []byte
 	tail   []byte
+
+	// Uncapped sizes of window and tail, so the result can say whether the cap cut either short.
+	windowSize int
+	tailSize   int
 }
 
 func newLineWindow(first, last uint32, max int) *lineWindow {
@@ -52,18 +56,22 @@ func (lw *lineWindow) capped(dst, src []byte) []byte {
 func (lw *lineWindow) segment(seg []byte) {
 	if lw.inWindow(lw.line) {
 		lw.window = lw.capped(lw.window, seg)
+		lw.windowSize += len(seg)
 	}
 
 	lw.tail = lw.capped(lw.tail, seg)
+	lw.tailSize += len(seg)
 }
 
 func (lw *lineWindow) newline() {
 	if lw.inWindow(lw.line) && lw.inWindow(lw.line+1) {
 		lw.window = lw.capped(lw.window, []byte{'\n'})
+		lw.windowSize++
 	}
 
 	lw.line++
 	lw.tail = lw.tail[:0]
+	lw.tailSize = 0
 }
 
 func (lw *lineWindow) consume(p []byte) {
@@ -112,15 +120,21 @@ func (lw *lineWindow) result(startLine, endLine uint32) FileContent {
 		end = total
 	}
 
-	content := lw.window
+	content, size := lw.window, lw.windowSize
 	if start > total {
 		start = total
-		content = lw.tail
+		content, size = lw.tail, lw.tailSize
 	}
 
 	if end < start {
 		end = start
 	}
 
-	return FileContent{Content: string(content), StartLine: start, EndLine: end, TotalLines: total}
+	return FileContent{
+		Content:    string(content),
+		StartLine:  start,
+		EndLine:    end,
+		TotalLines: total,
+		Truncated:  size > len(content),
+	}
 }

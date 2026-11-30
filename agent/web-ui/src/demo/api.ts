@@ -2,6 +2,7 @@ import { contextDemoResponse } from './context';
 import { canvas, example, extensions, learning, models, projects, review } from './fixtures';
 import { resourceReport, usageReport } from './reports';
 import { scheduleDemoResponse } from './schedules';
+import { sourceDemoResponse } from './sources';
 import { themeDemoResponse } from './themes';
 import { transcriptChat, transcriptSession } from './transcript';
 
@@ -35,6 +36,9 @@ function demoResponse(url: URL, init?: RequestInit): Response {
 
   const theme = themeDemoResponse(url, init);
   if (theme) return theme;
+
+  const source = sourceDemoResponse(url);
+  if (source) return source;
 
   const body = typeof init?.body === 'string' ? JSON.parse(init.body) : {};
   const routes: Record<string, unknown> = {

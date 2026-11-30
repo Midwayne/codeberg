@@ -1,6 +1,7 @@
 import { routeSearchRun } from '../runs/routes.js';
 import { routeSchedules } from '../schedules/routes.js';
 import { routeCanvas } from '../canvas/routes.js';
+import { routeSource, SOURCE_PATH } from '../source-route.js';
 import { type IncomingMessage, type ServerResponse } from 'node:http';
 import { promptCommandCatalog } from '../../core/hooks/index.js';
 import { routeChat, routeMeta, type ChatResponder } from '../chat-routes.js';
@@ -57,6 +58,8 @@ export async function route(
   if (path === THEME_GENERATE_PATH && opts.themes) return routeThemes(req, res, opts.themes);
 
   if (path === MODELS_PATH && opts.modelSettings) return routeModels(req, res, opts.modelSettings, opts.learning);
+
+  if (path === SOURCE_PATH) return routeSource(req, res, url, opts.daemonUrl);
 
   if (path.startsWith('/api/')) {
     return routeApi(req, res, opts, respond, sessions, url);

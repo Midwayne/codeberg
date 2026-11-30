@@ -46,3 +46,29 @@ it('ignores zeroed hidden dimensions and detaches the hidden scroll listener', (
 
   expect(viewport.scrollTop).toBe(500);
 });
+
+it('re-runs when a view kept mounted is hidden and shown, restoring its position on show', () => {
+  const viewport = Object.assign(new EventTarget(), { scrollTop: 300, clientHeight: 400 });
+  const ref = { current: viewport as unknown as HTMLDivElement };
+
+  useRetainedScroll(ref, true);
+  const [shown, shownDeps] = vi.mocked(useLayoutEffect).mock.calls[0]!;
+  const hide = shown()!;
+
+  useRetainedScroll(ref, false);
+  const [hidden, hiddenDeps] = vi.mocked(useLayoutEffect).mock.calls[1]!;
+
+  hide();
+  viewport.clientHeight = 0;
+  viewport.scrollTop = 0;
+  hidden();
+
+  expect(viewport.scrollTop).toBe(0);
+  expect(hiddenDeps).not.toEqual(shownDeps);
+
+  // React keeps one ref per component, so showing again re-runs the shown effect over the same memory.
+  viewport.clientHeight = 400;
+  shown();
+
+  expect(viewport.scrollTop).toBe(300);
+});

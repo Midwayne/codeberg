@@ -3,6 +3,7 @@ import { Streamdown } from 'streamdown';
 
 import { CitationTooltip } from './citation-tooltip';
 import { renderLinkConfirmation } from './link-confirmation';
+import { useSourceSelection } from './source-selection';
 import { CITE_TAG, parseCiteSource, type Citation } from '../../lib/citations';
 import { transformCitations } from '../../lib/citations';
 import { useCopied } from '../../lib/use-copied';
@@ -15,8 +16,9 @@ import { useCopied } from '../../lib/use-copied';
  *
  * Agent citations (`[path:12-40]`) are rewritten to numbered `<cite-chip>`
  * tags before rendering (see lib/citations.ts) and drawn as small chips that
- * show the full source on hover and copy it on click — the paths themselves
- * stay out of the prose. `allowedTags`/`literalTagContent` let the tag through
+ * show the full source on hover. In a chat, clicking one opens the cited file
+ * beside the transcript; elsewhere (docs, dialogs) it copies the source. The
+ * paths themselves stay out of the prose. `allowedTags`/`literalTagContent` let the tag through
  * streamdown's sanitizer with its children treated as a plain label.
  */
 
@@ -40,11 +42,21 @@ type CitationChipProps = { citation: Citation; label: ReactNode };
 
 function CitationChip({ citation, label }: CitationChipProps) {
   const { copied, copy } = useCopied();
+  const sources = useSourceSelection();
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
   const tooltipId = useId();
   const open = hovered || focused;
+
+  // In a chat the chip opens the cited file; elsewhere (docs, dialogs) it copies the citation.
+  const activate = () => {
+    if (sources) {
+      sources.open(citation, anchor.current ?? undefined);
+    } else {
+      void copy(citation.source);
+    }
+  };
 
   return (
     <span className="inline-block" onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
@@ -61,14 +73,14 @@ function CitationChip({ citation, label }: CitationChipProps) {
           setHovered(false);
           setFocused(false);
         }}
-        onClick={() => void copy(citation.source)}
+        onClick={activate}
         className="mx-px inline-flex min-w-4 cursor-pointer items-center justify-center rounded-full bg-muted px-1 align-super font-mono text-[10px] leading-4 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
       >
         {label}
       </button>
       {open && (
         <CitationTooltip anchor={anchor} id={tooltipId}>
-          {copied ? 'Copied!' : `${citation.path}:${citation.lines} — click to copy`}
+          {copied ? 'Copied!' : `${citation.path}:${citation.lines} · click to ${sources ? 'view' : 'copy'}`}
         </CitationTooltip>
       )}
     </span>

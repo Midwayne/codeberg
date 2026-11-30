@@ -1,12 +1,15 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 
-/** Activity hides DOM with display:none, which can reset a scroll viewport. */
-export function useRetainedScroll(scrollRef: RefObject<HTMLDivElement | null>) {
+/**
+ * Activity hides DOM with display:none, which can reset a scroll viewport. A view kept mounted
+ * but hidden by its own `hidden` flag passes `visible` so the position comes back when it shows.
+ */
+export function useRetainedScroll(scrollRef: RefObject<HTMLElement | null>, visible = true) {
   const position = useRef<number | undefined>(undefined);
 
   useLayoutEffect(() => {
     const element = scrollRef.current;
-    if (!element) return;
+    if (!element || !visible) return;
 
     if (position.current !== undefined) element.scrollTop = position.current;
 
@@ -21,5 +24,5 @@ export function useRetainedScroll(scrollRef: RefObject<HTMLDivElement | null>) {
       if (element.clientHeight > 0) remember();
       element.removeEventListener('scroll', remember);
     };
-  }, [scrollRef]);
+  }, [scrollRef, visible]);
 }

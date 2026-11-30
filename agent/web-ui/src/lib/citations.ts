@@ -109,3 +109,11 @@ export function parseCiteSource(encoded: string): Citation | null {
   }
   return { source, path: source.slice(0, colon), lines: source.slice(colon + 1) };
 }
+
+/** The cited line span; a single-line citation starts and ends on the same line. */
+export function citationRange(citation: Citation): { start: number; end: number } {
+  const [first = '1', last] = citation.lines.split('-');
+  const start = Math.max(1, Number(first) || 1);
+
+  return { start, end: Math.max(start, Number(last ?? first) || start) };
+}

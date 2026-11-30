@@ -22,6 +22,8 @@ type FileContent struct {
 	StartLine  uint32 `json:"start_line"`
 	EndLine    uint32 `json:"end_line"`
 	TotalLines uint32 `json:"total_lines"`
+	// Truncated is set when the byte cap cut Content short, possibly mid-line.
+	Truncated bool `json:"truncated,omitempty"`
 }
 
 type TreeNode struct {

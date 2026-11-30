@@ -111,7 +111,16 @@ Type `/` in the composer to list commands. Each applies to its own message only.
 ## Read answers
 
 - Tool calls, subagent runs, and reasoning fold into one line in the reply, such as **3 tool calls · 1 subagent run**. It shows **Running…** while work continues and **In background** while background subagents run. Select it to open the **Activity** panel beside the chat (over the chat on narrow screens); close it with **×**, **Esc**, or the same line.
-- Hover or focus a numbered citation for its path and lines; click to copy.
+- Hover or focus a numbered citation for its path and lines. Click it to open the **Source** panel: the whole file with the cited lines highlighted. Close it with **×** or **Esc**.
 - Scroll up to stop following new output; scroll to the bottom to resume.
 - Links in answers ask **Open external link?** first.
 - Search these docs with **⌘K / Ctrl+K**, no project or model needed.
+
+::: details Source panel limits
+- The panel shows the file as it is now, not as it was when the answer was written. In an older answer, the highlighted lines may not be the code the answer meant if the file was edited since.
+- It tells you when the cited lines are past the end of the file, or the file is no longer in the project.
+- Files over 64 KiB open at a window around the cited lines; the header shows which lines, or that a very long line is cut off.
+- When several repositories in the project have the same path, it shows the copy that still has the cited lines and names the others.
+- The copy button copies the citation, path and lines.
+- A citation inside the **Activity** panel opens over it; closing the source returns to Activity as you left it.
+:::

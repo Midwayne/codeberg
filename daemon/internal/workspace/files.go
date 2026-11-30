@@ -62,6 +62,11 @@ func (w *Workspace) ReadFile(repo, path string, startLine, endLine uint32) (File
 	}
 	defer f.Close()
 
+	// Not a readable file; report it as missing so callers trying several repos keep looking.
+	if info, err := f.Stat(); err == nil && info.IsDir() {
+		return FileContent{}, fmt.Errorf("%w: %s is a directory (use list_dir)", ErrNotFound, path)
+	}
+
 	lw := newLineWindow(startLine, endLine, w.maxBytes)
 	if err := lw.readFrom(f); err != nil {
 		return FileContent{}, fmt.Errorf("codeberg: read file: %w", err)

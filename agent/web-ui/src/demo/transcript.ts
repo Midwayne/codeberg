@@ -43,12 +43,12 @@ const grepTool = {
   ],
 };
 
-const answerText = `Chunking lives in **\`core/src/chunk/\`**. The public entry point is \`cberg_chunker_open\` in \`chunker.c\`, and boundary selection happens in \`split_node\`.
+const answerText = `Chunking lives in **\`core/src/chunk/\`**. The public entry point is \`cberg_chunker_open\` in \`chunker.c\`, and boundary selection happens in \`split_node\` [core/src/chunk/split.c:27-37].
 
 ## How boundaries are chosen
 
 1. Parse the file with its tree-sitter grammar.
-2. Walk top-level nodes; any node under \`max_chunk_bytes\` becomes one chunk.
+2. Walk top-level nodes; any node under \`max_chunk_bytes\` becomes one chunk [core/src/chunk/split.c:32-34].
 3. Larger nodes recurse into their children, so functions split at statement blocks rather than mid-line.
 
 \`\`\`c
@@ -62,6 +62,8 @@ return split_children(c, node, depth + 1);
 |--------|---------|--------|
 | \`max_chunk_bytes\` | 2048 | Upper bound before a node is split |
 | \`min_chunk_bytes\` | 64 | Tiny siblings merge into one chunk |
+
+Both options live in \`cberg_chunk_opts\` [core/include/codeberg/codeberg.h:8-12].
 
 > Files without a grammar fall back to line windows.`;
 
