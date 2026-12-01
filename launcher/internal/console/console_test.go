@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -44,38 +45,42 @@ func TestPlainStatusPrintsOneLineWithoutControlCodes(t *testing.T) {
 	}
 }
 
+// Runs in a synctest bubble: the spinner's real interval elapses on a fake
+// clock, and the bubble fails the test if the spinner goroutine outlives stop.
 func TestAnimatedStatusRedrawsAroundOtherOutputAndClearsOnStop(t *testing.T) {
-	var out syncBuffer
-	term := New(&out, true)
-	term.interval = time.Millisecond
+	synctest.Test(t, func(t *testing.T) {
+		var out syncBuffer
+		term := New(&out, true)
 
-	stop := term.Start("Starting Codeberg")
-	time.Sleep(20 * time.Millisecond)
+		stop := term.Start("Starting Codeberg")
+		time.Sleep(3 * term.interval)
+		synctest.Wait()
 
-	fmt.Fprint(term, "update available\n")
-	stop()
-	stop()
+		fmt.Fprint(term, "update available\n")
+		stop()
+		stop()
 
-	got := out.String()
+		got := out.String()
 
-	if !strings.Contains(got, clearLine+"update available\n"+clearLine) {
-		t.Fatalf("notice was not printed on a cleared line followed by a redraw: %q", got)
-	}
+		if !strings.Contains(got, clearLine+"update available\n"+clearLine) {
+			t.Fatalf("notice was not printed on a cleared line followed by a redraw: %q", got)
+		}
 
-	if strings.Count(got, "Starting Codeberg…") < 2 {
-		t.Fatalf("spinner did not animate: %q", got)
-	}
+		if strings.Count(got, "Starting Codeberg…") < 2 {
+			t.Fatalf("spinner did not animate: %q", got)
+		}
 
-	if !strings.HasSuffix(got, clearLine) {
-		t.Fatalf("stop did not clear the status line: %q", got)
-	}
+		if !strings.HasSuffix(got, clearLine) {
+			t.Fatalf("stop did not clear the status line: %q", got)
+		}
 
-	before := out.String()
-	time.Sleep(10 * time.Millisecond)
+		time.Sleep(3 * term.interval)
+		synctest.Wait()
 
-	if out.String() != before {
-		t.Fatal("spinner kept drawing after stop")
-	}
+		if out.String() != got {
+			t.Fatal("spinner kept drawing after stop")
+		}
+	})
 }
 
 func TestWritesAfterStopPassThroughUnchanged(t *testing.T) {

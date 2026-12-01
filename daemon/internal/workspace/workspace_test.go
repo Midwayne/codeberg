@@ -158,7 +158,7 @@ func TestReadRawRejectsOversize(t *testing.T) {
 func TestGlobRespectsLimit(t *testing.T) {
 	root := t.TempDir()
 
-	for i := 0; i < 510; i++ {
+	for i := range 510 {
 		name := root + "/" + fmt.Sprintf("file%03d.txt", i)
 		if err := os.WriteFile(name, []byte("x"), 0o644); err != nil {
 			t.Fatal(err)

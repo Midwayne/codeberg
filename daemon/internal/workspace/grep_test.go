@@ -75,13 +75,11 @@ func TestGrepInvalidRegexErrors(t *testing.T) {
 // match than the caller asked for.
 func BenchmarkGrepLimit(b *testing.B) {
 	w := grepFixture(b, 100000)
-	ctx := context.Background()
 
 	b.ReportAllocs()
-	b.ResetTimer()
 
-	for i := 0; i < b.N; i++ {
-		if _, err := w.Grep(ctx, "needle", true, "main", "", 20); err != nil {
+	for b.Loop() {
+		if _, err := w.Grep(b.Context(), "needle", true, "main", "", 20); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -128,10 +126,9 @@ func BenchmarkGrepBroadPattern(b *testing.B) {
 	w := New([]RepoInfo{{Key: "main", Root: root}}, "main")
 
 	b.ReportAllocs()
-	b.ResetTimer()
 
-	for i := 0; i < b.N; i++ {
-		hits, err := w.Grep(context.Background(), "match", true, "main", "", defaultMaxMatches)
+	for b.Loop() {
+		hits, err := w.Grep(b.Context(), "match", true, "main", "", defaultMaxMatches)
 		if err != nil || len(hits) != defaultMaxMatches {
 			b.Fatalf("got %d hits, %v", len(hits), err)
 		}
@@ -144,7 +141,7 @@ func writeMatchingTree(tb testing.TB, files, lines int) string {
 	root := tb.TempDir()
 	body := strings.Repeat("a line that will match the broad pattern\n", lines)
 
-	for i := 0; i < files; i++ {
+	for i := range files {
 		path := filepath.Join(root, fmt.Sprintf("file_%03d.txt", i))
 		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 			tb.Fatal(err)

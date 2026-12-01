@@ -68,23 +68,21 @@ func addSwitches(fs *flag.FlagSet) switches {
 // over --no-vector.
 func applySwitches(o *config.Overrides, sw switches) {
 	if *sw.noVector {
-		o.Vector = ptr(false)
+		o.Vector = new(false)
 	}
 	if *sw.vector {
-		o.Vector = ptr(true)
+		o.Vector = new(true)
 	}
 	if *sw.all {
-		o.All = ptr(true)
+		o.All = new(true)
 	}
 	if *sw.noIndex {
-		o.NoIndex = ptr(true)
+		o.NoIndex = new(true)
 	}
 	if *sw.verbose {
-		o.Verbose = ptr(true)
+		o.Verbose = new(true)
 	}
 }
-
-func ptr[T any](value T) *T { return &value }
 
 // loadConfigSub parses the --home/--config flags shared by config subcommands
 // and returns the remaining positional args plus the resolved config.

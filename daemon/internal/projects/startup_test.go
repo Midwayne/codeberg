@@ -15,7 +15,7 @@ func TestStartupWithoutProjectAndRestart(t *testing.T) {
 	home := t.TempDir()
 	base := config.Indexer{Socket: filepath.Join(home, "index.sock"), Model: "embedding.onnx", PollMS: 1000}
 
-	for attempt := 0; attempt < 2; attempt++ {
+	for range 2 {
 		m, err := New(context.Background(), home, base)
 		if err != nil {
 			t.Fatal(err)

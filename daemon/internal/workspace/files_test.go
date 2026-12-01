@@ -144,9 +144,8 @@ func BenchmarkReadFileWindow(b *testing.B) {
 	w := New([]RepoInfo{{Key: "main", Root: root}}, "main")
 
 	b.ReportAllocs()
-	b.ResetTimer()
 
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		if _, err := w.ReadFile("main", "big.txt", 100, 160); err != nil {
 			b.Fatal(err)
 		}

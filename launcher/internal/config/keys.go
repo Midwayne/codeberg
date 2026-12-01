@@ -1,7 +1,8 @@
 package config
 
 import (
-	"sort"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -51,24 +52,15 @@ func (c *Config) settings() map[string]string {
 // KnownKeys are the keys the launcher understands (canonical config + provider
 // pass-through). Used to warn on probable typos in `config set`.
 func KnownKeys() []string {
-	keys := append([]string{}, passthroughKeys...)
-	for key := range (&Config{}).settings() {
-		keys = append(keys, key)
-	}
+	keys := slices.AppendSeq(slices.Clone(passthroughKeys), maps.Keys((&Config{}).settings()))
+	slices.Sort(keys)
 
-	sort.Strings(keys)
 	return keys
 }
 
 // IsKnownKey reports whether key is one the launcher reads.
 func IsKnownKey(key string) bool {
-	for _, k := range KnownKeys() {
-		if k == key {
-			return true
-		}
-	}
-
-	return false
+	return slices.Contains(KnownKeys(), key)
 }
 
 // Get returns the resolved value for a recognized key (after all layers), and

@@ -37,7 +37,7 @@ func TestStatusDoesNotQueueBehindEmbeddingRequests(t *testing.T) {
 	}()
 
 	// Slow searches occupy every ordinary IPC slot, as Gemma inference can do.
-	for i := 0; i < maxInflight; i++ {
+	for range maxInflight {
 		release, err := acquireSlot(context.Background(), socket)
 		if err != nil {
 			t.Fatal(err)

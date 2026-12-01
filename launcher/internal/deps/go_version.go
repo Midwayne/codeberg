@@ -49,7 +49,7 @@ func goSupports(version, toolchain string) error {
 	}
 
 	// An explicit pin such as "go1.27.4" or "go1.27.4+path" selects that toolchain.
-	if name := strings.SplitN(toolchain, "+", 2)[0]; strings.HasPrefix(name, "go") && atLeast(name, requiredGo) {
+	if name, _, _ := strings.Cut(toolchain, "+"); strings.HasPrefix(name, "go") && atLeast(name, requiredGo) {
 		return nil
 	}
 

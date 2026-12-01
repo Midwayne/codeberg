@@ -7,9 +7,10 @@ package cleanindex
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"codeberg.org/codeberg/launcher/internal/config"
@@ -115,11 +116,7 @@ func collect(c *config.Config) (inventory, error) {
 
 // report prints each set's size and the totals.
 func report(dir string, inv inventory) {
-	tags := make([]string, 0, len(inv.sets))
-	for tag := range inv.sets {
-		tags = append(tags, tag)
-	}
-	sort.Strings(tags)
+	tags := slices.Sorted(maps.Keys(inv.sets))
 
 	var total int64
 	fmt.Printf("cached index sets under %s and project directories:\n", dir)

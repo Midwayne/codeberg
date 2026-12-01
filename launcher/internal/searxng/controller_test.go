@@ -54,7 +54,7 @@ func TestControllerCancelsInstallationAndCanReenable(t *testing.T) {
 	})
 	defer controller.Close()
 
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		controller.Configure(true)
 		if status := controller.Configure(false); status.Status != "disabled" {
 			t.Fatalf("not disabled: %+v", status)
@@ -127,7 +127,7 @@ func TestControllerConcurrentTogglesAndShutdownLeaveNoWorkers(t *testing.T) {
 	<-started
 
 	var group sync.WaitGroup
-	for i := 0; i < 30; i++ {
+	for i := range 30 {
 		group.Add(1)
 		go func(enabled bool) {
 			defer group.Done()

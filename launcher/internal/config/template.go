@@ -3,9 +3,10 @@ package config
 import (
 	_ "embed"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -112,11 +113,7 @@ func (c *Config) optionalSummaryRows() []summaryRow {
 
 // passthroughSummaryRows lists provider keys in name order, values masked.
 func (c *Config) passthroughSummaryRows() []summaryRow {
-	keys := make([]string, 0, len(c.Passthrough))
-	for k := range c.Passthrough {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
+	keys := slices.Sorted(maps.Keys(c.Passthrough))
 
 	rows := make([]summaryRow, 0, len(keys))
 	for _, k := range keys {

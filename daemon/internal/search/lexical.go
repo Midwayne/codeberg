@@ -59,7 +59,7 @@ func PrioritizeLexical(matches []workspace.GrepMatch, query string) []workspace.
 func SignificantTerms(query string) []string {
 	var terms []string
 
-	for _, w := range strings.Fields(strings.ToLower(query)) {
+	for w := range strings.FieldsSeq(strings.ToLower(query)) {
 		w = strings.Trim(w, ".,;:!?\"'()[]{}")
 		if len(w) < 3 || stopWords[w] {
 			continue
@@ -82,7 +82,7 @@ func LexicalPattern(query string) string {
 
 	var codeTerm string
 
-	for _, raw := range strings.Fields(query) {
+	for raw := range strings.FieldsSeq(query) {
 		term := strings.Trim(raw, ".,;:!?\"'()[]{}")
 		if len(term) < 3 {
 			continue

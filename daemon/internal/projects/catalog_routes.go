@@ -37,8 +37,7 @@ func (m *Manager) serveAdd(w http.ResponseWriter, r *http.Request) {
 
 	p, err := m.Add(body.Name, body.Root)
 
-	var exists *ExistingProjectError
-	if errors.As(err, &exists) {
+	if exists, ok := errors.AsType[*ExistingProjectError](err); ok {
 		respond(w, 409, map[string]any{"message": err.Error(), "project": exists.Project})
 		return
 	}

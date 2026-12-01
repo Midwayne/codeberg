@@ -32,8 +32,7 @@ func TestCachedReadsDoNotWaitForCollection(t *testing.T) {
 			return nil, ctx.Err()
 		},
 	})
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	c.Start(ctx)
 	<-processStarted
 	<-diskStarted
@@ -66,8 +65,7 @@ func TestCPUCollectionContinuesDuringBlockedDiskScan(t *testing.T) {
 			return nil, ctx.Err()
 		},
 	})
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	c.Start(ctx)
 	<-diskStarted
 	<-captures
@@ -234,7 +232,7 @@ func TestStandaloneWebPIDReuseAndBoundedHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for i := 0; i < 400; i++ {
+	for range 400 {
 		now = now.Add(10 * time.Second)
 		_ = c.Capture(context.Background())
 	}

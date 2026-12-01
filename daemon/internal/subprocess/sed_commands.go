@@ -70,7 +70,7 @@ func sedSubstitution(script string, i int, c byte) (int, error) {
 
 	i++
 
-	for n := 0; n < 2; n++ {
+	for range 2 {
 		var ok bool
 		i, ok = sedDelimited(script, i, delim)
 		if !ok {

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 
 	"github.com/bmatcuk/doublestar/v4"
 )
@@ -31,7 +31,7 @@ func (w *Workspace) Glob(_ context.Context, pattern, repo string, limit int) ([]
 		return nil, fmt.Errorf("codeberg: glob: %w", globErr)
 	}
 
-	sort.Strings(ms)
+	slices.Sort(ms)
 	var files []FileRef
 
 	for _, m := range ms {

@@ -66,8 +66,7 @@ func executePipeline(ctx context.Context, root, command string, stages [][]strin
 
 		err := c.Run()
 		if err != nil {
-			var exitErr *exec.ExitError
-			if !errors.As(err, &exitErr) {
+			if _, ok := errors.AsType[*exec.ExitError](err); !ok {
 				if ctx.Err() == context.DeadlineExceeded {
 					return Result{}, fmt.Errorf("codeberg: pipe: timed out after %s", runTimeout)
 				}
@@ -93,8 +92,7 @@ func exitCodeOf(err error) int {
 		return 0
 	}
 
-	var exitErr *exec.ExitError
-	if errors.As(err, &exitErr) {
+	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
 		return exitErr.ExitCode()
 	}
 

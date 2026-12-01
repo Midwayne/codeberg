@@ -80,7 +80,7 @@ func psArguments(ctx context.Context, pid int) string {
 func parsePS(output string) []ProcessCounter {
 	rows := make([]ProcessCounter, 0)
 
-	for _, line := range strings.Split(output, "\n") {
+	for line := range strings.SplitSeq(output, "\n") {
 		fields := strings.Fields(line)
 		if len(fields) < 10 {
 			continue

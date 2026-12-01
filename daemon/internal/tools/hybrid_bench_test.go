@@ -29,7 +29,7 @@ func (s *slowVectorIndexer) Search(ctx context.Context, opts indexctl.SearchOpti
 func BenchmarkHybridSearchSlowVectors(b *testing.B) {
 	root := b.TempDir()
 
-	for i := 0; i < 2000; i++ {
+	for i := range 2000 {
 		body := fmt.Sprintf("package p\n\nfunc helper%d() int {\n\treturn %d\n}\n", i, i)
 		if i%50 == 0 {
 			body += "\nfunc checkoutSessionToken() {}\n"
@@ -45,10 +45,8 @@ func BenchmarkHybridSearchSlowVectors(b *testing.B) {
 	reg := Default(testutil.WsSingle(root), idx)
 	args := json.RawMessage(`{"query":"checkoutSessionToken","k":8}`)
 
-	b.ResetTimer()
-
-	for i := 0; i < b.N; i++ {
-		if _, err := reg.Call(context.Background(), "hybrid_search", args); err != nil {
+	for b.Loop() {
+		if _, err := reg.Call(b.Context(), "hybrid_search", args); err != nil {
 			b.Fatal(err)
 		}
 	}

@@ -1,9 +1,10 @@
 package projects
 
 import (
+	"cmp"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -58,7 +59,7 @@ func discoverRepositories(dir string) []Discovered {
 	var found []Discovered
 	scanForRepositories(dir, "", 1, &found)
 
-	sort.Slice(found, func(i, j int) bool { return found[i].Path < found[j].Path })
+	slices.SortFunc(found, func(a, b Discovered) int { return cmp.Compare(a.Path, b.Path) })
 	return found
 }
 

@@ -1,9 +1,10 @@
 package config
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -17,9 +18,7 @@ func SetValues(path string, kv map[string]string) error {
 		return err
 	}
 	pending := map[string]string{}
-	for k, v := range kv {
-		pending[k] = v
-	}
+	maps.Copy(pending, kv)
 	for i, line := range lines {
 		key := lineKey(line)
 		if key == "" {
@@ -31,12 +30,7 @@ func SetValues(path string, kv map[string]string) error {
 		}
 	}
 	// Append any keys that weren't already present, in stable order.
-	rest := make([]string, 0, len(pending))
-	for k := range pending {
-		rest = append(rest, k)
-	}
-	sort.Strings(rest)
-	for _, k := range rest {
+	for _, k := range slices.Sorted(maps.Keys(pending)) {
 		lines = append(lines, k+"="+pending[k])
 	}
 	return writeLines(path, lines)

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -102,9 +103,7 @@ func (c *Config) AgentEnv() map[string]string {
 	putIf(e, KeyRoots, c.rootRecords())
 	c.addAgentTools(e)
 
-	for k, v := range c.Passthrough {
-		e[k] = v
-	}
+	maps.Copy(e, c.Passthrough)
 
 	c.addVectorMode(e)
 	c.addRuntimePath(e)

@@ -1,7 +1,8 @@
 package git
 
 import (
-	"sort"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -12,9 +13,9 @@ func ParseDiffHunks(diff string) map[string]map[uint32]struct{} {
 	out := map[string]map[uint32]struct{}{}
 	var path string
 
-	for _, line := range strings.Split(diff, "\n") {
-		if strings.HasPrefix(line, "+++ b/") {
-			path = strings.TrimPrefix(line, "+++ b/")
+	for line := range strings.SplitSeq(diff, "\n") {
+		if after, ok := strings.CutPrefix(line, "+++ b/"); ok {
+			path = after
 			if _, ok := out[path]; !ok {
 				out[path] = map[uint32]struct{}{}
 			}
@@ -36,7 +37,7 @@ func ParseDiffHunks(diff string) map[string]map[uint32]struct{} {
 			continue
 		}
 
-		for i := uint64(0); i < count; i++ {
+		for i := range count {
 			out[path][uint32(start+i)] = struct{}{}
 		}
 	}
@@ -49,24 +50,17 @@ func DiffPaths(hunks map[string]map[uint32]struct{}) []string {
 		return nil
 	}
 
-	paths := make([]string, 0, len(hunks))
-
-	for p := range hunks {
-		paths = append(paths, p)
-	}
-
-	sort.Strings(paths)
-	return paths
+	return slices.Sorted(maps.Keys(hunks))
 }
 
 func parseHunkRange(line string) (uint64, uint64, bool) {
 	// @@ -a,b +c,d @@  or  @@ -a +c @@
-	plus := strings.Index(line, "+")
-	if plus < 0 {
+	_, after, ok := strings.Cut(line, "+")
+	if !ok {
 		return 0, 0, false
 	}
 
-	rest := line[plus+1:]
+	rest := after
 	end := strings.IndexAny(rest, " ,")
 	if end < 0 {
 		return 0, 0, false

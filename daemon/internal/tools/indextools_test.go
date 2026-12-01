@@ -183,7 +183,7 @@ func TestHybridSearchScopesLexicalCandidates(t *testing.T) {
 func TestHybridSearchDoesNotStarveLaterRepos(t *testing.T) {
 	alpha, beta := t.TempDir(), t.TempDir()
 
-	for i := 0; i < 65; i++ {
+	for i := range 65 {
 		path := filepath.Join(alpha, fmt.Sprintf("file%03d.go", i))
 		if err := os.WriteFile(path, []byte("checkoutSessionToken\n"), 0o644); err != nil {
 			t.Fatal(err)

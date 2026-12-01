@@ -26,7 +26,7 @@ func RootPaths(root string) []string {
 // items.
 func splitList(v string) []string {
 	var out []string
-	for _, item := range strings.Split(v, ",") {
+	for item := range strings.SplitSeq(v, ",") {
 		if item = strings.TrimSpace(item); item != "" {
 			out = append(out, item)
 		}

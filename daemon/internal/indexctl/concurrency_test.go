@@ -93,15 +93,13 @@ func TestClientQueuesConcurrentRequestsForSerialIndexer(t *testing.T) {
 	errs := make(chan error, requests)
 
 	var wg sync.WaitGroup
-	for i := 0; i < requests; i++ {
-		wg.Add(1)
+	for range requests {
 
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 
 			_, err := c.Search(ctx, indexctl.SearchOptions{Query: "q", K: 1})
 			errs <- err
-		}()
+		})
 	}
 
 	wg.Wait()
@@ -128,16 +126,14 @@ func TestClientWaitForSlotHonoursContext(t *testing.T) {
 	var wg sync.WaitGroup
 	failed := make(chan error, 16)
 
-	for i := 0; i < 16; i++ {
-		wg.Add(1)
+	for range 16 {
 
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 
 			if _, err := c.Search(ctx, indexctl.SearchOptions{Query: "q", K: 1}); err != nil {
 				failed <- err
 			}
-		}()
+		})
 	}
 
 	wg.Wait()

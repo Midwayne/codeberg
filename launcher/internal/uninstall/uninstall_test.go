@@ -3,6 +3,7 @@ package uninstall
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -15,10 +16,8 @@ func TestCommandDirsIncludesPathEntries(t *testing.T) {
 	t.Setenv("PATH", custom+string(os.PathListSeparator)+filepath.Join("/usr", "bin"))
 
 	dirs := commandDirs()
-	for _, d := range dirs {
-		if d == custom {
-			return
-		}
+	if slices.Contains(dirs, custom) {
+		return
 	}
 	t.Fatalf("commandDirs() = %v; want it to include the PATH entry %q", dirs, custom)
 }

@@ -1,6 +1,7 @@
 package projects
 
 import (
+	"maps"
 	"net/http"
 	"os"
 )
@@ -57,9 +58,7 @@ func (m *Manager) serveHealth(handler http.Handler, w http.ResponseWriter, r *ht
 		return
 	}
 
-	for k, vs := range buffered.header {
-		w.Header()[k] = vs
-	}
+	maps.Copy(w.Header(), buffered.header)
 
 	w.WriteHeader(buffered.status)
 	_, _ = w.Write(buffered.body)

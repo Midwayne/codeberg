@@ -37,7 +37,7 @@ func resolveRoot(root string) (string, error) {
 func loadRootRecords(raw string) ([]domain.Repo, string, error) {
 	var roots []domain.Repo
 
-	for _, line := range strings.Split(raw, "\n") {
+	for line := range strings.SplitSeq(raw, "\n") {
 		key, path, ok := strings.Cut(line, "\t")
 		if !ok || key == "" || path == "" {
 			continue

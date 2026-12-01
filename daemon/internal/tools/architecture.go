@@ -1,8 +1,9 @@
 package tools
 
 import (
+	"cmp"
 	"context"
-	"sort"
+	"slices"
 
 	"codeberg.org/codeberg/daemon/internal/indexctl"
 )
@@ -44,7 +45,7 @@ func getArchitecture(ctx context.Context, idx indexctl.Indexer, a getArchitectur
 		Refs:      stats.Refs,
 		Languages: append([]indexctl.GraphLangStat(nil), stats.Languages...),
 	}
-	sort.Slice(res.Languages, func(i, j int) bool { return res.Languages[i].Files > res.Languages[j].Files })
+	slices.SortFunc(res.Languages, func(a, b indexctl.GraphLangStat) int { return cmp.Compare(b.Files, a.Files) })
 
 	res.Entrypoints = architectureEntrypoints(ctx, idx, a.Repo)
 	hubs, herr := idx.GraphHubs(ctx, indexctl.GraphHubsOptions{Repo: a.Repo, Limit: hubLimit})
