@@ -14,9 +14,10 @@ export interface DreamingDashboard {
   canGenerate: boolean;
 }
 
-export function dreamingSummary(report: DreamingReport): DreamingSummary {
+export function dreamingSummary(report: DreamingReport, inEffect?: Set<string>): DreamingSummary {
   return {
     ...report,
+    ...(report.status === 'applied' && inEffect ? { in_effect: inEffect.has(report.id) } : {}),
     changes: report.changes.map(({ after, reason }) => ({
       id: after.id,
       title: after.title,

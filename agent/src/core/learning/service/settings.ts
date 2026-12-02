@@ -23,8 +23,11 @@ export async function updateSettings(
   state.preferences = await state.settingsStore.update(patch);
   state.settingsRevision++;
 
-  // Before anything that can fail, and even before startup: opting out must take effect.
-  await withdrawPortablePack(state);
+  // First, and even before startup: opting out must take effect. A failure is
+  // logged; the settings are already saved and the next startup withdraws again.
+  await withdrawPortablePack(state).catch((error: unknown) => {
+    writeModuleLog('learning-agent', 'portable_withdraw_failed', { error: String(error) });
+  });
 
   if (state.initialized) {
     try {

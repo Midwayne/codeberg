@@ -26,40 +26,61 @@ export async function start(state: LearningServiceState): Promise<void> {
   await ensureLayout(state);
   await state.queue.reconcileStates();
   await reconcileJobs(state);
-  await refreshKnowledge(state);
-  await scheduleDreaming(state);
-  await schedulePortableSync(state);
-  await withdrawPortablePack(state);
-  await refreshEvaluations(state);
+
+  // Each step fails on its own: a failing source scan must not stop the rest, or startup.
+  for (const step of backgroundSteps(state)) await settle(step);
+
+  await withdrawPortablePack(state).catch(logFailure('portable_withdraw_failed'));
   await state.worker?.initialize();
-  await syncWatcher(state);
+  await syncWatcher(state).catch(logFailure('watcher_update_failed'));
   state.initialized = true;
   wakeWorker(state);
   state.refreshTimer = setInterval(() => backgroundTick(state), 2 * 60_000);
   state.refreshTimer.unref();
 }
 
-/** Model-backed refreshes need a generator or evaluations; the portable catch-up never does. */
+type Step = { name: string; run: () => Promise<unknown> };
+
+/** Model-backed steps need a generator or evaluations; the portable catch-up and outage retries never do. */
+function backgroundSteps(state: LearningServiceState): Step[] {
+  const modelWork = state.hasGenerator || Boolean(state.evaluations);
+
+  return [
+    ...(modelWork ? [{ name: 'refresh_scan_failed', run: () => refreshKnowledge(state) }] : []),
+    ...(modelWork
+      ? [{ name: 'dreaming_schedule_failed', run: () => scheduleDreaming(state) }]
+      : []),
+    { name: 'portable_schedule_failed', run: () => schedulePortableSync(state) },
+    ...(modelWork
+      ? [{ name: 'evaluation_refresh_failed', run: () => refreshEvaluations(state) }]
+      : []),
+    { name: 'outage_recovery_failed', run: () => recoverOutages(state) },
+  ];
+}
+
+async function recoverOutages(state: LearningServiceState): Promise<void> {
+  if (await state.queue.recoverAfterOutage()) wakeWorker(state);
+}
+
+function settle(step: Step): Promise<void> {
+  return step.run().then(() => undefined, logFailure(step.name));
+}
+
+function logFailure(name: string) {
+  return (error: unknown) => {
+    console.error(`learning background step failed (${name}):`, error);
+    writeModuleLog('learning-agent', name, { error: String(error) });
+  };
+}
+
 function backgroundTick(state: LearningServiceState): void {
   if (state.background) return;
 
-  const modelWork = state.hasGenerator || state.evaluations;
-
-  const run = modelWork
-    ? refreshKnowledge(state)
-        .then(() => scheduleDreaming(state))
-        .then(() => schedulePortableSync(state))
-        .then(() => refreshEvaluations(state))
-    : schedulePortableSync(state);
-
-  state.background = run
-    .catch((error: unknown) => {
-      console.error('knowledge refresh scan failed:', error);
-      writeModuleLog('learning-agent', 'refresh_scan_failed', { error: String(error) });
-    })
-    .finally(() => {
-      state.background = undefined;
-    });
+  state.background = (async () => {
+    for (const step of backgroundSteps(state)) await settle(step);
+  })().finally(() => {
+    state.background = undefined;
+  });
 }
 
 export function stop(state: LearningServiceState): void {

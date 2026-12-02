@@ -1,4 +1,4 @@
-import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
+import { access, mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { isMissing, writeAtomic, writeJsonAtomic } from '../../fs.js';
@@ -10,6 +10,9 @@ const SAFE_ID = /^[\w-]{1,120}$/;
 
 /** Pack writes and withdrawals for one folder run in order, across store instances. */
 const packQueues = new Map<string, Promise<unknown>>();
+
+/** Builds and withdrawals queued or running in this process, per folder. */
+const inFlight = new Map<string, number>();
 
 const PACK_LOCK = {
   timeoutMs: 30_000,
@@ -25,7 +28,12 @@ function exclusive<T>(directory: string, run: () => Promise<T>): Promise<T> {
 
     return withFileLock(join(directory, '.pack-lock'), PACK_LOCK, run);
   };
-  const next = (packQueues.get(directory) ?? Promise.resolve()).then(acrossProcesses);
+  inFlight.set(directory, (inFlight.get(directory) ?? 0) + 1);
+
+  const next = (packQueues.get(directory) ?? Promise.resolve())
+    .then(acrossProcesses)
+    .finally(() => inFlight.set(directory, inFlight.get(directory)! - 1));
+
   packQueues.set(
     directory,
     next.catch(() => undefined),
@@ -97,7 +105,11 @@ export class PortableStore {
   }
 
   /** Withdraw the files other agents read; saved entries stay for when sharing returns. */
-  removePack(): Promise<void> {
+  async removePack(): Promise<void> {
+    // Nothing published and nothing being written here: no lock needed. Other
+    // processes re-check settings inside the lock before writing.
+    if (!inFlight.get(this.directory) && !(await this.packExists())) return;
+
     return this.locked(async () => {
       await rm(this.markdownPath, { force: true });
       await rm(this.jsonPath, { force: true });
@@ -110,6 +122,19 @@ export class PortableStore {
    */
   locked<T>(run: () => Promise<T>): Promise<T> {
     return exclusive(this.directory, run);
+  }
+
+  private async packExists(): Promise<boolean> {
+    const found = await Promise.all(
+      [this.markdownPath, this.jsonPath].map((path) =>
+        access(path).then(
+          () => true,
+          () => false,
+        ),
+      ),
+    );
+
+    return found.some(Boolean);
   }
 
   /** Call only inside {@link locked}. */
@@ -129,8 +154,10 @@ export class PortableStore {
       | PortableEntry
       | undefined;
 
-    // A corrupt entry is left out, so the finding is ported again instead of breaking the pack.
-    return entry?.source?.artifact_id ? entry : undefined;
+    // A corrupt entry, or one with an unusable id, is left out so it never breaks the pack.
+    const id = entry?.source?.artifact_id;
+
+    return typeof id === 'string' && SAFE_ID.test(id) ? entry : undefined;
   }
 
   /** Missing or unreadable JSON reads as undefined; corrupt files are logged, never fatal. */

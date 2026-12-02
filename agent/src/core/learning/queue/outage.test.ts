@@ -1,0 +1,78 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterEach, expect, it } from 'vitest';
+
+import { DurableJobQueue } from '../queue.js';
+import { MAX_ATTEMPTS, OUTAGE_COOLDOWN_MS } from './policy.js';
+
+const roots: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+});
+
+async function queueAt(clock: { now: number }) {
+  const root = await mkdtemp(join(tmpdir(), 'queue-outage-'));
+  roots.push(root);
+
+  return new DurableJobQueue(root, () => new Date(clock.now));
+}
+
+it('retries a job that used up its attempts in an outage, after a growing cool-down', async () => {
+  const clock = { now: Date.now() };
+  const queue = await queueAt(clock);
+  const job = await queue.enqueueProfile('i-1');
+  await queue.claim();
+  await queue.fail(
+    { ...job, status: 'processing', attempt_count: MAX_ATTEMPTS },
+    'NETWORK_ERROR',
+    'down',
+  );
+
+  expect(await queue.recoverAfterOutage()).toBe(0);
+
+  clock.now += OUTAGE_COOLDOWN_MS + 1;
+  expect(await queue.recoverAfterOutage()).toBe(1);
+  expect(await queue.get(job.job_id)).toMatchObject({
+    status: 'pending',
+    attempt_count: 0,
+    retry_cycles: 1,
+  });
+
+  await queue.claim();
+  const again = (await queue.get(job.job_id))!;
+  await queue.fail({ ...again, attempt_count: MAX_ATTEMPTS }, 'NETWORK_ERROR', 'down');
+
+  clock.now += OUTAGE_COOLDOWN_MS + 1;
+  expect(await queue.recoverAfterOutage()).toBe(0);
+
+  clock.now += OUTAGE_COOLDOWN_MS;
+  expect(await queue.recoverAfterOutage()).toBe(1);
+});
+
+it('leaves content failures failed', async () => {
+  const clock = { now: Date.now() };
+  const queue = await queueAt(clock);
+  const job = await queue.enqueueProfile('i-1');
+  await queue.claim();
+  await queue.fail(
+    { ...job, status: 'processing', attempt_count: MAX_ATTEMPTS },
+    'INVALID_RESPONSE',
+    'bad',
+  );
+
+  clock.now += 100 * OUTAGE_COOLDOWN_MS;
+  expect(await queue.recoverAfterOutage()).toBe(0);
+});
+
+it('keeps a run-again request made while a job is being claimed, with a fresh retry count', async () => {
+  const queue = await queueAt({ now: Date.now() });
+  await queue.enqueueProfile('i-1');
+
+  const [claimed] = await Promise.all([queue.claim(), queue.enqueueProfile('i-1')]);
+  await queue.complete(claimed!);
+
+  expect(await queue.get(claimed!.job_id)).toMatchObject({ status: 'pending', attempt_count: 0 });
+});

@@ -26,4 +26,6 @@ export interface DreamingReport {
   changes: DreamingChange[];
   status: 'proposed' | 'applied' | 'undone' | 'dismissed';
   decisions: { action: DreamingDecision; timestamp: string }[];
+  /** Set by the API for applied reports: false once later changes stopped it applying. */
+  in_effect?: boolean;
 }

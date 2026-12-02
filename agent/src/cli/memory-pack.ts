@@ -15,11 +15,21 @@ export async function writeMemoryPack(store: LearningStore, args: string[]): Pro
 
   const format = readPortableFormat(value);
 
-  const settings = await new LearningSettingsStore(store.root).current();
+  // A fresh read each time: the app may change settings while this process waits for the lock.
+  const savedSettings = () => new LearningSettingsStore(store.root).current();
+  const settings = await savedSettings();
   ensurePortableActive(settings);
 
-  const portable = new PortableMemory(store, new ProfileStore(store.root), () => settings);
+  const portable = new PortableMemory(
+    store,
+    new ProfileStore(store.root),
+    () => settings,
+    savedSettings,
+  );
   const pack = await portable.build();
+
+  // Sharing was turned off while waiting: nothing was written.
+  ensurePortableActive(await savedSettings());
 
   if (pack.pending)
     console.error(`${pack.pending} finding(s) are waiting to be ported while Codeberg runs.`);

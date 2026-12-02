@@ -61,9 +61,16 @@ export class LearningService {
     return this.state.datasets;
   }
 
-  /** Changes when settings, knowledge or remembered notes change, so chats rebuild their prompt. */
+  /**
+   * Changes when settings, knowledge, remembered notes or a consolidation
+   * decision (also one made from the CLI) change, so chats rebuild their prompt.
+   */
   get settingsRevision() {
-    return this.state.settingsRevision + this.state.profile.revision;
+    return (
+      this.state.settingsRevision +
+      this.state.profile.revision +
+      this.state.dreamingReports.revision()
+    );
   }
 
   get settings(): LearningSettings {

@@ -22,6 +22,12 @@ export function DreamingReportView({ report, enabled, busy, onDecision }: Dreami
         <p className="text-sm text-muted-foreground">No changes proposed. Existing knowledge stays as it is.</p>
       )}
       <DreamingChanges report={report} />
+      {report.status === 'applied' && report.in_effect === false && (
+        <p role="status" className="text-sm leading-6 text-destructive">
+          No longer in effect: a finding in this report changed after it was applied, so the original findings are used
+          again. Generate a new report to consolidate them.
+        </p>
+      )}
       {report.status === 'applied' && (
         <p className="text-sm leading-6 text-muted-foreground">
           Applied views are used while their source notes and evidence remain current. Later source changes can make

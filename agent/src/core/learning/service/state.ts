@@ -103,6 +103,9 @@ export class LearningServiceState {
 
   pendingSources = new Set<string>();
 
+  /** Serializes manual consolidation requests so double clicks queue one run. */
+  dreamingRequest: Promise<unknown> = Promise.resolve();
+
   fullScanRequested = false;
 
   readonly sourceWatcher: KnowledgeSourceWatcher;

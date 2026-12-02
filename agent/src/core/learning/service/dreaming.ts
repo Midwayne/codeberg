@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { DreamingDecision } from '../dreaming/types.js';
+import { isDailyDreaming } from '../dreaming/scheduler.js';
 import { wakeWorker } from './background.js';
 import { initialize } from './lifecycle.js';
 import { requestPortableSync } from './portable.js';
@@ -12,10 +13,31 @@ export async function requestDreaming(state: LearningServiceState) {
   if (!state.knowledgeEnabled || state.stopping || state.maintenance)
     throw conflict('Knowledge consolidation is paused or has no learning model.');
 
-  const job = await state.queue.enqueueDreaming(`dream-${randomUUID()}`);
-  wakeWorker(state);
+  // One request at a time; repeated clicks join the one already queued or running.
+  const request = state.dreamingRequest.then(async () => {
+    const queued = await manualRequestInProgress(state);
+    if (queued) return queued;
 
-  return job;
+    const job = await state.queue.enqueueDreaming(`dream-${randomUUID()}`);
+    wakeWorker(state);
+
+    return job;
+  });
+
+  state.dreamingRequest = request.catch(() => undefined);
+
+  return request;
+}
+
+async function manualRequestInProgress(state: LearningServiceState) {
+  const [pending, processing] = await Promise.all([
+    state.queue.list('pending'),
+    state.queue.list('processing'),
+  ]);
+
+  return [...pending, ...processing].find(
+    (job) => job.type === 'consolidate_knowledge' && !isDailyDreaming(job.interaction_id),
+  );
 }
 
 export async function decideDreaming(

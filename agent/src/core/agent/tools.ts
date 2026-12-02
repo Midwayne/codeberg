@@ -3,6 +3,7 @@ import { CANVAS_INSTRUCTIONS } from '../canvas/tools.js';
 import { requestProviderOptions } from '../cache.js';
 import { publishSkills } from '../context/skills.js';
 import { learningRecall } from '../learning/preferences.js';
+import { writeModuleLog } from '../module-log.js';
 import { REMEMBER_INSTRUCTIONS } from '../learning/profile/tools.js';
 import { mcpConfigFromEnv } from '../mcp/config.js';
 import { mcpToolSource } from '../mcp/tools.js';
@@ -68,8 +69,8 @@ export async function prepareSystem(
 
   const [repositories, knowledgeIndex, profile] = await Promise.all([
     repositoryContext(state.daemon, toolNames),
-    state.learning?.knowledgeIndex(),
-    state.learning?.profileContext(),
+    optionalContext('knowledge_index', state.learning?.knowledgeIndex()),
+    optionalContext('profile_context', state.learning?.profileContext()),
   ]);
 
   const clock = clockContext();
@@ -81,6 +82,17 @@ export async function prepareSystem(
     requestProviderOptions(state.system, toolNames, state.profile),
     state.reasoning === 'max' ? maxReasoningProviderOptions(state.profile.provider) : undefined,
   );
+}
+
+/** Learning context is optional: a failure there is logged and never stops a chat. */
+async function optionalContext(name: string, context?: Promise<string>): Promise<string> {
+  try {
+    return (await context) ?? '';
+  } catch (error) {
+    writeModuleLog('agent', `${name}_failed`, { error: String(error) });
+
+    return '';
+  }
 }
 
 /** Recall instructions only for the recall tools this model is offered. */

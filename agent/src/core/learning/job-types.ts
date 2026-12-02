@@ -38,4 +38,6 @@ export interface KnowledgeJob {
   next_attempt_at?: string;
   lease_expires_at?: string;
   rerun_requested?: boolean;
+  /** Times the job was retried after using up its attempts, e.g. after a long outage. */
+  retry_cycles?: number;
 }

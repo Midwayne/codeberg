@@ -6,6 +6,9 @@ import { DreamingReports } from '../core/learning/dreaming/reports.js';
 import type { DreamingDecision } from '../core/learning/dreaming/types.js';
 import { DurableJobQueue, classifyFailure } from '../core/learning/queue.js';
 import { LearningSettingsStore } from '../core/learning/settings.js';
+import { PortableMemory } from '../core/learning/portable/memory.js';
+import { portableActive } from '../core/learning/preferences.js';
+import { ProfileStore } from '../core/learning/profile/store.js';
 import type { LearningStore } from '../core/learning/store.js';
 import { defaultProviders } from '../providers/index.js';
 
@@ -37,7 +40,22 @@ export async function dreamingCommand(
   )
     throw new Error('A report category is paused.');
 
-  return reports.decide(args[0], command.slice('dream-'.length) as DreamingDecision, store);
+  const decided = await reports.decide(
+    args[0],
+    command.slice('dream-'.length) as DreamingDecision,
+    store,
+  );
+
+  // A running app picks up the decision for chats on its own; the shared pack is updated here.
+  if (portableActive(settings))
+    await new PortableMemory(
+      store,
+      new ProfileStore(store.root),
+      () => settings,
+      () => new LearningSettingsStore(store.root).current(),
+    ).sync(new DurableJobQueue(store.root));
+
+  return decided;
 }
 
 async function generateReport(

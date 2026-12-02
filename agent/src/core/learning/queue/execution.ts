@@ -61,10 +61,12 @@ async function requeueRerun(state: DurableJobQueueState, jobId: string): Promise
   const current = await find(state, jobId);
   if (current?.status !== 'processing' || !current.rerun_requested) return false;
 
+  // A rerun is new work, so it starts with a clean retry count.
   await transition(state, jobId, 'processing', 'pending', {
     ...current,
     status: 'pending',
     updated_at: state.now().toISOString(),
+    attempt_count: 0,
     next_attempt_at: undefined,
     lease_expires_at: undefined,
     rerun_requested: undefined,

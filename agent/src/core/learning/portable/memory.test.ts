@@ -127,6 +127,14 @@ describe('porting existing knowledge', () => {
             instruction: 'Query orders',
             call: { index: 0, name: 'run_sql', input: 'SELECT id FROM orders', failed: false },
           },
+          {
+            instruction: 'Post the summary',
+            call: { index: 1, name: 'post', input: '```\ndone\n```', failed: false },
+          },
+          {
+            instruction: 'Check nothing',
+            call: { index: 2, name: 'noop', input: '', failed: false },
+          },
         ],
         done_when: 'Every live order is listed',
         rules: [{ statement: 'Skip deleted customers', evidence: 'always skip deleted customers' }],
@@ -142,8 +150,11 @@ describe('porting existing knowledge', () => {
     expect(entry).toMatchObject({
       kind: 'procedure',
       summary: 'Listing live orders',
-      steps: ['Query orders'],
-      examples: [{ description: 'Step 1 input for run_sql', text: 'SELECT id FROM orders' }],
+      steps: ['Query orders', 'Post the summary', 'Check nothing'],
+      examples: [
+        { description: 'Step 1 input for run_sql', text: 'SELECT id FROM orders' },
+        { description: 'Step 2 input for post', text: '```\ndone\n```' },
+      ],
       caveats: [
         'Skip deleted customers (user said: “always skip deleted customers”)',
         'Never: Query the primary (user said: “never query the primary database”)',
@@ -221,6 +232,38 @@ describe('porting existing knowledge', () => {
 
     expect(generate).toHaveBeenCalledTimes(2);
     expect(await portable.files.list()).toHaveLength(1);
+  });
+
+  it('writes nothing when sharing was turned off while another process waited for the lock', async () => {
+    const { current, portable } = await fixture([]);
+    const cli = new PortableMemory(
+      {
+        root: portable.files.directory.replace(/[\\/]portable$/, ''),
+        currentKnowledgeArtifacts: async () => [],
+      } as unknown as LearningStore,
+      new ProfileStore(portable.files.directory),
+      () => current.settings,
+      async () => ({ ...optedIn, portable: false }),
+    );
+
+    await cli.build();
+
+    await expect(access(portable.files.markdownPath)).rejects.toThrow();
+  });
+
+  it('ignores an entry file whose id is unusable instead of failing every sync', async () => {
+    const { portable, sync } = await fixture([artifact()]);
+    await mkdir(join(portable.files.directory, 'entries'), { recursive: true });
+    await writeFile(
+      join(portable.files.directory, 'entries', 'odd.json'),
+      JSON.stringify({ source: { artifact_id: 'bad id/..' } }),
+    );
+
+    await sync();
+
+    expect((await portable.files.list()).map((entry) => entry.source.artifact_id)).toEqual([
+      'k-orders',
+    ]);
   });
 
   it('waits for another process holding the pack lock before writing', async () => {

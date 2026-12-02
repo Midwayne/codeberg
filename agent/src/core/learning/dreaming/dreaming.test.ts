@@ -138,6 +138,7 @@ it('proposes without changing recall, applies a lossless grounded view, and undo
   ).toBe(true);
   await reports.decide(report.id, 'undo', store);
   expect(await store.currentKnowledgeArtifacts()).toHaveLength(2);
+  expect(await store.dreamingInEffect()).toEqual(new Set());
   expect((await reports.get(report.id))?.decisions.map((d) => d.action)).toEqual(['apply', 'undo']);
 });
 it('rejects a stale proposal instead of overwriting newer extraction', async () => {
@@ -234,7 +235,11 @@ it('queues manual consolidation independently of solved-answer extraction and ho
     datasets: false,
   });
   await service.initialize();
-  const job = await service.requestDreaming();
+  service.worker!.pause();
+  const [job, again] = await Promise.all([service.requestDreaming(), service.requestDreaming()]);
+  expect(again.job_id).toBe(job.job_id);
+
+  service.worker!.resume();
   await service.waitForCurrent();
   expect((await service.queue.get(job.job_id))?.status).toBe('completed');
   expect(await service.dreamingReports.list()).toHaveLength(1);
@@ -397,6 +402,8 @@ it('falls back to original records when newer extraction changes an applied view
   const { store, reports, consolidator, artifacts } = await fixture();
   const report = await consolidator.plan('dream-old-input');
   await reports.decide(report.id, 'apply', store);
+  expect(await store.dreamingInEffect()).toEqual(new Set([report.id]));
+
   const changed = { ...artifacts[0], body: 'Newly extracted knowledge.' };
   await writeAtomic(
     join(store.root, 'knowledge', 'flows', `${changed.slug}.md`),
@@ -410,4 +417,27 @@ it('falls back to original records when newer extraction changes an applied view
   expect(
     (await store.currentKnowledgeArtifacts()).find((artifact) => artifact.id === changed.id)?.body,
   ).toBe(changed.body);
+});
+
+it('reads a corrupt report or decision as missing, so knowledge recall keeps working', async () => {
+  const { store, reports, consolidator } = await fixture();
+  const report = await consolidator.plan('dream-corrupt');
+  await reports.decide(report.id, 'apply', store);
+  await writeFile(join(store.root, 'dreaming', report.id, '00000002.json'), '{"truncated');
+  await writeFile(join(store.root, 'dreaming', 'dream-broken.json'), '{"truncated');
+
+  expect((await reports.get(report.id))?.status).toBe('applied');
+  expect((await reports.list()).map((item) => item.id)).toEqual([report.id]);
+  await expect(store.currentKnowledgeArtifacts()).resolves.toBeDefined();
+});
+
+it('changes the decision revision so other processes rebuild chat prompts', async () => {
+  const { store, reports, consolidator } = await fixture();
+  const report = await consolidator.plan('dream-revision');
+  const before = reports.revision();
+
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  await reports.decide(report.id, 'apply', store);
+
+  expect(new DreamingReports(store.root).revision()).toBeGreaterThan(before);
 });

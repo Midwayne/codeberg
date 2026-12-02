@@ -1,7 +1,13 @@
 import { readdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { KnowledgeJob } from '../types.js';
-import { isProcessAlive, isTransientFailure, MAX_ATTEMPTS } from './policy.js';
+import {
+  isProcessAlive,
+  isTransientFailure,
+  MAX_ATTEMPTS,
+  MAX_RETRY_CYCLES,
+  OUTAGE_COOLDOWN_MS,
+} from './policy.js';
 import type { DurableJobQueueState } from './state.js';
 import { list, path, transition } from './storage.js';
 import { isMissing } from '../../fs.js';
@@ -59,6 +65,50 @@ export async function reconcileStates(state: DurableJobQueueState): Promise<void
       }
     }
   }
+}
+
+/**
+ * A job that failed for a temporary reason (network, rate limit, model or
+ * repository unavailable) is not lost: once a cool-down has passed it runs
+ * again with fresh attempts. Content and permanent failures stay failed.
+ */
+export async function recoverAfterOutage(state: DurableJobQueueState): Promise<number> {
+  let recovered = 0;
+
+  for (const job of await list(state, 'failed')) {
+    const cycles = job.retry_cycles ?? 0;
+    const cooldown = OUTAGE_COOLDOWN_MS * 2 ** cycles;
+
+    if (!outageFailure(job) || cycles >= MAX_RETRY_CYCLES) continue;
+
+    if (state.now().getTime() - Date.parse(job.updated_at) < cooldown) continue;
+
+    const timestamp = state.now().toISOString();
+    await transition(state, job.job_id, 'failed', 'pending', {
+      ...job,
+      status: 'pending',
+      updated_at: timestamp,
+      attempt_count: 0,
+      retry_cycles: cycles + 1,
+      next_attempt_at: timestamp,
+      lease_expires_at: undefined,
+    });
+    recovered++;
+  }
+
+  return recovered;
+}
+
+const OUTAGE_CATEGORIES: KnowledgeJob['last_error_category'][] = [
+  'NETWORK_ERROR',
+  'RATE_LIMITED',
+  'MODEL_ERROR',
+  'REPOSITORY_UNAVAILABLE',
+  'PROCESS_CRASH',
+];
+
+function outageFailure(job: KnowledgeJob): boolean {
+  return job.attempt_count >= MAX_ATTEMPTS && OUTAGE_CATEGORIES.includes(job.last_error_category);
 }
 
 export async function recoverRetryableFailures(state: DurableJobQueueState): Promise<number> {

@@ -1,8 +1,10 @@
-import { readdir, readFile } from 'node:fs/promises';
+import { statSync } from 'node:fs';
+import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { artifactFingerprint } from './revision.js';
 
-import { ifMissing, isMissing, writeJsonImmutable } from '../../fs.js';
+import { ifMissing, writeAtomic, writeJsonImmutable } from '../../fs.js';
+import { readJsonFile } from '../json-file.js';
 import type { LearningStore } from '../store.js';
 import type { DreamingDecision, DreamingReport } from './types.js';
 import { conflict, notFound } from '../../http-error.js';
@@ -13,6 +15,19 @@ export class DreamingReports {
 
   constructor(root: string) {
     this.dir = join(root, 'dreaming');
+  }
+
+  private get revisionPath(): string {
+    return join(this.dir, '.revision');
+  }
+
+  /** Changes whenever any process decides a report; chats compare it to rebuild their prompt. */
+  revision(): number {
+    try {
+      return Math.floor(statSync(this.revisionPath).mtimeMs);
+    } catch {
+      return 0;
+    }
   }
 
   private checkId(id: string): void {
@@ -26,34 +41,30 @@ export class DreamingReports {
     return (await this.get(report.id))!;
   }
 
+  /** A corrupt report reads as missing, so knowledge recall and chats keep working. */
   async get(id: string): Promise<DreamingReport | undefined> {
     this.checkId(id);
-    let report: DreamingReport;
-    try {
-      report = JSON.parse(await readFile(join(this.dir, `${id}.json`), 'utf8')) as DreamingReport;
-    } catch (error) {
-      if (isMissing(error)) return undefined;
+    const read = await readJsonFile(join(this.dir, `${id}.json`));
+    if (!read || read.corrupt) return undefined;
 
-      throw error;
-    }
+    const receipt = await this.latestReceipt(id);
 
-    const revisions = await readdir(join(this.dir, id)).catch(ifMissing([]));
+    return { ...(read.value as DreamingReport), ...receipt };
+  }
 
-    const latest = revisions
+  /** The newest readable decision; a corrupt one falls back to the decision before it. */
+  private async latestReceipt(id: string) {
+    const revisions = (await readdir(join(this.dir, id)).catch(ifMissing([])))
       .filter((file) => /^\d{8}\.json$/.test(file))
       .sort()
-      .at(-1);
+      .reverse();
 
-    if (latest) {
-      const receipt = JSON.parse(await readFile(join(this.dir, id, latest), 'utf8')) as Pick<
-        DreamingReport,
-        'status' | 'decisions'
-      >;
-
-      report = { ...report, ...receipt };
+    for (const file of revisions) {
+      const read = await readJsonFile(join(this.dir, id, file));
+      if (read && !read.corrupt) return read.value as Pick<DreamingReport, 'status' | 'decisions'>;
     }
 
-    return report;
+    return undefined;
   }
 
   async list(): Promise<DreamingReport[]> {
@@ -61,7 +72,7 @@ export class DreamingReports {
 
     const reports = await Promise.all(
       files
-        .filter((file) => /^dream-[a-z0-9-]+\.json$/.test(file))
+        .filter((file) => /^dream-[a-z0-9-]{1,70}\.json$/.test(file))
         .map((file) => this.get(file.slice(0, -5))),
     );
 
@@ -113,6 +124,9 @@ export class DreamingReports {
     );
 
     if (!published) throw conflict('dreaming decision already changed; refresh the report');
+
+    // Tells every process, including a running app after a CLI decision, that knowledge changed.
+    await writeAtomic(this.revisionPath, `${Date.now()}\n`);
 
     return { ...report, status, decisions };
   }

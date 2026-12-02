@@ -55,7 +55,7 @@ function stepInputs(steps: string): PortableContent['examples'] {
       .split('\n')
       .map((line) => line.replace(/^ {3}/, ''))
       .join('\n');
-    examples.push({ description: `Step ${step} input for ${tool}`, text });
+    if (text.trim()) examples.push({ description: `Step ${step} input for ${tool}`, text });
   }
 
   return examples;

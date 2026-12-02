@@ -1,7 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { withoutUserNotes } from '../artifact-body.js';
-import { projectDreamingKnowledge } from '../dreaming/projection.js';
+import { projectDreaming } from '../dreaming/projection.js';
 import { DreamingReports } from '../dreaming/reports.js';
 import { memorySourceState, type SourceObservation } from '../memory-source.js';
 import { interactionRevisions } from '../revision.js';
@@ -61,17 +61,26 @@ export async function freshKnowledgeArtifacts(
 export async function projectedKnowledgeArtifacts(
   state: LearningStoreState,
 ): Promise<KnowledgeArtifact[]> {
+  return (await projection(state)).artifacts;
+}
+
+/** Applied consolidation reports whose changes still apply to current knowledge. */
+export async function dreamingInEffect(state: LearningStoreState): Promise<Set<string>> {
+  return (await projection(state)).inEffect;
+}
+
+async function projection(state: LearningStoreState) {
   const artifacts = await knowledgeArtifacts(state);
   const reports = new DreamingReports(state.root);
   // Existing installations pay no extra source scan when no view is applied.
   const applied = (await reports.list()).filter((report) => report.status === 'applied');
-  if (!applied.length) return artifacts;
+  if (!applied.length) return { artifacts, inEffect: new Set<string>() };
 
   const freshIds = new Set(
     (await freshKnowledgeArtifacts(state, artifacts)).map((artifact) => artifact.id),
   );
 
-  return projectDreamingKnowledge(artifacts, applied, freshIds);
+  return projectDreaming(artifacts, applied, freshIds);
 }
 
 export async function knowledgeArtifacts(state: LearningStoreState): Promise<KnowledgeArtifact[]> {

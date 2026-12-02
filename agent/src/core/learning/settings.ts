@@ -1,4 +1,3 @@
-import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { writeJsonAtomic } from '../fs.js';
 import {
@@ -6,7 +5,7 @@ import {
   mergeLearningSettings,
   type LearningSettings,
 } from './preferences.js';
-import { isMissing } from '../fs.js';
+import { readJsonFile, setAsideCorrupt } from './json-file.js';
 
 export class LearningSettingsStore {
   private loaded?: Promise<LearningSettings>;
@@ -14,12 +13,21 @@ export class LearningSettingsStore {
 
   constructor(private readonly root: string) {}
 
-  current(): Promise<LearningSettings> {
-    this.loaded ??= readFile(join(this.root, 'settings.json'), 'utf8')
-      .then((raw) => mergeLearningSettings(DEFAULT_LEARNING_SETTINGS, JSON.parse(raw)))
-      .catch((error: unknown) => {
-        if (isMissing(error)) return mergeLearningSettings(DEFAULT_LEARNING_SETTINGS, {});
+  private get path(): string {
+    return join(this.root, 'settings.json');
+  }
 
+  current(): Promise<LearningSettings> {
+    this.loaded ??= readJsonFile(this.path)
+      .then((read) => {
+        if (!read) return mergeLearningSettings(DEFAULT_LEARNING_SETTINGS, {});
+
+        // Unreadable settings pause learning rather than re-enable what the user turned off.
+        if (read.corrupt) return { ...DEFAULT_LEARNING_SETTINGS, enabled: false };
+
+        return mergeLearningSettings(DEFAULT_LEARNING_SETTINGS, read.value);
+      })
+      .catch((error: unknown) => {
         this.loaded = undefined;
         throw error;
       });
@@ -30,7 +38,9 @@ export class LearningSettingsStore {
   update(patch: unknown): Promise<LearningSettings> {
     const update = this.writing.then(async () => {
       const next = mergeLearningSettings(await this.current(), patch);
-      await writeJsonAtomic(join(this.root, 'settings.json'), next);
+      if ((await readJsonFile(this.path))?.corrupt) await setAsideCorrupt(this.path);
+
+      await writeJsonAtomic(this.path, next);
       this.loaded = Promise.resolve(next);
 
       return structuredClone(next);

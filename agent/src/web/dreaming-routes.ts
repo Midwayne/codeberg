@@ -28,8 +28,14 @@ export async function routeDreaming(
 
   if (req.method === 'GET') {
     const report = await learning.dreamingReports.get(id);
+    if (!report) return sendText(res, 404, 'dreaming report not found');
 
-    return report ? sendJson(res, 200, report) : sendText(res, 404, 'dreaming report not found');
+    const inEffect = await learning.store.dreamingInEffect();
+
+    return sendJson(res, 200, {
+      ...report,
+      ...(report.status === 'applied' ? { in_effect: inEffect.has(report.id) } : {}),
+    });
   }
 
   if (req.method !== 'POST') return sendText(res, 405, 'method not allowed');
@@ -54,8 +60,9 @@ async function routeDreamingRoot(
 
   if (req.method !== 'GET') return sendText(res, 405, 'method not allowed');
 
-  const [reports, pending, processing, failed] = await Promise.all([
+  const [reports, inEffect, pending, processing, failed] = await Promise.all([
     learning.dreamingReports.list(),
+    learning.store.dreamingInEffect(),
     learning.queue.list('pending'),
     learning.queue.list('processing'),
     learning.queue.list('failed'),
@@ -66,7 +73,7 @@ async function routeDreamingRoot(
   const current = failed.filter((job) => job.updated_at > latest);
 
   return sendJson(res, 200, {
-    reports: reports.slice(0, 20).map(dreamingSummary),
+    reports: reports.slice(0, 20).map((report) => dreamingSummary(report, inEffect)),
     jobs: [...pending, ...processing, ...current]
       .filter((job) => job.type === 'consolidate_knowledge')
       .sort((a, b) => b.created_at.localeCompare(a.created_at))

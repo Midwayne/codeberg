@@ -51,10 +51,17 @@ export async function withMaintenance<T>(
   state: LearningServiceState,
   action: () => Promise<T>,
 ): Promise<T> {
-  if (state.maintenance || state.checking || (isWorking(state) && (await blockingJobs(state))))
-    throw new Error('learning is busy');
+  if (state.maintenance || state.checking) throw new Error('learning is busy');
 
+  // Claimed before any await, so two requests can never both pass this check.
   state.maintenance = true;
+  try {
+    if (isWorking(state) && (await blockingJobs(state))) throw new Error('learning is busy');
+  } catch (error) {
+    state.maintenance = false;
+    throw error;
+  }
+
   state.worker?.pause();
   try {
     // A portable batch already running finishes first; the backfill resumes afterwards.

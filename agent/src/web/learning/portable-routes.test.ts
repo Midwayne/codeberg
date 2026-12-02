@@ -69,7 +69,9 @@ it('serves the pack as markdown or JSON only after the user opts in', async () =
   const json = await (await fetch(`${url}?format=json`)).json();
   expect(json).toMatchObject({ record_type: 'codeberg_portable_memory', entries: [], pending: 0 });
 
+  await learning!.portable.files.removePack();
   const status = await (await fetch(`${url}/status`)).json();
+  await expect(access(learning!.portable.files.markdownPath)).rejects.toThrow();
   expect(status).toMatchObject({ entries: 0, notes: 1, pending: 0 });
   expect(status.markdown_path).toMatch(/portable[\\/]memory\.md$/);
 

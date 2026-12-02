@@ -29,26 +29,34 @@ export class PortableMemory {
     private readonly store: LearningStore,
     private readonly profile: ProfileStore,
     private readonly settings: () => LearningSettings,
+    /** Another process, such as the CLI, re-reads saved settings once it holds the lock. */
+    private readonly reload?: () => Promise<LearningSettings>,
   ) {
     this.files = new PortableStore(store.root);
   }
 
+  /** Read-only: the pack as it would be published now. Writes nothing. */
+  async assemble(settings = this.settings()): Promise<PortableMemoryPack> {
+    const [sources, entries, notes, skipped] = await Promise.all([
+      portableSources(this.store, settings),
+      this.files.list(),
+      this.profile.list(),
+      this.files.skipped(),
+    ]);
+
+    return assemblePack(sources, entries, notes, settings, skipped);
+  }
+
   /**
-   * Assemble from saved entries and, while sharing is active, write the pack
-   * files. Reads and writes under the folder lock; makes no model calls.
+   * Assemble and, while sharing is active, write the pack files. Reads and
+   * writes under the folder lock, so a newer state is never overwritten.
    */
   build(): Promise<PortableMemoryPack> {
     return this.files.locked(async () => {
-      const [sources, entries, notes, skipped] = await Promise.all([
-        portableSources(this.store, this.settings()),
-        this.files.list(),
-        this.profile.list(),
-        this.files.skipped(),
-      ]);
+      const settings = this.reload ? await this.reload() : this.settings();
+      const pack = await this.assemble(settings);
 
-      const pack = assemblePack(sources, entries, notes, this.settings(), skipped);
-
-      if (portableActive(this.settings()))
+      if (portableActive(settings))
         await this.files.writePack(
           formatPortableMemory(pack, 'markdown'),
           formatPortableMemory(pack, 'json'),

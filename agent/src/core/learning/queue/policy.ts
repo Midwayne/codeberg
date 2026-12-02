@@ -7,6 +7,11 @@ export const BACKOFF_MS = [60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000, 4 * 60 
 
 export const MAX_ATTEMPTS = 5;
 
+/** After using up its attempts for a temporary reason, a job waits 1h, 2h, 4h, ... and tries again. */
+export const OUTAGE_COOLDOWN_MS = 60 * 60_000;
+
+export const MAX_RETRY_CYCLES = 5;
+
 export function isProcessAlive(pid: number): boolean {
   if (!Number.isSafeInteger(pid) || pid <= 0) return true;
 

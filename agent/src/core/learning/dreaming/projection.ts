@@ -8,6 +8,18 @@ export function projectDreamingKnowledge(
   reports: DreamingReport[],
   freshIds: Set<string>,
 ): KnowledgeArtifact[] {
+  return projectDreaming(artifacts, reports, freshIds).artifacts;
+}
+
+/**
+ * The projected knowledge, plus which applied reports are still in effect. A
+ * report stops applying once a finding it changed is changed again or goes stale.
+ */
+export function projectDreaming(
+  artifacts: KnowledgeArtifact[],
+  reports: DreamingReport[],
+  freshIds: Set<string>,
+): { artifacts: KnowledgeArtifact[]; inEffect: Set<string> } {
   const available = new Set(freshIds);
   const current = new Map(artifacts.map((artifact) => [artifact.id, artifact]));
   const applied = reports
@@ -47,5 +59,7 @@ export function projectDreamingKnowledge(
     if (!progressed) break;
   }
 
-  return [...current.values()];
+  const inEffect = new Set(applied.filter((report) => !remaining.has(report)).map((r) => r.id));
+
+  return { artifacts: [...current.values()], inEffect };
 }

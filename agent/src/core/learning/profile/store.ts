@@ -1,7 +1,7 @@
-import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { isMissing, writeJsonAtomic } from '../../fs.js';
+import { writeJsonAtomic } from '../../fs.js';
+import { readJsonFile, setAsideCorrupt } from '../json-file.js';
 import type { ProfileNote } from './types.js';
 
 /**
@@ -36,19 +36,12 @@ export class ProfileStore {
     return shared(this.path).revision;
   }
 
+  /** A corrupt file reads as no notes, so chats keep working. */
   async list(): Promise<ProfileNote[]> {
-    let raw: string;
-    try {
-      raw = await readFile(this.path, 'utf8');
-    } catch (error) {
-      if (isMissing(error)) return [];
+    const read = await readJsonFile(this.path);
+    const notes = (read?.value as { notes?: unknown } | undefined)?.notes;
 
-      throw error;
-    }
-
-    const value = JSON.parse(raw) as { notes?: ProfileNote[] };
-
-    return Array.isArray(value.notes) ? value.notes : [];
+    return Array.isArray(notes) ? (notes as ProfileNote[]) : [];
   }
 
   /** Called after any writer changes this file, including chat tools with their own store. */
@@ -63,6 +56,9 @@ export class ProfileStore {
   update(change: (notes: ProfileNote[]) => ProfileNote[]): Promise<ProfileNote[]> {
     const entry = shared(this.path);
     const next = entry.queue.then(async () => {
+      // A corrupt file is kept aside rather than silently overwritten.
+      if ((await readJsonFile(this.path))?.corrupt) await setAsideCorrupt(this.path);
+
       const current = await this.list();
       const notes = change(current);
 

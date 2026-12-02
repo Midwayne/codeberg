@@ -38,7 +38,11 @@ function fenced(input: unknown): string {
   const text = typeof input === 'string' ? input : JSON.stringify(input, null, 2);
   const body = (text ?? '').slice(0, 4_000);
 
-  return ['   ```', ...body.split('\n').map((line) => `   ${line}`), '   ```'].join('\n');
+  // Longer than any backtick run inside, so the block cannot end early.
+  const longest = Math.max(0, ...(body.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = `   ${'`'.repeat(Math.max(3, longest + 1))}`;
+
+  return [fence, ...body.split('\n').map((line) => `   ${line}`), fence].join('\n');
 }
 
 /** The "When to use" line of a saved procedure, shown in the chat index as its trigger. */

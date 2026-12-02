@@ -162,7 +162,7 @@ A **Solved** answer is nearly always saved. When it is not:
 | A newer retry of the same question is unrated or rated lower | Rate the latest answer |
 | Its finding went stale; old answers are not re-saved | Ask again and rate the new answer |
 | No learning model, switch off, or every category off | Check **Models** and **Settings → Learning** |
-| The learning model request failed | See **Saved memory**; it retries automatically |
+| The learning model request failed | See **Saved memory**; it retries automatically, and after an outage it tries again later, waiting 1 hour, then 2, 4, 8 and 16 |
 
 A **Mostly correct** answer is skipped when nothing can be quoted from the files consulted. A learning model with a larger context quotes more reliably.
 
@@ -182,7 +182,11 @@ Skipped saves are logged in `projects/<id>/logs/learning-agent-trace.log`. Searc
 
 ## Review consolidation
 
-Generate a report in Settings, compare the before-and-after notes, then **Apply** or **Dismiss**. Applied reports offer **Undo**. Invalid suggestions are left out; merges that would lose a claim become links. A report fails only if the model returns no JSON; check the learning model and try again.
+Generate a report in Settings, compare the before-and-after notes, then **Apply** or **Dismiss**. Applied reports offer **Undo**. Invalid suggestions are left out; merges that would lose a claim become links. Clicking generate again while a report is being made does not start a second one.
+
+An applied report stays in effect only while the findings it changed stay the same. When one of them is saved again from a newer answer, or refreshed after its code changes, the report shows **No longer in effect** and the original findings are used again; generate a new report to consolidate them.
+
+A report fails when the model returns no JSON, or when the learning model cannot be reached after several tries; check the learning model and try again.
 
 ## Costs and persistence
 

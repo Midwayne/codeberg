@@ -33,7 +33,8 @@ export async function routePortable(
 
   // Reject a bad format before writing anything.
   const format = readPortableFormat(url.searchParams.get('format'));
-  const pack = await learning.portable.build();
+  // Read-only: status checks and downloads never rewrite the files other agents read.
+  const pack = await learning.portable.assemble();
 
   if (url.pathname.endsWith('/status'))
     return sendJson(res, 200, {

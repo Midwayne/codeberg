@@ -16,6 +16,7 @@ import {
   currentKnowledgeArtifacts,
   knowledgeArtifacts,
   projectedKnowledgeArtifacts,
+  dreamingInEffect,
 } from './store/knowledge.js';
 import { readRepositories, repositoryVersions } from './store/repositories.js';
 import { searchKnowledge, searchLearning } from './store/search.js';
@@ -117,6 +118,11 @@ export class LearningStore {
   /** Views only hide duplicates while every underlying note remains freshly verified. */
   projectedKnowledgeArtifacts(): Promise<KnowledgeArtifact[]> {
     return projectedKnowledgeArtifacts(this.state);
+  }
+
+  /** Applied consolidation reports still in effect; others were undone by later changes. */
+  dreamingInEffect(): Promise<Set<string>> {
+    return dreamingInEffect(this.state);
   }
 
   knowledgeArtifacts(): Promise<KnowledgeArtifact[]> {

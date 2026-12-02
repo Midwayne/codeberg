@@ -94,7 +94,9 @@ export function DreamingReportList({ dashboard, selectedId, busy, onSelect }: Dr
                 {new Date(report.created_at).toLocaleString()} · {report.considered} notes considered
               </span>
             </span>
-            <span className="capitalize text-muted-foreground">{report.status}</span>
+            <span className={`${report.in_effect === false ? '' : 'capitalize '}text-muted-foreground`}>
+              {report.in_effect === false ? 'Applied · no longer in effect' : report.status}
+            </span>
           </button>
         </li>
       ))}
