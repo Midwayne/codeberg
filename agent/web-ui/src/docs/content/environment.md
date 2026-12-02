@@ -49,8 +49,6 @@ The terminal registry is separate from browser projects; **Add project** is the 
 | --- | --- | --- |
 | `CODEBERG_MODEL` | — | Chat `provider:model`. A `models.yml` catalog can replace it. |
 | `CODEBERG_SUBAGENT_MODEL` | Chat model | Background learning model. |
-| `CODEBERG_JUDGE_MODEL` | Chat model | Terminal: evaluation judge. App: **Models → Evaluation judge**. |
-| `CODEBERG_JUDGE_USE` | `true` | Terminal: `false` scores without a judge. |
 | `CODEBERG_REASONING` | Provider default | `provider-default`, `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. |
 | `OPENAI_API_KEY` | Secret | `openai` provider. |
 | `ANTHROPIC_API_KEY` | Secret | `anthropic` provider. |
@@ -71,7 +69,7 @@ See [Models and credentials](/docs/models).
 | `CODEBERG_CONTEXT_BUDGET` | `200000` | Working ceiling, capped by the window. |
 | `CODEBERG_MODEL_TIER` | `standard` | `light` for models without a catalog `tier`. See [Tune a model](/docs/models#tune-a-model-for-smaller-budgets). |
 | `CODEBERG_TOOL_BATCH` | Off | Offer `batch` to models that return one call at a time. |
-| `CODEBERG_SUBAGENTS_USE` | `true` | Starting value of **Models → Subagents**; terminal questions always use it. |
+| `CODEBERG_SUBAGENTS_USE` | `true` | Starting value of **Models → Subagents**. |
 | `CODEBERG_SUBAGENT_MAX_STEPS` | Unset | Steps before a subagent must report, marked `incomplete`. At least `2`. |
 | `CODEBERG_MAX_TURN_STEPS` | Unset | Steps per chat turn; the last must answer without tools. At least `2`. |
 | `CODEBERG_MODEL_REQUEST_TIMEOUT_MS` | `600000` | Wait for a model to start responding. |
@@ -146,7 +144,7 @@ Remote vector stores still need local sidecars and an embedding model. See [Inde
 
 | Variable | Default | Changes |
 | --- | --- | --- |
-| `CODEBERG_BROWSER_USE` | `false` | Initial preference and terminal opt-in. |
+| `CODEBERG_BROWSER_USE` | `false` | Initial preference. |
 | `CODEBERG_BROWSER_VISION` | `false` | Initial screenshot preference; the app switch wins. |
 | `CODEBERG_BROWSER_MODEL` | Chat model | Separate `openai`, `anthropic`, or `google` model; must declare vision. |
 | `CODEBERG_BROWSER_UV` | `uv` on PATH | uv used to run Browser Use (Python >=3.11, <4.0). |

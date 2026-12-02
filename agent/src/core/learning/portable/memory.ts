@@ -130,7 +130,7 @@ export class PortableMemory {
       // The first is recorded as INVALID_RESPONSE, so an earlier outage, crash or
       // disk error on this job never counts as a try.
       if (category !== 'PERMANENT_ERROR' && job.last_error_category !== 'INVALID_RESPONSE')
-        throw invalidResponse(`batch reply unusable: ${String(error)}`);
+        throw invalidResponse(`batch reply unusable: ${withoutCategory(error)}`);
 
       writeModuleLog('learning-agent', 'portable_batch_set_aside', { error: String(error) });
 
@@ -169,4 +169,9 @@ export class PortableMemory {
       return entries.filter((entry) => existing.has(entry.source.artifact_id));
     });
   }
+}
+
+/** An error's text without a leading `CATEGORY: ` that a re-wrap would repeat. */
+function withoutCategory(error: unknown): string {
+  return String(error instanceof Error ? error.message : error).replace(/^[A-Z_]+: /, '');
 }

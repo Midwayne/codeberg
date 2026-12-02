@@ -9,6 +9,7 @@ are in the git history.
 ### Added
 
 - Download approved training data as JSONL from **Training**.
+- See automatic evaluation results, with scores and who judged them, in **Training**.
 - **Saved memory** lists background learning steps that keep failing, until they work again.
 - Applied knowledge consolidation reports show when they are no longer in effect.
 - Opt in to keep a memory pack for agents that cannot read the codebase: plain facts about data, APIs, fields, concepts, and procedures, written as Codeberg learns and ported from existing knowledge.

@@ -39,7 +39,7 @@ export type {
   OutputScorer,
   ScorerInput,
 } from './core/learning/evaluation/types.js';
-export { historicalEvalMetrics, scoreRetrievalRuns } from './core/learning/metrics.js';
+export { scoreRetrievalRuns } from './core/learning/metrics.js';
 export { DurableJobQueue } from './core/learning/queue.js';
 export { LearningService } from './core/learning/service.js';
 export { LearningStore, defaultLearningRoot } from './core/learning/store.js';
@@ -65,7 +65,6 @@ export {
   type McpServer,
 } from './core/mcp/index.js';
 export { agentSystemPrompt, type AgentSystemPromptOptions } from './core/prompt.js';
-export { ChatSession, type ChatSessionOptions } from './core/session.js';
 export {
   collectTools,
   daemonToolSource,

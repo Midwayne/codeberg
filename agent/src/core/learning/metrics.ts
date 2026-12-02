@@ -1,8 +1,6 @@
-import { DatasetStore, type DatasetExample } from './datasets.js';
+import type { DatasetExample } from './datasets.js';
 import { average, complexityBucket, strings } from './metrics/summary.js';
 import type { RetrievalReport, RetrievalRun, RetrievalScore } from './metrics/types.js';
-import { effectiveFeedback, type LearningStore } from './store.js';
-import type { AttemptRecord } from './types.js';
 
 /** Accept runs from any retriever or retrieval agent against the same held-out IDs. */
 export function scoreRetrievalRuns(evals: DatasetExample[], runs: RetrievalRun[]): RetrievalReport {
@@ -51,46 +49,6 @@ export function scoreRetrievalRuns(evals: DatasetExample[], runs: RetrievalRun[]
       ]),
     ),
   };
-}
-
-/** Historical attempts are a baseline, not a rerun against today's repository. */
-export async function historicalEvalMetrics(store: LearningStore) {
-  const [evals, events] = await Promise.all([
-    new DatasetStore(store).active('eval'),
-    store.events(),
-  ]);
-
-  const grades = effectiveFeedback(events);
-  const attemptsByInteraction = new Map<string, AttemptRecord[]>();
-  for (const event of events) {
-    if (event.type !== 'attempt_recorded') continue;
-
-    const id = event.attempt.interaction_id;
-    const attempts = attemptsByInteraction.get(id) ?? [];
-    attempts.push(event.attempt);
-    attemptsByInteraction.set(id, attempts);
-  }
-
-  const runs: RetrievalRun[] = [];
-  for (const example of evals.filter((row) => row.kind === 'retrieval')) {
-    const attempts = attemptsByInteraction.get(example.source_interaction_id) ?? [];
-    const final = attempts.at(-1);
-    runs.push({
-      eval_id: example.id,
-      hits: attempts.flatMap((attempt) =>
-        attempt.retrieved_results.filter((hit) => /search|grep|symbol|reference/i.test(hit.tool)),
-      ),
-      tool_calls: attempts.reduce((total, attempt) => total + attempt.tools_invoked.length, 0),
-      retrieved_tokens:
-        attempts.reduce((total, attempt) => total + (attempt.token_usage?.retrieved ?? 0), 0) ||
-        undefined,
-      latency_ms:
-        attempts.reduce((total, attempt) => total + (attempt.latency_ms ?? 0), 0) || undefined,
-      success: final ? grades.get(final.attempt_id)?.label === 'solved' : undefined,
-    });
-  }
-
-  return scoreRetrievalRuns(evals, runs);
 }
 
 export type { RetrievalRun } from './metrics/types.js';

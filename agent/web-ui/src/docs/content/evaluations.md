@@ -13,7 +13,7 @@ Start in [Learning](/docs/learning): approve examples with **Test the agent** an
 | Judge | Score it with the judge (skipped when off) |
 | Record | Save scores with task, commit, model, and rubric |
 
-Results are saved with the project. There is no reports screen yet: open `/api/learning/evaluations` in the browser tab where Codeberg runs to read them as JSON.
+Results appear under **Evaluation results** in **Training**, for the project selected in the header, with scores and who judged them.
 
 ::: details How runs behave
 - This is a read-only baseline: no past answers, knowledge, or history recall, and not the full interactive agent.
@@ -26,9 +26,9 @@ Results are saved with the project. There is no reports screen yet: open `/api/l
 
 ## Choose the judge
 
-The judge scores the chat model's fresh answer against the one you reviewed; subagent reports are never judged. By default it is the chat model grading itself, so results are marked `self_graded: true`. Choose a different model at least as capable under **Models → Evaluation judge** (terminal: `CODEBERG_JUDGE_MODEL`).
+The judge scores the chat model's fresh answer against the one you reviewed; subagent reports are never judged. By default it is the chat model grading itself, so results are marked `self_graded: true`. Choose a different model at least as capable under **Models → Evaluation judge**.
 
-Turn the judge off (terminal: `CODEBERG_JUDGE_USE=false`) to score with model-free checks only: exact match against `expected`, and valid JSON when `output_format` is `json`. Examples with neither get no score. Changing the judge queues new comparisons.
+Turn the judge off in the same place to score with model-free checks only: exact match against `expected`, and valid JSON when `output_format` is `json`. Examples with neither get no score. Changing the judge queues new comparisons.
 
 ## Compare reports
 

@@ -97,7 +97,7 @@ providers:
 
 Set `instructions: prompts/quick.md` to replace the built-in tool guide, strategy, and [database rules](/docs/mcps#database-mcp) for one model. Codeberg still adds sections for spilled output, MCP servers, skills, and `batch`. An empty or unreadable file stops the chat with an error naming it.
 
-These apply to the chat model only. For terminal questions or models without catalog entries, use `CODEBERG_MODEL_TIER` and `CODEBERG_TOOL_BATCH`. File changes apply next turn; environment changes need a restart. Compare on your [Evaluations](/docs/evaluations) set before and after.
+These apply to the chat model only. For models without catalog entries, use `CODEBERG_MODEL_TIER` and `CODEBERG_TOOL_BATCH`. File changes apply next turn; environment changes need a restart. Compare on your [Evaluations](/docs/evaluations) set before and after.
 :::
 
 ## Select models in the app

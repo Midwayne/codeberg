@@ -78,8 +78,7 @@ export interface AskOptions extends SearchOptions {
 
 /** The minimal surface a conversation needs to produce an answer: ask a
  *  question with optional prior turns, get an answer + sources back. `Agent`
- *  satisfies it; `ChatSession` depends on this rather than the concrete agent,
- *  so the conversation logic is testable with a fake. */
+ *  satisfies it. */
 export interface Asker {
   ask(question: string, opts?: AskOptions): Promise<AskResult>;
 }

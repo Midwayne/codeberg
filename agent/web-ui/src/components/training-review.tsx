@@ -3,6 +3,7 @@ import { ReviewSelection } from './review-selection';
 import { ReviewQueue } from './review-queue';
 import { TrainingSummary } from './training-summary';
 import { TrainingExport } from './training-export';
+import { EvaluationResults } from './evaluation-results';
 import { useReviewScreen } from '../lib/use-review-screen';
 import { RefreshCw } from 'lucide-react';
 
@@ -64,6 +65,7 @@ function ReviewContent({ state }: { state: TrainingReviewViewProps }) {
       {state.dashboard && <div className="space-y-6">
         <TrainingSummary stats={state.dashboard.stats} />
         <TrainingExport />
+        <EvaluationResults />
         <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(16rem,21rem)_minmax(0,1fr)]">
           <ReviewQueue state={{ ...state, dashboard: state.dashboard }} />
           <ReviewSelection state={state} />

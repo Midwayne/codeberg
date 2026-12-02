@@ -342,7 +342,7 @@ describe('porting existing knowledge', () => {
   });
 
   it('needs two content failures in a row to set a batch aside; an outage before does not count', async () => {
-    const { clock, generate, portable, sync, worker } = await fixture(findings(1));
+    const { clock, generate, portable, queue, sync, worker } = await fixture(findings(1));
     const outage = Object.assign(new Error('unavailable'), { statusCode: 503 });
     generate.mockRejectedValueOnce(outage).mockResolvedValueOnce('not json');
 
@@ -350,6 +350,10 @@ describe('porting existing knowledge', () => {
     clock.now += 2 * 60_000;
     await worker.runUntilIdle();
     expect(await portable.files.skipped()).toEqual({});
+
+    // The recorded error names its category once.
+    const failed = await queue.get(portableBackfillJobId());
+    expect(failed?.last_error?.match(/INVALID_RESPONSE/g)).toHaveLength(1);
 
     generate.mockResolvedValueOnce('still not json');
     clock.now += 10 * 60_000;

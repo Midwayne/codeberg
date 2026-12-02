@@ -377,7 +377,6 @@ export const myProvider: ModelProvider = {
 - `agent.ask(question, { messages })` — tool loop with optional prior turns
 - `agent.toolLoopAgent()` — the underlying ai-sdk `ToolLoopAgent`, for callers
   driving `.stream()`/`.generate()` directly (what the web server does)
-- `ChatSession` — multi-turn wrapper that tracks history for follow-ups
 
 `SearchResult` (in `sources` and every `search_code` hit) carries an optional
 `repo` key identifying which indexed repo it came from — set whenever the
