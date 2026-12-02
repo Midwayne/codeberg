@@ -5,7 +5,7 @@ import { reconcileStates, recoverExpired, recoverRetryableFailures } from './que
 import { counts, nextDueAt } from './queue/scheduling.js';
 import { DurableJobQueueState } from './queue/state.js';
 import { get, list } from './queue/storage.js';
-import { PORTABLE_SYNC_ID } from './portable/jobs.js';
+import { PORTABLE_BACKFILL_ID, PORTABLE_SYNC_ID } from './portable/jobs.js';
 import type { FailureCategory, JobStatus, KnowledgeJob } from './types.js';
 
 export class DurableJobQueue {
@@ -47,8 +47,11 @@ export class DurableJobQueue {
     return enqueue(this.state, 'sync_portable', PORTABLE_SYNC_ID, { requeueCompleted: true });
   }
 
-  enqueuePortableRewrite(artifactId: string): Promise<KnowledgeJob> {
-    return enqueue(this.state, 'rewrite_portable', artifactId, { requeueCompleted: true });
+  /** One backfill job ports existing findings a batch at a time, requeueing itself until done. */
+  enqueuePortableBackfill(): Promise<KnowledgeJob> {
+    return enqueue(this.state, 'rewrite_portable', PORTABLE_BACKFILL_ID, {
+      requeueCompleted: true,
+    });
   }
 
   enqueueEvaluation(

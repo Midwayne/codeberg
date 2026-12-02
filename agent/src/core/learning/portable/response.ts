@@ -20,7 +20,11 @@ const SOURCE_PATH =
  * one invented column never discards the rest.
  */
 export function parsePortableContent(raw: string, sourceText: string): PortableContent {
-  const value = parseModelJson(raw, 'portable memory writer');
+  return validatePortableContent(parseModelJson(raw, 'portable memory writer'), sourceText);
+}
+
+/** Validate one already-parsed entry, such as the portable part of an extraction reply. */
+export function validatePortableContent(value: unknown, sourceText: string): PortableContent {
   if (!isRecord(value)) throw invalidResponse('portable memory writer returned no JSON object');
 
   const grounded = groundedIn(sourceText);

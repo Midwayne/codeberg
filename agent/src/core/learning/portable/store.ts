@@ -50,6 +50,25 @@ export class PortableStore {
     await rm(this.entryPath(artifactId), { force: true });
   }
 
+  /** Findings whose rewrite was rejected, by fingerprint; retried only once they change. */
+  async skipped(): Promise<Record<string, string>> {
+    try {
+      return JSON.parse(await readFile(this.skippedPath, 'utf8')) as Record<string, string>;
+    } catch (error) {
+      if (isMissing(error)) return {};
+
+      throw error;
+    }
+  }
+
+  async setSkipped(skipped: Record<string, string>): Promise<void> {
+    await writeJsonAtomic(this.skippedPath, skipped);
+  }
+
+  private get skippedPath(): string {
+    return join(this.directory, 'skipped.json');
+  }
+
   async writePack(markdown: string, json: string): Promise<void> {
     await writeAtomic(this.jsonPath, json);
     await writeAtomic(this.markdownPath, markdown);

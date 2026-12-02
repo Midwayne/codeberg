@@ -8,7 +8,7 @@ are in the git history.
 
 ### Added
 
-- Opt in to keep a memory pack for agents that cannot read the codebase: as Codeberg learns, findings and procedures are rewritten into plain facts about data, APIs, fields, and concepts.
+- Opt in to keep a memory pack for agents that cannot read the codebase: plain facts about data, APIs, fields, concepts, and procedures, written as Codeberg learns and ported from existing knowledge.
 - Click a citation in an answer to open the cited file beside the chat with the cited lines highlighted.
 - Choose a model and effort for one chat from the composer; other chats keep following the default from **Models**.
 - Choose the model that scores automatic evaluations under **Models → Evaluation judge**, or turn the judge off; results the chat model graded itself are marked self-graded.

@@ -73,7 +73,7 @@ async function runJob(state: KnowledgeWorkerState, job: KnowledgeJob): Promise<v
   if (job.type === 'sync_portable') {
     await state.portable.sync(state.queue);
   } else if (job.type === 'rewrite_portable') {
-    await state.portable.rewrite(state.generator!, job);
+    await state.portable.backfill(state.generator!, state.queue, job);
   } else if (job.type === 'evaluate_output') {
     await state.evaluations!.process(job.interaction_id, job.attempt_count);
   } else if (job.type === 'extract_profile') {

@@ -70,8 +70,8 @@ The agent saves it at once and confirms; say `forget that` or correct it to chan
 A **memory pack** lets agents that cannot read your code, such as a general-purpose assistant with database or API access, answer with what Codeberg has learned. It is off until you turn it on.
 
 ::: flow How the pack stays current
-- Learn — Codeberg saves, refreshes, or consolidates a finding as usual.
-- Rewrite — In the background, the learning model rewrites each new or changed finding as plain facts: tables and fields and what their values mean, query templates, API endpoints and parameters, rules, concepts, and procedure steps.
+- Learn — When Codeberg saves or refreshes a finding, the same learning-model call also writes its portable form: tables and fields and what their values mean, query templates, API endpoints and parameters, rules, concepts, and caveats. No extra call.
+- Procedures — Taught procedures are converted directly from their steps, recorded tool inputs, and your rules, with no model call.
 - Check — Names such as `orders.status`, `customer_id`, or `/v1/orders` must appear in the finding or its confirmed answer; lines naming anything else are dropped, along with source file paths.
 - Publish — The pack file is updated. Findings that go stale or are removed leave the pack.
 :::
@@ -81,7 +81,11 @@ A **memory pack** lets agents that cannot read your code, such as a general-purp
 3. Optionally turn on **Include how you work** to add your work-style notes.
 4. Point the other agent at the file path shown under the switch, or use **Download Markdown** or **Download JSON**.
 
-Existing findings are rewritten soon after you turn it on. A catch-up check also runs every 30 minutes while Codeberg is open. From a terminal, this prints the file path for the saved default project:
+## Port existing knowledge
+
+When you turn sharing on, findings you already have are ported in the background, six per learning-model call, starting with the highest-confidence ones. The settings page shows how many are still waiting. Procedures are ported at once without a model call. A catch-up check also runs every 30 minutes while Codeberg is open, for findings saved before sharing was on or changed since.
+
+From a terminal, this rebuilds the file from what is ported so far and prints its path for the saved default project:
 
 ```sh
 codeberg learning memory-pack
@@ -96,7 +100,7 @@ codeberg learning memory-pack --format json
 | How the user works | Your notes, only with **Include how you work** |
 | Guidance | How the reading agent should treat confidence, caveats, and placeholders |
 
-Each entry says whether it was checked against code or confirmed by a person, and its confidence. A finding waiting for its rewrite is left out and counted as waiting; the pack never shows an older rewrite of a changed finding. Rewrites rely on the learning model; without one, nothing new is added. A rewrite that fails is retried like other learning jobs, then waits until the finding changes.
+Each entry says whether it was checked against code or confirmed by a person, and its confidence. A finding waiting to be ported is left out and counted as waiting; the pack never shows an older version of a changed finding. Findings need the learning model; without one, only procedures and notes are added. A finding the model could not port is retried when it changes; a failed call is retried like other learning jobs.
 
 Secrets that look like keys, tokens, and passwords are redacted, but review the file before sharing it: examples can contain real table names and queries. The file stays on this computer; Codeberg does not send it anywhere.
 :::
@@ -115,7 +119,7 @@ All switches are in **Settings → Learning** for the selected project. Choose t
 | **Automatic source refresh** | Recheck findings when cited files change. | One call per changed finding |
 | **Daily knowledge consolidation** | One reviewable report a day; off by default. | One call per report |
 | **Knowledge categories** | Which kinds are saved and recalled, including **Procedures**. | — |
-| **Share memory with other agents** | Keep a [memory pack](#share-memory-with-other-agents) current for agents without the code; off by default. | One call per new or changed finding |
+| **Share memory with other agents** | Keep a [memory pack](#share-memory-with-other-agents) current for agents without the code; off by default. | Longer learning replies; one call per six existing findings |
 | **Include how you work** | Add work-style notes to memory packs; off by default. | — |
 | **Learning history** | Local history of earlier investigations. | — |
 | **Record chats and feedback** | Save answers and ratings; all learning needs it. | Disk only |

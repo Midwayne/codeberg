@@ -11,6 +11,8 @@ interface ExtractionResponse {
   confidence?: KnowledgeConfidence;
   status?: KnowledgeStatus;
   claims?: unknown;
+  /** The finding rewritten for agents without the code; asked for only while sharing is on. */
+  portable?: unknown;
 }
 
 export function parseExtractionResponse(raw: string): ExtractionResponse {

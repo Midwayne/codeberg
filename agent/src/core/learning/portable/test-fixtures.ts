@@ -42,7 +42,7 @@ export const note: ProfileNote = {
 };
 
 /** A learning-model reply that only names identifiers present in {@link artifact}. */
-export const rewriteReply = JSON.stringify({
+export const rewriteContent = {
   kind: 'data',
   title: 'Order status',
   summary: 'An order becomes shipped when the carrier accepts the parcel.',
@@ -58,4 +58,17 @@ export const rewriteReply = JSON.stringify({
     },
   ],
   caveats: [],
-});
+};
+
+export const rewriteReply = JSON.stringify(rewriteContent);
+
+/** A backfill reply with one grounded entry per finding in the prompt, minus `omit`. */
+export function batchReply(prompt: string, omit: string[] = []): string {
+  const { findings } = JSON.parse(prompt) as { findings: { id: string }[] };
+
+  return JSON.stringify({
+    entries: findings
+      .filter(({ id }) => !omit.includes(id))
+      .map(({ id }) => ({ id, ...rewriteContent })),
+  });
+}

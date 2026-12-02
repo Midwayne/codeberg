@@ -10,6 +10,8 @@ import type { ExtractionContext } from './context.js';
 import { recordCorrectionNote } from './correction.js';
 import { retireConfirmedAnswer } from './confirmed.js';
 import type { KnowledgeWorkerState } from './state.js';
+import { saveInlinePortable } from '../portable/inline.js';
+import { portableActive } from '../preferences.js';
 
 export async function persistExtraction(
   state: KnowledgeWorkerState,
@@ -48,6 +50,13 @@ export async function persistExtraction(
     source_interactions: artifact.source_interactions,
   });
   if (rejectedIndexes.length) await recordCorrectionNote(state, job, final, revision, [artifact]);
+
+  // Same call, no extra model request: the extractor also wrote the portable form.
+  if (portableActive(state.settings()))
+    await saveInlinePortable(state.portable.files, artifact, {
+      ...context,
+      portable: response.portable,
+    });
 
   state.onKnowledgeChanged?.();
 }

@@ -3,16 +3,22 @@ import type { LearningSettings } from '../preferences.js';
 import type { ProfileStore } from '../profile/store.js';
 import type { DurableJobQueue } from '../queue.js';
 import type { LearningStore } from '../store.js';
-import type { KnowledgeJob } from '../types.js';
+import type { KnowledgeArtifact, KnowledgeJob } from '../types.js';
+import { backlog, pruneSkipped, staleProcedures } from './backlog.js';
+import { batchSignature, portableBackfillJobId } from './jobs.js';
 import { formatPortableMemory } from './load.js';
 import { assemblePack } from './pack.js';
-import { rewriteFinding } from './rewrite.js';
-import { fingerprint, portableSources } from './sources.js';
-import { portableRewriteJobId } from './jobs.js';
+import { procedureContent } from './procedure.js';
+import { BACKFILL_BATCH, rewriteFindings } from './rewrite.js';
+import { portableSources, sourceInfo } from './sources.js';
 import { PortableStore } from './store.js';
 import type { PortableMemoryPack } from './types.js';
 
-/** Keeps the portable pack in step with knowledge as learning jobs run. */
+/**
+ * Keeps the portable pack in step with knowledge. New findings arrive already
+ * rewritten by the extraction call; this ports procedures, removes what is
+ * gone, and backfills older findings in batches.
+ */
 export class PortableMemory {
   readonly files: PortableStore;
 
@@ -24,7 +30,7 @@ export class PortableMemory {
     this.files = new PortableStore(store.root);
   }
 
-  /** Assemble from saved rewrites and write the pack files; makes no model calls. */
+  /** Assemble from saved entries and write the pack files; makes no model calls. */
   async build(): Promise<PortableMemoryPack> {
     const [sources, entries, notes] = await Promise.all([
       portableSources(this.store, this.settings()),
@@ -42,55 +48,68 @@ export class PortableMemory {
     return pack;
   }
 
-  /** Drop rewrites of findings that are gone, queue rewrites for new or changed ones, then rebuild. */
+  /** No model calls: prune, convert procedures, and queue a backfill when findings lack a rewrite. */
   async sync(queue: DurableJobQueue): Promise<PortableMemoryPack> {
-    const [sources, entries] = await Promise.all([
-      portableSources(this.store, this.settings()),
-      this.files.list(),
-    ]);
+    const sources = await portableSources(this.store, this.settings());
+    const entries = await this.prune(sources);
 
-    const current = new Map(sources.map((artifact) => [artifact.id, fingerprint(artifact)]));
+    for (const artifact of staleProcedures(sources, entries))
+      await this.files.put(this.procedureEntry(artifact));
 
-    for (const entry of entries)
-      if (!current.has(entry.source.artifact_id)) await this.files.remove(entry.source.artifact_id);
+    const todo = backlog(sources, entries, await this.files.skipped());
 
-    const written = new Map(
-      entries.map((entry) => [entry.source.artifact_id, entry.source.fingerprint]),
-    );
+    if (todo.length) {
+      const job = await queue.get(portableBackfillJobId());
+      const retryBlocked =
+        job?.status === 'failed' &&
+        job.source_revision === batchSignature(todo.slice(0, BACKFILL_BATCH));
 
-    for (const [id, print] of current) {
-      if (written.get(id) === print) continue;
-
-      const job = await queue.get(portableRewriteJobId(id));
-      // A rewrite that failed for good on this version waits for the finding to change.
-      if (job?.status === 'failed' && job.source_revision === print) continue;
-
-      await queue.enqueuePortableRewrite(id);
+      if (!retryBlocked) await queue.enqueuePortableBackfill();
     }
 
     return this.build();
   }
 
-  /** Rewrite one finding if it is still current and changed since its last rewrite. */
-  async rewrite(generator: Generator, job: KnowledgeJob): Promise<void> {
-    const artifactId = job.interaction_id;
-    const artifact = (await portableSources(this.store, this.settings())).find(
-      (a) => a.id === artifactId,
-    );
+  /** One model call for the next batch; requeues itself while older findings remain. */
+  async backfill(generator: Generator, queue: DurableJobQueue, job: KnowledgeJob): Promise<void> {
+    const sources = await portableSources(this.store, this.settings());
+    const skipped = await this.files.skipped();
+    const todo = backlog(sources, await this.files.list(), skipped);
+    const batch = todo.slice(0, BACKFILL_BATCH);
 
-    if (!artifact) {
-      await this.files.remove(artifactId);
-      return;
+    if (batch.length) {
+      job.source_revision = batchSignature(batch);
+      const { entries, rejected } = await rewriteFindings(this.store, generator, batch, job.job_id);
+
+      for (const entry of entries) await this.files.put(entry);
+
+      for (const artifact of rejected) skipped[artifact.id] = sourceInfo(artifact).fingerprint;
+      await this.files.setSkipped(skipped);
     }
 
-    job.source_revision = fingerprint(artifact);
-    const existing = (await this.files.list()).find(
-      (entry) => entry.source.artifact_id === artifactId,
-    );
-
-    if (existing?.source.fingerprint !== job.source_revision)
-      await this.files.put(await rewriteFinding(this.store, generator, artifact, job.job_id));
-
     await this.build();
+
+    if (todo.length > batch.length) await queue.enqueuePortableBackfill();
+  }
+
+  private async prune(sources: KnowledgeArtifact[]) {
+    const ids = new Set(sources.map((artifact) => artifact.id));
+    const entries = await this.files.list();
+
+    for (const entry of entries)
+      if (!ids.has(entry.source.artifact_id)) await this.files.remove(entry.source.artifact_id);
+
+    await this.files.setSkipped(pruneSkipped(await this.files.skipped(), sources));
+
+    return entries.filter((entry) => ids.has(entry.source.artifact_id));
+  }
+
+  private procedureEntry(artifact: KnowledgeArtifact) {
+    return {
+      schema_version: 1 as const,
+      ...procedureContent(artifact),
+      source: sourceInfo(artifact),
+      written_at: new Date().toISOString(),
+    };
   }
 }
