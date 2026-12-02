@@ -1,9 +1,10 @@
-import { access, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { withFileLock } from '../../fs-lock.js';
 import type { Prompt } from '../../types.js';
 import type { LearningSettings } from '../preferences.js';
 import { procedureBody } from '../procedure/render.js';
@@ -52,7 +53,8 @@ async function fixture(initial: KnowledgeArtifact[], settings: LearningSettings 
       ? batchReply(prompt, current.omit)
       : '{"add":[],"update":[],"remove":[]}',
   );
-  const queue = new DurableJobQueue(root);
+  const clock = { now: Date.now() };
+  const queue = new DurableJobQueue(root, () => new Date(clock.now));
   const profile = new ProfileStore(root);
   const worker = new KnowledgeWorker(
     store,
@@ -71,7 +73,7 @@ async function fixture(initial: KnowledgeArtifact[], settings: LearningSettings 
     await worker.runUntilIdle();
   };
 
-  return { current, generate, queue, portable, sync, worker };
+  return { clock, current, generate, queue, portable, sync, worker };
 }
 
 function findings(count: number): KnowledgeArtifact[] {
@@ -182,27 +184,63 @@ describe('porting existing knowledge', () => {
     expect(await portable.files.list()).toHaveLength(1);
   });
 
-  it('sets aside a batch that failed for good so the rest of the backlog keeps moving', async () => {
-    const { current, generate, portable, queue, sync } = await fixture(findings(7));
-    generate.mockRejectedValueOnce(new Error('PERMANENT_ERROR: the model refused'));
+  it('retries a backfill that failed for an outage instead of setting findings aside', async () => {
+    const { generate, portable, queue, sync } = await fixture(findings(2));
+    generate.mockRejectedValueOnce(new Error('PERMANENT_ERROR: invalid API key'));
 
     await sync();
     expect((await queue.get(portableBackfillJobId()))?.status).toBe('failed');
 
     await sync();
-    expect(generate).toHaveBeenCalledTimes(2);
-    expect((await portable.files.list()).map((entry) => entry.source.artifact_id)).toEqual(['k-6']);
+    expect(await portable.files.skipped()).toEqual({});
+    expect(await portable.files.list()).toHaveLength(2);
+  });
+
+  it('sets aside a batch whose replies stay unusable, and keeps porting the rest', async () => {
+    const { clock, generate, portable, sync, worker } = await fixture(findings(7));
+    generate.mockResolvedValueOnce('not json').mockResolvedValueOnce('still not json');
+
+    await sync();
+    clock.now += 2 * 60_000;
+    await worker.runUntilIdle();
+
+    expect(generate).toHaveBeenCalledTimes(3);
+    expect(await portable.files.list()).toHaveLength(1);
     expect(JSON.parse(await readFile(portable.files.jsonPath, 'utf8'))).toMatchObject({
       pending: 0,
       skipped: 6,
     });
+  });
 
-    current.artifacts = [
-      artifact({ id: 'k-0', slug: 'topic-0', body: 'changed' }),
-      ...current.artifacts.slice(1),
-    ];
+  it('survives a corrupt entry file by porting that finding again', async () => {
+    const { generate, portable, sync } = await fixture([artifact()]);
     await sync();
-    expect(generate).toHaveBeenCalledTimes(3);
+    await writeFile(join(portable.files.directory, 'entries', 'k-orders.json'), '{"truncated');
+
+    await sync();
+
+    expect(generate).toHaveBeenCalledTimes(2);
+    expect(await portable.files.list()).toHaveLength(1);
+  });
+
+  it('waits for another process holding the pack lock before writing', async () => {
+    const { portable } = await fixture([]);
+    await mkdir(portable.files.directory, { recursive: true });
+    let release!: () => void;
+    const held = withFileLock(
+      join(portable.files.directory, '.pack-lock'),
+      { timeoutMs: 0, intervalMs: 0, staleMs: 60_000, busy: () => new Error('busy') },
+      () => new Promise<void>((resolve) => (release = resolve)),
+    );
+
+    const built = portable.build();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    await expect(access(portable.files.markdownPath)).rejects.toThrow();
+
+    release();
+    await held;
+    await built;
+    await expect(access(portable.files.markdownPath)).resolves.toBeUndefined();
   });
 
   it('keeps ported entries while knowledge is off or a finding is stale, so they return without calls', async () => {

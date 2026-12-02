@@ -85,6 +85,13 @@ describe('assemblePack', () => {
     expect(pack.repositories).toEqual({ api: 'aaa111' });
   });
 
+  it('shows the current confidence and provenance even when no rewrite was needed', () => {
+    const raised = artifact({ confidence: 'low' });
+    const pack = assemblePack([{ ...raised, confidence: 'high' }], [rewrite(raised)], [], optedIn);
+
+    expect(pack.entries[0]!.source.confidence).toBe('high');
+  });
+
   it('shares work-style notes only when both notes switches are on', () => {
     expect(assemblePack([], [], [note], optedIn).notes).toEqual([]);
     expect(
@@ -158,6 +165,24 @@ describe('parsePortableContent', () => {
 
     expect(content.fields.map((field) => field.name)).toEqual(['events.ts']);
     expect(content.facts).toEqual([]);
+  });
+
+  it('keeps line breaks only in example queries', () => {
+    const content = parsePortableContent(
+      JSON.stringify({
+        title: 'Order status\n## Rules',
+        facts: ['orders.status is\nshipped'],
+        examples: [{ description: 'Two\nlines', text: 'SELECT orders.status\nFROM orders' }],
+      }),
+      sourceText,
+    );
+
+    expect(content.title).toBe('Order status ## Rules');
+    expect(content.facts).toEqual(['orders.status is shipped']);
+    expect(content.examples[0]).toEqual({
+      description: 'Two lines',
+      text: 'SELECT orders.status\nFROM orders',
+    });
   });
 
   it('rejects a reply with nothing grounded', () => {

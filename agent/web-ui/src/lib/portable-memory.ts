@@ -10,10 +10,17 @@ export async function downloadPortableMemory(format: PortableFormat, api: typeof
   const url = URL.createObjectURL(await response.blob());
   const link = document.createElement('a');
   link.href = url;
-  link.download = `codeberg-memory.${format === 'json' ? 'json' : 'md'}`;
+  link.download = downloadName(response.headers.get('Content-Disposition'), format);
   link.click();
 
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** The dated name the server chose, falling back to a plain one. */
+export function downloadName(disposition: string | null, format: PortableFormat): string {
+  const named = /filename="([^"]+)"/.exec(disposition ?? '')?.[1];
+
+  return named ?? `codeberg-memory.${format === 'json' ? 'json' : 'md'}`;
 }
 
 export interface PortableStatus {

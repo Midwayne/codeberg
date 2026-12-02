@@ -98,3 +98,39 @@ it('republishes the pack when a shared note is removed', async () => {
   service.stop();
   await service.waitForCurrent();
 });
+
+it('lets cleanup run while portable work is queued, then refreshes the pack', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'portable-maintenance-'));
+  roots.push(root);
+  const service = new LearningService({ root });
+  await service.initialize();
+  await service.updateSettings({ portable: true });
+  await service.waitForCurrent();
+  await service.portable.files.removePack();
+
+  service.worker!.pause();
+  await service.queue.enqueuePortableSync();
+
+  await expect(service.withMaintenance(async () => 'cleaned')).resolves.toBe('cleaned');
+  await vi.waitFor(() => access(service.portable.files.markdownPath));
+
+  service.stop();
+  await service.waitForCurrent();
+});
+
+it('refreshes the pack after cleanup, which may have deleted findings', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'portable-cleanup-'));
+  roots.push(root);
+  const service = new LearningService({ root });
+  await service.initialize();
+  await service.updateSettings({ portable: true });
+  await service.waitForCurrent();
+  await service.portable.files.removePack();
+
+  await service.withMaintenance(async () => undefined);
+
+  await vi.waitFor(() => access(service.portable.files.markdownPath));
+
+  service.stop();
+  await service.waitForCurrent();
+});

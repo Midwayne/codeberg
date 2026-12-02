@@ -38,10 +38,14 @@ export async function saveInlinePortable(
 
   const sourceText = redactSecrets(
     [
+      artifact.title,
       final.user_query,
       final.answer,
       ...observations.map((item) => item.excerpt ?? ''),
-      ...(artifact.claims ?? []).map((claim) => claim.statement),
+      ...(artifact.claims ?? []).flatMap((claim) => [
+        claim.statement,
+        ...claim.evidence.map((item) => item.quote),
+      ]),
     ].join('\n'),
   );
 

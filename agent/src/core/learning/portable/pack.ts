@@ -1,7 +1,7 @@
 import type { LearningSettings } from '../preferences.js';
 import type { ProfileNote } from '../profile/types.js';
 import type { KnowledgeArtifact } from '../types.js';
-import { fingerprint } from './sources.js';
+import { fingerprint, sourceInfo } from './sources.js';
 import type { PortableEntry, PortableMemoryPack } from './types.js';
 
 /**
@@ -32,7 +32,11 @@ export function assemblePack(
     record_type: 'codeberg_portable_memory',
     generated_at: now.toISOString(),
     repositories: newestCommits(included),
-    entries: included.map((artifact) => rewrites.get(artifact.id)!),
+    // Confidence and provenance can change without a rewrite; always show the current ones.
+    entries: included.map((artifact) => ({
+      ...rewrites.get(artifact.id)!,
+      source: sourceInfo(artifact),
+    })),
     notes: shared
       .map(({ kind, statement, updated_at }) => ({ kind, statement, updated_at }))
       .sort((a, b) => b.updated_at.localeCompare(a.updated_at)),

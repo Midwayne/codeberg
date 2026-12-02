@@ -5,7 +5,7 @@ import type { DurableJobQueue } from '../queue.js';
 import type { LearningStore } from '../store.js';
 import type { KnowledgeArtifact, KnowledgeJob } from '../types.js';
 import { backlog, markSkipped, pruneSkipped, staleProcedures } from './backlog.js';
-import { batchSignature, portableBackfillJobId } from './jobs.js';
+import { LearningFailure } from '../failure.js';
 import { formatPortableMemory } from './load.js';
 import { assemblePack } from './pack.js';
 import { procedureContent } from './procedure.js';
@@ -13,6 +13,9 @@ import { BACKFILL_BATCH, rewriteFindings } from './rewrite.js';
 import { portableSources, sourceInfo } from './sources.js';
 import { PortableStore } from './store.js';
 import type { PortableEntry, PortableMemoryPack } from './types.js';
+
+/** Tries before a batch whose replies are unusable is set aside. */
+const CONTENT_ATTEMPTS = 2;
 
 /**
  * Keeps the portable pack in step with knowledge. New findings arrive already
@@ -63,9 +66,9 @@ export class PortableMemory {
     for (const artifact of staleProcedures(sources, entries))
       await this.files.put(this.procedureEntry(artifact));
 
-    const skipped = await this.skipFailedBatch(queue, sources, entries);
-
-    if (backlog(sources, entries, skipped).length) await queue.enqueuePortableBackfill();
+    // A backfill that failed for an outage or a bad key is simply queued again here.
+    if (backlog(sources, entries, await this.files.skipped()).length)
+      await queue.enqueuePortableBackfill();
 
     return this.build();
   }
@@ -78,8 +81,7 @@ export class PortableMemory {
     const batch = todo.slice(0, BACKFILL_BATCH);
 
     if (batch.length) {
-      job.source_revision = batchSignature(batch);
-      const { entries, rejected } = await rewriteFindings(this.store, generator, batch, job.job_id);
+      const { entries, rejected } = await this.rewriteBatch(generator, job, batch);
 
       for (const entry of entries) await this.files.put(entry);
 
@@ -89,33 +91,27 @@ export class PortableMemory {
     await this.build();
   }
 
+  /**
+   * A reply that is unusable again on retry is the batch's own fault, such as
+   * output too long for the model: set those findings aside so the rest keep
+   * moving. Outages and auth errors fail the job instead, and are retried.
+   */
+  private async rewriteBatch(generator: Generator, job: KnowledgeJob, batch: KnowledgeArtifact[]) {
+    try {
+      return await rewriteFindings(this.store, generator, batch, job.job_id);
+    } catch (error) {
+      const unusable = error instanceof LearningFailure && error.category === 'INVALID_RESPONSE';
+      if (!unusable || job.attempt_count < CONTENT_ATTEMPTS) throw error;
+
+      return { entries: [], rejected: batch };
+    }
+  }
+
   /** Whether findings still wait for a backfill batch; the worker queues the next one after completing. */
   async hasBacklog(): Promise<boolean> {
     const sources = await portableSources(this.store, this.settings());
 
     return backlog(sources, await this.files.list(), await this.files.skipped()).length > 0;
-  }
-
-  /**
-   * A batch that failed for good is set aside until its findings change, so the
-   * rest of the backlog keeps moving.
-   */
-  private async skipFailedBatch(
-    queue: DurableJobQueue,
-    sources: KnowledgeArtifact[],
-    entries: PortableEntry[],
-  ): Promise<Record<string, string>> {
-    const skipped = await this.files.skipped();
-    const batch = backlog(sources, entries, skipped).slice(0, BACKFILL_BATCH);
-    const job = await queue.get(portableBackfillJobId());
-
-    if (!batch.length || job?.status !== 'failed' || job.source_revision !== batchSignature(batch))
-      return skipped;
-
-    const next = markSkipped(skipped, batch);
-    await this.files.setSkipped(next);
-
-    return next;
   }
 
   /**

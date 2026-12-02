@@ -1,7 +1,9 @@
-import { readdir, readFile, rm } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { isMissing, writeAtomic, writeJsonAtomic } from '../../fs.js';
+import { withFileLock } from '../../fs-lock.js';
+import { writeModuleLog } from '../../module-log.js';
 import type { PortableEntry } from './types.js';
 
 const SAFE_ID = /^[\w-]{1,120}$/;
@@ -9,8 +11,21 @@ const SAFE_ID = /^[\w-]{1,120}$/;
 /** Pack writes and withdrawals for one folder run in order, across store instances. */
 const packQueues = new Map<string, Promise<unknown>>();
 
+const PACK_LOCK = {
+  timeoutMs: 30_000,
+  intervalMs: 50,
+  staleMs: 2 * 60_000,
+  busy: () => new Error('the memory pack is being written by another Codeberg process'),
+};
+
+/** In order within this process, and under a lock file shared with the CLI. */
 function exclusive<T>(directory: string, run: () => Promise<T>): Promise<T> {
-  const next = (packQueues.get(directory) ?? Promise.resolve()).then(run);
+  const acrossProcesses = async () => {
+    await mkdir(directory, { recursive: true });
+
+    return withFileLock(join(directory, '.pack-lock'), PACK_LOCK, run);
+  };
+  const next = (packQueues.get(directory) ?? Promise.resolve()).then(acrossProcesses);
   packQueues.set(
     directory,
     next.catch(() => undefined),
@@ -65,13 +80,12 @@ export class PortableStore {
 
   /** Findings whose rewrite was rejected, by fingerprint; retried only once they change. */
   async skipped(): Promise<Record<string, string>> {
-    try {
-      return JSON.parse(await readFile(this.skippedPath, 'utf8')) as Record<string, string>;
-    } catch (error) {
-      if (isMissing(error)) return {};
+    const value = await this.readJson(this.skippedPath);
 
-      throw error;
-    }
+    // A corrupt file only loses skip marks; those findings are tried again.
+    return value && typeof value === 'object' && !Array.isArray(value)
+      ? (value as Record<string, string>)
+      : {};
   }
 
   async setSkipped(skipped: Record<string, string>): Promise<void> {
@@ -111,15 +125,31 @@ export class PortableStore {
   }
 
   private async read(file: string): Promise<PortableEntry | undefined> {
+    const entry = (await this.readJson(join(this.directory, 'entries', file))) as
+      | PortableEntry
+      | undefined;
+
+    // A corrupt entry is left out, so the finding is ported again instead of breaking the pack.
+    return entry?.source?.artifact_id ? entry : undefined;
+  }
+
+  /** Missing or unreadable JSON reads as undefined; corrupt files are logged, never fatal. */
+  private async readJson(path: string): Promise<unknown> {
+    let raw: string;
     try {
-      return JSON.parse(
-        await readFile(join(this.directory, 'entries', file), 'utf8'),
-      ) as PortableEntry;
+      raw = await readFile(path, 'utf8');
     } catch (error) {
-      // An entry removed between listing and reading is simply gone.
       if (isMissing(error)) return undefined;
 
       throw error;
+    }
+
+    try {
+      return JSON.parse(raw) as unknown;
+    } catch (error) {
+      writeModuleLog('learning-agent', 'portable_file_corrupt', { path, error: String(error) });
+
+      return undefined;
     }
   }
 }

@@ -10,6 +10,8 @@ import { DEFAULT_LEARNING_SETTINGS, type LearningSettings } from '../preferences
 import { DurableJobQueue } from '../queue.js';
 import { LearningStore } from '../store.js';
 import { KnowledgeWorker } from '../worker.js';
+import type { AttemptRecord, KnowledgeArtifact } from '../types.js';
+import { saveInlinePortable } from './inline.js';
 import { PortableStore } from './store.js';
 
 const roots: string[] = [];
@@ -129,4 +131,42 @@ it('asks for no portable form while sharing is off', async () => {
   expect(generate.mock.calls[0]![0].system).not.toContain('"portable"');
   expect(await store.knowledgeArtifacts()).toHaveLength(1);
   expect(await files.list()).toEqual([]);
+});
+
+it('accepts portable names found only in a claim evidence quote', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'portable-inline-quote-'));
+  roots.push(root);
+  const files = new PortableStore(root);
+  const finding = {
+    id: 'k-1',
+    title: 'Status codes',
+    category: 'concepts',
+    slug: 'status-codes',
+    created_at: '2026-01-01',
+    updated_at: '2026-01-01',
+    last_verified_at: '2026-01-01',
+    repositories: [],
+    source_interactions: [],
+    source_commits: {},
+    claims: [
+      {
+        statement: 'Orders carry a status code.',
+        evidence: [{ repo: 'r', path: 'p', quote: 'orders.status_code' }],
+      },
+    ],
+    confidence: 'high',
+    status: 'active',
+    body: 'Orders carry a status code.',
+  } as KnowledgeArtifact;
+
+  const saved = await saveInlinePortable(files, finding, {
+    portable: {
+      title: 'Status codes',
+      fields: [{ name: 'orders.status_code', meaning: 'numeric status' }],
+    },
+    final: { user_query: 'codes?', answer: 'They have codes.' } as AttemptRecord,
+    observations: [],
+  });
+
+  expect(saved).toBe(true);
 });

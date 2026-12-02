@@ -100,7 +100,7 @@ codeberg learning memory-pack --format json
 | How the user works | Your notes, only with **Include how you work** |
 | Guidance | How the reading agent should treat confidence, caveats, and placeholders |
 
-Each entry says whether it was checked against code or confirmed by a person, and its confidence. A finding waiting to be ported is left out and counted as waiting; the pack never shows an older version of a changed finding. Findings need the learning model; without one, only procedures and notes are added. A finding the model could not port, or a batch whose call keeps failing, is set aside and retried when it changes; the rest keep being ported.
+Each entry says whether it was checked against code or confirmed by a person, and its confidence. A finding waiting to be ported is left out and counted as waiting; the pack never shows an older version of a changed finding. Findings need the learning model; without one, only procedures and notes are added. A finding the model could not port, or a batch whose replies are unusable twice, is set aside and retried when it changes; the rest keep being ported. If the model is unreachable or its key is wrong, porting pauses and resumes at the next catch-up check once it works again.
 
 A finding that goes stale, or whose category or **Codebase knowledge** you turn off, leaves the pack but keeps its ported entry, so it returns without another call. Turning off **Share memory with other agents**, or pausing learning with **Enable learning**, removes the pack files, so other agents never read memory that is no longer kept current; ported entries are kept. Remembered and forgotten notes reach the pack at once.
 

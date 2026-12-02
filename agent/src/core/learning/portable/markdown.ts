@@ -1,3 +1,4 @@
+import { oneLine } from './response.js';
 import type { PortableEntry, PortableKind, PortableMemoryPack } from './types.js';
 
 const KIND_HEADINGS: Record<PortableKind, string> = {
@@ -32,7 +33,7 @@ export function renderPortableMarkdown(
   }
 
   if (pack.notes.length) {
-    const notes = pack.notes.map((note) => `- ${note.statement} (${note.kind})`);
+    const notes = pack.notes.map((note) => `- ${oneLine(note.statement)} (${note.kind})`);
     sections.push('## How the user works', notes.join('\n'));
   }
 
@@ -53,24 +54,24 @@ function renderEntry(entry: PortableEntry): string {
   const provenance =
     entry.source.provenance === 'source_verified' ? 'source-verified' : 'user-confirmed';
   const lines = [
-    `### ${entry.title}`,
+    `### ${oneLine(entry.title)}`,
     `_Confidence: ${entry.source.confidence} · ${provenance} · updated ${entry.source.updated_at.slice(0, 10)}_`,
   ];
 
-  if (entry.summary) lines.push(entry.summary);
+  if (entry.summary) lines.push(oneLine(entry.summary));
 
-  if (entry.facts.length) lines.push(entry.facts.map((fact) => `- ${fact}`).join('\n'));
+  if (entry.facts.length) lines.push(entry.facts.map((fact) => `- ${oneLine(fact)}`).join('\n'));
 
   if (entry.fields.length) lines.push(fieldTable(entry.fields));
 
   if (entry.steps.length)
-    lines.push(entry.steps.map((step, index) => `${index + 1}. ${step}`).join('\n'));
+    lines.push(entry.steps.map((step, index) => `${index + 1}. ${oneLine(step)}`).join('\n'));
 
   for (const example of entry.examples)
-    lines.push(`${example.description}\n\n${fenced(example.text)}`);
+    lines.push(`${oneLine(example.description)}\n\n${fenced(example.text)}`);
 
   if (entry.caveats.length)
-    lines.push(entry.caveats.map((caveat) => `- Caveat: ${caveat}`).join('\n'));
+    lines.push(entry.caveats.map((caveat) => `- Caveat: ${oneLine(caveat)}`).join('\n'));
 
   return lines.join('\n\n');
 }

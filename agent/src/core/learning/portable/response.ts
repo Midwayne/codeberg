@@ -40,7 +40,8 @@ export function validatePortableContent(value: unknown, sourceText: string): Por
   if (!isRecord(value)) throw invalidResponse('portable memory writer returned no JSON object');
 
   const grounded = groundedIn(sourceText);
-  const text = (item: unknown, limit = MAX_TEXT) => cleanText(item, limit, grounded);
+  const text = (item: unknown, limit = MAX_TEXT, multiline = false) =>
+    cleanText(item, limit, grounded, multiline);
 
   const content: PortableContent = {
     kind: PORTABLE_KINDS.includes(value.kind as PortableKind)
@@ -58,7 +59,7 @@ export function validatePortableContent(value: unknown, sourceText: string): Por
     }),
     steps: list(value.steps).flatMap((item) => text(item) ?? []),
     examples: records(value.examples).flatMap(({ description, text: body }) => {
-      const kept = { description: text(description), text: text(body, MAX_EXAMPLE) };
+      const kept = { description: text(description), text: text(body, MAX_EXAMPLE, true) };
 
       return kept.description && kept.text ? [kept as { description: string; text: string }] : [];
     }),
@@ -82,10 +83,12 @@ function cleanText(
   item: unknown,
   limit: number,
   grounded: (name: string) => boolean,
+  multiline: boolean,
 ): string | undefined {
   if (typeof item !== 'string') return undefined;
 
-  const value = item.trim();
+  // Only example queries keep line breaks; elsewhere one would break the pack's structure.
+  const value = multiline ? item.trim() : oneLine(item);
   if (!value || value.length > limit || SOURCE_PATH.test(value)) return undefined;
 
   return identifiers(value).every(grounded) ? value : undefined;
@@ -107,6 +110,10 @@ function groundedIn(sourceText: string): (name: string) => boolean {
   const haystack = sourceText.toLowerCase();
 
   return (name) => haystack.includes(name.toLowerCase());
+}
+
+export function oneLine(text: string): string {
+  return text.replace(/\s+/g, ' ').trim();
 }
 
 function list(value: unknown): unknown[] {

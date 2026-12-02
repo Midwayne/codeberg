@@ -1,6 +1,8 @@
 import { writeModuleLog } from '../../module-log.js';
 import { syncWatcher } from './background.js';
+import { requestPortableSync } from './portable.js';
 import { jobEnabled } from './settings.js';
+import type { KnowledgeJob } from '../types.js';
 import type { LearningServiceState } from './state.js';
 
 export function isWorking(state: LearningServiceState): boolean {
@@ -29,24 +31,43 @@ export async function waitForCurrent(state: LearningServiceState): Promise<void>
   await syncWatcher(state);
 }
 
+const PORTABLE_JOBS: KnowledgeJob['type'][] = ['sync_portable', 'rewrite_portable'];
+
+/** Portable jobs only read knowledge and write their own files, so maintenance waits them out. */
+function blocksMaintenance(state: LearningServiceState, job: KnowledgeJob): boolean {
+  return !PORTABLE_JOBS.includes(job.type) && jobEnabled(state, job);
+}
+
+async function blockingJobs(state: LearningServiceState): Promise<boolean> {
+  const [pending, processing] = await Promise.all([
+    state.queue.list('pending'),
+    state.queue.list('processing'),
+  ]);
+
+  return [...pending, ...processing].some((job) => blocksMaintenance(state, job));
+}
+
 export async function withMaintenance<T>(
   state: LearningServiceState,
   action: () => Promise<T>,
 ): Promise<T> {
-  if (state.maintenance || isWorking(state) || state.checking) throw new Error('learning is busy');
+  if (state.maintenance || state.checking || (isWorking(state) && (await blockingJobs(state))))
+    throw new Error('learning is busy');
 
   state.maintenance = true;
   state.worker?.pause();
   try {
-    const pending = await state.queue.list('pending');
-    if ((await activeJobs(state)) || pending.some((job) => jobEnabled(state, job)))
-      throw new Error('learning is busy');
+    // A portable batch already running finishes first; the backfill resumes afterwards.
+    await state.worker?.waitForCurrent();
+    if (await blockingJobs(state)) throw new Error('learning is busy');
 
     return await action();
   } finally {
     state.maintenance = false;
     try {
       await syncWatcher(state);
+      // Cleanup may have deleted findings; take them out of the shared pack.
+      await requestPortableSync(state);
     } catch (error) {
       writeModuleLog('learning-agent', 'watcher_update_failed', { error: String(error) });
     } finally {
