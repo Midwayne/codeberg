@@ -9,11 +9,7 @@ import type { LearningStore } from '../core/learning/store.js';
  * in the app's background learning; this command makes no model calls.
  */
 export async function writeMemoryPack(store: LearningStore, args: string[]): Promise<string> {
-  const index = args.indexOf('--format');
-  const value = index >= 0 ? args[index + 1] : undefined;
-  if (index >= 0 && !value) throw new Error('--format needs a value: markdown or json');
-
-  const format = readPortableFormat(value);
+  const format = readPortableFormat(formatArgument(args));
 
   // A fresh read each time: the app may change settings while this process waits for the lock.
   const savedSettings = () => new LearningSettingsStore(store.root).current();
@@ -40,4 +36,16 @@ export async function writeMemoryPack(store: LearningStore, args: string[]): Pro
     );
 
   return format === 'json' ? portable.files.jsonPath : portable.files.markdownPath;
+}
+
+/** Accepts `--format json` and `--format=json`; anything else is an error, never ignored. */
+export function formatArgument(args: string[]): string | undefined {
+  if (!args.length) return undefined;
+
+  const joined = /^--format=(.+)$/.exec(args[0])?.[1];
+  if (joined && args.length === 1) return joined;
+
+  if (args[0] === '--format' && args[1] && args.length === 2) return args[1];
+
+  throw new Error('Usage: memory-pack [--format markdown|json]');
 }

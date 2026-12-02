@@ -2,7 +2,7 @@ import { writeModuleLog } from '../../module-log.js';
 import { isDailyDreaming } from '../dreaming/scheduler.js';
 import { portableActive, type LearningSettings } from '../preferences.js';
 import { requestPortableSync, withdrawPortablePack } from './portable.js';
-import { syncWatcher, wakeWorker } from './background.js';
+import { syncWatcher, wakeWorker, WATCHER_PROBLEM } from './background.js';
 import { scheduleDreaming } from './dreaming-schedule.js';
 import { refreshEvaluations } from './evaluations.js';
 import type { KnowledgeJob } from '../types.js';
@@ -35,7 +35,11 @@ export async function updateSettings(
         state.sourceWatcher.resume();
         await refreshKnowledge(state);
         await syncWatcher(state);
-      } else state.sourceWatcher.stop();
+      } else {
+        state.sourceWatcher.stop();
+        // Nothing is watched now, so an earlier watcher failure no longer applies.
+        state.problems.delete(WATCHER_PROBLEM);
+      }
 
       await reconcileJobs(state);
       await scheduleDreaming(state);

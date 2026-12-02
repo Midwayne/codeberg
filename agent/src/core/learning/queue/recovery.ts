@@ -99,11 +99,15 @@ export async function recoverAfterOutage(state: DurableJobQueueState): Promise<n
   return recovered;
 }
 
+/**
+ * Only failures that clearly come from outside the job. Unrecognized errors
+ * (MODEL_ERROR) and missing files may fail the same way every time, so retrying
+ * them would only repeat paid model calls.
+ */
 const OUTAGE_CATEGORIES: KnowledgeJob['last_error_category'][] = [
   'NETWORK_ERROR',
   'RATE_LIMITED',
-  'MODEL_ERROR',
-  'REPOSITORY_UNAVAILABLE',
+  'PROVIDER_UNAVAILABLE',
   'PROCESS_CRASH',
 ];
 

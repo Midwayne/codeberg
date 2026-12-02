@@ -13,6 +13,10 @@ import { BACKFILL_BATCH, rewriteFindings } from './rewrite.js';
 import { portableSources, sourceInfo } from './sources.js';
 import { PortableStore } from './store.js';
 import type { PortableEntry, PortableMemoryPack } from './types.js';
+import { writeModuleLog } from '../../module-log.js';
+
+/** Findings already checked against the code, and the settings they were checked under. */
+type Scan = { settings: LearningSettings; sources: KnowledgeArtifact[] };
 
 /** Tries before a batch whose replies are unusable is set aside. */
 const CONTENT_ATTEMPTS = 2;
@@ -35,10 +39,15 @@ export class PortableMemory {
     this.files = new PortableStore(store.root);
   }
 
-  /** Read-only: the pack as it would be published now. Writes nothing. */
-  async assemble(settings = this.settings()): Promise<PortableMemoryPack> {
+  /**
+   * Read-only: the pack as it would be published now. A scan made moments ago
+   * under the same settings is reused instead of checking every finding again.
+   */
+  async assemble(settings = this.settings(), scan?: Scan): Promise<PortableMemoryPack> {
+    const reuse = scan && JSON.stringify(scan.settings) === JSON.stringify(settings);
+
     const [sources, entries, notes, skipped] = await Promise.all([
-      portableSources(this.store, settings),
+      reuse ? scan.sources : portableSources(this.store, settings),
       this.files.list(),
       this.profile.list(),
       this.files.skipped(),
@@ -51,10 +60,10 @@ export class PortableMemory {
    * Assemble and, while sharing is active, write the pack files. Reads and
    * writes under the folder lock, so a newer state is never overwritten.
    */
-  build(): Promise<PortableMemoryPack> {
+  build(scan?: Scan): Promise<PortableMemoryPack> {
     return this.files.locked(async () => {
       const settings = this.reload ? await this.reload() : this.settings();
-      const pack = await this.assemble(settings);
+      const pack = await this.assemble(settings, scan);
 
       if (portableActive(settings))
         await this.files.writePack(
@@ -68,7 +77,8 @@ export class PortableMemory {
 
   /** No model calls: prune, convert procedures, and queue a backfill when findings lack a rewrite. */
   async sync(queue: DurableJobQueue): Promise<PortableMemoryPack> {
-    const sources = await portableSources(this.store, this.settings());
+    const settings = this.settings();
+    const sources = await portableSources(this.store, settings);
     const entries = await this.prune(sources);
 
     for (const artifact of staleProcedures(sources, entries))
@@ -78,12 +88,13 @@ export class PortableMemory {
     if (backlog(sources, entries, await this.files.skipped()).length)
       await queue.enqueuePortableBackfill();
 
-    return this.build();
+    return this.build({ settings, sources });
   }
 
   /** One model call for the next batch. */
   async backfill(generator: Generator, job: KnowledgeJob): Promise<void> {
-    const sources = await portableSources(this.store, this.settings());
+    const settings = this.settings();
+    const sources = await portableSources(this.store, settings);
     const skipped = await this.files.skipped();
     const todo = backlog(sources, await this.files.list(), skipped);
     const batch = todo.slice(0, BACKFILL_BATCH);
@@ -91,16 +102,14 @@ export class PortableMemory {
     if (batch.length) {
       const { entries, rejected } = await this.rewriteBatch(generator, job, batch);
 
-      // The model call can take a while: re-read the skip list under the lock so
-      // changes made meanwhile by a sync are kept.
-      await this.files.locked(async () => {
-        for (const entry of entries) await this.files.put(entry);
+      // Saved first, outside the lock: each entry is its own atomic file, so a paid
+      // reply is never lost to another process holding the pack lock.
+      for (const entry of entries) await this.files.put(entry);
 
-        await this.files.setSkipped(markSkipped(await this.files.skipped(), rejected));
-      });
+      if (rejected.length) await this.markRejected(rejected);
     }
 
-    await this.build();
+    await this.build({ settings, sources });
   }
 
   /**
@@ -117,6 +126,18 @@ export class PortableMemory {
 
       return { entries: [], rejected: batch };
     }
+  }
+
+  /**
+   * Re-read under the lock, so marks a sync wrote during the model call are kept.
+   * Best-effort: a lost mark only means the finding is tried once more.
+   */
+  private async markRejected(rejected: KnowledgeArtifact[]): Promise<void> {
+    await this.files
+      .locked(async () => this.files.setSkipped(markSkipped(await this.files.skipped(), rejected)))
+      .catch((error: unknown) => {
+        writeModuleLog('learning-agent', 'portable_skip_failed', { error: String(error) });
+      });
   }
 
   /** Whether findings still wait for a backfill batch; the worker queues the next one after completing. */

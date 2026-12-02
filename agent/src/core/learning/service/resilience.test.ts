@@ -196,3 +196,15 @@ it('updates the memory pack after a consolidation decision made in another proce
 
   expect((await learning.queue.get(portableSyncJobId()))?.status).toBe('pending');
 });
+
+it('clears a watcher failure once watching is turned off', async () => {
+  const { learning } = await service({ generator: { generate: async () => '{"action":"none"}' } });
+  const watcher = (learning as unknown as { state: LearningServiceState }).state.sourceWatcher;
+  vi.spyOn(watcher, 'sync').mockRejectedValue(new Error('repository unreadable'));
+
+  await learning.initialize();
+  expect(learning.problems().join('\n')).toContain('Watching cited files');
+
+  await learning.updateSettings({ knowledgeRefresh: false });
+  expect(learning.problems().join('\n')).not.toContain('Watching cited files');
+});

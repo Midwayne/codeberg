@@ -31,13 +31,20 @@ export function isTransientFailure(category: FailureCategory): boolean {
 export function classifyFailure(error: unknown): FailureCategory {
   if (error instanceof LearningFailure) return error.category;
 
-  if (Number((error as { statusCode?: unknown } | null)?.statusCode) === 429) return 'RATE_LIMITED';
+  const status = Number((error as { statusCode?: unknown } | null)?.statusCode);
+  if (status === 429) return 'RATE_LIMITED';
+
+  // Fixable outside the job: the provider recovers, or the user fixes the key.
+  if (status >= 500 || status === 401 || status === 403) return 'PROVIDER_UNAVAILABLE';
 
   // Errors from providers, git and the filesystem are classified by their text.
   const text = String(error).toLowerCase();
   if (/permanent_error/.test(text)) return 'PERMANENT_ERROR';
 
   if (/rate.?limit|\b429\b/.test(text)) return 'RATE_LIMITED';
+
+  if (/overloaded|service unavailable|bad gateway|gateway timeout|\b50[234]\b/.test(text))
+    return 'PROVIDER_UNAVAILABLE';
 
   if (/network|fetch failed|econn|enotfound|timeout|offline/.test(text)) return 'NETWORK_ERROR';
 

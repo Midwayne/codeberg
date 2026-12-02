@@ -14,6 +14,8 @@ export type FailureCategory =
   | 'NETWORK_ERROR'
   | 'MODEL_ERROR'
   | 'RATE_LIMITED'
+  /** The provider answered that it cannot serve now: 5xx, overloaded, or a rejected key. */
+  | 'PROVIDER_UNAVAILABLE'
   | 'REPOSITORY_UNAVAILABLE'
   | 'INVALID_RESPONSE'
   | 'PROCESS_CRASH'

@@ -15,6 +15,7 @@ import type { KnowledgeArtifact } from '../types.js';
 import { KnowledgeWorker } from '../worker.js';
 import { portableBackfillJobId } from './jobs.js';
 import { PortableMemory } from './memory.js';
+import { PortableStore } from './store.js';
 import { artifact, batchReply, optedIn } from './test-fixtures.js';
 
 const roots: string[] = [];
@@ -36,7 +37,7 @@ async function fixture(initial: KnowledgeArtifact[], settings: LearningSettings 
   };
   const store = {
     root,
-    currentKnowledgeArtifacts: async () => current.artifacts,
+    currentKnowledgeArtifacts: vi.fn(async () => current.artifacts),
     // Every saved finding, current or not; defaults to the current ones.
     knowledgeArtifacts: async () => current.stored ?? current.artifacts,
     interaction: async () => ({
@@ -73,7 +74,7 @@ async function fixture(initial: KnowledgeArtifact[], settings: LearningSettings 
     await worker.runUntilIdle();
   };
 
-  return { clock, current, generate, queue, portable, sync, worker };
+  return { clock, current, generate, queue, portable, store, sync, worker };
 }
 
 function findings(count: number): KnowledgeArtifact[] {
@@ -234,6 +235,40 @@ describe('porting existing knowledge', () => {
     await sync();
 
     expect(Object.keys(await portable.files.skipped()).sort()).toEqual(['k-elsewhere', 'k-orders']);
+  });
+
+  it('keeps paid rewrites even when another process holds the pack lock', async () => {
+    const { generate, portable, sync } = await fixture(findings(2));
+    const locked = PortableStore.prototype.locked;
+    let busy = false;
+    const spy = vi.spyOn(PortableStore.prototype, 'locked').mockImplementation(function (
+      this: PortableStore,
+      run,
+    ) {
+      return busy
+        ? Promise.reject(new Error('the memory pack is being written by another Codeberg process'))
+        : locked.call(this, run);
+    });
+    generate.mockImplementationOnce(async ({ prompt }: Prompt) => {
+      busy = true;
+
+      return batchReply(prompt, ['k-1']);
+    });
+
+    await sync();
+    spy.mockRestore();
+
+    expect((await portable.files.list()).map((entry) => entry.source.artifact_id)).toEqual(['k-0']);
+  });
+
+  it('checks findings against the code once per sync, not again when publishing', async () => {
+    const { store, sync } = await fixture([artifact()]);
+    await sync();
+    vi.mocked(store.currentKnowledgeArtifacts).mockClear();
+
+    await sync();
+
+    expect(store.currentKnowledgeArtifacts).toHaveBeenCalledTimes(1);
   });
 
   it('survives a corrupt entry file by porting that finding again', async () => {

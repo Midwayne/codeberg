@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 import { afterEach, expect, it } from 'vitest';
 
-import { DurableJobQueue } from '../queue.js';
+import { classifyFailure, DurableJobQueue } from '../queue.js';
 import { MAX_ATTEMPTS, OUTAGE_COOLDOWN_MS } from './policy.js';
 
 const roots: string[] = [];
@@ -135,4 +135,32 @@ it('keeps values a later enqueue wrote when a run fails and is retried', async (
     status: 'pending',
     source_refresh: false,
   });
+});
+
+it('retries only clear outages, never unrecognized errors or missing files', async () => {
+  const clock = { now: Date.now() };
+  const queue = await queueAt(clock);
+  const categories = ['PROVIDER_UNAVAILABLE', 'MODEL_ERROR', 'REPOSITORY_UNAVAILABLE'] as const;
+
+  for (const [index, category] of categories.entries()) {
+    const job = await queue.enqueueProfile(`i-${index}`);
+    await queue.claim('extract_profile', (pending) => pending.job_id === job.job_id);
+    await queue.fail({ ...job, status: 'processing', attempt_count: MAX_ATTEMPTS }, category, 'x');
+  }
+
+  clock.now += OUTAGE_COOLDOWN_MS + 1;
+
+  expect(await queue.recoverAfterOutage()).toBe(1);
+  expect((await queue.list('pending')).map((job) => job.last_error_category)).toEqual([
+    'PROVIDER_UNAVAILABLE',
+  ]);
+});
+
+it('classifies provider outages and rejected keys as fixable outside the job', () => {
+  const status = (statusCode: number) => Object.assign(new Error('request failed'), { statusCode });
+
+  expect(classifyFailure(status(503))).toBe('PROVIDER_UNAVAILABLE');
+  expect(classifyFailure(status(401))).toBe('PROVIDER_UNAVAILABLE');
+  expect(classifyFailure(new Error('Overloaded'))).toBe('PROVIDER_UNAVAILABLE');
+  expect(classifyFailure(new TypeError('x is undefined'))).toBe('MODEL_ERROR');
 });
