@@ -6,6 +6,7 @@ import {
   readPortableFormat,
 } from '../../core/learning/portable/load.js';
 import { portableBackfillJobId } from '../../core/learning/portable/jobs.js';
+import { isOutage } from '../../core/learning/queue/policy.js';
 import { redactSecrets } from '../../core/learning/redact.js';
 import type { LearningService } from '../../core/learning/service.js';
 import { sendJson, sendText } from '../http.js';
@@ -13,10 +14,21 @@ import { LEARNING_PATH } from './paths.js';
 
 const PORTABLE_PATH = `${LEARNING_PATH}/portable`;
 
-async function stalledBackfill(learning: LearningService): Promise<string | undefined> {
+/**
+ * Why porting stopped, only while findings still wait for it. An outage resumes
+ * on its own after the cool-down; anything else once those findings change.
+ */
+async function stalledBackfill(
+  learning: LearningService,
+  pending: number,
+): Promise<{ error: string; outage: boolean } | undefined> {
   const job = await learning.queue.get(portableBackfillJobId());
+  if (!pending || job?.status !== 'failed') return undefined;
 
-  return job?.status === 'failed' ? redactSecrets(job.last_error ?? 'unknown error') : undefined;
+  return {
+    error: redactSecrets(job.last_error ?? 'unknown error'),
+    outage: isOutage(job.last_error_category),
+  };
 }
 const CONTENT_TYPES = {
   markdown: 'text/markdown; charset=utf-8',
@@ -47,7 +59,7 @@ export async function routePortable(
   if (url.pathname.endsWith('/status'))
     return sendJson(res, 200, {
       // A backfill that failed for good waits for its findings to change; say why.
-      stalled: await stalledBackfill(learning),
+      stalled: await stalledBackfill(learning, pack.pending),
       entries: pack.entries.length,
       notes: pack.notes.length,
       pending: pack.pending,

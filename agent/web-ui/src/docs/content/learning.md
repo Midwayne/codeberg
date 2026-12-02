@@ -4,7 +4,7 @@ You review every example before it is used. Data and settings belong to the sele
 - Record — With **Record chats and feedback** on, answers, tool runs, and your ratings are saved locally.
 - Derive — **Dataset capture** turns them into candidate examples: retrieval pairs, solved answers, preference pairs, RL tasks.
 - Review — In **Training**, you choose **Teach the agent** or **Test the agent** for each example.
-- Export — `codeberg learning export` writes approved examples as local JSONL.
+- Export — **Download training data** in **Training** saves approved examples as JSONL.
 - Train elsewhere — Fine-tuning and RL runs happen outside Codeberg; held-out examples feed [Evaluations](/docs/evaluations).
 :::
 
@@ -48,23 +48,20 @@ Evaluations need independent ground truth: expected files, symbols, a dependency
 
 ## Export data
 
-```sh
-codeberg learning export --type query-positive-negative
-codeberg learning export --type openai-chat
-codeberg learning export --type preference
-codeberg learning export --type eval
-```
+1. Open **Training** in the header.
+2. Under **Download training data**, choose a dataset.
+3. Choose **Download JSONL**.
 
-Each writes local JSONL and prints its path. The CLI uses the saved default project, not a browser tab's selection. Exports can be empty before review.
+Files cover the project selected in the header. A file can be empty until you review examples.
 
 ::: details Export types
-| Type | Contains |
+| Dataset | Contains |
 | --- | --- |
-| `embedding`, `query-positive-negative` | Retrieval examples; the latter adds a reviewed negative |
-| `openai-chat` | Approved solved user/assistant pairs |
-| `preference` | Chosen/rejected pairs for the same question |
-| `eval` | Held-out examples with their reviewed answers |
-| `knowledge` | Versioned knowledge for offline review |
+| **Retrieval examples (embedding)**, **Retrieval examples with reviewed negatives** | Query and relevant chunks; the latter adds a reviewed negative |
+| **Solved answers (chat format)** | Approved solved user/assistant pairs |
+| **Preference pairs** | Chosen/rejected pairs for the same question |
+| **Held-out evaluation examples** | Held-out examples with their reviewed answers |
+| **Saved knowledge** | Versioned knowledge for offline review |
 
 To give knowledge to an agent that cannot read the code, use a [memory pack](/docs/knowledge#share-memory-with-other-agents).
 
@@ -73,7 +70,7 @@ For automatic evaluations and comparing models, see [Evaluations](/docs/evaluati
 
 ## Build an RL environment
 
-Codeberg derives candidates for RL with verifiable rewards: tasks, provenance, tools, successful runs, and proposed rewards. Proposed checks need review; recorded test output does not prove a check can rerun. There is no `--type rlvr` export or built-in trainer; candidates are in training review and the local records.
+Codeberg derives candidates for RL with verifiable rewards: tasks, provenance, tools, successful runs, and proposed rewards. Proposed checks need review; recorded test output does not prove a check can rerun. There is no RL dataset download or built-in trainer; candidates are in training review and the local records.
 
 ::: details What an external runner still needs
 | Piece | Work |

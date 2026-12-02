@@ -84,11 +84,17 @@ function usePortableStatus(api: typeof fetch, revision?: string) {
   return status;
 }
 
+function stalledText({ error, outage }: NonNullable<PortableStatus['stalled']>): string {
+  const resumes = outage ? 'it resumes on its own after the outage' : 'it resumes when those findings change';
+
+  return `porting stopped: ${error}; ${resumes}`;
+}
+
 /** Why some findings are not in the pack yet, if any are missing. */
 export function portableBacklog(status: PortableStatus): string {
   const waiting = status.learning_model ? 'waiting to be ported' : 'need a learning model in Models';
   const parts = [
-    ...(status.stalled ? [`porting stopped: ${status.stalled}; it resumes when those findings change`] : []),
+    ...(status.stalled ? [stalledText(status.stalled)] : []),
     ...(status.pending && !status.stalled ? [`${status.pending} ${waiting}`] : []),
     ...(status.skipped ? [`${status.skipped} could not be ported until they change`] : []),
   ];

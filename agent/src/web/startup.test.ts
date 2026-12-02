@@ -10,7 +10,6 @@ vi.mock('../core/module-log.js', () => ({ writeModuleLog: vi.fn() }));
 it('allows the web shell to open before choosing a model', () => {
   expect(webEntry(['node', 'web'], {})).toEqual({
     modelSpec: '',
-    question: '',
     daemonUrl: 'http://127.0.0.1:48080',
   });
 

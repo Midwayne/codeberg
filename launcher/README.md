@@ -306,7 +306,6 @@ layers. See `codeberg help` for common workflows.
 | `codeberg doctor` | toolchain + artifact + config diagnostics |
 | `codeberg config` | print resolved config |
 | `codeberg config init` | write a starter `~/.codeberg/config` and `mcp.json` |
-| `codeberg learning <command>` | search learning/knowledge or export datasets |
 | `codeberg clean-index` | prune cached per-directory vector indexes |
 | `codeberg uninstall` | remove the command; ask before deleting model/data |
 | `codeberg version` | print version |

@@ -68,6 +68,9 @@ async function requeueRerun(state: DurableJobQueueState, jobId: string): Promise
     updated_at: state.now().toISOString(),
     attempt_count: 0,
     retry_cycles: undefined,
+    // New work starts clean, as an enqueue of new work does.
+    last_error: undefined,
+    last_error_category: undefined,
     next_attempt_at: undefined,
     lease_expires_at: undefined,
     rerun_requested: undefined,

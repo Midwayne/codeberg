@@ -21,7 +21,7 @@ them with the same care as the source.
 | Apple Silicon Mac, NVIDIA GPU, or CPU | Training uses MPS on a Mac, CUDA on NVIDIA, otherwise CPU (slow). |
 | Python 3.10+ | A virtual environment for training: [requirements.txt](requirements.txt). |
 | Base weights | `google/embeddinggemma-2` from Hugging Face. Downloaded once; needs network access and acceptance of Google's Gemma terms. |
-| Your data | Repositories, plus optional wiki exports (Markdown or HTML), API reference (HTML or OpenAPI), and Codeberg learning exports (`codeberg learning export --type query-positive-negative`). |
+| Your data | Repositories, plus optional wiki exports (Markdown or HTML), API reference (HTML or OpenAPI), and Codeberg training data (**Training → Download training data → Retrieval examples with reviewed negatives**). |
 
 ## Set up
 

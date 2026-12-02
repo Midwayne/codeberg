@@ -87,12 +87,7 @@ A **memory pack** lets agents that cannot read your code, such as a general-purp
 
 When you turn sharing on, findings you already have are ported in the background, six per learning-model call, starting with the highest-confidence ones. The settings page shows how many are still waiting. Procedures are ported at once without a model call. A catch-up check also runs every 30 minutes while Codeberg is open, for findings saved before sharing was on or changed since.
 
-Only the running Codeberg app writes the pack. From a terminal, this prints its path for the saved default project without changing anything:
-
-```sh
-codeberg learning memory-pack
-codeberg learning memory-pack --format json
-```
+Only the Codeberg app writes the pack, and only while it is open.
 
 ::: details What a pack contains
 | Part | Contents |
@@ -104,7 +99,7 @@ codeberg learning memory-pack --format json
 
 Each entry says whether it was checked against code or confirmed by a person, and its confidence. A finding waiting to be ported is left out and counted as waiting; the pack never shows an older version of a changed finding. Findings need the learning model; without one, only procedures and notes are added. A finding the model could not port, or a batch that keeps failing for a reason other than an outage, is set aside and retried when it changes; the rest keep being ported. If the model is unreachable, rate-limited, or rejects its key, porting pauses and resumes on its own, retrying after 1, 2, 4, 8 and 16 hours.
 
-A finding that goes stale, or whose category or **Codebase knowledge** you turn off, leaves the pack but keeps its ported entry, so it returns without another call. Turning off **Share memory with other agents**, or pausing learning with **Enable learning**, removes the pack files, so other agents never read memory that is no longer kept current; ported entries are kept. Notes remembered or forgotten in the app reach the pack at once. Findings and notes saved from `codeberg-ask` reach it at the next catch-up check, within 30 minutes, while the app is open; their findings are ported with the backfill.
+A finding that goes stale, or whose category or **Codebase knowledge** you turn off, leaves the pack but keeps its ported entry, so it returns without another call. Turning off **Share memory with other agents**, or pausing learning with **Enable learning**, removes the pack files, so other agents never read memory that is no longer kept current; ported entries are kept. Remembered and forgotten notes reach the pack at once.
 
 Secrets that look like keys, tokens, and passwords are redacted, but review the file before sharing it: examples can contain real table names and queries. The file stays on this computer; Codeberg does not send it anywhere.
 :::

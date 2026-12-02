@@ -45,8 +45,6 @@ func dispatch(args []string) error {
 		return cmdCleanIndex(args)
 	case "repos":
 		return cmdRepos(args)
-	case "learning":
-		return cmdLearning(args)
 	case "uninstall":
 		return cmdUninstall(args)
 	case "version", "--version", "-v":

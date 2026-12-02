@@ -3,8 +3,6 @@ package main
 import (
 	"flag"
 	"fmt"
-	"os"
-	"os/exec"
 
 	"codeberg.org/codeberg/launcher/internal/cleanindex"
 	"codeberg.org/codeberg/launcher/internal/config"
@@ -96,30 +94,4 @@ func cmdUninstall(args []string) error {
 		return err
 	}
 	return uninstall.Run(c, uninstall.Options{AssumeYes: yes, RemoveSystemONNX: removeONNX})
-}
-
-// cmdLearning forwards to the agent's learning CLI.
-func cmdLearning(args []string) error {
-	c, err := config.Load(config.Overrides{})
-	if err != nil {
-		return err
-	}
-	root, _ := c.ResolveRoot()
-	if root == "" {
-		return fmt.Errorf("could not locate codeberg installation")
-	}
-	script := config.LocateArtifacts(root).LearningScript
-	if _, err := os.Stat(script); err != nil {
-		return fmt.Errorf("learning CLI is not built at %s; run codeberg build", script)
-	}
-	node, err := c.NodeBinary()
-	if err != nil {
-		return err
-	}
-	command := exec.Command(node, append([]string{script}, args...)...)
-	command.Stdin = os.Stdin
-	command.Stdout = os.Stdout
-	command.Stderr = os.Stderr
-	command.Env = append(os.Environ(), config.KeyHome+"="+c.Home)
-	return command.Run()
 }

@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 
 import { HttpError } from '../../core/http-error.js';
 import { LearningService } from '../../core/learning/service.js';
@@ -78,7 +78,18 @@ it('serves the pack as markdown or JSON only after the user opts in', async () =
   const backfill = await learning!.queue.enqueuePortableBackfill();
   await learning!.queue.claim('rewrite_portable');
   await learning!.queue.fail({ ...backfill, status: 'processing' }, 'PERMANENT_ERROR', 'disk full');
-  expect((await (await fetch(`${url}/status`)).json()).stalled).toBe('disk full');
+  // Nothing waits, so a failed job is not reported as stalled.
+  expect((await (await fetch(`${url}/status`)).json()).stalled).toBeUndefined();
+
+  const assemble = learning!.portable.assemble.bind(learning!.portable);
+  vi.spyOn(learning!.portable, 'assemble').mockImplementation(async () => ({
+    ...(await assemble()),
+    pending: 2,
+  }));
+  expect((await (await fetch(`${url}/status`)).json()).stalled).toEqual({
+    error: 'disk full',
+    outage: false,
+  });
   expect(status.markdown_path).toMatch(/portable[\\/]memory\.md$/);
 
   expect((await fetch(url, { method: 'POST' })).status).toBe(405);

@@ -41,8 +41,8 @@ typechecking, tests, and builds; CI runs the same command.
 
 ## Environment variables
 
-Both agent binaries (`codeberg-ask`, `codeberg-web`) read the same core set;
-`codeberg-web` reads a few more of its own. The `codeberg`
+The agent binary `codeberg-web` reads these; agents created through the package
+API read the same core set. The `codeberg`
 launcher sets these for you — this table is for running the agent standalone
 or from a checkout.
 
@@ -50,15 +50,14 @@ or from a checkout.
 |---|---|---|
 | `CODEBERG_MODEL` | all | `provider:model`, overrides the positional argument |
 | `CODEBERG_DAEMON_URL` | all | daemon endpoint (default `http://127.0.0.1:48080`) |
-| `CODEBERG_QUESTION` | CLI | the question, overrides the positional argument |
 | `CODEBERG_HOME` | web, MCP | state root for sessions and `~/.codeberg/mcp.json` (default `~/.codeberg`) |
 | `CODEBERG_REASONING` | all | reasoning effort: `provider-default`, `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` (Responses-compatible models only); anything else is ignored |
 | `CODEBERG_CONTEXT_WINDOW` | all | override the model's inferred context window (tokens) when it cannot be inferred |
 | `CODEBERG_CONTEXT_BUDGET` | all | tokens the history (50%) and in-loop pruning (60%) budgets are computed from, capped by the window (default 200,000 — keeps requests under the long-context price tier of 1M-window models; the web UI's background learning input is bounded by the same ceiling) |
 | `CODEBERG_TOOL_BATCH` | all | register the `batch` tool (up to 8 independent calls in one tool call). Default off for `anthropic`, `openai`, and `google`, which call tools in parallel natively; on for a custom provider, which may return one tool call per response |
-| `CODEBERG_SUBAGENT_MODEL` | CLI | `provider:model` for background work: learning extraction and history-compaction summaries (default: `CODEBERG_MODEL`). A cheaper model here cuts compaction cost. In the web UI, choose the summarizer under **Models → Summaries** instead (default: the chat model) |
-| `CODEBERG_JUDGE_MODEL` | CLI | `provider:model` that scores automatic evaluations (default: `CODEBERG_MODEL`, never `CODEBERG_SUBAGENT_MODEL`). In the web UI, choose **Models → Evaluation judge** |
-| `CODEBERG_JUDGE_USE` | CLI | `false` scores automatic evaluations with model-free checks only (default on). In the web UI, use the **Models → Evaluation judge** switch |
+| `CODEBERG_SUBAGENT_MODEL` | library | `provider:model` for background work: learning extraction and history-compaction summaries (default: `CODEBERG_MODEL`). A cheaper model here cuts compaction cost. In the web UI, choose the summarizer under **Models → Summaries** instead (default: the chat model) |
+| `CODEBERG_JUDGE_MODEL` | library | `provider:model` that scores automatic evaluations (default: `CODEBERG_MODEL`, never `CODEBERG_SUBAGENT_MODEL`). In the web UI, choose **Models → Evaluation judge** |
+| `CODEBERG_JUDGE_USE` | library | `false` scores automatic evaluations with model-free checks only (default on). In the web UI, use the **Models → Evaluation judge** switch |
 | `CODEBERG_WEB_USE` | all | master switch for `fetch_url`/`web_search` (default on; `0`/`false`/`off`/`no` disables) |
 | `CODEBERG_WEB_SEARCH_USE` | all | search opt-in (default off); browser Settings → Tools saves its own global preference |
 | `CODEBERG_SEARXNG_URL` | all | SearXNG endpoint backing `web_search` |
@@ -75,60 +74,16 @@ or from a checkout.
 | `CODEBERG_WEB_PORT` / `PORT` | web | listen port (default 48088) |
 | `CODEBERG_WEB_ROOT` | web | prebuilt SPA directory (default `../web-ui/dist`) |
 
-## CLI
+## Learning history
 
-Single-shot questions — one call to `ChatSession.ask`, print the answer +
-sources, exit:
-
-```sh
-export OPENAI_API_KEY=...
-# Uses the saved default project; add projects in the browser first.
-codeberg-ask openai:gpt-4o-mini "how is authentication handled?"
-
-# or via env, e.g. from a script:
-CODEBERG_MODEL=anthropic:claude-sonnet-4-6 CODEBERG_QUESTION="where is the main entry point?" codeberg-ask
-```
-
-`codeberg-ask [provider:model] <question>` — both `provider:model` and
-`<question>` may come from `CODEBERG_MODEL`/`CODEBERG_QUESTION` instead of
-argv (env wins over the positional argument). `provider:model` must contain a
-`:`; missing it, or an empty question, prints usage and exits 1.
-
-### Direct search (no LLM)
-
-`codeberg-search` queries the daemon's vector index directly — useful for quick
-lookups and scripting:
-
-```sh
-codeberg-search "how is chunking implemented?" --k 5
-codeberg-search authentication --kind function --path-glob 'daemon/*'
-codeberg-search "error handling" --hybrid --json
-```
-
-Options: `--repo`, `--path-glob`, `--kind`, `--min-score`, `--hybrid`,
-`--json`, `--daemon`. Requires a running `codeberg-d` with vector search enabled.
-
-### Learning history
 
 The browser UI records durable attempts and editable graded feedback under
 `<CODEBERG_HOME>/learning`. `CODEBERG_SUBAGENT_MODEL=provider:model` selects the
 background knowledge extractor and defaults to `CODEBERG_MODEL`. Set
 `CODEBERG_LEARNING_USE=false` to disable collection, feedback, learning tools
-and background extraction without deleting existing data. Inspect or export
-the local data with `codeberg learning` (or the directly installed
-`codeberg-learning` binary):
-
-```sh
-codeberg learning search-learning "prior issue"
-codeberg learning search-knowledge "service ownership"
-codeberg learning stats
-codeberg learning export --type eval
-codeberg learning export --type embedding
-codeberg learning export --type openai-chat
-codeberg learning export --type query-positive-negative
-codeberg learning export --type preference
-codeberg learning export --type knowledge
-```
+and background extraction without deleting existing data. Download approved
+datasets as JSONL from **Training → Download training data** in the browser
+(`GET /api/learning/export?type=…`).
 
 See [continuous learning](../docs/continuous-learning.md) for durability,
 provenance, retries, and dataset-labeling behavior.
@@ -239,7 +194,7 @@ components in.
 ## Commands
 
 Codeberg prompt hooks (`/enhance` today) rewrite the prompt before the tool loop
-runs. They work in both the CLI and web UI; the web UI also provides autocomplete.
+runs. The web composer offers them with autocomplete.
 
 ### Prompt hooks
 
@@ -247,12 +202,8 @@ runs. They work in both the CLI and web UI; the web UI also provides autocomplet
 |---|---|
 | `/enhance <request>` | turn a rough request into a copy-pasteable agent brief (objective, impacted files/symbols, current behavior, implementation guidance, verification, open questions) — searches the codebase first, but returns a brief instead of writing code |
 
-```sh
-codeberg-ask openai:gpt-4.1 "/enhance add tenant-aware search filtering"
-```
-
-Works the same from the CLI or web composer — the hook rewrites what the model
-sees, so it flows through the normal tool loop and still gets to search first.
+Type it in the web composer, e.g. `/enhance add tenant-aware search filtering`.
+The hook rewrites what the model sees, so it flows through the normal tool loop and still gets to search first.
 Typing `/enhance` with nothing after it just asks the model to prompt you for
 the request.
 
@@ -267,8 +218,7 @@ Each hook is self-describing: it carries a `command` (trigger, title, summary,
 description, optional `argHint`) alongside its `rewrite`. Register a new hook in
 `src/core/hooks/` and add it to `DEFAULT_PROMPT_HOOKS` (`src/core/hooks/defaults.ts`)
 and it automatically appears in `/api/commands` and the web autocomplete — no
-UI wiring required, and it works from the CLI immediately because users only
-need to type the trigger.
+UI wiring required.
 
 ```ts
 import type { PromptHook } from "@codeberg/agent";
@@ -291,7 +241,6 @@ export const reviewHook: PromptHook = {
 ```mermaid
 flowchart TB
   subgraph entry [Entry points]
-    CLI[codeberg-ask]
     WEB[codeberg-web]
   end
 
@@ -308,7 +257,6 @@ flowchart TB
     DC[DaemonClient]
   end
 
-  CLI --> ENTRY --> CFG --> AGENT
   WEB --> ENTRY --> CFG --> AGENT
   CFG --> PROV
   AGENT --> LOOP
@@ -321,7 +269,6 @@ apply surface-specific wrappers:
 
 | Surface | Wrapper | Notable behavior |
 |---------|---------|------------------|
-| CLI (`codeberg-ask`) | `ChatSession.ask` | Non-streaming `generate`; cross-turn evidence ledger |
 | Web (`codeberg-web`) | `wrapToolLoopAgentWithCompaction` | SSE `/api/chat`; `~/.codeberg/web-sessions/`; no evidence ledger |
 
 **Tool sources** merge in order (`collectTools`) — first wins. The agent reads the
@@ -370,7 +317,6 @@ make agent-check          # lint, typecheck, test, and build agent + web UI
 Run locally (daemon must be up — `make run-daemon`):
 
 ```sh
-make run-agent q="where is chunking implemented?"
 make run-agent-web        # serves web-ui + API on CODEBERG_WEB_PORT (48088)
 cd agent/web-ui && npm run dev   # hot reload; proxies API to 48088
 ```
@@ -383,7 +329,6 @@ See [web-ui/README.md](web-ui/README.md) for the React SPA.
 src/
   core/       agent, client, session, config
   providers/  model registry
-  cli/        codeberg-ask
   web/        codeberg-web (node:http: /api/chat + serves the SPA)
 web-ui/       React chat SPA (Vite); built to web-ui/dist, served by codeberg-web
 ```
@@ -578,9 +523,7 @@ server without agent code changes.
 
 Knowledge consolidation is available under **Settings → Learning**. Generate a
 report, inspect the proposed changes, then apply or undo the view. Optional daily
-proposal generation is off by default. The CLI offers `codeberg learning dream`,
-`dream-reports`, `dream-report <id>`, `dream-apply <id>`, `dream-undo <id>` and
-`dream-dismiss <id>`. See [knowledge consolidation](../docs/continuous-learning.md#knowledge-consolidation-dreaming).
+proposal generation is off by default. See [knowledge consolidation](../docs/continuous-learning.md#knowledge-consolidation-dreaming).
 
 ## Local canvas
 

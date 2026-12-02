@@ -159,7 +159,7 @@ the learning model for judging. Runs are queued after approval, model selection
 changes, and startup reconciliation, with a two-minute scan for missed changes.
 Unchanged completed runs are reused. Turning off Evaluations, Dataset capture, or
 Enable learning pauses evaluation work; an in-flight model call may finish.
-Read saved results with `codeberg learning eval-reports`. Evaluation calls appear
+Read saved results at `/api/learning/evaluations` in the browser. Evaluation calls appear
 under learning usage; they do not train or update model weights.
 
 Knowledge consolidation reports are generated manually in this section, with

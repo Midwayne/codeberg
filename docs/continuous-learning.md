@@ -78,8 +78,7 @@ the learning model grades them; both calls count as learning usage.
 Set `CODEBERG_LEARNING_USE=false` in the launcher
 config (`codeberg config set CODEBERG_LEARNING_USE=false`) or environment to stop
 recording interactions, disable learning tools/routes and hide browser feedback.
-Existing learning data is retained, and the explicit `codeberg learning` offline
-inspection/export command still works. Restart `codeberg` after changing config.
+Existing learning data is retained. Restart `codeberg` after changing config.
 
 The browser UI offers `Not useful`, `Partially useful`, `Mostly correct`, and
 `Solved` on every completed assistant message. Changing a rating appends a new
@@ -100,8 +99,7 @@ the worker updates its on-disk status. The agent's `search_knowledge` excludes
 stale and unverified artifacts, including when looking up an exact artifact ID.
 Each call checks tracked source hashes, repository commits and feedback revisions
 again; it does not wait for the background refresh or daily consolidation.
-The offline CLI also defaults to verified results; use `search-knowledge --all <query>`
-or `list-knowledge` to inspect historical records. Search ranks document titles
+Search ranks document titles
 and bodies with BM25 rather than substring counts.
 
 ## Codebase memory refresh
@@ -204,8 +202,8 @@ The held-out query family remains reserved during review.
 `list(...)` intentionally includes historical versions for auditing.
 `candidates/` fills automatically from eligible interactions; `training/` and
 `eval/` only fill after explicit reviewed promotion. `embedding/` is an export
-destination, not a background queue: `codeberg learning export --type embedding`
-writes there only when approved current training retrieval examples are available.
+directory left by older command-line exports; the browser download from
+**Training** streams approved examples instead of writing files there.
 `dismissed/` records candidates set aside by the reviewer without deleting the
 original candidate or allowing it to be promoted later.
 
@@ -224,11 +222,7 @@ examples** returns to the queue. Refresh preserves the active filter. Failed
 loads have a retry action, and a confirmed decision stays saved even if the
 following dashboard refresh fails. Controls are locked while saving. Files
 entered for evaluation are never treated as verified negative training paths.
-The offline CLI exposes `codeberg learning candidates`, `codeberg learning
-extract <interaction-id>`, and `codeberg learning promote <example-id> eval
-user_confirmed oracle.json` (or `training <provenance>`). `oracle.json` is a
-locally reviewed JSON object of ground-truth fields such as `files`, `symbols`,
-and `dependency_path`.
+Review happens only in the browser.
 
 ## Retrieval and export
 
@@ -237,33 +231,9 @@ Agents receive two local tools:
 - `search_knowledge`: distilled findings, treated as hints and verified against current code
 - `search_learning`: raw attempts, corrections, and failures
 
-The standalone CLI supports inspection and offline dataset derivation:
-
-```sh
-codeberg learning search-learning "scheduled fulfillment"
-codeberg learning search-knowledge "fulfillment type lifecycle"
-codeberg learning search-knowledge --all "fulfillment type lifecycle"
-codeberg learning list-knowledge
-codeberg learning list
-codeberg learning show interaction-...
-codeberg learning stats
-codeberg learning metrics
-codeberg learning score runs.jsonl
-codeberg learning export --type eval
-codeberg learning export --type embedding
-codeberg learning export --type openai-chat
-codeberg learning export --type query-positive-negative
-codeberg learning export --type preference
-codeberg learning export --type knowledge
-```
-
-`metrics` scores historical attempts against reviewed eval oracles. `score`
-accepts newline-delimited records such as
-`{"eval_id":"example-...","hits":[{"repo":"inventory","path":"src/Flow.ts","symbol":"getFlow"}],"tool_calls":4,"retrieved_tokens":1200,"latency_ms":900,"success":true}`.
-It reports Recall@1/5/10, oracle repo/symbol hits, success, tool calls, tokens
-and latency, including missing-run counts and repo commit provenance. Supply
-the same held-out IDs for BM25, embedding, reranker or agent runs; these commands
-score results but do not execute the models. Eval export contains only reviewed
+Approved datasets download as JSONL from **Training → Download training data**
+(`GET /api/learning/export?type=…`, one of `query-positive-negative`,
+`openai-chat`, `preference`, `eval`, `embedding`, `knowledge`). Eval export contains only reviewed
 held-out examples. Training-oriented embedding/query-positive-negative exports
 require promoted interactions, and only reviewed or explicitly rejected file
 paths become negatives; retrieved-but-uncited results remain unjudged.
@@ -299,8 +269,7 @@ publish a completed result. Terminal failures are not requeued by routine scans.
 
 `learning/evaluations/` contains immutable task snapshots, candidate/scorer
 checkpoints under `runs/`, and the latest attempt status under `reports/`.
-`codeberg learning eval-reports` and GET `/api/learning/evaluations[/<id>]`
-inspect saved reports. The list endpoint also returns pending/processing/failed
+GET `/api/learning/evaluations[/<id>]` inspects saved reports. The list endpoint also returns pending/processing/failed
 eval jobs. Results remain readable while learning is paused. These are measured
 outputs and diagnostics, not automatic training approvals or calibrated release
 gates. Model aliases can change upstream; use pinned versions where supported.
@@ -310,8 +279,7 @@ gates. Model aliases can change upstream; use pinned versions where supported.
 The output evaluator follows the uniform scorer and score-metadata patterns in
 [Braintrust AutoEvals](https://github.com/braintrustdata/autoevals). It uses the
 existing provider abstraction and adds no dependency or hosted logging service.
-`codeberg learning score-outputs runs.jsonl [--judge provider:model]` reads only
-`DatasetStore.active('eval')`. Each run contains `{eval_id, output, model?, context?}`;
+Runners score outputs against `DatasetStore.active('eval')` rows. Each run contains `{eval_id, output, model?, context?}`;
 `context` is an array of the actual passages supplied to the candidate.
 Unknown/duplicate IDs and missing outputs are rejected before grading.
 
@@ -328,8 +296,8 @@ call it with current active eval rows. Custom sync/async `OutputScorer`s receive
 `{name, score, metadata?}`. Scores must be finite in [0,1] or null for a skip.
 Each scorer receives an isolated copy. Exceptions and invalid score objects are
 recorded per scorer so other checks continue. Means exclude errors and skips,
-with separate denominator counts and missing-run IDs. The CLI exits nonzero on
-scorer errors; low scores and incomplete coverage need caller-defined gates.
+with separate denominator counts and missing-run IDs. Scorer errors, low scores
+and incomplete coverage need caller-defined gates.
 
 Judge calls require explicit `--judge`, use fixed versioned rubrics, and retain
 model, selected grade, and a brief rationale. They do not run candidate tools or
@@ -359,9 +327,7 @@ indexing and review; it is not automatically a supervised training target.
 ## Collection boundary
 
 The browser session format preserves complete UI tool calls and outputs, so the
-initial recorder is attached to browser-session persistence. The one-shot CLI
-does not expose equivalent explicit feedback UI and is not silently treated as
-a graded learning interaction.
+recorder is attached to browser-session persistence.
 
 ## Knowledge consolidation (dreaming)
 
@@ -424,27 +390,13 @@ paths when knowledge recall is enabled. The index is navigation data; detailed
 claims still require `search_knowledge` and current source checking. Browser
 model pools rebuild after knowledge updates and apply/undo decisions.
 
-CLI commands use the current configured project:
-
-```sh
-codeberg learning dream                         # generate with CODEBERG_SUBAGENT_MODEL or CODEBERG_MODEL
-codeberg learning dream-reports
-codeberg learning dream-report dream-<id>
-codeberg learning dream-apply dream-<id>
-codeberg learning dream-undo dream-<id>
-codeberg learning dream-dismiss dream-<id>
-```
-
-Only generation needs provider credentials. CLI generation records a durable
-queue request before calling the model; if another running Codeberg process
-claims it, the CLI returns the job for inspection. Inspection and decisions work
-offline. The CLI uses the model environment variables; browser jobs use the
-current Settings → Models learning selection.
+Reports are generated, reviewed, applied and undone in **Settings → Learning**;
+generation uses the current **Settings → Models** learning selection.
 
 The core modules remain separate: `dreaming/planner.ts` bounds input and validates
 model decisions; `consolidator.ts` constructs lossless source-grounded changes;
 `reports.ts` owns immutable versions and decisions; `projection.ts` resolves
 views and `revision.ts` fingerprints their inputs;
 `scheduler.ts` supplies durable daily keys; and `review.ts` supplies the dashboard
-wire shape. API routing, CLI orchestration and React review components consume
+wire shape. API routing and React review components consume
 these modules rather than implementing consolidation rules themselves.

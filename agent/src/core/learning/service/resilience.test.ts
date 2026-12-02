@@ -246,3 +246,18 @@ it('updates the memory pack after cleanup even when the watcher update fails', a
 function failingSteps(learning: LearningService): string[] {
   return [...(learning as unknown as { state: LearningServiceState }).state.problems.keys()];
 }
+
+it('still requests a pack update after a settings change when the source refresh fails', async () => {
+  const { learning } = await service({
+    packWriter: true,
+    generator: { generate: async () => '{"action":"none"}' },
+  });
+  await learning.initialize();
+  learning.worker!.pause();
+  vi.spyOn(learning.store, 'knowledgeArtifacts').mockRejectedValue(new Error('disk read failed'));
+  const sync = vi.spyOn(learning.queue, 'enqueuePortableSync');
+
+  await learning.updateSettings({ portable: true });
+
+  expect(sync).toHaveBeenCalled();
+});

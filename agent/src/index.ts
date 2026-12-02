@@ -15,7 +15,7 @@ export type {
 } from './core/decisions/types.js';
 export { wrapToolLoopAgentWithCompaction, type HistoryCompactor } from './core/compaction.js';
 export { createAgentFromEntry } from './core/config.js';
-export { entryUsage, parseEntryArgs, type EntryConfig } from './core/entry.js';
+export { parseEntryArgs, type EntryConfig } from './core/entry.js';
 export { EvidenceLedger } from './core/evidence.js';
 export { formatSource } from './core/format.js';
 export { fitHistory, totalTokens, type FitOptions, type Summarize } from './core/history.js';

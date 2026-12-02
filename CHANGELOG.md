@@ -8,6 +8,7 @@ are in the git history.
 
 ### Added
 
+- Download approved training data as JSONL from **Training**.
 - **Saved memory** lists background learning steps that keep failing, until they work again.
 - Applied knowledge consolidation reports show when they are no longer in effect.
 - Opt in to keep a memory pack for agents that cannot read the codebase: plain facts about data, APIs, fields, concepts, and procedures, written as Codeberg learns and ported from existing knowledge.
@@ -57,7 +58,6 @@ are in the git history.
 ### Fixed
 
 - Clicking generate again while a consolidation report is being made no longer starts a second one.
-- Consolidation decisions made with `codeberg learning` now reach open chats.
 - An unreadable notes or consolidation file no longer stops chats from starting.
 - Scheduled and repeating runs no longer draw diagrams because the message that scheduled them had **Diagram** on.
 - A search pattern the agent gives its working list can no longer freeze Codeberg.
@@ -66,6 +66,7 @@ are in the git history.
 
 ### Removed
 
+- The `codeberg-ask` and `codeberg-search` terminal commands and `codeberg learning`; use the browser app, and download training data from **Training**.
 - The Dark, Light, Kanagawa, Tokyo Night, Catppuccin Mocha, Dracula, Nord, and Gruvbox themes. Light switches to Porcelain and the others to Graphite.
 - Local chat models: the Ollama and llama.cpp providers, including for Browser Use. Local embedding models are unaffected.
 - The shorter system prompt for models with a context window of 16,384 tokens or less.

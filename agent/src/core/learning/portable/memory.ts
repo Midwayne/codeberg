@@ -7,6 +7,7 @@ import type { KnowledgeArtifact, KnowledgeJob } from '../types.js';
 import { backfillBlocked, batchSignature } from './jobs.js';
 import { backlog, markSkipped, pruneSkipped, staleProcedures } from './backlog.js';
 import { writeModuleLog } from '../../module-log.js';
+import { invalidResponse } from '../failure.js';
 import { classifyFailure } from '../queue.js';
 import { isOutage } from '../queue/policy.js';
 import { formatPortableMemory } from './load.js';
@@ -87,8 +88,8 @@ export class PortableMemory {
     return this.build({ settings, sources });
   }
 
-  /** One model call for the next batch. */
-  async backfill(generator: Generator, job: KnowledgeJob): Promise<void> {
+  /** One model call for the next batch. Returns whether findings still wait for another. */
+  async backfill(generator: Generator, job: KnowledgeJob): Promise<boolean> {
     const settings = this.settings();
     const sources = await portableSources(this.store, settings);
     const skipped = await this.files.skipped();
@@ -106,8 +107,9 @@ export class PortableMemory {
       if (rejected.length) await this.markRejected(rejected);
     }
 
-    // A fresh scan: knowledge may have changed during the model call.
-    await this.build();
+    // A fresh scan: knowledge may have changed during the model call. Its count of
+    // waiting findings decides the next batch, so no further scan is needed.
+    return (await this.build()).pending > 0;
   }
 
   /**
@@ -124,13 +126,11 @@ export class PortableMemory {
       const category = classifyFailure(error);
       if (isOutage(category)) throw error;
 
-      // Set aside on a permanent error, or on the second content failure in a row;
-      // an earlier outage or crash on this job does not count as a try.
-      const failedBefore =
-        Boolean(job.last_error_category) &&
-        !isOutage(job.last_error_category) &&
-        job.last_error_category !== 'PROCESS_CRASH';
-      if (category !== 'PERMANENT_ERROR' && !failedBefore) throw error;
+      // Set aside on a permanent error, or on the second unusable reply in a row.
+      // The first is recorded as INVALID_RESPONSE, so an earlier outage, crash or
+      // disk error on this job never counts as a try.
+      if (category !== 'PERMANENT_ERROR' && job.last_error_category !== 'INVALID_RESPONSE')
+        throw invalidResponse(`batch reply unusable: ${String(error)}`);
 
       writeModuleLog('learning-agent', 'portable_batch_set_aside', { error: String(error) });
 
@@ -147,13 +147,6 @@ export class PortableMemory {
     await this.files.locked(async () =>
       this.files.setSkipped(markSkipped(await this.files.skipped(), rejected)),
     );
-  }
-
-  /** Whether findings still wait for a backfill batch; the worker queues the next one after completing. */
-  async hasBacklog(): Promise<boolean> {
-    const sources = await portableSources(this.store, this.settings());
-
-    return backlog(sources, await this.files.list(), await this.files.skipped()).length > 0;
   }
 
   /**

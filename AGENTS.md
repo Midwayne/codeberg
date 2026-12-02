@@ -9,7 +9,7 @@ embeds vectors, and exposes search via a Go daemon and TypeScript agent.
 |------|------|
 | `core/` | C library — chunking, watching, embedding, vector search |
 | `daemon/` | Go `codeberg-d` — HTTP API, agent tools, supervises `cberg-index` |
-| `agent/` | TypeScript agent (`codeberg-ask`, `codeberg-web`) over the daemon API |
+| `agent/` | TypeScript agent and browser app (`codeberg-web`) over the daemon API |
 | `training/` | Optional standalone embedding fine-tuning (`finetune.py`); not part of the app, documented in `training/README.md` only |
 
 The public C ABI is in `core/include/codeberg/codeberg.h`. Never hardcode repository
@@ -195,8 +195,8 @@ export CODEBERG_ROOTS="$(printf 'repo\t%s' "$(git rev-parse --show-toplevel)")"
 # Terminal 1: daemon (chunk-only mode works without ONNX)
 make run-daemon
 
-# Terminal 2: one-shot question (set CODEBERG_MODEL + API key via secrets or env)
-make run-agent q="where is chunking implemented?"
+# Terminal 2: browser app (set CODEBERG_MODEL + API key via secrets or env)
+make run-agent-web   # then open http://127.0.0.1:48088
 ```
 
 ### Embedding / ONNX (optional)

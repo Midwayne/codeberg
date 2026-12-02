@@ -31,7 +31,7 @@ codeberg/
 │   ├── test/            ctest binaries
 │   └── docs/            architecture, API, ADRs
 ├── daemon/              Go: codeberg-d (HTTP, tools, git pull) + C cberg-index
-├── agent/               TypeScript agent — codeberg-ask, codeberg-web
+├── agent/               TypeScript agent — codeberg-web (browser app)
 └── docs/                project-level documentation index
 ```
 

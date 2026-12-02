@@ -24,8 +24,8 @@ export interface LearningServiceOptions {
   evaluation?: EvaluationRuntime;
   repositories?: () => Promise<RepositoryVersion[]>;
   /**
-   * Whether this process maintains the memory pack. Only the web app does;
-   * other processes, such as codeberg-ask, never publish or withdraw it.
+   * Whether this service maintains the memory pack. Only the web app's does;
+   * an agent created elsewhere through the library never publishes or withdraws it.
    */
   packWriter?: boolean;
 }

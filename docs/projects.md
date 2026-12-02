@@ -152,9 +152,7 @@ and unscoped daemon endpoints remain compatible with existing clients.
 
 Rebuild and restart both daemon and web agent together when upgrading. The web
 agent gives an actionable startup error if the daemon lacks the project API.
-The agent and learning CLI commands use their configured roots, or the startup
-default when roots are absent; they never follow another browser tab's selection.
-Direct `codeberg-search` can also address a project endpoint with `--daemon`.
+
 
 ## API
 

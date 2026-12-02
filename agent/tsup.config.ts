@@ -3,9 +3,6 @@ import { defineConfig } from 'tsup';
 export default defineConfig({
   entry: {
     index: 'src/index.ts',
-    cli: 'src/cli/main.ts',
-    'search-cli': 'src/cli/search-main.ts',
-    'learning-cli': 'src/cli/learning-main.ts',
     web: 'src/web/main.ts',
     'resource-worker': 'src/web/resource-worker.ts',
   },

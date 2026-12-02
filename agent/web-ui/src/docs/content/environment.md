@@ -185,7 +185,6 @@ Browser Use calls are not counted in Usage. `CODEBERG_WEB_USE=false` also turns 
 | `ONNXRUNTIME_ROOT` | Source builds | ONNX Runtime prefix; manual CMake also needs `-DONNXRUNTIME_ROOT`. |
 | `CODEBERG_WEB_ROOT` | Agent server | Built UI directory. |
 | `PORT` | Agent server | Fallback when `CODEBERG_WEB_PORT` is unset. |
-| `CODEBERG_QUESTION` | `codeberg-ask` | Question when none is given on the command line. |
 | `CODEBERG_LOG_DIR` | Components | Log directory. |
 | `CODEBERG_ROOTS` | Daemon, agent | `key<TAB>absolute-path` lines; normally generated. |
 | `CBERG_EMBED_BACKEND` | Daemon, indexer | `onnx`, `mlx`, `gemma-mlx`, `llama`, or `sentence-transformers`. |

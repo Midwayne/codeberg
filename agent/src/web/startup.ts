@@ -9,7 +9,6 @@ import { formatWebTitle } from './title.js';
 export function webEntry(argv = process.argv, env: NodeJS.ProcessEnv = process.env) {
   return parseEntryArgs(argv, env) ?? {
     modelSpec: '',
-    question: '',
     daemonUrl: env.CODEBERG_DAEMON_URL ?? DEFAULT_DAEMON_URL,
   };
 }

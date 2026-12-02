@@ -12,13 +12,9 @@ import { interactionRevisions } from './revision.js';
 import { effectiveFeedback, type LearningStore } from './store.js';
 import type { AttemptRecord, LearningEvent } from './types.js';
 
-export type ExportType =
-  | 'eval'
-  | 'embedding'
-  | 'openai-chat'
-  | 'query-positive-negative'
-  | 'preference'
-  | 'knowledge';
+import type { ExportType } from './export-types.js';
+
+export { EXPORT_TYPES, type ExportType } from './export-types.js';
 
 export async function exportDataset(store: LearningStore, type: ExportType): Promise<unknown[]> {
   if (type === 'knowledge') return exportKnowledge(store);

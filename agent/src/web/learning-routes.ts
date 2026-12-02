@@ -4,6 +4,7 @@ import { getFeedback, postFeedback } from './learning/feedback-routes.js';
 import { LEARNING_PATH } from './learning/paths.js';
 import { routeMemory } from './learning/memory-routes.js';
 import { routePortable } from './learning/portable-routes.js';
+import { routeExport } from './learning/export-routes.js';
 import { reviewExample } from './learning/review-routes.js';
 import { routeEvaluations } from './learning/evaluation-routes.js';
 
@@ -25,6 +26,7 @@ const SECTIONS: [string, SectionRoute][] = [
   ['dreaming', routeDreaming],
   ['memory', routeMemory],
   ['portable', routePortable],
+  ['export', routeExport],
 ];
 
 function inSection(pathname: string, name: string): boolean {

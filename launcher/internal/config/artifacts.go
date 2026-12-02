@@ -8,11 +8,10 @@ import (
 // Artifacts are the on-disk products the launcher runs, under some root — a
 // source checkout's build tree or an installed dist dir laid out the same way.
 type Artifacts struct {
-	DaemonBin      string // <root>/core/build/bin/codeberg-d
-	IndexBin       string // <root>/core/build/bin/cberg-index (daemon finds it as a sibling)
-	WebScript      string // <root>/agent/dist/web.js (browser-UI server)
-	LearningScript string // <root>/agent/dist/learning-cli.js (offline learning inspection/export)
-	DbmcpBin       string // <root>/build/dbmcp (built-in multi-db MCP server; optional)
+	DaemonBin string // <root>/core/build/bin/codeberg-d
+	IndexBin  string // <root>/core/build/bin/cberg-index (daemon finds it as a sibling)
+	WebScript string // <root>/agent/dist/web.js (browser-UI server)
+	DbmcpBin  string // <root>/build/dbmcp (built-in multi-db MCP server; optional)
 }
 
 // LocateArtifacts returns the expected artifact paths under root (no existence
@@ -21,11 +20,10 @@ type Artifacts struct {
 func LocateArtifacts(root string) Artifacts {
 	bin := filepath.Join(root, "core", "build", "bin")
 	return Artifacts{
-		DaemonBin:      filepath.Join(bin, "codeberg-d"),
-		IndexBin:       filepath.Join(bin, "cberg-index"),
-		WebScript:      filepath.Join(root, "agent", "dist", "web.js"),
-		LearningScript: filepath.Join(root, "agent", "dist", "learning-cli.js"),
-		DbmcpBin:       filepath.Join(root, "build", "dbmcp"),
+		DaemonBin: filepath.Join(bin, "codeberg-d"),
+		IndexBin:  filepath.Join(bin, "cberg-index"),
+		WebScript: filepath.Join(root, "agent", "dist", "web.js"),
+		DbmcpBin:  filepath.Join(root, "build", "dbmcp"),
 	}
 }
 

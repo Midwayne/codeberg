@@ -243,3 +243,20 @@ it('does not read numbers in paths or messages as provider outages', () => {
   );
   expect(classifyFailure(new Error('schema mismatch at index 502'))).toBe('INVALID_RESPONSE');
 });
+
+it('gives a job rerun after a success a clean error record', async () => {
+  const clock = { now: Date.now() };
+  const queue = await queueAt(clock);
+  await queue.enqueueProfile('i-1');
+  const first = (await queue.claim())!;
+  await queue.fail(first, 'INVALID_RESPONSE', 'bad reply');
+
+  clock.now += 2 * 60_000;
+  const second = (await queue.claim())!;
+  await queue.enqueueProfile('i-1');
+  await queue.complete(second);
+
+  const job = await queue.get(first.job_id);
+  expect(job).toMatchObject({ status: 'pending', attempt_count: 0 });
+  expect(job?.last_error_category).toBeUndefined();
+});

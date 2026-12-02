@@ -135,7 +135,7 @@ it('refreshes the pack after cleanup, which may have deleted findings', async ()
   await service.waitForCurrent();
 });
 
-it('leaves the memory pack alone in a process that does not maintain it, such as codeberg-ask', async () => {
+it('leaves the memory pack alone in a learning service that does not maintain it', async () => {
   const root = await mkdtemp(join(tmpdir(), 'portable-other-process-'));
   roots.push(root);
   const ask = new LearningService({ root });

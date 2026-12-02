@@ -4,10 +4,10 @@
 #   make test               run all core tests (ctest)
 #   make run-core           run the C indexer (cberg-index)
 #   make run-daemon         run the Go daemon (codeberg-d)
-#   make run-agent q="…"    run the agent CLI against a running daemon
+#   make run-agent-web      serve the browser chat against a running daemon
 #   make help               list targets
 #
-# run-core / run-daemon load daemon/.env (copy daemon/.env.example); run-agent
+# run-core / run-daemon load daemon/.env (copy daemon/.env.example); run-agent-web
 # loads agent/.env (copy agent/.env.example). The daemon never sees the LLM API
 # key — that belongs to the agent. Missing file ⇒ the current environment is used.
 
@@ -43,7 +43,7 @@ DBMCP_BIN  := $(ROOT)/build/dbmcp
 .PHONY: build-core build test bench clean rebuild submodules help check core-lint set-version \
         build-daemon daemon-test daemon-lint daemon-check launcher-lint launcher-check build-agent build-web-ui build-dbmcp update-dbmcp \
         agent-test agent-check dist format \
-        run-core run-index run-daemon run-agent run-agent-web gen-walk-skip
+        run-core run-index run-daemon run-agent-web gen-walk-skip
 
 help:
 	@echo "Codeberg targets:"
@@ -59,7 +59,6 @@ help:
 	@echo "  Run"
 	@echo "    make run-core             Run the C indexer (cberg-index)     [daemon/.env]"
 	@echo "    make run-daemon           Run the Go daemon (codeberg-d) + HTTP [daemon/.env]"
-	@echo "    make run-agent q=\"…\"      Ask the agent, e.g. q=\"how does chunking work\"  [agent/.env]"
 	@echo "    make run-agent-web          Serve the browser chat UI (codeberg-web)  [agent/.env]"
 	@echo "  Test"
 	@echo "    make bench                Run core micro-benchmarks (strmap, u64map, chunk_table, fingerprint)"
@@ -234,16 +233,6 @@ run-daemon: build-daemon
 	@$(call load_env,$(DAEMON_ENV)); \
 	echo "› codeberg-d  http=:$${CODEBERG_HTTP_PORT:-8080}"; \
 	exec "$(BIN)/codeberg-d"
-
-# Usage: make run-agent q="<question>"
-#   Model/provider come from CODEBERG_MODEL in agent/.env (e.g. anthropic:claude-haiku-4-5),
-#   with the matching API key (ANTHROPIC_API_KEY / OPENAI_API_KEY / GOOGLE_GENERATIVE_AI_API_KEY).
-#   Talks to a running daemon at CODEBERG_DAEMON_URL (default http://127.0.0.1:8080).
-run-agent:
-	@test -f $(AGENT)/dist/cli.js || $(MAKE) build-agent
-	@$(call load_env,$(AGENT_ENV)); \
-	if [ -z "$${CODEBERG_MODEL:-}" ]; then echo "error: set CODEBERG_MODEL=provider:model in $(AGENT_ENV) (e.g. anthropic:claude-haiku-4-5) plus the matching API key"; exit 1; fi; \
-	cd $(AGENT) && exec node dist/cli.js $(q)
 
 # Serve the browser chat UI. Builds the SPA too so the rich UI shows (without it
 # the server still works, falling back to an embedded page). Port: CODEBERG_WEB_PORT.

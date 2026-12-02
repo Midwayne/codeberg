@@ -30,9 +30,9 @@ export async function drain(state: KnowledgeWorkerState): Promise<void> {
     state.processing = true;
     writeModuleLog('learning-agent', 'job_started', { id: job.job_id, type: job.type });
     try {
-      await runJob(state, job);
+      const more = await runJob(state, job);
       await state.queue.complete(job);
-      await followPortable(state, job);
+      await followPortable(state, job, more);
       writeModuleLog('learning-agent', 'job_completed', { id: job.job_id, type: job.type });
     } catch (error) {
       if (error instanceof LearningPaused) {
@@ -63,15 +63,18 @@ const PORTABLE_TRIGGERS: KnowledgeJob['type'][] = [
 ];
 
 /** Never throws: the job is already complete, and the 30-minute catch-up repeats the sync. */
-async function followPortable(state: KnowledgeWorkerState, job: KnowledgeJob): Promise<void> {
+async function followPortable(
+  state: KnowledgeWorkerState,
+  job: KnowledgeJob,
+  backlog: boolean,
+): Promise<void> {
   if (!packActive(state)) return;
 
   try {
     if (PORTABLE_TRIGGERS.includes(job.type)) await state.queue.enqueuePortableSync();
 
     // A fresh job per batch, queued after completion, starts with a clean retry count.
-    if (job.type === 'rewrite_portable' && (await state.portable.hasBacklog()))
-      await state.queue.enqueuePortableBackfill();
+    if (job.type === 'rewrite_portable' && backlog) await state.queue.enqueuePortableBackfill();
   } catch (error) {
     writeModuleLog('learning-agent', 'portable_sync_enqueue_failed', {
       id: job.job_id,
@@ -80,11 +83,12 @@ async function followPortable(state: KnowledgeWorkerState, job: KnowledgeJob): P
   }
 }
 
-async function runJob(state: KnowledgeWorkerState, job: KnowledgeJob): Promise<void> {
+/** Returns true when a backfill leaves findings waiting for another batch. */
+async function runJob(state: KnowledgeWorkerState, job: KnowledgeJob): Promise<boolean> {
+  if (job.type === 'rewrite_portable') return state.portable.backfill(state.generator!, job);
+
   if (job.type === 'sync_portable') {
     await state.portable.sync(state.queue);
-  } else if (job.type === 'rewrite_portable') {
-    await state.portable.backfill(state.generator!, job);
   } else if (job.type === 'evaluate_output') {
     await state.evaluations!.process(job.interaction_id, job.attempt_count);
   } else if (job.type === 'extract_profile') {
@@ -122,4 +126,6 @@ async function runJob(state: KnowledgeWorkerState, job: KnowledgeJob): Promise<v
       await learnProcedure(state, job);
     }
   }
+
+  return false;
 }

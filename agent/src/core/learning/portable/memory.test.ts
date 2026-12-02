@@ -373,6 +373,41 @@ describe('porting existing knowledge', () => {
     expect(await portable.files.skipped()).toEqual({});
   });
 
+  it('does not count a disk error as an unusable reply when deciding to set a batch aside', async () => {
+    const { clock, generate, portable, sync, worker } = await fixture(findings(1));
+    vi.spyOn(PortableStore.prototype, 'put').mockRejectedValueOnce(new Error('disk full'));
+    generate.mockResolvedValueOnce(batchReply(JSON.stringify({ findings: [{ id: 'k-0' }] })));
+    generate.mockResolvedValueOnce('not json');
+
+    await sync();
+    clock.now += 2 * 60_000;
+    await worker.runUntilIdle();
+
+    expect(await portable.files.skipped()).toEqual({});
+  });
+
+  it('checks findings against the code three times per ported batch, not four', async () => {
+    const { store, sync } = await fixture([artifact()]);
+
+    await sync();
+
+    // Sync scan (reused to publish), backfill scan, and the scan after its model call.
+    expect(store.currentKnowledgeArtifacts).toHaveBeenCalledTimes(3);
+  });
+
+  it('sets a batch aside after the provider refuses it twice, such as a prompt too long', async () => {
+    const { clock, generate, portable, sync, worker } = await fixture(findings(1));
+    const refused = Object.assign(new Error('prompt is too long'), { statusCode: 400 });
+    generate.mockRejectedValueOnce(refused).mockRejectedValueOnce(refused);
+
+    await sync();
+    expect(await portable.files.skipped()).toEqual({});
+
+    clock.now += 2 * 60_000;
+    await worker.runUntilIdle();
+    expect(Object.keys(await portable.files.skipped())).toEqual(['k-0']);
+  });
+
   it('survives a corrupt entry file by porting that finding again', async () => {
     const { generate, portable, sync } = await fixture([artifact()]);
     await sync();

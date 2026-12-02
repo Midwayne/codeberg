@@ -158,9 +158,7 @@ The standalone daemon defaults to port 8080, so set
 `CODEBERG_DAEMON_URL=http://127.0.0.1:8080` in `agent/.env`, then run:
 
 ```sh
-# Terminal 2, from the repository root
-make run-agent q="where is chunking implemented?"
-# Or start the browser app:
+# Terminal 2, from the repository root: start the browser app
 make run-agent-web
 ```
 

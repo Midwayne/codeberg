@@ -30,29 +30,40 @@ export async function updateSettings(
   });
 
   if (state.initialized) {
-    try {
-      if (state.knowledgeEnabled && state.preferences.knowledgeRefresh) {
-        state.sourceWatcher.resume();
-        await refreshKnowledge(state);
-        await syncWatcher(state);
-      } else {
-        state.sourceWatcher.stop();
-        // Nothing is watched now, so an earlier watcher failure no longer applies.
-        state.problems.delete(WATCHER_PROBLEM);
-      }
+    // Each step on its own: a failing source refresh must not skip the rest.
+    for (const step of reconcileSteps(state)) await step().catch(logReconcileFailure);
 
-      await reconcileJobs(state);
-      await scheduleDreaming(state);
-      await requestPortableSync(state);
-      await refreshEvaluations(state);
-    } catch (error) {
-      writeModuleLog('learning-agent', 'settings_reconcile_failed', { error: String(error) });
-    } finally {
-      wakeWorker(state);
-    }
+    wakeWorker(state);
   }
 
   return state.settings;
+}
+
+function reconcileSteps(state: LearningServiceState): (() => Promise<unknown>)[] {
+  return [
+    () => followWatcher(state),
+    () => reconcileJobs(state),
+    () => scheduleDreaming(state),
+    () => requestPortableSync(state),
+    () => refreshEvaluations(state),
+  ];
+}
+
+async function followWatcher(state: LearningServiceState): Promise<void> {
+  if (!state.knowledgeEnabled || !state.preferences.knowledgeRefresh) {
+    state.sourceWatcher.stop();
+    // Nothing is watched now, so an earlier watcher failure no longer applies.
+    state.problems.delete(WATCHER_PROBLEM);
+    return;
+  }
+
+  state.sourceWatcher.resume();
+  await refreshKnowledge(state);
+  await syncWatcher(state);
+}
+
+function logReconcileFailure(error: unknown): void {
+  writeModuleLog('learning-agent', 'settings_reconcile_failed', { error: String(error) });
 }
 
 export function jobEnabled(

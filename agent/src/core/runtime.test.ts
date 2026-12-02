@@ -18,7 +18,6 @@ describe('agent runtime compatibility', () => {
         createAgentFromEntry({
           modelSpec: 'openai:gpt-4o-mini',
           daemonUrl: 'http://127.0.0.1:48080',
-          question: '',
         }),
       ).toThrow(/AbortSignal\.any.*Node\.js 22/);
     } finally {

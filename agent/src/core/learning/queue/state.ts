@@ -13,8 +13,8 @@ export class DurableJobQueueState {
   /**
    * Run one queue change at a time within this process, so a "run again"
    * request from this process can never land between a claim's rename and its
-   * rewrite of the job file and be lost. Another process sharing the queue
-   * folder, such as codeberg-ask, is not covered.
+   * rewrite of the job file and be lost. Only the web app runs learning jobs,
+   * so one process owns each queue folder.
    */
   exclusive<T>(change: () => Promise<T>): Promise<T> {
     const next = (chains.get(this.root) ?? Promise.resolve()).then(change);

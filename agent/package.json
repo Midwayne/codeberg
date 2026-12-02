@@ -5,9 +5,6 @@
   "license": "MIT",
   "type": "module",
   "bin": {
-    "codeberg-ask": "./dist/cli.js",
-    "codeberg-search": "./dist/search-cli.js",
-    "codeberg-learning": "./dist/learning-cli.js",
     "codeberg-web": "./dist/web.js"
   },
   "main": "./dist/index.js",

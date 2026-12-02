@@ -24,7 +24,6 @@ USAGE
   codeberg doctor                check toolchains, binaries, and resolved config
   codeberg config [sub]          view/change configuration (see below)
   codeberg repos                 list registered repos (what --all will search)
-  codeberg learning <command>    search learning/knowledge, export datasets or memory packs
   codeberg clean-index [--dry-run]  prune cached per-directory vector indexes
   codeberg uninstall             remove the command; ask before deleting data
   codeberg version
