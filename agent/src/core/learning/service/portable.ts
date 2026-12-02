@@ -1,5 +1,6 @@
 import { portableSyncJobId } from '../portable/jobs.js';
 import { portableActive } from '../preferences.js';
+import { writeModuleLog } from '../../module-log.js';
 import { wakeWorker } from './background.js';
 import type { LearningServiceState } from './state.js';
 
@@ -18,9 +19,21 @@ export async function requestPortableSync(state: LearningServiceState): Promise<
   wakeWorker(state);
 }
 
-/** Turning sharing off removes the pack files, so other agents stop reading old memory. */
+/** Turning sharing or learning off removes the pack files, so other agents stop reading old memory. */
 export async function withdrawPortablePack(state: LearningServiceState): Promise<void> {
-  if (!state.preferences.portable) await state.portable.files.removePack();
+  if (!portableActive(state.preferences)) await state.portable.files.removePack();
+}
+
+/**
+ * A remembered, forgotten or removed note reaches the pack at once. Notes need
+ * no model, so this rebuilds directly instead of going through the queue.
+ */
+export function notesChanged(state: LearningServiceState): void {
+  if (portableIdle(state) || !state.preferences.portableNotes) return;
+
+  void state.portable.build().catch((error: unknown) => {
+    writeModuleLog('learning-agent', 'portable_notes_rebuild_failed', { error: String(error) });
+  });
 }
 
 /** Catch up at intervals, e.g. after a cited file changed and hid a finding. */

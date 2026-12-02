@@ -145,6 +145,21 @@ describe('parsePortableContent', () => {
     expect(content.facts).toEqual(['orders.status is shipped once accepted']);
   });
 
+  it('keeps data names that look like file names, but drops source paths', () => {
+    const content = parsePortableContent(
+      JSON.stringify({
+        title: 'Event time',
+        summary: 'events.ts is when the event happened.',
+        fields: [{ name: 'events.ts', meaning: 'Event timestamp' }],
+        facts: ['Defined in src/events.ts'],
+      }),
+      'events.ts timestamp column',
+    );
+
+    expect(content.fields.map((field) => field.name)).toEqual(['events.ts']);
+    expect(content.facts).toEqual([]);
+  });
+
   it('rejects a reply with nothing grounded', () => {
     expect(() =>
       parsePortableContent(

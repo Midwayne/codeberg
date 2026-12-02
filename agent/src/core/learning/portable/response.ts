@@ -25,7 +25,7 @@ const IDENTIFIER = new RegExp(
 
 /** Source paths mean nothing to an agent without the repository. */
 const SOURCE_PATH =
-  /[\w./-]+\.(?:go|ts|tsx|js|jsx|mjs|py|rb|java|kt|rs|c|h|cc|cpp|cs|php|swift|scala|vue|svelte)\b/i;
+  /(?:[\w.-]+\/)+[\w.-]+\.(?:go|ts|tsx|js|jsx|mjs|py|rb|java|kt|rs|c|h|cc|cpp|cs|php|swift|scala|vue|svelte)\b/i;
 
 /**
  * Lenient parse: an item naming anything absent from the input is dropped, so

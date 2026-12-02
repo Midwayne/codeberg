@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { access, mkdtemp, rm } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -58,6 +58,9 @@ it('serves the pack as markdown or JSON only after the user opts in', async () =
 
   await learning!.updateSettings({ portable: true, portableNotes: true });
 
+  expect((await fetch(`${url}?format=yaml`)).status).toBe(400);
+  await expect(access(learning!.portable.files.markdownPath)).rejects.toThrow();
+
   const markdown = await fetch(url);
   expect(markdown.headers.get('content-type')).toContain('text/markdown');
   expect(markdown.headers.get('content-disposition')).toMatch(/codeberg-memory-.*\.md"$/);
@@ -70,6 +73,5 @@ it('serves the pack as markdown or JSON only after the user opts in', async () =
   expect(status).toMatchObject({ entries: 0, notes: 1, pending: 0 });
   expect(status.markdown_path).toMatch(/portable[\\/]memory\.md$/);
 
-  expect((await fetch(`${url}?format=yaml`)).status).toBe(400);
   expect((await fetch(url, { method: 'POST' })).status).toBe(405);
 });

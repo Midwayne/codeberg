@@ -6,6 +6,19 @@ import type { PortableEntry } from './types.js';
 
 const SAFE_ID = /^[\w-]{1,120}$/;
 
+/** Pack writes and withdrawals for one folder run in order, across store instances. */
+const packQueues = new Map<string, Promise<unknown>>();
+
+function exclusive<T>(directory: string, run: () => Promise<T>): Promise<T> {
+  const next = (packQueues.get(directory) ?? Promise.resolve()).then(run);
+  packQueues.set(
+    directory,
+    next.catch(() => undefined),
+  );
+
+  return next;
+}
+
 /**
  * One file per rewritten finding, plus the assembled pack at fixed paths that
  * other agents can read directly.
@@ -70,11 +83,22 @@ export class PortableStore {
   }
 
   /** Withdraw the files other agents read; saved entries stay for when sharing returns. */
-  async removePack(): Promise<void> {
-    await rm(this.markdownPath, { force: true });
-    await rm(this.jsonPath, { force: true });
+  removePack(): Promise<void> {
+    return this.locked(async () => {
+      await rm(this.markdownPath, { force: true });
+      await rm(this.jsonPath, { force: true });
+    });
   }
 
+  /**
+   * Builds and withdrawals for this folder run one at a time, in order. A build
+   * that reads its inputs inside the lock can never be overwritten by an older one.
+   */
+  locked<T>(run: () => Promise<T>): Promise<T> {
+    return exclusive(this.directory, run);
+  }
+
+  /** Call only inside {@link locked}. */
   async writePack(markdown: string, json: string): Promise<void> {
     await writeAtomic(this.jsonPath, json);
     await writeAtomic(this.markdownPath, markdown);

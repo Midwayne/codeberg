@@ -8,12 +8,15 @@ import type { ProfileNote } from './types.js';
  * Writers share one queue and revision per file, so the chat `remember` tool,
  * the background extractor and the settings page never race each other.
  */
-const files = new Map<string, { queue: Promise<unknown>; revision: number }>();
+const files = new Map<
+  string,
+  { queue: Promise<unknown>; revision: number; listeners: Set<() => void> }
+>();
 
 function shared(path: string) {
   let entry = files.get(path);
   if (!entry) {
-    entry = { queue: Promise.resolve(), revision: 0 };
+    entry = { queue: Promise.resolve(), revision: 0, listeners: new Set() };
     files.set(path, entry);
   }
 
@@ -48,6 +51,14 @@ export class ProfileStore {
     return Array.isArray(value.notes) ? value.notes : [];
   }
 
+  /** Called after any writer changes this file, including chat tools with their own store. */
+  onChange(listener: () => void): () => void {
+    const { listeners } = shared(this.path);
+    listeners.add(listener);
+
+    return () => listeners.delete(listener);
+  }
+
   /** Read, transform and write under the shared lock. */
   update(change: (notes: ProfileNote[]) => ProfileNote[]): Promise<ProfileNote[]> {
     const entry = shared(this.path);
@@ -60,6 +71,8 @@ export class ProfileStore {
 
       await writeJsonAtomic(this.path, { schema_version: 1, notes });
       entry.revision++;
+
+      for (const listener of entry.listeners) listener();
 
       return notes;
     });

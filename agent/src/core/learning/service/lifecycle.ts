@@ -35,28 +35,36 @@ export async function start(state: LearningServiceState): Promise<void> {
   await syncWatcher(state);
   state.initialized = true;
   wakeWorker(state);
-  if (state.hasGenerator || state.evaluations) {
-    state.refreshTimer = setInterval(() => {
-      if (state.background) return;
+  state.refreshTimer = setInterval(() => backgroundTick(state), 2 * 60_000);
+  state.refreshTimer.unref();
+}
 
-      state.background = refreshKnowledge(state)
+/** Model-backed refreshes need a generator or evaluations; the portable catch-up never does. */
+function backgroundTick(state: LearningServiceState): void {
+  if (state.background) return;
+
+  const modelWork = state.hasGenerator || state.evaluations;
+
+  const run = modelWork
+    ? refreshKnowledge(state)
         .then(() => scheduleDreaming(state))
         .then(() => schedulePortableSync(state))
         .then(() => refreshEvaluations(state))
-        .catch((error: unknown) => {
-          console.error('knowledge refresh scan failed:', error);
-          writeModuleLog('learning-agent', 'refresh_scan_failed', { error: String(error) });
-        })
-        .finally(() => {
-          state.background = undefined;
-        });
-    }, 2 * 60_000);
-    state.refreshTimer.unref();
-  }
+    : schedulePortableSync(state);
+
+  state.background = run
+    .catch((error: unknown) => {
+      console.error('knowledge refresh scan failed:', error);
+      writeModuleLog('learning-agent', 'refresh_scan_failed', { error: String(error) });
+    })
+    .finally(() => {
+      state.background = undefined;
+    });
 }
 
 export function stop(state: LearningServiceState): void {
   state.stopping = true;
+  state.stopNotes();
   if (state.refreshTimer) clearInterval(state.refreshTimer);
 
   state.sourceWatcher.stop();

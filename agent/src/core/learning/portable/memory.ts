@@ -1,5 +1,5 @@
 import type { Generator } from '../../types.js';
-import type { LearningSettings } from '../preferences.js';
+import { portableActive, type LearningSettings } from '../preferences.js';
 import type { ProfileStore } from '../profile/store.js';
 import type { DurableJobQueue } from '../queue.js';
 import type { LearningStore } from '../store.js';
@@ -30,32 +30,29 @@ export class PortableMemory {
     this.files = new PortableStore(store.root);
   }
 
-  /** Assemble from saved entries and write the pack files while sharing is on; makes no model calls. */
-  async build(): Promise<PortableMemoryPack> {
-    const [sources, entries, notes, skipped] = await Promise.all([
-      portableSources(this.store, this.settings()),
-      this.files.list(),
-      this.profile.list(),
-      this.files.skipped(),
-    ]);
+  /**
+   * Assemble from saved entries and, while sharing is active, write the pack
+   * files. Reads and writes under the folder lock; makes no model calls.
+   */
+  build(): Promise<PortableMemoryPack> {
+    return this.files.locked(async () => {
+      const [sources, entries, notes, skipped] = await Promise.all([
+        portableSources(this.store, this.settings()),
+        this.files.list(),
+        this.profile.list(),
+        this.files.skipped(),
+      ]);
 
-    const pack = assemblePack(sources, entries, notes, this.settings(), skipped);
+      const pack = assemblePack(sources, entries, notes, this.settings(), skipped);
 
-    await this.publish(pack);
+      if (portableActive(this.settings()))
+        await this.files.writePack(
+          formatPortableMemory(pack, 'markdown'),
+          formatPortableMemory(pack, 'json'),
+        );
 
-    return pack;
-  }
-
-  /** Writes the files only while sharing is on, and withdraws them if it was turned off meanwhile. */
-  private async publish(pack: PortableMemoryPack): Promise<void> {
-    if (!this.settings().portable) return;
-
-    await this.files.writePack(
-      formatPortableMemory(pack, 'markdown'),
-      formatPortableMemory(pack, 'json'),
-    );
-
-    if (!this.settings().portable) await this.files.removePack();
+      return pack;
+    });
   }
 
   /** No model calls: prune, convert procedures, and queue a backfill when findings lack a rewrite. */
@@ -73,8 +70,8 @@ export class PortableMemory {
     return this.build();
   }
 
-  /** One model call for the next batch; requeues itself while older findings remain. */
-  async backfill(generator: Generator, queue: DurableJobQueue, job: KnowledgeJob): Promise<void> {
+  /** One model call for the next batch. */
+  async backfill(generator: Generator, job: KnowledgeJob): Promise<void> {
     const sources = await portableSources(this.store, this.settings());
     const skipped = await this.files.skipped();
     const todo = backlog(sources, await this.files.list(), skipped);
@@ -90,8 +87,13 @@ export class PortableMemory {
     }
 
     await this.build();
+  }
 
-    if (todo.length > batch.length) await queue.enqueuePortableBackfill();
+  /** Whether findings still wait for a backfill batch; the worker queues the next one after completing. */
+  async hasBacklog(): Promise<boolean> {
+    const sources = await portableSources(this.store, this.settings());
+
+    return backlog(sources, await this.files.list(), await this.files.skipped()).length > 0;
   }
 
   /**

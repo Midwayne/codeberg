@@ -65,10 +65,14 @@ const PORTABLE_TRIGGERS: KnowledgeJob['type'][] = [
 
 /** Never throws: the job is already complete, and the 30-minute catch-up repeats the sync. */
 async function followPortable(state: KnowledgeWorkerState, job: KnowledgeJob): Promise<void> {
-  if (!PORTABLE_TRIGGERS.includes(job.type) || !portableActive(state.settings())) return;
+  if (!portableActive(state.settings())) return;
 
   try {
-    await state.queue.enqueuePortableSync();
+    if (PORTABLE_TRIGGERS.includes(job.type)) await state.queue.enqueuePortableSync();
+
+    // A fresh job per batch, queued after completion, starts with a clean retry count.
+    if (job.type === 'rewrite_portable' && (await state.portable.hasBacklog()))
+      await state.queue.enqueuePortableBackfill();
   } catch (error) {
     writeModuleLog('learning-agent', 'portable_sync_enqueue_failed', {
       id: job.job_id,
@@ -81,7 +85,7 @@ async function runJob(state: KnowledgeWorkerState, job: KnowledgeJob): Promise<v
   if (job.type === 'sync_portable') {
     await state.portable.sync(state.queue);
   } else if (job.type === 'rewrite_portable') {
-    await state.portable.backfill(state.generator!, state.queue, job);
+    await state.portable.backfill(state.generator!, job);
   } else if (job.type === 'evaluate_output') {
     await state.evaluations!.process(job.interaction_id, job.attempt_count);
   } else if (job.type === 'extract_profile') {

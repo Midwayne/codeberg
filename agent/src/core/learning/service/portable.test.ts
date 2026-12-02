@@ -1,8 +1,8 @@
-import { access, mkdtemp, rm } from 'node:fs/promises';
+import { access, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 
 import { portableSyncJobId } from '../portable/jobs.js';
 import { PORTABLE_SYNC_INTERVAL_MS, schedulePortableSync } from './portable.js';
@@ -55,4 +55,46 @@ it('schedules a catch-up sync only when opted in and the last one is older than 
 
   await schedulePortableSync(state, new Date(finished + PORTABLE_SYNC_INTERVAL_MS + 60_000));
   expect(await status()).toBe('pending');
+});
+
+it('withdraws the pack before startup and when learning is paused', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'portable-paused-'));
+  roots.push(root);
+  const service = new LearningService({ root });
+  const published = () => access(service.portable.files.markdownPath);
+
+  await service.updateSettings({ portable: true });
+  await service.portable.build();
+  await expect(published()).resolves.toBeUndefined();
+
+  await service.updateSettings({ enabled: false });
+  await expect(published()).rejects.toThrow();
+});
+
+it('republishes the pack when a shared note is removed', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'portable-notes-'));
+  roots.push(root);
+  const service = new LearningService({ root });
+  await service.initialize();
+  await service.updateSettings({ portable: true, portableNotes: true });
+
+  await service.profile.update(() => [
+    {
+      id: 'profile-usd',
+      kind: 'convention',
+      statement: 'Amounts are in USD.',
+      evidence: 'amounts are in USD',
+      source_interactions: [],
+      created_at: '2026-01-01',
+      updated_at: '2026-01-01',
+    },
+  ]);
+  const pack = () => readFile(service.portable.files.markdownPath, 'utf8').catch(() => '');
+  await vi.waitFor(async () => expect(await pack()).toContain('Amounts are in USD.'));
+
+  await service.profile.remove('profile-usd');
+  await vi.waitFor(async () => expect(await pack()).not.toContain('Amounts are in USD.'));
+
+  service.stop();
+  await service.waitForCurrent();
 });

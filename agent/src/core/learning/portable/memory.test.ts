@@ -98,6 +98,15 @@ describe('porting existing knowledge', () => {
     expect(await readFile(portable.files.markdownPath, 'utf8')).toContain('| `orders.status` |');
   });
 
+  it('starts each backfill batch with a clean retry count, so a late 429 is still retried', async () => {
+    const { generate, queue, sync } = await fixture(findings(19));
+
+    await sync();
+
+    expect(generate).toHaveBeenCalledTimes(4);
+    expect((await queue.get(portableBackfillJobId()))?.attempt_count).toBe(1);
+  });
+
   it('converts procedures without a model call', async () => {
     const procedure = artifact({
       id: 'p-1',

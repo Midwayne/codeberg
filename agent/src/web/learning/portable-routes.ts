@@ -31,6 +31,8 @@ export async function routePortable(
 
   ensurePortableActive(await learning.getSettings());
 
+  // Reject a bad format before writing anything.
+  const format = readPortableFormat(url.searchParams.get('format'));
   const pack = await learning.portable.build();
 
   if (url.pathname.endsWith('/status'))
@@ -44,8 +46,6 @@ export async function routePortable(
       markdown_path: learning.portable.files.markdownPath,
       json_path: learning.portable.files.jsonPath,
     });
-
-  const format = readPortableFormat(url.searchParams.get('format'));
 
   res.writeHead(200, {
     'Content-Type': CONTENT_TYPES[format],

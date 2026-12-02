@@ -14,12 +14,16 @@ import { useProjectApi } from '../lib/project-api';
 
 type PortableSettingsProps = {
   settings: LearningSettings;
+  busy: boolean;
   locked: boolean;
   set: (key: keyof LearningSettings, value: boolean) => void;
 };
 
-export function PortableSettings({ settings, locked, set }: PortableSettingsProps) {
+export function PortableSettings({ settings, busy, locked, set }: PortableSettingsProps) {
   const active = settings.enabled && settings.portable;
+
+  // Refetch once each save finishes; a request during the save would see the old settings.
+  const revision = busy ? undefined : JSON.stringify(settings);
 
   return (
     <div className="py-5">
@@ -40,16 +44,18 @@ export function PortableSettings({ settings, locked, set }: PortableSettingsProp
           onChange={(value) => set('portableNotes', value)}
           small
         />
-        {active && <PortableDownloads />}
+        {active && <PortableDownloads revision={revision} />}
       </div>
     </div>
   );
 }
 
-function usePortableStatus(api: typeof fetch) {
+function usePortableStatus(api: typeof fetch, revision?: string) {
   const [status, setStatus] = useState<PortableStatus>();
 
   useEffect(() => {
+    if (revision === undefined) return;
+
     let active = true;
 
     loadPortableStatus(api)
@@ -59,7 +65,7 @@ function usePortableStatus(api: typeof fetch) {
     return () => {
       active = false;
     };
-  }, [api]);
+  }, [api, revision]);
 
   return status;
 }
@@ -86,9 +92,9 @@ function PortableStatusLine({ status }: { status?: PortableStatus }) {
   );
 }
 
-function PortableDownloads() {
+function PortableDownloads({ revision }: { revision?: string }) {
   const { fetch: api } = useProjectApi();
-  const status = usePortableStatus(api);
+  const status = usePortableStatus(api, revision);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 

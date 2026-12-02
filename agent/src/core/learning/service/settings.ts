@@ -22,6 +22,10 @@ export async function updateSettings(
 ): Promise<LearningSettings> {
   state.preferences = await state.settingsStore.update(patch);
   state.settingsRevision++;
+
+  // Before anything that can fail, and even before startup: opting out must take effect.
+  await withdrawPortablePack(state);
+
   if (state.initialized) {
     try {
       if (state.knowledgeEnabled && state.preferences.knowledgeRefresh) {
@@ -33,7 +37,6 @@ export async function updateSettings(
       await reconcileJobs(state);
       await scheduleDreaming(state);
       await requestPortableSync(state);
-      await withdrawPortablePack(state);
       await refreshEvaluations(state);
     } catch (error) {
       writeModuleLog('learning-agent', 'settings_reconcile_failed', { error: String(error) });

@@ -16,6 +16,7 @@ import { KnowledgeWorker } from '../worker.js';
 import { refreshKnowledge } from './refresh.js';
 import { refreshEvaluations } from './evaluations.js';
 import { syncWatcher } from './background.js';
+import { notesChanged } from './portable.js';
 
 export interface LearningServiceOptions {
   root?: string;
@@ -34,6 +35,8 @@ export class LearningServiceState {
   readonly queue: DurableJobQueue;
 
   readonly portable: PortableMemory;
+
+  readonly stopNotes: () => void;
 
   readonly worker?: KnowledgeWorker;
 
@@ -111,6 +114,7 @@ export class LearningServiceState {
     this.profile = new ProfileStore(root);
     this.queue = new DurableJobQueue(root);
     this.portable = new PortableMemory(this.store, this.profile, () => this.preferences);
+    this.stopNotes = this.profile.onChange(() => notesChanged(this));
     this.hasGenerator = Boolean(options.generator);
     this.settingsStore = new LearningSettingsStore(root);
     this.datasets = new DatasetStore(this.store, () => refreshEvaluations(this));

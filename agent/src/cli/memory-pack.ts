@@ -10,7 +10,10 @@ import type { LearningStore } from '../core/learning/store.js';
  */
 export async function writeMemoryPack(store: LearningStore, args: string[]): Promise<string> {
   const index = args.indexOf('--format');
-  const format = readPortableFormat(index >= 0 ? (args[index + 1] ?? '') : undefined);
+  const value = index >= 0 ? args[index + 1] : undefined;
+  if (index >= 0 && !value) throw new Error('--format needs a value: markdown or json');
+
+  const format = readPortableFormat(value);
 
   const settings = await new LearningSettingsStore(store.root).current();
   ensurePortableActive(settings);
