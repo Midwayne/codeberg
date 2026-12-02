@@ -22,7 +22,10 @@ export function assemblePack(
     (artifact) => rewrites.get(artifact.id)?.source.fingerprint === fingerprint(artifact),
   );
 
-  const missing = sources.filter((artifact) => !included.includes(artifact));
+  // Procedures need no model; the next sync converts them, so they never wait for one.
+  const missing = sources.filter(
+    (artifact) => !included.includes(artifact) && artifact.category !== 'procedures',
+  );
   const setAside = missing.filter((artifact) => skipped[artifact.id] === fingerprint(artifact));
 
   const shared = settings.profile && settings.portableNotes ? notes : [];

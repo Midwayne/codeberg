@@ -1,31 +1,27 @@
+import { readFile } from 'node:fs/promises';
+
+import { isMissing } from '../core/fs.js';
 import { ensurePortableActive, readPortableFormat } from '../core/learning/portable/load.js';
-import { PortableMemory } from '../core/learning/portable/memory.js';
-import { ProfileStore } from '../core/learning/profile/store.js';
+import { PortableStore } from '../core/learning/portable/store.js';
+import type { PortableMemoryPack } from '../core/learning/portable/types.js';
 import { LearningSettingsStore } from '../core/learning/settings.js';
 import type { LearningStore } from '../core/learning/store.js';
 
 /**
- * Rebuild the pack from saved rewrites and return its path. Rewrites happen
- * in the app's background learning; this command makes no model calls.
+ * Print where the memory pack is. Only the running Codeberg app writes it, so
+ * this command reads and reports, and never changes a file.
  */
-export async function writeMemoryPack(store: LearningStore, args: string[]): Promise<string> {
+export async function memoryPackPath(store: LearningStore, args: string[]): Promise<string> {
   const format = readPortableFormat(formatArgument(args));
+  ensurePortableActive(await new LearningSettingsStore(store.root).current());
 
-  // A fresh read each time: the app may change settings while this process waits for the lock.
-  const savedSettings = () => new LearningSettingsStore(store.root).current();
-  const settings = await savedSettings();
-  ensurePortableActive(settings);
+  const files = new PortableStore(store.root);
+  const pack = await readPack(files.jsonPath);
 
-  const portable = new PortableMemory(
-    store,
-    new ProfileStore(store.root),
-    () => settings,
-    savedSettings,
-  );
-  const pack = await portable.build();
-
-  // Sharing was turned off while waiting: nothing was written.
-  ensurePortableActive(await savedSettings());
+  if (!pack)
+    throw new Error(
+      'No memory pack yet. Start Codeberg with sharing on; it writes the pack and keeps it current.',
+    );
 
   if (pack.pending)
     console.error(`${pack.pending} finding(s) are waiting to be ported while Codeberg runs.`);
@@ -35,7 +31,17 @@ export async function writeMemoryPack(store: LearningStore, args: string[]): Pro
       `${pack.skipped} finding(s) could not be ported; they are retried when they change.`,
     );
 
-  return format === 'json' ? portable.files.jsonPath : portable.files.markdownPath;
+  return format === 'json' ? files.jsonPath : files.markdownPath;
+}
+
+async function readPack(path: string): Promise<PortableMemoryPack | undefined> {
+  try {
+    return JSON.parse(await readFile(path, 'utf8')) as PortableMemoryPack;
+  } catch (error) {
+    if (isMissing(error)) return undefined;
+
+    throw new Error(`The memory pack at ${path} could not be read: ${String(error)}`);
+  }
 }
 
 /** Accepts `--format json` and `--format=json`; anything else is an error, never ignored. */

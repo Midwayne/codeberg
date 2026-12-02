@@ -2,7 +2,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { dreamingCommand } from './dreaming.js';
-import { writeMemoryPack } from './memory-pack.js';
+import { memoryPackPath } from './memory-pack.js';
 import { scoreOutputsFile } from './output-evals.js';
 
 import { DatasetStore, type Provenance } from '../core/learning/datasets.js';
@@ -108,7 +108,7 @@ async function datasetCommand(
       console.log(JSON.stringify(await datasets.extract(args[0]), null, 2));
       return;
     case 'memory-pack':
-      console.log(await writeMemoryPack(store, args));
+      console.log(await memoryPackPath(store, args));
       return;
     case 'promote':
       return promoteExample(datasets, args);

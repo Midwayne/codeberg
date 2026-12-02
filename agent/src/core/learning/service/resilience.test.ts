@@ -4,7 +4,6 @@ import { join } from 'node:path';
 
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { withFileLock } from '../../fs-lock.js';
 import { isDailyDreaming } from '../dreaming/scheduler.js';
 import { LearningService } from '../service.js';
 import { portableSyncJobId } from '../portable/jobs.js';
@@ -107,31 +106,25 @@ it('lets only one of two simultaneous cleanups run while portable work is runnin
   expect(second).toMatchObject({ status: 'rejected', reason: new Error('learning is busy') });
 });
 
-it("saves settings without stalling on another process's pack lock, then withdraws what it wrote", async () => {
-  const { learning, root } = await service();
-  await mkdir(join(root, 'portable'), { recursive: true });
+it('withdraws the pack at once when sharing is turned off during a slow build', async () => {
+  const { learning } = await service();
+  await learning.updateSettings({ portable: true });
 
-  let release!: () => void;
-  const held = withFileLock(
-    join(root, 'portable', '.pack-lock'),
-    { timeoutMs: 0, intervalMs: 0, staleMs: 60_000, busy: () => new Error('busy') },
-    () => new Promise<void>((resolve) => (release = resolve)),
+  let finishScan!: () => void;
+  vi.spyOn(learning.store, 'currentKnowledgeArtifacts').mockImplementation(
+    () => new Promise((resolve) => (finishScan = () => resolve([]))),
   );
+  const building = learning.portable.build();
+  await vi.waitFor(() => expect(finishScan).toBeDefined());
 
   const started = Date.now();
-  await learning.updateSettings({ profile: false });
-  expect(Date.now() - started).toBeLessThan(2_500);
+  await learning.updateSettings({ portable: false });
+  expect(Date.now() - started).toBeLessThan(500);
 
-  // The other process publishes while it still holds the lock, then releases it.
-  await writeFile(learning.portable.files.markdownPath, '# stale');
-  release();
-  await held;
-
-  await vi.waitFor(() => expect(access(learning.portable.files.markdownPath)).rejects.toThrow(), {
-    timeout: 3_000,
-  });
+  finishScan();
+  await building;
+  await expect(access(learning.portable.files.markdownPath)).rejects.toThrow();
 });
-
 it('keeps a saved decision when the follow-up pack update fails', async () => {
   const { learning } = await service();
   await learning.initialize();
@@ -207,4 +200,41 @@ it('clears a watcher failure once watching is turned off', async () => {
 
   await learning.updateSettings({ knowledgeRefresh: false });
   expect(learning.problems().join('\n')).not.toContain('Watching cited files');
+});
+
+it('keeps known settings from a newer build and pauses on settings that are not an object', async () => {
+  const { learning, root } = await service();
+  await writeFile(
+    join(root, 'settings.json'),
+    JSON.stringify({ profile: false, futureSwitch: true, datasets: 'yes' }),
+  );
+
+  expect(await learning.getSettings()).toMatchObject({
+    enabled: true,
+    profile: false,
+    datasets: true,
+  });
+  expect(learning.problems()).toEqual([]);
+
+  const other = await service();
+  await writeFile(join(other.root, 'settings.json'), 'null');
+
+  expect((await other.learning.getSettings()).enabled).toBe(false);
+  expect(other.learning.problems()).toEqual([SETTINGS_RESET_MESSAGE]);
+});
+
+it('updates the memory pack after cleanup even when the watcher update fails', async () => {
+  const { learning } = await service({ generator: { generate: async () => '{"action":"none"}' } });
+  await learning.initialize();
+  await learning.updateSettings({ portable: true });
+  await learning.waitForCurrent();
+  learning.worker!.pause();
+
+  const watcher = (learning as unknown as { state: LearningServiceState }).state.sourceWatcher;
+  vi.spyOn(watcher, 'sync').mockRejectedValue(new Error('repository unreadable'));
+  const sync = vi.spyOn(learning.queue, 'enqueuePortableSync');
+
+  await learning.withMaintenance(async () => undefined);
+
+  expect(sync).toHaveBeenCalled();
 });

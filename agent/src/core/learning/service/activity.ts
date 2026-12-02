@@ -71,10 +71,14 @@ export async function withMaintenance<T>(
     return await action();
   } finally {
     state.maintenance = false;
+    // Cleanup may have deleted findings; take them out of the shared pack even if
+    // the watcher update fails.
+    await requestPortableSync(state).catch((error: unknown) => {
+      writeModuleLog('learning-agent', 'portable_sync_request_failed', { error: String(error) });
+    });
+
     try {
       await syncWatcher(state);
-      // Cleanup may have deleted findings; take them out of the shared pack.
-      await requestPortableSync(state);
     } catch (error) {
       writeModuleLog('learning-agent', 'watcher_update_failed', { error: String(error) });
     } finally {

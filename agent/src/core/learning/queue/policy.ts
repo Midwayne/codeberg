@@ -24,6 +24,20 @@ export function isProcessAlive(pid: number): boolean {
   }
 }
 
+/**
+ * Failures that clearly come from outside the job: they are retried after a
+ * cool-down. Unrecognized errors (MODEL_ERROR) and missing files may fail the
+ * same way every time, and a job that keeps crashing the process would crash it
+ * again, so those are never retried as outages.
+ */
+export function isOutage(category: FailureCategory | undefined): boolean {
+  return (
+    category === 'NETWORK_ERROR' ||
+    category === 'RATE_LIMITED' ||
+    category === 'PROVIDER_UNAVAILABLE'
+  );
+}
+
 export function isTransientFailure(category: FailureCategory): boolean {
   return category !== 'PERMANENT_ERROR';
 }

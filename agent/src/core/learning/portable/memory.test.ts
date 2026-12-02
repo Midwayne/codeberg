@@ -4,7 +4,6 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { withFileLock } from '../../fs-lock.js';
 import type { Prompt } from '../../types.js';
 import type { LearningSettings } from '../preferences.js';
 import { procedureBody } from '../procedure/render.js';
@@ -13,7 +12,7 @@ import { DurableJobQueue } from '../queue.js';
 import type { LearningStore } from '../store.js';
 import type { KnowledgeArtifact } from '../types.js';
 import { KnowledgeWorker } from '../worker.js';
-import { portableBackfillJobId } from './jobs.js';
+import { batchSignature, portableBackfillJobId } from './jobs.js';
 import { PortableMemory } from './memory.js';
 import { PortableStore } from './store.js';
 import { artifact, batchReply, optedIn } from './test-fixtures.js';
@@ -196,16 +195,67 @@ describe('porting existing knowledge', () => {
     expect(await portable.files.list()).toHaveLength(1);
   });
 
-  it('retries a backfill that failed for an outage instead of setting findings aside', async () => {
-    const { generate, portable, queue, sync } = await fixture(findings(2));
-    generate.mockRejectedValueOnce(new Error('PERMANENT_ERROR: invalid API key'));
+  it('leaves an outage to the queue: the batch is retried with backoff, not set aside', async () => {
+    const { clock, generate, portable, queue, sync, worker } = await fixture(findings(2));
+    const unauthorized = Object.assign(new Error('unauthorized'), { statusCode: 401 });
+    generate.mockRejectedValueOnce(unauthorized).mockRejectedValueOnce(unauthorized);
 
     await sync();
-    expect((await queue.get(portableBackfillJobId()))?.status).toBe('failed');
+    clock.now += 2 * 60_000;
+    await worker.runUntilIdle();
 
-    await sync();
+    expect(await queue.get(portableBackfillJobId())).toMatchObject({
+      status: 'pending',
+      attempt_count: 2,
+      last_error_category: 'PROVIDER_UNAVAILABLE',
+    });
     expect(await portable.files.skipped()).toEqual({});
-    expect(await portable.files.list()).toHaveLength(2);
+  });
+
+  it('sets aside a batch the provider refuses for good, and keeps porting the rest', async () => {
+    const { current, generate, portable, sync } = await fixture(findings(7));
+    generate.mockRejectedValueOnce(new Error('PERMANENT_ERROR: prompt too long'));
+
+    await sync();
+    expect(generate).toHaveBeenCalledTimes(2);
+    expect(await portable.files.list()).toHaveLength(1);
+
+    await sync();
+    expect(generate).toHaveBeenCalledTimes(2);
+
+    current.artifacts = [
+      artifact({ id: 'k-0', slug: 'topic-0', body: 'changed' }),
+      ...current.artifacts.slice(1),
+    ];
+    await sync();
+    expect(generate).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not restart a failed backfill on every sync, only once its batch changes', async () => {
+    const { current, generate, queue, sync } = await fixture([artifact()]);
+    // An outage that outlasts the job's attempts leaves it failed for the queue to retry later.
+    generate.mockRejectedValue(new Error('fetch failed'));
+    const job = await queue.enqueuePortableBackfill();
+    await queue.claim('rewrite_portable');
+    await queue.fail(
+      {
+        ...job,
+        status: 'processing',
+        attempt_count: 5,
+        source_revision: batchSignature([artifact()]),
+      },
+      'NETWORK_ERROR',
+      'down',
+    );
+
+    await sync();
+    expect(generate).not.toHaveBeenCalled();
+    expect((await queue.get(portableBackfillJobId()))?.status).toBe('failed');
+    generate.mockImplementation(async ({ prompt }: Prompt) => batchReply(prompt));
+
+    current.artifacts = [artifact({ body: 'changed' })];
+    await sync();
+    expect(generate).toHaveBeenCalledTimes(1);
   });
 
   it('sets aside a batch whose replies stay unusable, and keeps porting the rest', async () => {
@@ -237,7 +287,7 @@ describe('porting existing knowledge', () => {
     expect(Object.keys(await portable.files.skipped()).sort()).toEqual(['k-elsewhere', 'k-orders']);
   });
 
-  it('keeps paid rewrites even when another process holds the pack lock', async () => {
+  it('keeps paid rewrites even when recording skip marks fails', async () => {
     const { generate, portable, sync } = await fixture(findings(2));
     const locked = PortableStore.prototype.locked;
     let busy = false;
@@ -245,9 +295,12 @@ describe('porting existing knowledge', () => {
       this: PortableStore,
       run,
     ) {
-      return busy
-        ? Promise.reject(new Error('the memory pack is being written by another Codeberg process'))
-        : locked.call(this, run);
+      if (!busy) return locked.call(this, run);
+
+      // Only the skip-mark write fails; publishing afterwards works.
+      busy = false;
+
+      return Promise.reject(new Error('disk full'));
     });
     generate.mockImplementationOnce(async ({ prompt }: Prompt) => {
       busy = true;
@@ -258,7 +311,9 @@ describe('porting existing knowledge', () => {
     await sync();
     spy.mockRestore();
 
+    // The paid rewrite is kept, and the job fails rather than resending the rejected finding.
     expect((await portable.files.list()).map((entry) => entry.source.artifact_id)).toEqual(['k-0']);
+    expect(generate).toHaveBeenCalledTimes(1);
   });
 
   it('checks findings against the code once per sync, not again when publishing', async () => {
@@ -282,19 +337,34 @@ describe('porting existing knowledge', () => {
     expect(await portable.files.list()).toHaveLength(1);
   });
 
-  it('writes nothing when sharing was turned off while another process waited for the lock', async () => {
-    const { current, portable } = await fixture([]);
-    const cli = new PortableMemory(
-      {
-        root: portable.files.directory.replace(/[\\/]portable$/, ''),
-        currentKnowledgeArtifacts: async () => [],
-      } as unknown as LearningStore,
-      new ProfileStore(portable.files.directory),
-      () => current.settings,
-      async () => ({ ...optedIn, portable: false }),
-    );
+  it('never lets an older build publish over a newer build or a withdrawal', async () => {
+    const { portable } = await fixture([]);
+    const files = portable.files;
+    const allowed = () => true;
 
-    await cli.build();
+    const older = files.startBuild();
+    const newer = files.startBuild();
+    expect(await files.publish(newer, 'new', '{}', allowed)).toBe(true);
+    expect(await files.publish(older, 'old', '{}', allowed)).toBe(false);
+    expect(await readFile(files.markdownPath, 'utf8')).toBe('new');
+
+    const beforeWithdrawal = files.startBuild();
+    await files.removePack();
+    expect(await files.publish(beforeWithdrawal, 'stale', '{}', allowed)).toBe(false);
+    await expect(access(files.markdownPath)).rejects.toThrow();
+
+    expect(await files.publish(files.startBuild(), 'again', '{}', allowed)).toBe(true);
+  });
+
+  it('writes nothing when sharing is turned off while a build is assembling', async () => {
+    const { current, portable, store } = await fixture([artifact()]);
+    vi.mocked(store.currentKnowledgeArtifacts).mockImplementationOnce(async () => {
+      current.settings = { ...optedIn, portable: false };
+
+      return current.artifacts;
+    });
+
+    await portable.build();
 
     await expect(access(portable.files.markdownPath)).rejects.toThrow();
   });
@@ -312,26 +382,6 @@ describe('porting existing knowledge', () => {
     expect((await portable.files.list()).map((entry) => entry.source.artifact_id)).toEqual([
       'k-orders',
     ]);
-  });
-
-  it('waits for another process holding the pack lock before writing', async () => {
-    const { portable } = await fixture([]);
-    await mkdir(portable.files.directory, { recursive: true });
-    let release!: () => void;
-    const held = withFileLock(
-      join(portable.files.directory, '.pack-lock'),
-      { timeoutMs: 0, intervalMs: 0, staleMs: 60_000, busy: () => new Error('busy') },
-      () => new Promise<void>((resolve) => (release = resolve)),
-    );
-
-    const built = portable.build();
-    await new Promise((resolve) => setTimeout(resolve, 150));
-    await expect(access(portable.files.markdownPath)).rejects.toThrow();
-
-    release();
-    await held;
-    await built;
-    await expect(access(portable.files.markdownPath)).resolves.toBeUndefined();
   });
 
   it('keeps ported entries while knowledge is off or a finding is stale, so they return without calls', async () => {

@@ -1,45 +1,26 @@
-import { access, mkdir, readdir, readFile, rm } from 'node:fs/promises';
+import { readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { isMissing, writeAtomic, writeJsonAtomic } from '../../fs.js';
-import { withFileLock } from '../../fs-lock.js';
 import { writeModuleLog } from '../../module-log.js';
 import type { PortableEntry } from './types.js';
 
 const SAFE_ID = /^[\w-]{1,120}$/;
 
-/** Pack writes and withdrawals for one folder run in order, across store instances. */
-const packQueues = new Map<string, Promise<unknown>>();
+/**
+ * Per folder, shared by every store object in this process. Only the running
+ * app writes the pack, so ordering within this process is enough.
+ */
+const folders = new Map<string, { chain: Promise<unknown>; started: number; written: number }>();
 
-/** Builds and withdrawals queued or running in this process, per folder. */
-const inFlight = new Map<string, number>();
+function folder(directory: string) {
+  let state = folders.get(directory);
+  if (!state) {
+    state = { chain: Promise.resolve(), started: 0, written: 0 };
+    folders.set(directory, state);
+  }
 
-const PACK_LOCK = {
-  timeoutMs: 30_000,
-  intervalMs: 50,
-  staleMs: 2 * 60_000,
-  busy: () => new Error('the memory pack is being written by another Codeberg process'),
-};
-
-/** In order within this process, and under a lock file shared with the CLI. */
-function exclusive<T>(directory: string, run: () => Promise<T>): Promise<T> {
-  const acrossProcesses = async () => {
-    await mkdir(directory, { recursive: true });
-
-    return withFileLock(join(directory, '.pack-lock'), PACK_LOCK, run);
-  };
-  inFlight.set(directory, (inFlight.get(directory) ?? 0) + 1);
-
-  const next = (packQueues.get(directory) ?? Promise.resolve())
-    .then(acrossProcesses)
-    .finally(() => inFlight.set(directory, inFlight.get(directory)! - 1));
-
-  packQueues.set(
-    directory,
-    next.catch(() => undefined),
-  );
-
-  return next;
+  return state;
 }
 
 /**
@@ -105,51 +86,48 @@ export class PortableStore {
   }
 
   /** Withdraw the files other agents read; saved entries stay for when sharing returns. */
-  async removePack(): Promise<void> {
-    // Nothing published and nothing being written here: no lock needed. Other
-    // processes re-check settings inside the lock before writing.
-    if (!inFlight.get(this.directory) && !(await this.packExists()) && !(await this.lockHeld()))
-      return;
+  removePack(): Promise<void> {
+    const state = folder(this.directory);
 
     return this.locked(async () => {
+      // Builds that started before the withdrawal must not publish after it.
+      state.written = state.started;
+
       await rm(this.markdownPath, { force: true });
       await rm(this.jsonPath, { force: true });
     });
   }
 
-  /**
-   * Builds and withdrawals for this folder run one at a time, in order. A build
-   * that reads its inputs inside the lock can never be overwritten by an older one.
-   */
+  /** Short file changes for this folder run one at a time, in order. */
   locked<T>(run: () => Promise<T>): Promise<T> {
-    return exclusive(this.directory, run);
+    const state = folder(this.directory);
+    const next = state.chain.then(run);
+    state.chain = next.catch(() => undefined);
+
+    return next;
   }
 
-  /** Another process, such as the CLI, may be about to write the pack. */
-  private async lockHeld(): Promise<boolean> {
-    return access(join(this.directory, '.pack-lock')).then(
-      () => true,
-      () => false,
-    );
+  /** Mark the start of a build; its number decides whether it may still publish. */
+  startBuild(): number {
+    return ++folder(this.directory).started;
   }
 
-  private async packExists(): Promise<boolean> {
-    const found = await Promise.all(
-      [this.markdownPath, this.jsonPath].map((path) =>
-        access(path).then(
-          () => true,
-          () => false,
-        ),
-      ),
-    );
+  /**
+   * Publish a build unless a newer build or a withdrawal came after it started,
+   * or `allowed` no longer holds. Returns whether the files were written.
+   */
+  publish(build: number, markdown: string, json: string, allowed: () => boolean): Promise<boolean> {
+    const state = folder(this.directory);
 
-    return found.some(Boolean);
-  }
+    return this.locked(async () => {
+      if (build <= state.written || !allowed()) return false;
 
-  /** Call only inside {@link locked}. */
-  async writePack(markdown: string, json: string): Promise<void> {
-    await writeAtomic(this.jsonPath, json);
-    await writeAtomic(this.markdownPath, markdown);
+      await writeAtomic(this.jsonPath, json);
+      await writeAtomic(this.markdownPath, markdown);
+      state.written = build;
+
+      return true;
+    });
   }
 
   private entryPath(artifactId: string): string {

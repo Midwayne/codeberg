@@ -2,6 +2,7 @@ import { readdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { KnowledgeJob } from '../types.js';
 import {
+  isOutage,
   isProcessAlive,
   isTransientFailure,
   MAX_ATTEMPTS,
@@ -17,17 +18,19 @@ export async function recoverExpired(state: DurableJobQueueState): Promise<numbe
   for (const job of await list(state, 'processing')) {
     if (job.lease_expires_at && Date.parse(job.lease_expires_at) > state.now().getTime()) continue;
 
+    // Interrupted runs count as attempts: a job that keeps crashing the process stops.
+    const exhausted = job.attempt_count >= MAX_ATTEMPTS;
     const next: KnowledgeJob = {
       ...job,
-      status: 'pending',
+      status: exhausted ? 'failed' : 'pending',
       updated_at: state.now().toISOString(),
       last_error: 'worker lease expired',
       last_error_category: 'PROCESS_CRASH',
-      next_attempt_at: state.now().toISOString(),
+      next_attempt_at: exhausted ? undefined : state.now().toISOString(),
       lease_expires_at: undefined,
     };
 
-    await transition(state, job.job_id, 'processing', 'pending', next);
+    await transition(state, job.job_id, 'processing', next.status, next);
     recovered++;
   }
 
@@ -99,20 +102,8 @@ export async function recoverAfterOutage(state: DurableJobQueueState): Promise<n
   return recovered;
 }
 
-/**
- * Only failures that clearly come from outside the job. Unrecognized errors
- * (MODEL_ERROR) and missing files may fail the same way every time, so retrying
- * them would only repeat paid model calls.
- */
-const OUTAGE_CATEGORIES: KnowledgeJob['last_error_category'][] = [
-  'NETWORK_ERROR',
-  'RATE_LIMITED',
-  'PROVIDER_UNAVAILABLE',
-  'PROCESS_CRASH',
-];
-
 function outageFailure(job: KnowledgeJob): boolean {
-  return job.attempt_count >= MAX_ATTEMPTS && OUTAGE_CATEGORIES.includes(job.last_error_category);
+  return job.attempt_count >= MAX_ATTEMPTS && isOutage(job.last_error_category);
 }
 
 export async function recoverRetryableFailures(state: DurableJobQueueState): Promise<number> {

@@ -164,3 +164,23 @@ it('classifies provider outages and rejected keys as fixable outside the job', (
   expect(classifyFailure(new Error('Overloaded'))).toBe('PROVIDER_UNAVAILABLE');
   expect(classifyFailure(new TypeError('x is undefined'))).toBe('MODEL_ERROR');
 });
+
+it('stops a job that keeps crashing the process instead of rerunning it forever', async () => {
+  const clock = { now: Date.now() };
+  const queue = await queueAt(clock);
+  const job = await queue.enqueueProfile('i-1');
+
+  for (let run = 0; run < MAX_ATTEMPTS; run++) {
+    await queue.claim();
+    clock.now += 11 * 60_000; // the lease expires: the process died mid-run
+    await queue.recoverExpired();
+  }
+
+  expect(await queue.get(job.job_id)).toMatchObject({
+    status: 'failed',
+    last_error_category: 'PROCESS_CRASH',
+  });
+
+  clock.now += 100 * OUTAGE_COOLDOWN_MS;
+  expect(await queue.recoverAfterOutage()).toBe(0);
+});

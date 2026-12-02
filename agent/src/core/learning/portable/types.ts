@@ -65,7 +65,7 @@ export interface PortableMemoryPack {
   repositories: Record<string, string>;
   entries: PortableEntry[];
   notes: PortableNote[];
-  /** Current findings not yet rewritten, for example while the learning model is busy. */
+  /** Current findings waiting for the learning model to rewrite them; procedures never wait. */
   pending: number;
   /** Findings the learning model could not port; retried when they change. */
   skipped: number;

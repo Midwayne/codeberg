@@ -92,6 +92,12 @@ describe('assemblePack', () => {
     expect(pack.entries[0]!.source.confidence).toBe('high');
   });
 
+  it('never counts a procedure as waiting for the learning model', () => {
+    const procedure = artifact({ id: 'p', slug: 'p', category: 'procedures', claims: [] });
+
+    expect(assemblePack([procedure], [], [], optedIn)).toMatchObject({ pending: 0, skipped: 0 });
+  });
+
   it('shares work-style notes only when both notes switches are on', () => {
     expect(assemblePack([], [], [note], optedIn).notes).toEqual([]);
     expect(

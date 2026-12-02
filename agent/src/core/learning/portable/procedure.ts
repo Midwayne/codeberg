@@ -1,7 +1,18 @@
 import { procedureTrigger } from '../procedure/render.js';
 import { redactSecrets } from '../redact.js';
 import type { KnowledgeArtifact } from '../types.js';
-import type { PortableContent } from './types.js';
+import { sourceInfo } from './sources.js';
+import type { PortableContent, PortableEntry } from './types.js';
+
+/** A procedure's portable entry, converted without a model call. */
+export function procedureEntry(artifact: KnowledgeArtifact): PortableEntry {
+  return {
+    schema_version: 1,
+    ...procedureContent(artifact),
+    source: sourceInfo(artifact),
+    written_at: new Date().toISOString(),
+  };
+}
 
 /**
  * Procedures already hold only tool calls and the user's words, so they are

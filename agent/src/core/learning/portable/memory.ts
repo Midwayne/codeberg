@@ -4,16 +4,18 @@ import type { ProfileStore } from '../profile/store.js';
 import type { DurableJobQueue } from '../queue.js';
 import type { LearningStore } from '../store.js';
 import type { KnowledgeArtifact, KnowledgeJob } from '../types.js';
+import { backfillBlocked, batchSignature } from './jobs.js';
 import { backlog, markSkipped, pruneSkipped, staleProcedures } from './backlog.js';
-import { LearningFailure } from '../failure.js';
+import { writeModuleLog } from '../../module-log.js';
+import { classifyFailure } from '../queue.js';
+import { isOutage } from '../queue/policy.js';
 import { formatPortableMemory } from './load.js';
 import { assemblePack } from './pack.js';
-import { procedureContent } from './procedure.js';
+import { procedureEntry } from './procedure.js';
 import { BACKFILL_BATCH, rewriteFindings } from './rewrite.js';
-import { portableSources, sourceInfo } from './sources.js';
+import { portableSources } from './sources.js';
 import { PortableStore } from './store.js';
 import type { PortableEntry, PortableMemoryPack } from './types.js';
-import { writeModuleLog } from '../../module-log.js';
 
 /** Findings already checked against the code, and the settings they were checked under. */
 type Scan = { settings: LearningSettings; sources: KnowledgeArtifact[] };
@@ -33,8 +35,6 @@ export class PortableMemory {
     private readonly store: LearningStore,
     private readonly profile: ProfileStore,
     private readonly settings: () => LearningSettings,
-    /** Another process, such as the CLI, re-reads saved settings once it holds the lock. */
-    private readonly reload?: () => Promise<LearningSettings>,
   ) {
     this.files = new PortableStore(store.root);
   }
@@ -57,22 +57,22 @@ export class PortableMemory {
   }
 
   /**
-   * Assemble and, while sharing is active, write the pack files. Reads and
-   * writes under the folder lock, so a newer state is never overwritten.
+   * Assemble and, while sharing is active, write the pack files. The slow part
+   * runs outside the lock; the write is skipped if a newer build or a
+   * withdrawal came after this one started, so older state never wins.
    */
-  build(scan?: Scan): Promise<PortableMemoryPack> {
-    return this.files.locked(async () => {
-      const settings = this.reload ? await this.reload() : this.settings();
-      const pack = await this.assemble(settings, scan);
+  async build(scan?: Scan): Promise<PortableMemoryPack> {
+    const build = this.files.startBuild();
+    const pack = await this.assemble(this.settings(), scan);
 
-      if (portableActive(settings))
-        await this.files.writePack(
-          formatPortableMemory(pack, 'markdown'),
-          formatPortableMemory(pack, 'json'),
-        );
+    await this.files.publish(
+      build,
+      formatPortableMemory(pack, 'markdown'),
+      formatPortableMemory(pack, 'json'),
+      () => portableActive(this.settings()),
+    );
 
-      return pack;
-    });
+    return pack;
   }
 
   /** No model calls: prune, convert procedures, and queue a backfill when findings lack a rewrite. */
@@ -82,11 +82,10 @@ export class PortableMemory {
     const entries = await this.prune(sources);
 
     for (const artifact of staleProcedures(sources, entries))
-      await this.files.put(this.procedureEntry(artifact));
+      await this.files.put(procedureEntry(artifact));
 
-    // A backfill that failed for an outage or a bad key is simply queued again here.
-    if (backlog(sources, entries, await this.files.skipped()).length)
-      await queue.enqueuePortableBackfill();
+    const todo = backlog(sources, entries, await this.files.skipped());
+    if (todo.length && !(await backfillBlocked(queue, todo))) await queue.enqueuePortableBackfill();
 
     return this.build({ settings, sources });
   }
@@ -100,6 +99,7 @@ export class PortableMemory {
     const batch = todo.slice(0, BACKFILL_BATCH);
 
     if (batch.length) {
+      job.source_revision = batchSignature(batch);
       const { entries, rejected } = await this.rewriteBatch(generator, job, batch);
 
       // Saved first, outside the lock: each entry is its own atomic file, so a paid
@@ -113,16 +113,22 @@ export class PortableMemory {
   }
 
   /**
-   * A reply that is unusable again on retry is the batch's own fault, such as
-   * output too long for the model: set those findings aside so the rest keep
-   * moving. Outages and auth errors fail the job instead, and are retried.
+   * Only an outage fails the job; the queue retries it with backoff and after
+   * the outage. Any other failure (an unusable reply, a prompt the provider
+   * refuses) is this batch's own problem: after a second try, or at once if it
+   * is permanent, the batch is set aside until its findings change, so the rest
+   * of the backlog keeps moving and nothing is paid for twice.
    */
   private async rewriteBatch(generator: Generator, job: KnowledgeJob, batch: KnowledgeArtifact[]) {
     try {
       return await rewriteFindings(this.store, generator, batch, job.job_id);
     } catch (error) {
-      const unusable = error instanceof LearningFailure && error.category === 'INVALID_RESPONSE';
-      if (!unusable || job.attempt_count < CONTENT_ATTEMPTS) throw error;
+      const category = classifyFailure(error);
+      if (isOutage(category)) throw error;
+
+      if (category !== 'PERMANENT_ERROR' && job.attempt_count < CONTENT_ATTEMPTS) throw error;
+
+      writeModuleLog('learning-agent', 'portable_batch_set_aside', { error: String(error) });
 
       return { entries: [], rejected: batch };
     }
@@ -130,14 +136,13 @@ export class PortableMemory {
 
   /**
    * Re-read under the lock, so marks a sync wrote during the model call are kept.
-   * Best-effort: a lost mark only means the finding is tried once more.
+   * A failure fails the job: otherwise the next batch would resend, and pay for,
+   * the same findings. The rewrites already saved are kept either way.
    */
   private async markRejected(rejected: KnowledgeArtifact[]): Promise<void> {
-    await this.files
-      .locked(async () => this.files.setSkipped(markSkipped(await this.files.skipped(), rejected)))
-      .catch((error: unknown) => {
-        writeModuleLog('learning-agent', 'portable_skip_failed', { error: String(error) });
-      });
+    await this.files.locked(async () =>
+      this.files.setSkipped(markSkipped(await this.files.skipped(), rejected)),
+    );
   }
 
   /** Whether findings still wait for a backfill batch; the worker queues the next one after completing. */
@@ -154,6 +159,7 @@ export class PortableMemory {
   private async prune(sources: KnowledgeArtifact[]): Promise<PortableEntry[]> {
     const stored = await this.store.knowledgeArtifacts();
     const existing = new Set([...stored, ...sources].map((artifact) => artifact.id));
+
     return this.files.locked(async () => {
       const entries = await this.files.list();
 
@@ -165,14 +171,5 @@ export class PortableMemory {
 
       return entries.filter((entry) => existing.has(entry.source.artifact_id));
     });
-  }
-
-  private procedureEntry(artifact: KnowledgeArtifact) {
-    return {
-      schema_version: 1 as const,
-      ...procedureContent(artifact),
-      source: sourceInfo(artifact),
-      written_at: new Date().toISOString(),
-    };
   }
 }
