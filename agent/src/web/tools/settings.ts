@@ -1,4 +1,3 @@
-import { browserEnabled, browserVisionEnabled } from '../../core/browser/config.js';
 import { cancelBrowserTasks } from '../../core/browser/runner.js';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -87,15 +86,15 @@ export class ToolSettingsStore {
         (stored.browserUse !== undefined && typeof stored.browserUse !== 'boolean') ||
         (stored.browserVision !== undefined && typeof stored.browserVision !== 'boolean')) throw new SyntaxError('Invalid tool settings.');
 
-      return { webSearch: stored.webSearch, browserUse: stored.browserUse ?? browserEnabled(this.env),
-        browserVision: stored.browserVision ?? browserVisionEnabled(this.env) };
+      return { webSearch: stored.webSearch, browserUse: stored.browserUse ?? false,
+        browserVision: stored.browserVision ?? false };
     } catch (error) {
       if (error instanceof SyntaxError)
         throw new Error('Saved tool settings are invalid. Open the config directory, repair or remove tool-settings.json, and retry.');
       if (!isMissing(error)) throw error;
 
-      return { webSearch: webConfigFromEnv(this.env).searchEnabled, browserUse: browserEnabled(this.env),
-        browserVision: browserVisionEnabled(this.env) };
+      // Nothing saved yet: every switch starts off until it is turned on in Settings → Tools.
+      return { webSearch: false, browserUse: false, browserVision: false };
     }
   }
 

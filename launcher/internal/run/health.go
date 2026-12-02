@@ -21,7 +21,7 @@ const defaultHealthDeadline = 15 * time.Minute
 
 // healthDeadline returns the configured wait, honoring CODEBERG_HEALTH_TIMEOUT
 // when it parses as a Go duration, otherwise the default scaled by how many
-// repos this run indexes — a first `--all` may cold-index several trees back
+// directories this run indexes — a first `--root a,b` may cold-index several trees back
 // to back through one embedder.
 func healthDeadline(repos int) time.Duration {
 	if v := os.Getenv("CODEBERG_HEALTH_TIMEOUT"); v != "" {

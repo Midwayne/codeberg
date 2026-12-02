@@ -20,17 +20,11 @@
 # --- Projects ---------------------------------------------------------------
 # Run codeberg and add/select projects in the browser. Saved projects are restored
 # on restart; with none, the app shows Add project without starting an indexer.
-# Optional terminal selection: codeberg /path/to/repo, --root /a,/b, --all,
-# or --repos api,frontend. Explicit --root cannot combine with --all / --repos.
-# See docs/multi-repo.md for the terminal registry.
+# Optional terminal selection: codeberg /path/to/repo or --root /a,/b.
 
 # LLM the agent uses, as provider:model.
 # Providers: anthropic, openai, google. Local chat servers are not supported.
 CODEBERG_MODEL=anthropic:claude-haiku-4-5
-
-# Model used by background knowledge extraction/subagents. Defaults to
-# CODEBERG_MODEL when unset.
-# CODEBERG_SUBAGENT_MODEL=anthropic:claude-haiku-4-5
 
 # Optional browser model catalog: $CODEBERG_HOME/models.yml. Define providers,
 # models, context_window and efforts there; see docs/models.md. When present,
@@ -63,18 +57,10 @@ CODEBERG_MODEL=anthropic:claude-haiku-4-5
 # CODEBERG_DIST=/opt/homebrew/libexec/codeberg
 
 # =============================================================================
-# Optional terminal repository selection
+# Launch options
 # =============================================================================
 
-# Serve every repo registered with `codeberg <dir>` (multi-repo combined search).
-# Mutually exclusive with --root.
-# CODEBERG_ALL=false
-
-# Comma-separated subset of registered dirs/keys to serve together.
-# Mutually exclusive with --root.
-# CODEBERG_REPOS=proj-a,proj-b
-
-# One-off run: register nothing, build no vector index (file tools + chat only).
+# One-off run: build no vector index (file tools + chat only).
 # CODEBERG_NO_INDEX=false
 
 # Detailed startup output: component checks and live daemon/indexer logs
@@ -82,7 +68,7 @@ CODEBERG_MODEL=anthropic:claude-haiku-4-5
 # CODEBERG_VERBOSE=false
 
 # Multi-repo record set for codeberg-d / cberg-index (key<TAB>path per line).
-# Normally built by the launcher from the registry — set manually only for advanced setups.
+# Normally built by the launcher from projects or --root — set manually only for advanced setups.
 # env only:
 # CODEBERG_ROOTS=$'api\t/path/to/api\nfrontend\t/path/to/frontend'
 
@@ -121,7 +107,7 @@ CODEBERG_MODEL=anthropic:claude-haiku-4-5
 # Other platforms default to embeddinggemma-2 (Sentence Transformers FP32).
 # Options also include jina-onnx and Qwen3 MLX/llama.cpp variants.
 # CODEBERG_EMBEDDING_MODEL=embeddinggemma-2
-# Custom ONNX path when no registry selection is configured.
+# Custom ONNX path when no embedding model is selected.
 # CBERG_MODEL=/abs/path/to/jina-embeddings-v2-base-code/model.onnx
 
 # Vector index base path; per-repo sidecars at <base>.<roothash>[.chunks|.manifest].
@@ -164,17 +150,9 @@ CODEBERG_MODEL=anthropic:claude-haiku-4-5
 # env only:
 # CODEBERG_WEB_ROOT=/path/to/web-ui/dist
 
-# Reasoning effort for reasoning-capable models:
-# provider-default | none | minimal | low | medium | high | xhigh | max (Responses-compatible only)
-# CODEBERG_REASONING=medium
-
 # Override the model's context window in tokens when Codeberg cannot infer it.
 # env only:
 # CODEBERG_CONTEXT_WINDOW=32768
-
-# One-shot question for codeberg-ask (CLI only).
-# env only:
-# CODEBERG_QUESTION=where is chunking implemented?
 
 # =============================================================================
 # Web tools — web_search + fetch_url (agent scope)
@@ -183,9 +161,8 @@ CODEBERG_MODEL=anthropic:claude-haiku-4-5
 # Master switch — on by default. Set false to disable all web access.
 # CODEBERG_WEB_USE=true
 
-# Web search is off by default; direct URL fetching stays on. The browser's
-# Settings > Tools switch saves a global preference that overrides this default.
-# CODEBERG_WEB_SEARCH_USE=false
+# Web search is off until it is turned on in Settings > Tools; direct URL
+# fetching stays on.
 
 # External SearXNG for web_search (no API key). When unset, the launcher installs
 # and runs a local instance on CODEBERG_SEARXNG_PORT only while search is enabled.

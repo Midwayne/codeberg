@@ -67,8 +67,6 @@ func (c *Config) loadInstall(from layers, o Overrides) {
 func (c *Config) loadServices(from layers, o Overrides) {
 	c.Root = o.Root
 	c.Model = from.value(KeyModel, o.Model)
-	c.SubagentModel = from.value(KeySubagentModel, o.SubagentModel)
-	c.Reasoning = from.value(KeyReasoning, o.Reasoning)
 
 	// Default off the crowded 8080 (used by countless dev servers) to an
 	// uncommon high port, kept below the 49152+ ephemeral range so the OS does
@@ -89,16 +87,7 @@ func (c *Config) loadRunMode(from layers, o Overrides) {
 	// Vector search is on unless disabled.
 	c.Vector = from.enabled(KeyVector, o.Vector, true)
 
-	// All: serve every registered repo combined instead of a single root.
-	// An explicit --root cannot combine with registry selection.
-	c.All = from.enabled(KeyAll, o.All, false)
-
-	// Repos: an explicit set of dirs/keys to serve together — --all scoped to
-	// a chosen few. Resolved against the registry in cmdRun.
-	c.Repos = splitList(from.value(KeyReposSel, o.Repos))
-
-	// NoIndex: a one-off session. Nothing is added to the repo registry and no
-	// vector index is built or reused — which means semantic search is off for
+	// NoIndex: a one-off session. No vector index is built or reused — which means semantic search is off for
 	// the run (file tools and chat still work), and nothing lands on disk.
 	c.NoIndex = from.enabled(KeyNoIndex, o.NoIndex, false)
 	if c.NoIndex {
@@ -112,11 +101,10 @@ func (c *Config) loadRunMode(from layers, o Overrides) {
 
 // loadTools resolves the agent's optional tool families. None has a flag.
 func (c *Config) loadTools(from layers) {
-	// Direct URL fetching is on by default; search requires a separate opt-in.
-	// The master switch disables both. A browser preference overrides the
-	// initial search opt-in and controls the managed service on demand.
+	// Direct URL fetching is on by default; search is turned on in Settings →
+	// Tools, which starts the managed service on demand. The master switch
+	// disables both.
 	c.WebUse = from.enabled(KeyWebUse, nil, true)
-	c.WebSearchUse = from.enabled(KeyWebSearchUse, nil, false)
 	c.SearxngURL = from.value(KeySearxngURL, "")
 	c.SearxngPort = from.valueOr(KeySearxngPort, "", DefaultSearxngPort)
 

@@ -230,7 +230,7 @@ during indexing. Graph tools return `501` / `graph disabled` when `CBERG_GRAPH=0
 | `git_log` / `git_blame` | Git history and per-line authorship |
 
 `repos` lists the served repositories. Other tools take an optional `repo` key:
-with a single served repo it defaults to that repo; in multi-repo (`--all`) mode
+with a single served repo it defaults to that repo; with several roots (`--root a,b` or a multi-repository project)
 the key is required and an invalid value returns the available keys in the error.
 
 When one served root lies inside another (a project directory and the

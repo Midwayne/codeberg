@@ -32,7 +32,7 @@ fusion, and explains why each works.
 
 | Document | Description |
 |----------|-------------|
-| [multi-repo.md](multi-repo.md) | Indexing/searching multiple repos — `--all`, `--repos`, `--no-index`, the repo registry, and the underlying architecture |
+| [multi-repo.md](multi-repo.md) | Indexing/searching multiple repos — projects, `--root`, `--no-index`, repo keys, and the underlying architecture |
 | [core/docs/adr/0004-multi-root-engine.md](../core/docs/adr/0004-multi-root-engine.md) | ADR: one process, one shared embedder, per-root state |
 | [daemon/docs/ipc.md](../daemon/docs/ipc.md) | `cberg-index` ↔ `codeberg-d` wire protocol (repo-scoped search, per-repo status) |
 | [daemon/docs/http.md](../daemon/docs/http.md) | Daemon HTTP API and agent tools, including `repos` and the `repo` argument |

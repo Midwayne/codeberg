@@ -32,14 +32,10 @@ Use `true`/`false`, plain integers, and absolute paths. The config file is liter
 | Variable | Default | Changes |
 | --- | --- | --- |
 | `CODEBERG_HOME` | `~/.codeberg` | Where config, models, catalog, and data live. Does not move existing data. |
-| `CODEBERG_ALL` | `false` | Serve every repository in the terminal registry. Not with `--root`. |
-| `CODEBERG_REPOS` | — | Serve chosen registry keys or directories. Not with `--root`. |
-| `CODEBERG_NO_INDEX` | `false` | Skip registry additions and vector indexing for this launch. |
+| `CODEBERG_NO_INDEX` | `false` | Skip vector indexing for this launch. |
 | `CODEBERG_VERBOSE` | `false` | Show component checks and live logs, like `--verbose`. |
 | `CODEBERG_REPO` | — | Codeberg's own checkout, if not found. Not your project. |
 | `CODEBERG_DIST` | — | Run a prebuilt payload directory instead of building. |
-
-The terminal registry is separate from browser projects; **Add project** is the normal path.
 
 ## Chat models and credentials
 
@@ -48,8 +44,6 @@ The terminal registry is separate from browser projects; **Add project** is the 
 | Variable | Default | Changes |
 | --- | --- | --- |
 | `CODEBERG_MODEL` | — | Chat `provider:model`. A `models.yml` catalog can replace it. |
-| `CODEBERG_SUBAGENT_MODEL` | Chat model | Background learning model. |
-| `CODEBERG_REASONING` | Provider default | `provider-default`, `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. |
 | `OPENAI_API_KEY` | Secret | `openai` provider. |
 | `ANTHROPIC_API_KEY` | Secret | `anthropic` provider. |
 | `GOOGLE_GENERATIVE_AI_API_KEY` | Secret | `google` provider. |
@@ -69,7 +63,6 @@ See [Models and credentials](/docs/models).
 | `CODEBERG_CONTEXT_BUDGET` | `200000` | Working ceiling, capped by the window. |
 | `CODEBERG_MODEL_TIER` | `standard` | `light` for models without a catalog `tier`. See [Tune a model](/docs/models#tune-a-model-for-smaller-budgets). |
 | `CODEBERG_TOOL_BATCH` | Off | Offer `batch` to models that return one call at a time. |
-| `CODEBERG_SUBAGENTS_USE` | `true` | Starting value of **Models → Subagents**. |
 | `CODEBERG_SUBAGENT_MAX_STEPS` | Unset | Steps before a subagent must report, marked `incomplete`. At least `2`. |
 | `CODEBERG_MAX_TURN_STEPS` | Unset | Steps per chat turn; the last must answer without tools. At least `2`. |
 | `CODEBERG_MODEL_REQUEST_TIMEOUT_MS` | `600000` | Wait for a model to start responding. |
@@ -126,10 +119,11 @@ Remote vector stores still need local sidecars and an embedding model. See [Inde
 
 ## Web search and URL fetching
 
+Turn search on in **Settings → Tools**; it starts off.
+
 | Variable | Where | Default | Changes |
 | --- | --- | --- | --- |
 | `CODEBERG_WEB_USE` | Config or env | `true` | Master switch for all web tools. |
-| `CODEBERG_WEB_SEARCH_USE` | Config or env | `false` | Initial search preference; the app switch wins. |
 | `CODEBERG_SEARXNG_URL` | Config or env | — | Use an existing SearXNG instead of a managed one. |
 | `CODEBERG_SEARXNG_PORT` | Config or env | `48089` | Managed SearXNG port. |
 | `CODEBERG_WEB_ALLOW_PRIVATE` | Env | `false` | Let `fetch_url` reach localhost and private hosts. |
@@ -144,8 +138,6 @@ Remote vector stores still need local sidecars and an embedding model. See [Inde
 
 | Variable | Default | Changes |
 | --- | --- | --- |
-| `CODEBERG_BROWSER_USE` | `false` | Initial preference. |
-| `CODEBERG_BROWSER_VISION` | `false` | Initial screenshot preference; the app switch wins. |
 | `CODEBERG_BROWSER_MODEL` | Chat model | Separate `openai`, `anthropic`, or `google` model; must declare vision. |
 | `CODEBERG_BROWSER_UV` | `uv` on PATH | uv used to run Browser Use (Python >=3.11, <4.0). |
 | `CODEBERG_BROWSER_HEADLESS` | `false` | No visible window; for Linux without a desktop. |
@@ -166,8 +158,6 @@ Browser Use calls are not counted in Usage. `CODEBERG_WEB_USE=false` also turns 
 | `CODEBERG_SCRIPT_USE` | `false` | Offer `run_script`. Not a sandbox. |
 | `CODEBERG_SCRIPT_PYTHON` | `python3` | Interpreter for scripts (`python` on Windows). |
 | `CODEBERG_SCRIPT_MCP` | — | Servers whose every loaded tool scripts may call. |
-
-`CODEBERG_CANVAS_USE=true` (environment only) sets the initial canvas setting; the app setting can change it.
 
 > **Extension secrets come from the process environment.** For `${env:MCP_TOKEN}` in `mcp.json` or `${POSTGRES_URI}` in a database spec, export the variable before starting Codeberg. Other secret names saved in config are not forwarded.
 

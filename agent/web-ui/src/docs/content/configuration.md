@@ -4,7 +4,7 @@
 codeberg config                              # show values, secrets masked
 codeberg config edit                         # open in your editor
 codeberg config set CODEBERG_WEB_PORT=48088  # save a value
-codeberg config unset CODEBERG_REASONING     # remove a value
+codeberg config unset CODEBERG_WEB_PORT     # remove a value
 ```
 
 **Settings → Open config directory** opens the folder. The `config` file is literal `KEY=VALUE` lines: `#` comments and `export` prefixes work, `$HOME` is not expanded.
@@ -31,14 +31,11 @@ Choose the home before launch with `codeberg --home /absolute/path` or by export
 | Setting | Purpose |
 | --- | --- |
 | `CODEBERG_MODEL` | Chat `provider:model`; optional with a catalog. |
-| `CODEBERG_SUBAGENT_MODEL` | Learning model; defaults to chat. |
-| `CODEBERG_REASONING` | Initial chat effort. |
 | `CODEBERG_WEB_PORT` | UI port, default `48088`. |
 | `CODEBERG_HTTP_PORT` | Daemon port, default `48080` (`8080` for direct `codeberg-d`). |
 | `CODEBERG_VECTOR=false` | Start [without embeddings](/docs/indexing#start-without-an-embedding-model). Flag: `--no-vector`. |
 | `CODEBERG_EMBEDDING_MODEL` | [Embedding model](/docs/indexing#choose-an-embedding-model). |
 | `CODEBERG_WEB_USE=false` | Turn off web search, URL fetching, and Browser Use. |
-| `CODEBERG_WEB_SEARCH_USE=true` | Initial web-search preference; the app switch wins. |
 | `CODEBERG_MCP_USE=false` | Ignore file-configured MCP servers. |
 | `CODEBERG_DBMCP_USE=true` | Enable the built-in database MCP. |
 | `CODEBERG_LEARNING_USE=false` | Turn off knowledge, history, feedback, and datasets. |
@@ -86,7 +83,6 @@ Change these through the app, not by hand, while Codeberg runs.
 | `projects/<id>/context/`, `learning/`, `canvas/` | Context, knowledge, datasets, drawings |
 | `projects/<id>/index/` | Search data |
 | `projects/<id>/logs/`, `logs/`, `usage/` | Diagnostics and usage |
-| `repos` | Terminal registry for `codeberg repos`, `--all`, `--repos` |
 
 Upgraded workspaces may keep home-level data until migration finishes. Use paths from Settings instead of guessing IDs. See [Data and maintenance](/docs/storage).
 :::

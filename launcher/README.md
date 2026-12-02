@@ -240,17 +240,15 @@ permissions. Subsequent runs warm-start from the persisted index and come up in 
 
 Config is resolved from four layers, **highest precedence first**:
 
-1. CLI flags (`--root`, `--all`, `--repos`, `--no-index`, `--verbose`, `--model`, `--port`, `--no-vector`, …)
-2. process environment (`CODEBERG_ALL`, `CODEBERG_REPOS`, `CODEBERG_NO_INDEX`, `CODEBERG_MODEL`, `CODEBERG_SUBAGENT_MODEL`, `ANTHROPIC_API_KEY`, …)
+1. CLI flags (`--root`, `--no-index`, `--verbose`, `--model`, `--port`, `--no-vector`, …)
+2. process environment (`CODEBERG_NO_INDEX`, `CODEBERG_MODEL`, `ANTHROPIC_API_KEY`, …)
 3. `~/.codeberg/config` (KEY=VALUE; same names as the env vars). See
    [`launcher/internal/config/config.example`](internal/config/config.example) for every supported key.
 4. built-in defaults
 
 The launcher splits these back into the two scopes the components read —
 **daemon scope** (`CBERG_MODEL` embedding model, `CBERG_INDEX_PATH`,
-port, socket) and **agent scope** (`CODEBERG_MODEL` LLM,
-`CODEBERG_SUBAGENT_MODEL` background knowledge LLM, `CODEBERG_DAEMON_URL`,
-`CODEBERG_REASONING`, API keys) — and injects each into the right child process.
+port, socket) and **agent scope** (`CODEBERG_MODEL` LLM, `CODEBERG_DAEMON_URL`, API keys) — and injects each into the right child process.
 The daemon never receives the LLM key.
 
 To switch chat and background-learning models without restarting, define
@@ -266,15 +264,14 @@ new root or model is picked up on the next `codeberg`.
 
 When `--root` is supplied, **only** those
 directories are indexed — comma-separate several paths to index a fixed set.
-Use `--all` or `--repos` to search the terminal registry instead; these flags
-cannot combine with `--root`. Normal startup restores browser projects.
+Normal startup restores browser projects.
 
 ```sh
 codeberg config                       # print the resolved config (secrets masked)
 codeberg config path                  # where the config file lives
 codeberg config get CODEBERG_MODEL    # print one resolved value
 codeberg config set CODEBERG_MODEL=openai:gpt-4o   # set keys
-codeberg config unset CODEBERG_REASONING   # remove a key
+codeberg config unset CODEBERG_MODEL   # remove a key
 codeberg config edit                  # open the config file in $EDITOR
 codeberg doctor                       # toolchains, binaries, model, and config
 codeberg --root ~/proj --model anthropic:claude-haiku-4-5   # one-off overrides
@@ -294,14 +291,11 @@ layers. See `codeberg help` for common workflows.
 | Command | Does |
 |---|---|
 | `codeberg` / `codeberg run` | bootstrap if needed, then boot daemon + browser UI |
-| `codeberg <dir>` | shorthand for `--root <dir>`; also registers the repo |
-| `codeberg --all` | search every registered repo, combined |
-| `codeberg --repos a,b` | search a chosen subset of dirs/keys, combined |
-| `codeberg --no-index` | one-off run: register nothing, build no vector index |
+| `codeberg <dir>` | shorthand for `--root <dir>` |
+| `codeberg --no-index` | one-off run: build no vector index |
 | `codeberg --no-vector` | skip embedding setup and semantic tools; keep file, symbol, and graph tools |
 | `codeberg --vector` | enable embeddings for this launch, overriding a saved disabled mode |
 | `codeberg --verbose` | show component checks and daemon/indexer logs while starting |
-| `codeberg repos` | list registered repos (what `--all` searches) |
 | `codeberg build` | force (re)build/download of components and model |
 | `codeberg doctor` | toolchain + artifact + config diagnostics |
 | `codeberg config` | print resolved config |
@@ -317,22 +311,17 @@ usage and exits with status `1`; `codeberg help` exits normally.
 
 ## Multi-repo search
 
-Every directory you index (without `--no-index`) is remembered in
-`~/.codeberg/repos`, so a later `codeberg --all` can search all of them
-combined — or `codeberg --repos a,b` a chosen subset by directory path or repo
-key. `--no-index` runs a directory as a one-off: nothing is registered and no
-vector index is built (file tools and chat still work; semantic search does
-not). See [docs/multi-repo.md](../docs/multi-repo.md) for the full picture —
-registry format, repo keys, how cross-repo search ranking and startup timing
-work, and the underlying architecture.
+Search several repositories together by adding their parent folder as one
+project in the browser, or from a terminal with a comma-separated `--root`.
+`--no-index` runs a directory as a one-off with no vector index (file tools and
+chat still work; semantic search does not). See
+[docs/multi-repo.md](../docs/multi-repo.md) for repo keys, cross-repo search
+ranking, startup timing, and the underlying architecture.
 
 ```sh
-codeberg ~/proj-a               # index + register
-codeberg ~/proj-b               # index + register another
-codeberg --all                  # search both combined
-codeberg --repos proj-a,proj-b  # same two, named explicitly
-codeberg ~/scratch --no-index   # try a directory without registering it
-codeberg repos                  # see what's registered
+codeberg ~/proj-a                       # one directory
+codeberg --root ~/proj-a,~/proj-b       # both, searched combined
+codeberg ~/scratch --no-index           # try a directory without a vector index
 ```
 
 ## Index storage
@@ -340,8 +329,7 @@ codeberg repos                  # see what's registered
 Each indexed directory gets its **own** vector index, keyed by a hash of the
 resolved root path: the core writes `<CBERG_INDEX_PATH>.<roothash>` plus
 `.chunks`/`.manifest` sidecars under `~/.codeberg/index/`. So switching
-`--root` never mixes chunks between repos. In `--all`/`--repos`
-mode, one `cberg-index` process opens **one index per served repo** (sharing a
+`--root` never mixes chunks between repos. With several roots, one `cberg-index` process opens **one index per served repo** (sharing a
 single embedding model) rather than the one this section originally described
 for single-root mode — see [docs/multi-repo.md](../docs/multi-repo.md#architecture-implementation-notes).
 Reverting to a previous root reuses its cached embeddings.
@@ -383,7 +371,7 @@ launcher/
   cmd/codeberg/              CLI dispatch (main.go), shared flags (flags.go),
                              one file per command, and the help text (usage.go)
   internal/paths/            repo + home directory discovery
-  internal/registry/         ~/.codeberg/repos — remembers every indexed repo
+  internal/registry/         resolves --root directories into keyed roots
   internal/config/           four-layer config resolution + template
   internal/deps/             toolchain/library preflight + auto-install (brew/apt)
   internal/bootstrap/        build/download components and model

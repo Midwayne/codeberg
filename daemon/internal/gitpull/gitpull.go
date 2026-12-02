@@ -11,7 +11,7 @@ import (
 )
 
 // Run pulls each dir on every tick. Dirs without a .git entry are skipped
-// quietly — in --all mode plain (non-git) directories are legitimate roots.
+// quietly — with several roots plain (non-git) directories are legitimate roots.
 // Pulls inherit the daemon lifetime context with no extra per-command timeout
 // so large mirrors can finish; cancel ctx to stop in-flight pulls on shutdown.
 func Run(ctx context.Context, dirs []string, interval time.Duration) {

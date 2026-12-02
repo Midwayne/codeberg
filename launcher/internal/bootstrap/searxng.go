@@ -10,27 +10,20 @@ import (
 	"codeberg.org/codeberg/launcher/internal/searxng"
 )
 
-// ensureSearxng sets up the local SearXNG that backs web_search. On a normal run
-// it does NOT block: a first-time install (git clone + pip, often minutes) would
-// stall startup, so the run path installs it in the background instead and this
-// only reports an already-present install. `codeberg build` (force) installs or
-// upgrades synchronously — the explicit "set everything up" path, where blocking
-// and interactive python install prompts are expected. Always best-effort:
-// problems are warnings, never fatal. Skipped when web use is off or an external
-// SearXNG is configured.
+// ensureSearxng updates the local SearXNG that backs web_search. A first
+// install happens on demand, when web search is turned on in Settings → Tools
+// (the run path installs it then), so a fresh setup never waits for it.
+// `codeberg build` (force) updates an existing install synchronously, the
+// explicit "set everything up" path. Always best-effort: problems are
+// warnings, never fatal. Skipped when web use is off or an external SearXNG is
+// configured.
 func ensureSearxng(c *config.Config, force bool) {
-	if !c.WebUse || !c.WebSearchUse || c.SearxngURL != "" {
-		return
-	}
-
-	installed := searxng.Installed(c.Home)
-	if installed && !force {
-		skip(c, "SearXNG (web search)")
+	if !c.WebUse || c.SearxngURL != "" || !searxng.Installed(c.Home) {
 		return
 	}
 
 	if !force {
-		// Defer the (slow, first-time) install to the background run path.
+		skip(c, "SearXNG (web search)")
 		return
 	}
 
@@ -39,14 +32,9 @@ func ensureSearxng(c *config.Config, force bool) {
 		return
 	}
 
-	verb := "installing"
-	if installed {
-		verb = "updating"
-	}
-
-	step(verb + " SearXNG for web_search (managed Python venv)")
-	if err := searxng.EnsureInstalled(context.Background(), c.Home, installed, os.Stderr); err != nil {
-		fmt.Fprintf(os.Stderr, "⚠ SearXNG install failed: %v\n"+
+	step("updating SearXNG for web_search (managed Python venv)")
+	if err := searxng.EnsureInstalled(context.Background(), c.Home, true, os.Stderr); err != nil {
+		fmt.Fprintf(os.Stderr, "⚠ SearXNG update failed: %v\n"+
 			"  web_search disabled; fetch_url and code search still work. "+
 			"Retry with `codeberg build`, or set CODEBERG_WEB_USE=false to silence this.\n", err)
 	}

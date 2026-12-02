@@ -57,7 +57,7 @@ Put the repositories in one project directory and add it; their graphs are joine
 codeberg --root "$HOME/projects/api,$HOME/projects/storage" --no-vector
 ```
 
-`--repos api,storage` and `--all` also work. Separate projects never share a graph. Graph tools search every configured root; set `repo` to pick a starting symbol, and ambiguous names across repositories require it.
+Separate projects never share a graph. Graph tools search every configured root; set `repo` to pick a starting symbol, and ambiguous names across repositories require it.
 
 ::: details How each language links across repositories
 | Language | Evidence |

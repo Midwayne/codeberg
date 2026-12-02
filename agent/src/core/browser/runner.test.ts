@@ -84,18 +84,21 @@ it('reports a missing uv executable and rejects invalid tasks without launching 
   await expect(readFile(marker)).rejects.toThrow();
 });
 
-it.each(['missing', 'legacy'])('honors environment opt-in with %s saved settings', async (kind) => {
+it.each(['missing', 'legacy'])('starts Browser Use off with %s saved settings until it is turned on', async (kind) => {
   if (kind === 'legacy') await writeFile(join(home, 'tool-settings.json'), JSON.stringify({ webSearch: false }));
 
+  // The environment no longer turns it on; only Settings → Tools does.
   const store = new ToolSettingsStore({ home, env });
-  expect(await store.current()).toMatchObject({ browserUse: true });
+  expect(await store.current()).toMatchObject({ browserUse: false });
+
+  await store.update({ browserUse: true });
   const config = browserConfig({ ...env, ...await store.environment() }, 'openai:test-model');
 
   expect(await runBrowserTask(config, 'Read a page')).toMatchObject({ status: 'completed' });
 });
 
 it.each(['{invalid', '{"webSearch":false,"browserUse":"true"}', '{"browserUse":true}'])(
-  'rejects invalid saved settings instead of falling back to environment opt-in: %s', async (saved) => {
+  'rejects invalid saved settings instead of falling back to defaults: %s', async (saved) => {
     const settingsPath = join(home, 'tool-settings.json');
     await writeFile(settingsPath, saved);
     const config = browserConfig({ ...env, CODEBERG_BROWSER_SETTINGS_PATH: settingsPath }, 'openai:test-model');

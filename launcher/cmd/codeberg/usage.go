@@ -15,15 +15,12 @@ USAGE
   codeberg [flags]               boot everything and open the browser chat
   codeberg run [flags]           explicit form of the default command
   codeberg <dir>                 index/search that directory (same as --root <dir>)
-  codeberg --all [flags]         search every previously indexed repo combined
-  codeberg --repos a,b [flags]   serve a chosen set of dirs and/or repo keys
-  codeberg --no-index [flags]    one-off run: register nothing, build no index
+  codeberg --no-index [flags]    one-off run: build no vector index (search off)
   codeberg --no-vector [flags]   skip embedding setup and semantic tools
   codeberg --verbose [flags]     show component checks and daemon/indexer logs
   codeberg build [flags]         (re)build/download components and the model
   codeberg doctor                check toolchains, binaries, and resolved config
   codeberg config [sub]          view/change configuration (see below)
-  codeberg repos                 list registered repos (what --all will search)
   codeberg clean-index [--dry-run]  prune cached per-directory vector indexes
   codeberg uninstall             remove the command; ask before deleting data
   codeberg version
@@ -56,29 +53,22 @@ COMMON TASKS
                       ANTHROPIC_API_KEY=sk-ant-… ; codeberg
                       (choose Add project in the browser)
   Switch model:     codeberg config set CODEBERG_MODEL=openai:gpt-4o ; codeberg
-  Index another repo: codeberg ~/other                   (registers it; overrides --root)
-  Search all repos: codeberg --all
-                      (everything ever indexed; see: codeberg repos)
-  Pin several repos: codeberg --root ~/a,~/b
-  A chosen subset:  codeberg --repos ~/proj-a,api        (dirs and/or repo keys)
-  Leave no trace:   codeberg ~/scratch --no-index        (not registered, no index)
+  Open a directory:  codeberg ~/other                    (same as --root ~/other)
+  Several at once:   codeberg --root ~/a,~/b
+  Leave no trace:    codeberg ~/scratch --no-index       (no vector index)
   No embeddings:    codeberg --no-vector                 (skip model and semantic tools)
   Save that mode:   codeberg config set CODEBERG_VECTOR=false
   What's installed: codeberg doctor
 
 KEY SETTINGS
-  CODEBERG_ALL      true = search all registered repos (--all)
-  CODEBERG_REPOS    comma-separated dirs/keys to serve (--repos)
-  CODEBERG_NO_INDEX true = register nothing, no index  (--no-index)
+  CODEBERG_NO_INDEX true = build no vector index      (--no-index)
   CODEBERG_VERBOSE  true = detailed startup output     (--verbose)
   CODEBERG_MODEL    LLM as provider:model          (--model)
                      optional when $CODEBERG_HOME/models.yml exists
-  CODEBERG_SUBAGENT_MODEL  background knowledge model; defaults to CODEBERG_MODEL
   CODEBERG_LEARNING_USE   false = disable learning and feedback (default true)
   CODEBERG_VECTOR   false = skip model and semantic tools (--no-vector)
   CODEBERG_HTTP_PORT  daemon port (default 48080)  (--port)
   CODEBERG_WEB_PORT   browser UI port (default 48088)  (--web-port)
-  CODEBERG_REASONING  reasoning effort             (--reasoning)
   CODEBERG_MCP_USE    false = disable MCP servers from mcp.json
   CODEBERG_DBMCP_USE  true = built-in database MCP (needs ~/.codeberg/spec.yml)
   ANTHROPIC_API_KEY / OPENAI_API_KEY / GOOGLE_GENERATIVE_AI_API_KEY

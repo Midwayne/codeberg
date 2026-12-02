@@ -35,7 +35,7 @@ type Indexer struct {
 	// Roots is every repository served this run.
 	Roots []domain.Repo
 	// DefaultKey is the repo tools fall back to when no repo is named: the
-	// single root's key, or "" in --all mode (where a repo must be explicit).
+	// single root's key, or "" with several roots (where a repo must be explicit).
 	DefaultKey   string
 	Model        string
 	EmbedBackend string

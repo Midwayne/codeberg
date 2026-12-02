@@ -37,10 +37,10 @@ async function store(env: NodeJS.ProcessEnv = {}) {
 }
 
 describe('subagent settings', () => {
-  it('starts on with no model of its own, or off when CODEBERG_SUBAGENTS_USE is false', async () => {
+  it('starts on with no model of its own, whatever the environment says', async () => {
     expect((await (await store()).settings.current()).subagents).toEqual({ enabled: true, model: null });
     expect((await (await store({ CODEBERG_SUBAGENTS_USE: 'false' })).settings.current()).subagents)
-      .toEqual({ enabled: false, model: null });
+      .toEqual({ enabled: true, model: null });
   });
 
   it('saves the switch and a chosen model, and keeps them when omitted', async () => {

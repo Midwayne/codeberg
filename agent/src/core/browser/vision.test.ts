@@ -39,6 +39,7 @@ it('blocks unknown models even when the screenshots toggle is enabled', async ()
 
 it('persists screenshot access independently and applies each change to the next task in a retained browser', async () => {
   const store = new ToolSettingsStore({ home, env });
+  await store.update({ browserUse: true });
   expect(await store.current()).toMatchObject({ browserVision: false });
   const config = browserConfig({ ...env, ...await store.environment() }, 'openai:test-model');
   expect(await store.update({ browserVision: true })).toMatchObject({ browserUse: true, browserVision: true, webSearch: false });
@@ -81,11 +82,13 @@ it.each(['providers: [invalid', '{}'])('rejects missing or invalid capability ca
   await expect(readFile(join(home, 'lifecycle'))).rejects.toThrow();
 });
 
-it('migrates legacy vision preferences, preserves them during other updates, and respects the master switch', async () => {
+it('reads a saved file without a vision preference as off, keeps it during other updates, and respects the master switch', async () => {
   await writeFile(join(home, 'tool-settings.json'), JSON.stringify({ webSearch: false, browserUse: true }));
   const store = new ToolSettingsStore({ home, env: { ...env, CODEBERG_BROWSER_VISION: 'true' } });
 
-  expect(await store.current()).toMatchObject({ browserVision: true });
+  // The environment no longer turns screenshots on.
+  expect(await store.current()).toMatchObject({ browserVision: false });
+  await store.update({ browserVision: true });
   await store.update({ webSearch: false });
   expect(await store.environment()).toMatchObject({ CODEBERG_BROWSER_VISION: 'true' });
   await store.update({ browserVision: false });

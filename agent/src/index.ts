@@ -14,7 +14,6 @@ export type {
   DecisionModel, DecisionQuestion, DecisionRequest, DecisionResult, DecisionFile, DecisionToolInput, DecisionToolResult,
 } from './core/decisions/types.js';
 export { wrapToolLoopAgentWithCompaction, type HistoryCompactor } from './core/compaction.js';
-export { createAgentFromEntry } from './core/config.js';
 export { parseEntryArgs, type EntryConfig } from './core/entry.js';
 export { EvidenceLedger } from './core/evidence.js';
 export { formatSource } from './core/format.js';

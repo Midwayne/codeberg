@@ -43,7 +43,7 @@ type Workspace struct {
 
 // New builds a workspace over one or more repos. defaultKey names the repo
 // used when a tool omits `repo` — the single root's key in single-repo mode,
-// or "" in --all mode, where every call must name its repo.
+// or "" with several roots, where every call must name its repo.
 func New(repos []RepoInfo, defaultKey string) *Workspace {
 	byKey := make(map[string]string, len(repos))
 
@@ -74,7 +74,7 @@ func (w *Workspace) ResolveRepo(repo string) (string, error) {
 }
 
 // resolveKey canonicalizes a tool's `repo` argument. "" (and the legacy alias
-// "root") means the default repo; in --all mode there is no default, so the
+// "root") means the default repo; with several roots there is no default, so the
 // error lists what is available. The returned key is what results should carry.
 func (w *Workspace) resolveKey(repo string) (string, error) {
 	if repo == "" || repo == "root" {

@@ -26,14 +26,12 @@ export interface AgentOptions {
   subagentModel?: LanguageModel;
   /** Offer the canvas tools and instructions, for a message sent with Diagram on. Unset or false leaves them out. */
   canvas?: boolean;
-  /** Scores automatic evaluations. Defaults to the main model, never the subagent model; null turns the judge off. */
-  judgeModel?: LanguageModel | null;
   /** Model chosen for history summaries. Subagents started with
    *  `run_subagents` run on it, falling back to the subagent, then chat, model. */
   summaryModel?: LanguageModel;
   summaryReasoning?: ReasoningEffort;
-  /** Subagent switch and model from Models. Unset `enabled` follows
-   *  CODEBERG_SUBAGENTS_USE; unset `model` follows the summary model. */
+  /** Subagent switch and model from Models. Unset `enabled` means on;
+   *  unset `model` follows the summary model. */
   subagents?: {
     enabled?: boolean;
     model?: LanguageModel;

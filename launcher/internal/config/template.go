@@ -61,14 +61,11 @@ func (c *Config) coreSummaryRows() []summaryRow {
 		{"home", c.Home},
 		{"config file", c.ConfigPath},
 		{"--root", orUnset(c.Root)},
-		{KeyAll, strconv.FormatBool(c.All)},
 		{KeyModel, orUnset(c.Model)},
-		{KeySubagentModel, orUnset(c.SubagentModel)},
 		{KeyDaemonURL, c.DaemonURL},
 		{KeyHTTPPort, c.HTTPPort},
 		{KeyWebPort, c.WebPort},
 		{KeyWebUse, strconv.FormatBool(c.WebUse)},
-		{KeyWebSearchUse, strconv.FormatBool(c.WebSearchUse)},
 		{KeyLearningUse, strconv.FormatBool(c.LearningUse)},
 		{KeySearxngURL, orUnset(c.SearxngURL) + searxngManagedNote(c)},
 		{KeyMcpUse, strconv.FormatBool(c.McpUse)},
@@ -90,10 +87,8 @@ func (c *Config) optionalSummaryRows() []summaryRow {
 		show bool
 		row  summaryRow
 	}{
-		{len(c.Repos) > 0, summaryRow{KeyReposSel, strings.Join(c.Repos, ",")}},
 		{c.NoIndex, summaryRow{KeyNoIndex, "true"}},
 		{c.Verbose, summaryRow{KeyVerbose, "true"}},
-		{c.Reasoning != "", summaryRow{KeyReasoning, c.Reasoning}},
 		{c.McpConfig != "", summaryRow{KeyMcpConfig, c.McpConfig}},
 		{c.DbmcpSpec != "", summaryRow{KeyDbmcpSpec, c.DbmcpSpec}},
 		{c.DbmcpBin != "", summaryRow{KeyDbmcpBin, c.DbmcpBin}},
@@ -156,7 +151,7 @@ func orUnset(v string) string {
 // searxngManagedNote annotates the (unset) external SearXNG URL to make clear
 // the launcher manages a local instance when web use is on and none is set.
 func searxngManagedNote(c *Config) string {
-	if c.SearxngURL == "" && c.WebUse && c.WebSearchUse {
+	if c.SearxngURL == "" && c.WebUse {
 		return " (launcher-managed on :" + c.SearxngPort + ")"
 	}
 	return ""

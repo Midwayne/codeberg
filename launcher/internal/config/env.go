@@ -80,9 +80,6 @@ func (c *Config) AgentEnv() map[string]string {
 		KeyLogDir:    filepath.Join(c.Home, "logs"),
 	}
 
-	putIf(e, KeyReasoning, c.Reasoning)
-	putIf(e, KeySubagentModel, c.SubagentModel)
-
 	// Include configured storage outside CODEBERG_HOME in resource accounting.
 	if c.Vector {
 		putIf(e, KeyEmbedModel, c.EmbedModel)
@@ -92,10 +89,9 @@ func (c *Config) AgentEnv() map[string]string {
 	// codeberg-web reads this for its local HTTP listener.
 	putIf(e, KeyWebPort, c.WebPort)
 
-	// Pass the master switch, initial search preference, and optional external
-	// endpoint. The browser server obtains managed endpoints via private control.
+	// Pass the master switch and optional external endpoint. The browser server
+	// obtains managed endpoints via private control.
 	e[KeyWebUse] = strconv.FormatBool(c.WebUse)
-	e[KeyWebSearchUse] = strconv.FormatBool(c.WebSearchUse)
 	e[KeyLearningUse] = strconv.FormatBool(c.LearningUse)
 	putIf(e, KeySearxngURL, c.SearxngURL)
 

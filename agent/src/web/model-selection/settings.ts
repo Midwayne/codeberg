@@ -3,7 +3,6 @@ import { join } from 'node:path';
 
 import { ifMissing, writeJsonAtomic } from '../../core/fs.js';
 import type { CatalogModel, JudgeSettings, ModelSelection, ModelSettings, SubagentSettings } from '../../core/model-types.js';
-import { subagentsEnabled } from '../../core/subagents/config.js';
 import { codebergHome } from '../../core/paths.js';
 import { loadModelCatalog, object, validEffort, type ModelCatalogOptions } from './catalog.js';
 import { loadDecisionCatalog, resolveDecision } from '../../core/decisions/catalog.js';
@@ -66,7 +65,7 @@ export class ModelSettingsStore {
       learning: this.resolve(values?.learning, this.catalog.defaultLearning, models),
       summary: this.resolveOptional(values?.summary, models),
       judge: this.resolveSwitched(values?.judge, models, true),
-      subagents: this.resolveSwitched(values?.subagents, models, subagentsEnabled(this.env)),
+      subagents: this.resolveSwitched(values?.subagents, models, true),
     };
   }
 

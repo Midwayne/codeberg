@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createAgentFromEntry } from './config.js';
+import { createAgent } from './config.js';
 import { assertAgentRuntime } from './runtime.js';
 
 describe('agent runtime compatibility', () => {
@@ -15,7 +15,7 @@ describe('agent runtime compatibility', () => {
     Object.defineProperty(AbortSignal, 'any', { configurable: true, value: undefined });
     try {
       expect(() =>
-        createAgentFromEntry({
+        createAgent({
           modelSpec: 'openai:gpt-4o-mini',
           daemonUrl: 'http://127.0.0.1:48080',
         }),

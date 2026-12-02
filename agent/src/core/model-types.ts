@@ -56,7 +56,7 @@ export interface ModelSelections {
 }
 
 export interface ModelSettings extends ModelSelections {
-  /** Always resolved by the server, falling back to CODEBERG_SUBAGENTS_USE. */
+  /** Always resolved by the server; on until turned off in Models. */
   subagents: SubagentSettings;
   /** Always resolved by the server: on, following the chat model, until changed. */
   judge: JudgeSettings;

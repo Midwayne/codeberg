@@ -64,9 +64,8 @@ model continues to receive text-only extraction prompts.
 
 `CODEBERG_MODEL` is optional when `models.yml` exists. When supplied as the
 provider's actual model name, it chooses the first matching catalog entry;
-otherwise the first available entry is used. `CODEBERG_SUBAGENT_MODEL` supplies the initial learning
-model; `CODEBERG_REASONING` supplies the initial chat effort. A learning model
-without an explicit UI selection initially uses `provider-default` effort.
+otherwise the first available entry is used. Chat and learning start on that
+model with `provider-default` effort until another is chosen in the UI.
 
 Use the **Model settings** button at the top right of browser chat to choose the
 chat model/effort and the background learning model/effort independently. The
@@ -109,6 +108,5 @@ the call and are not recalculated after a catalog edit. Configure separate model
 keys for different pricing tiers; automatic context-tier and modality pricing
 are not inferred.
 
-Without `models.yml`, the browser offers the configured `CODEBERG_MODEL` and
-`CODEBERG_SUBAGENT_MODEL` as fallback choices. To add more choices or set precise
+Without `models.yml`, the browser offers only the configured `CODEBERG_MODEL`. To add more choices or set precise
 context windows and effort lists, create the YAML file above.

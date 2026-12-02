@@ -5,7 +5,6 @@ import { buildProjectHandler, defaultStaticRoot } from './runtime/project.js';
 import { disposeProjectRuntime, installShutdown } from './runtime/shutdown.js';
 import type { OwnedRuntime, ProjectRuntimeOptions } from './runtime/types.js';
 
-import { reasoningFromEnv } from '../core/config.js';
 import { writeModuleLog } from '../core/module-log.js';
 import { codebergHome } from '../core/paths.js';
 import { migrateProjectData, projectEnvironment, type ProjectCatalog } from '../core/projects.js';
@@ -49,11 +48,9 @@ async function main(): Promise<void> {
 
   const providers = defaultProviders();
   const modelSettings = new ModelSettingsStore({
-    defaultChat: { key: entry.modelSpec, effort: reasoningFromEnv() ?? 'provider-default' },
-    defaultLearning: {
-      key: entry.subagentModelSpec ?? entry.modelSpec,
-      effort: 'provider-default',
-    },
+    // Effort and the learning model are chosen in Models; these are only the starting values.
+    defaultChat: { key: entry.modelSpec, effort: 'provider-default' },
+    defaultLearning: { key: entry.modelSpec, effort: 'provider-default' },
     availableProvider: (provider) => Boolean(providers.get(provider)),
   });
 

@@ -14,9 +14,6 @@ func (c *Config) ValidateForRun() error {
 			"Install via Homebrew, or run codeberg from inside a checkout / set it: codeberg config set %s=/path/to/codeberg  (or pass --repo).",
 			KeyDist, KeyRepo, "--root", KeyRepo)
 	}
-	if c.Root != "" && (c.All || len(c.Repos) > 0) {
-		return fmt.Errorf("--root cannot be combined with --all or --repos")
-	}
 	if c.Root != "" {
 		if paths := RootPaths(c.Root); len(paths) == 0 {
 			return fmt.Errorf("--root is empty or invalid")
@@ -31,9 +28,6 @@ func (c *Config) ValidateForRun() error {
 	// The browser shell and setup docs remain available before model setup.
 	if c.Model != "" && !strings.Contains(c.Model, ":") {
 		return fmt.Errorf("%s must be provider:model, got %q", KeyModel, c.Model)
-	}
-	if c.SubagentModel != "" && !strings.Contains(c.SubagentModel, ":") {
-		return fmt.Errorf("%s must be provider:model, got %q", KeySubagentModel, c.SubagentModel)
 	}
 
 	return nil

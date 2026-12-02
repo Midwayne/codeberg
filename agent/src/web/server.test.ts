@@ -6,7 +6,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { reasoningFromEnv } from '../core/config.js';
 import type { DatasetExample } from '../core/learning/datasets.js';
 import { LearningService } from '../core/learning/service.js';
 import { ModelSettingsStore } from './model-selection/settings.js';
@@ -458,7 +457,7 @@ describe('web server', () => {
 
   it('shows only the model name and configured reasoning in both web headers', async () => {
     await start({
-      title: formatWebTitle('openai:gpt-5.6-sol', reasoningFromEnv({ CODEBERG_REASONING: 'high' })),
+      title: formatWebTitle('openai:gpt-5.6-sol', 'high'),
     });
 
     expect(await (await fetch(baseUrl + META_PATH)).json()).toEqual({
@@ -472,7 +471,7 @@ describe('web server', () => {
   });
 
   it('labels an unset reasoning effort as the provider default', () => {
-    expect(formatWebTitle('anthropic:claude-sonnet', reasoningFromEnv({}))).toBe(
+    expect(formatWebTitle('anthropic:claude-sonnet')).toBe(
       'claude-sonnet · reasoning: provider-default',
     );
   });

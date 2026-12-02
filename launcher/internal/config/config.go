@@ -16,44 +16,39 @@ import "codeberg.org/codeberg/launcher/internal/registry"
 // so a value works whether it is set in the config file, the environment, or
 // (via the matching flag) on the command line.
 const (
-	KeyRoots         = "CODEBERG_ROOTS"                 // key\tpath records of every served repo (daemon scope)
-	KeyAll           = "CODEBERG_ALL"                   // "true" => serve every registered repo
-	KeyReposSel      = "CODEBERG_REPOS"                 // comma-separated dirs/keys to serve together
-	KeyNoIndex       = "CODEBERG_NO_INDEX"              // "true" => register nothing, build no vector index
-	KeyVerbose       = "CODEBERG_VERBOSE"               // "true" => detailed startup output instead of a spinner
-	KeyModel         = "CODEBERG_MODEL"                 // LLM provider:model (agent scope)
-	KeySubagentModel = "CODEBERG_SUBAGENT_MODEL"        // background/subagent provider:model (agent scope)
-	KeyLearningUse   = "CODEBERG_LEARNING_USE"          // "false" => disable learning, feedback, and background extraction
-	KeyDaemonURL     = "CODEBERG_DAEMON_URL"            // agent -> daemon (agent scope)
-	KeyHTTPPort      = "CODEBERG_HTTP_PORT"             // daemon listen port (daemon scope)
-	KeyEmbedModel    = "CBERG_MODEL"                    // embedding model path (daemon scope)
-	KeyEmbedding     = "CODEBERG_EMBEDDING_MODEL"       // registry selection (launcher scope)
-	KeyEmbedBackend  = "CBERG_EMBED_BACKEND"            // ONNX or external worker (daemon scope)
-	KeyIndexPath     = "CBERG_INDEX_PATH"               // vector index base path (daemon scope)
-	KeySocket        = "CBERG_SOCKET"                   // cberg-index IPC socket (daemon scope)
-	KeyPollMS        = "CBERG_POLL_MS"                  // watcher poll ms (daemon scope)
-	KeyIndexBin      = "CBERG_INDEX_BIN"                // override cberg-index path (daemon scope)
-	KeyGitPullSec    = "CODEBERG_GIT_PULL_INTERVAL_SEC" // periodic git pull (daemon scope)
-	KeyGitDir        = "CODEBERG_GIT_DIR"               // git dir for pull (daemon scope)
-	KeyReasoning     = "CODEBERG_REASONING"             // reasoning effort (agent scope)
-	KeyVector        = "CODEBERG_VECTOR"                // "false" => chunk-only mode
-	KeyHome          = "CODEBERG_HOME"                  // launcher managed dir
-	KeyLogDir        = "CODEBERG_LOG_DIR"               // daemon/indexer log directory
-	KeyRepo          = "CODEBERG_REPO"                  // source checkout to build/run
-	KeyDist          = "CODEBERG_DIST"                  // prebuilt artifact dir (installs)
-	KeyWebPort       = "CODEBERG_WEB_PORT"              // web UI listen port (agent scope)
-	KeyWebUse        = "CODEBERG_WEB_USE"               // "false" => disable agent web tools (agent scope)
-	KeyWebSearchUse  = "CODEBERG_WEB_SEARCH_USE"        // opt into web search (default off)
-	KeySearxngURL    = "CODEBERG_SEARXNG_URL"           // external SearXNG for web_search (agent scope)
-	KeySearxngPort   = "CODEBERG_SEARXNG_PORT"          // preferred port for the managed SearXNG
-	KeyMcpUse        = "CODEBERG_MCP_USE"               // "false" => disable MCP tools (agent scope)
-	KeyMcpConfig     = "CODEBERG_MCP_CONFIG"            // extra mcp.json path(s), comma-separated (agent scope)
-	KeyDbmcpUse      = "CODEBERG_DBMCP_USE"             // "true" => built-in multi-db MCP (agent scope)
-	KeyDbmcpSpec     = "CODEBERG_DBMCP_SPEC"            // spec.yml path; default <home>/spec.yml (agent scope)
-	KeyDbmcpBin      = "CODEBERG_DBMCP_BIN"             // dbmcp binary override (agent scope)
-	KeyScriptUse     = "CODEBERG_SCRIPT_USE"            // "true" => run_script tool (agent scope)
-	KeyScriptPython  = "CODEBERG_SCRIPT_PYTHON"         // run_script interpreter override (agent scope)
-	KeyScriptMcp     = "CODEBERG_SCRIPT_MCP"            // MCP servers run_script may call freely (agent scope)
+	KeyRoots        = "CODEBERG_ROOTS"                 // key\tpath records of every served repo (daemon scope)
+	KeyNoIndex      = "CODEBERG_NO_INDEX"              // "true" => register nothing, build no vector index
+	KeyVerbose      = "CODEBERG_VERBOSE"               // "true" => detailed startup output instead of a spinner
+	KeyModel        = "CODEBERG_MODEL"                 // LLM provider:model (agent scope)
+	KeyLearningUse  = "CODEBERG_LEARNING_USE"          // "false" => disable learning, feedback, and background extraction
+	KeyDaemonURL    = "CODEBERG_DAEMON_URL"            // agent -> daemon (agent scope)
+	KeyHTTPPort     = "CODEBERG_HTTP_PORT"             // daemon listen port (daemon scope)
+	KeyEmbedModel   = "CBERG_MODEL"                    // embedding model path (daemon scope)
+	KeyEmbedding    = "CODEBERG_EMBEDDING_MODEL"       // registry selection (launcher scope)
+	KeyEmbedBackend = "CBERG_EMBED_BACKEND"            // ONNX or external worker (daemon scope)
+	KeyIndexPath    = "CBERG_INDEX_PATH"               // vector index base path (daemon scope)
+	KeySocket       = "CBERG_SOCKET"                   // cberg-index IPC socket (daemon scope)
+	KeyPollMS       = "CBERG_POLL_MS"                  // watcher poll ms (daemon scope)
+	KeyIndexBin     = "CBERG_INDEX_BIN"                // override cberg-index path (daemon scope)
+	KeyGitPullSec   = "CODEBERG_GIT_PULL_INTERVAL_SEC" // periodic git pull (daemon scope)
+	KeyGitDir       = "CODEBERG_GIT_DIR"               // git dir for pull (daemon scope)
+	KeyVector       = "CODEBERG_VECTOR"                // "false" => chunk-only mode
+	KeyHome         = "CODEBERG_HOME"                  // launcher managed dir
+	KeyLogDir       = "CODEBERG_LOG_DIR"               // daemon/indexer log directory
+	KeyRepo         = "CODEBERG_REPO"                  // source checkout to build/run
+	KeyDist         = "CODEBERG_DIST"                  // prebuilt artifact dir (installs)
+	KeyWebPort      = "CODEBERG_WEB_PORT"              // web UI listen port (agent scope)
+	KeyWebUse       = "CODEBERG_WEB_USE"               // "false" => disable agent web tools (agent scope)
+	KeySearxngURL   = "CODEBERG_SEARXNG_URL"           // external SearXNG for web_search (agent scope)
+	KeySearxngPort  = "CODEBERG_SEARXNG_PORT"          // preferred port for the managed SearXNG
+	KeyMcpUse       = "CODEBERG_MCP_USE"               // "false" => disable MCP tools (agent scope)
+	KeyMcpConfig    = "CODEBERG_MCP_CONFIG"            // extra mcp.json path(s), comma-separated (agent scope)
+	KeyDbmcpUse     = "CODEBERG_DBMCP_USE"             // "true" => built-in multi-db MCP (agent scope)
+	KeyDbmcpSpec    = "CODEBERG_DBMCP_SPEC"            // spec.yml path; default <home>/spec.yml (agent scope)
+	KeyDbmcpBin     = "CODEBERG_DBMCP_BIN"             // dbmcp binary override (agent scope)
+	KeyScriptUse    = "CODEBERG_SCRIPT_USE"            // "true" => run_script tool (agent scope)
+	KeyScriptPython = "CODEBERG_SCRIPT_PYTHON"         // run_script interpreter override (agent scope)
+	KeyScriptMcp    = "CODEBERG_SCRIPT_MCP"            // MCP servers run_script may call freely (agent scope)
 )
 
 // DefaultSearxngPort is the preferred listen port for the launcher-managed
@@ -98,22 +93,18 @@ type Overrides struct {
 	Home       string
 	ConfigFile string // explicit config path; "" => <home>/config
 
-	Root          string
-	Repos         string // comma-separated dirs/keys to serve together (--repos)
-	Model         string
-	SubagentModel string
-	DaemonURL     string
-	HTTPPort      string
-	EmbedModel    string
-	Embedding     string
-	IndexPath     string
-	Socket        string
-	Reasoning     string
-	Vector        *bool
-	All           *bool // serve every registered repo instead of one root
-	NoIndex       *bool // one-off run: register nothing, build no vector index
-	Verbose       *bool // detailed startup output (--verbose)
-	WebPort       string
+	Root       string
+	Model      string
+	DaemonURL  string
+	HTTPPort   string
+	EmbedModel string
+	Embedding  string
+	IndexPath  string
+	Socket     string
+	Vector     *bool
+	NoIndex    *bool // one-off run: build no vector index
+	Verbose    *bool // detailed startup output (--verbose)
+	WebPort    string
 }
 
 // Config is the fully-resolved configuration.
@@ -122,41 +113,36 @@ type Config struct {
 	Dist string // prebuilt artifact dir ("" when building from source)
 	Home string
 
-	Root          string
-	All           bool             // serve every registered repo (--all)
-	Repos         []string         // explicit dirs/keys to serve together (--repos)
-	NoIndex       bool             // one-off run: register nothing, build no vector index
-	Verbose       bool             // detailed startup output instead of a spinner
-	Roots         []registry.Entry // the repos this run serves; filled by cmdRun
-	Model         string
-	SubagentModel string
-	DaemonURL     string
-	HTTPPort      string
-	EmbedModel    string
-	Embedding     string // registry model id, empty for a custom ONNX path
-	EmbedBackend  string
-	IndexPath     string
-	Socket        string
-	PollMS        string
-	IndexBin      string
-	GitPullSec    string
-	GitDir        string
-	Reasoning     string
-	Vector        bool
-	WebPort       string // codeberg-web listen port
-	WebUse        bool   // agent web tools (web_search + fetch_url) enabled
-	WebSearchUse  bool   // default search preference before a browser setting is saved
-	LearningUse   bool   // learning storage, retrieval tools, and feedback enabled
-	SearxngURL    string // external SearXNG instance; "" => launcher manages one
-	SearxngPort   string // preferred port for the managed SearXNG
-	McpUse        bool   // agent MCP tools from mcp.json enabled
-	McpConfig     string // extra mcp.json path(s), comma-separated
-	DbmcpUse      bool   // built-in multi-db MCP server enabled
-	DbmcpSpec     string // explicit spec path; "" => <home>/spec.yml then spec.yaml
-	DbmcpBin      string // explicit dbmcp binary; "" => <root>/build/dbmcp
-	ScriptUse     bool   // agent run_script tool enabled
-	ScriptPython  string // run_script interpreter; "" => the agent's default
-	ScriptMcp     string // comma-separated MCP servers scripts may call without a read-only mark
+	Root         string
+	NoIndex      bool             // one-off run: build no vector index
+	Verbose      bool             // detailed startup output instead of a spinner
+	Roots        []registry.Entry // the --root directories this run serves; filled by cmdRun
+	Model        string
+	DaemonURL    string
+	HTTPPort     string
+	EmbedModel   string
+	Embedding    string // registry model id, empty for a custom ONNX path
+	EmbedBackend string
+	IndexPath    string
+	Socket       string
+	PollMS       string
+	IndexBin     string
+	GitPullSec   string
+	GitDir       string
+	Vector       bool
+	WebPort      string // codeberg-web listen port
+	WebUse       bool   // agent web tools (web_search + fetch_url) enabled
+	LearningUse  bool   // learning storage, retrieval tools, and feedback enabled
+	SearxngURL   string // external SearXNG instance; "" => launcher manages one
+	SearxngPort  string // preferred port for the managed SearXNG
+	McpUse       bool   // agent MCP tools from mcp.json enabled
+	McpConfig    string // extra mcp.json path(s), comma-separated
+	DbmcpUse     bool   // built-in multi-db MCP server enabled
+	DbmcpSpec    string // explicit spec path; "" => <home>/spec.yml then spec.yaml
+	DbmcpBin     string // explicit dbmcp binary; "" => <root>/build/dbmcp
+	ScriptUse    bool   // agent run_script tool enabled
+	ScriptPython string // run_script interpreter; "" => the agent's default
+	ScriptMcp    string // comma-separated MCP servers scripts may call without a read-only mark
 
 	Passthrough map[string]string
 	ConfigPath  string // the file we read (whether or not it existed)

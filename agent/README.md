@@ -51,15 +51,10 @@ or from a checkout.
 | `CODEBERG_MODEL` | all | `provider:model`, overrides the positional argument |
 | `CODEBERG_DAEMON_URL` | all | daemon endpoint (default `http://127.0.0.1:48080`) |
 | `CODEBERG_HOME` | web, MCP | state root for sessions and `~/.codeberg/mcp.json` (default `~/.codeberg`) |
-| `CODEBERG_REASONING` | all | reasoning effort: `provider-default`, `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` (Responses-compatible models only); anything else is ignored |
 | `CODEBERG_CONTEXT_WINDOW` | all | override the model's inferred context window (tokens) when it cannot be inferred |
 | `CODEBERG_CONTEXT_BUDGET` | all | tokens the history (50%) and in-loop pruning (60%) budgets are computed from, capped by the window (default 200,000 — keeps requests under the long-context price tier of 1M-window models; the web UI's background learning input is bounded by the same ceiling) |
 | `CODEBERG_TOOL_BATCH` | all | register the `batch` tool (up to 8 independent calls in one tool call). Default off for `anthropic`, `openai`, and `google`, which call tools in parallel natively; on for a custom provider, which may return one tool call per response |
-| `CODEBERG_SUBAGENT_MODEL` | library | `provider:model` for background work: learning extraction and history-compaction summaries (default: `CODEBERG_MODEL`). A cheaper model here cuts compaction cost. In the web UI, choose the summarizer under **Models → Summaries** instead (default: the chat model) |
-| `CODEBERG_JUDGE_MODEL` | library | `provider:model` that scores automatic evaluations (default: `CODEBERG_MODEL`, never `CODEBERG_SUBAGENT_MODEL`). In the web UI, choose **Models → Evaluation judge** |
-| `CODEBERG_JUDGE_USE` | library | `false` scores automatic evaluations with model-free checks only (default on). In the web UI, use the **Models → Evaluation judge** switch |
 | `CODEBERG_WEB_USE` | all | master switch for `fetch_url`/`web_search` (default on; `0`/`false`/`off`/`no` disables) |
-| `CODEBERG_WEB_SEARCH_USE` | all | search opt-in (default off); browser Settings → Tools saves its own global preference |
 | `CODEBERG_SEARXNG_URL` | all | SearXNG endpoint backing `web_search` |
 | `CODEBERG_WEB_ALLOW_PRIVATE` | all | allow `fetch_url` to hit loopback/private hosts (default off) |
 | `CODEBERG_WEB_MAX_BYTES` | all | `fetch_url` raw-body cap (default 1.5 MB) |
@@ -78,8 +73,8 @@ or from a checkout.
 
 
 The browser UI records durable attempts and editable graded feedback under
-`<CODEBERG_HOME>/learning`. `CODEBERG_SUBAGENT_MODEL=provider:model` selects the
-background knowledge extractor and defaults to `CODEBERG_MODEL`. Set
+`<CODEBERG_HOME>/learning`. Choose the background knowledge model under
+**Models → Learning**; it starts as the chat model. Set
 `CODEBERG_LEARNING_USE=false` to disable collection, feedback, learning tools
 and background extraction without deleting existing data. Download approved
 datasets as JSONL from **Training → Download training data** in the browser
@@ -438,8 +433,8 @@ still warming (`NOT_READY` only); other errors (network, 500) propagate.
 ## Web access
 
 For advanced analysis the agent can reach the public web with two tools. Direct
-URL fetching is on by default; search is off until enabled in **Settings → Tools**
-or with `CODEBERG_WEB_SEARCH_USE=true`. Disable all web access with `CODEBERG_WEB_USE=false`:
+URL fetching is on by default; search is off until enabled in **Settings → Tools**.
+Disable all web access with `CODEBERG_WEB_USE=false`:
 
 | Tool | Backend | Needs |
 |------|---------|-------|
@@ -457,11 +452,11 @@ results. It is registered **only** when search is enabled and a SearXNG endpoint
 - Via the `codeberg` launcher, a local SearXNG is installed and managed for you
   (a Python venv under `~/.codeberg/searxng`), started on demand and stopped
   when disabled or when Codeberg exits. Setup can be cancelled with the same switch.
-- Standalone, point at any instance with `CODEBERG_SEARXNG_URL=http://host:port`
-  and `CODEBERG_WEB_SEARCH_USE=true` (its `search.formats` must include `json`).
+- To use your own instance, set `CODEBERG_SEARXNG_URL=http://host:port` and
+  turn search on in **Settings → Tools** (its `search.formats` must include `json`).
 
 The browser switch is global, persists in `<CODEBERG_HOME>/tool-settings.json`,
-and overrides the initial `CODEBERG_WEB_SEARCH_USE` preference. No project or
+and starts off. No project or
 model is required to change it. New turns pick up changes; running turns retain
 their original tool list. Externally managed services are never stopped by Codeberg.
 

@@ -94,8 +94,9 @@ it.each(['{broken', 'null', '[]', '{"webSearch":"true"}'])(
 it.each([null, [], {}, { status: 'unknown' }, { status: 'ready', url: {} },
   { status: 'ready', url: 'https://unexpected.example.com' }, { status: 'error', message: {} }].map((body) => ({ body })))(
   'reports malformed managed-service data without exposing search: $body', async ({ body }) => {
+    await writeFile(join(home, 'tool-settings.json'), JSON.stringify({ webSearch: true }));
     const store = new ToolSettingsStore({ home, env: {
-      CODEBERG_WEB_SEARCH_USE: 'true', CODEBERG_SEARCH_CONTROL_URL: 'http://127.0.0.1:40000',
+      CODEBERG_SEARCH_CONTROL_URL: 'http://127.0.0.1:40000',
     }, fetch: async () => Response.json(body) });
 
     expect(await store.current()).toMatchObject({ webSearch: true, status: 'error' });
@@ -188,7 +189,8 @@ it('returns browser preferences before the UI deadline when search control stall
 
     return nativeTimeout(10);
   });
-  const store = new ToolSettingsStore({ home, env: { CODEBERG_BROWSER_USE: 'true', CODEBERG_SEARCH_CONTROL_URL: 'http://stalled' },
+  await writeFile(join(home, 'tool-settings.json'), JSON.stringify({ webSearch: false, browserUse: true }));
+  const store = new ToolSettingsStore({ home, env: { CODEBERG_SEARCH_CONTROL_URL: 'http://stalled' },
     fetch: async (_input, init) => new Promise((_resolve, reject) => {
       const signal = init!.signal!;
       if (signal.aborted) reject(signal.reason);
@@ -200,4 +202,13 @@ it('returns browser preferences before the UI deadline when search control stall
   } finally {
     timeout.mockRestore();
   }
+});
+
+it('starts every tool switch off until it is turned on in Settings, whatever the environment says', async () => {
+  const store = new ToolSettingsStore({ home, env: {
+    CODEBERG_WEB_SEARCH_USE: 'true', CODEBERG_BROWSER_USE: 'true', CODEBERG_BROWSER_VISION: 'true',
+    CODEBERG_SEARXNG_URL: 'https://search.example.com',
+  } });
+
+  expect(await store.current()).toMatchObject({ webSearch: false, browserUse: false, browserVision: false });
 });

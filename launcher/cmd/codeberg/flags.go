@@ -10,7 +10,7 @@ import (
 // switches holds the boolean flags until parsing finishes, since only the
 // ones that were given become overrides.
 type switches struct {
-	noVector, vector, all, noIndex, verbose *bool
+	noVector, vector, noIndex, verbose *bool
 }
 
 // parseShared parses args into overrides, wiring the --vector/--no-vector pair.
@@ -36,16 +36,13 @@ func parseShared(name string, args []string) (*config.Overrides, error) {
 
 func addValueFlags(fs *flag.FlagSet, o *config.Overrides) {
 	fs.StringVar(&o.Root, "root", "", "optional startup project directory to index")
-	fs.StringVar(&o.Repos, "repos", "", "comma-separated dirs or repo keys to serve together (CODEBERG_REPOS)")
 	fs.StringVar(&o.Model, "model", "", "LLM as provider:model (CODEBERG_MODEL)")
-	fs.StringVar(&o.SubagentModel, "subagent-model", "", "background/subagent LLM as provider:model")
 	fs.StringVar(&o.DaemonURL, "daemon-url", "", "daemon URL the agent queries")
 	fs.StringVar(&o.HTTPPort, "port", "", "daemon HTTP port (default 48080)")
 	fs.StringVar(&o.EmbedModel, "embed-model", "", "embedding model .onnx path")
 	fs.StringVar(&o.Embedding, "embedding", "", "embedding model ID (choose interactively on first run)")
 	fs.StringVar(&o.IndexPath, "index-path", "", "vector index base path")
 	fs.StringVar(&o.Socket, "socket", "", "cberg-index IPC socket path")
-	fs.StringVar(&o.Reasoning, "reasoning", "", "reasoning effort (low|medium|high|…)")
 	fs.StringVar(&o.Repo, "repo", "", "source checkout to build/run")
 	fs.StringVar(&o.Dist, "dist", "", "prebuilt artifact dir to run (CODEBERG_DIST)")
 	fs.StringVar(&o.Home, "home", "", "managed home dir (default ~/.codeberg)")
@@ -57,8 +54,7 @@ func addSwitches(fs *flag.FlagSet) switches {
 	return switches{
 		noVector: fs.Bool("no-vector", false, "skip embedding model and semantic search tools"),
 		vector:   fs.Bool("vector", false, "force vector search on"),
-		all:      fs.Bool("all", false, "search across every previously indexed repo (see `codeberg repos`)"),
-		noIndex:  fs.Bool("no-index", false, "one-off run: register nothing, build no vector index (search off)"),
+		noIndex:  fs.Bool("no-index", false, "one-off run: build no vector index (search off)"),
 		verbose:  fs.Bool("verbose", false, "show component checks and daemon/indexer logs during startup (CODEBERG_VERBOSE)"),
 	}
 }
@@ -72,9 +68,6 @@ func applySwitches(o *config.Overrides, sw switches) {
 	}
 	if *sw.vector {
 		o.Vector = new(true)
-	}
-	if *sw.all {
-		o.All = new(true)
 	}
 	if *sw.noIndex {
 		o.NoIndex = new(true)

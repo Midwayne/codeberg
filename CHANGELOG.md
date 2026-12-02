@@ -32,6 +32,7 @@ are in the git history.
 ### Changed
 
 - Learning that failed during a model or network outage is retried later instead of being dropped.
+- `codeberg build` no longer installs web search; it installs the first time you turn web search on in **Settings → Tools**.
 - An unreadable learning settings file pauses learning and says so, instead of turning switches back on.
 - Adding a project indexes its files several times faster on multi-core machines.
 - Symbol, graph, and text search work while a new project is still embedding, instead of after; semantic results fill in as embedding continues.
@@ -68,6 +69,10 @@ are in the git history.
 ### Removed
 
 - The `codeberg-ask` and `codeberg-search` terminal commands and `codeberg learning`; use the browser app, and download training data from **Training**.
+- `codeberg --all`, `codeberg --repos`, and `codeberg repos`; add a project directory that holds several repositories, or use `--root a,b`.
+- The `--reasoning` and `--subagent-model` options and their environment settings; choose models and effort in **Models**.
+- Environment settings that only set the starting value of switches in Settings for web search, Browser Use, screenshots, canvas, and subagents. Web search, Browser Use, and the canvas start off; subagents start on.
+- Environment settings for the evaluation judge; choose it under **Models → Evaluation judge**.
 - The Dark, Light, Kanagawa, Tokyo Night, Catppuccin Mocha, Dracula, Nord, and Gruvbox themes. Light switches to Porcelain and the others to Graphite.
 - Local chat models: the Ollama and llama.cpp providers, including for Browser Use. Local embedding models are unaffected.
 - The shorter system prompt for models with a context window of 16,384 tokens or less.

@@ -9,7 +9,6 @@ describe('parseEntryArgs', () => {
 
     expect(entry).toEqual({
       modelSpec: 'openai:gpt-4o-mini',
-      subagentModelSpec: 'openai:gpt-4o-mini',
       daemonUrl: DEFAULT_DAEMON_URL,
     });
   });
@@ -21,17 +20,7 @@ describe('parseEntryArgs', () => {
     });
 
     expect(entry?.modelSpec).toBe('openai:gpt-4o');
-    expect(entry?.subagentModelSpec).toBe('openai:gpt-4o');
     expect(entry?.daemonUrl).toBe('http://localhost:9000');
-  });
-
-  it('supports an independent subagent model', () => {
-    const entry = parseEntryArgs(['node', 'cli'], {
-      CODEBERG_MODEL: 'openai:gpt-4o',
-      CODEBERG_SUBAGENT_MODEL: 'anthropic:claude-haiku',
-    });
-
-    expect(entry?.subagentModelSpec).toBe('anthropic:claude-haiku');
   });
 
   it('returns null without model spec', () => {

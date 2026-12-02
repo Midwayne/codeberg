@@ -2,6 +2,10 @@
 
 Status: accepted
 
+Later: the launcher's `--all`/`--repos` registry selection was removed. Several
+roots now come from a multi-repository browser project or `--root a,b`; the
+engine design below is unchanged.
+
 ## Context
 
 `cberg-index` served exactly one directory: a static `cberg_indexer` singleton

@@ -3,13 +3,10 @@ import type { LanguageModel } from 'ai';
 import { Agent, type AgentOptions } from './agent.js';
 import { DaemonClient } from './client.js';
 import { ContextStore, defaultContextRoot } from './context/store.js';
-import type { EntryConfig } from './entry.js';
 import type { LearningService } from './learning/service.js';
 import { currentProjectEnvironment } from './projects.js';
 import { assertAgentRuntime } from './runtime.js';
-import { envToggle } from './env-flag.js';
-import { writeModuleLog } from './module-log.js';
-import { REASONING_EFFORTS, type ReasoningEffort } from './types.js';
+import type { ReasoningEffort } from './types.js';
 import { agentProfiles } from './model-profiles.js';
 import type { ModelInput } from './model-types.js';
 import type { DecisionModel, DecisionUsageSink } from './decisions/types.js';
@@ -27,7 +24,7 @@ interface AgentConfig {
   subagentModelSpec?: string;
   /** Dedicated history summarizer; unset summarizes on the subagent or chat model. */
   summary?: SummaryConfig;
-  /** Subagent switch and model; unset follows CODEBERG_SUBAGENTS_USE and the summary model. */
+  /** Subagent switch and model; unset means on, following the summary model. */
   subagents?: SubagentConfig;
   daemonUrl: string;
   reasoning?: ReasoningEffort;
@@ -37,17 +34,6 @@ interface AgentConfig {
   learning?: LearningService | false;
   /** True offers the canvas tools for a message sent with Diagram on; unset or false leaves them out. */
   canvas?: boolean;
-}
-
-/** Read CODEBERG_REASONING, including Responses-compatible max. */
-export function reasoningFromEnv(
-  env: NodeJS.ProcessEnv = process.env,
-): ReasoningEffort | undefined {
-  const value = env.CODEBERG_REASONING;
-
-  return value && (REASONING_EFFORTS as readonly string[]).includes(value)
-    ? (value as ReasoningEffort)
-    : undefined;
 }
 
 export function createAgent(config: AgentConfig): Agent {
@@ -79,8 +65,6 @@ export function createAgent(config: AgentConfig): Agent {
     env,
     context: ContextStore.open(defaultContextRoot(env)),
     subagentModel,
-    // Only an agent that runs its own learning (terminal) evaluates with this judge.
-    judgeModel: learningEnabled && config.learning === undefined ? judgeModel(env, (spec) => registry.resolve(spec)) : undefined,
     canvas: config.canvas,
     learning: learningEnabled ? config.learning : false,
     daemon: new DaemonClient(
@@ -100,37 +84,10 @@ export function createAgent(config: AgentConfig): Agent {
   });
 }
 
-/**
- * CODEBERG_JUDGE_USE=false turns the judge off; CODEBERG_JUDGE_MODEL picks it;
- * unset follows the chat model. A judge that cannot be resolved (a typo, or a
- * provider without its key) turns judging off instead of failing the agent.
- */
-export function judgeModel(env: NodeJS.ProcessEnv, resolve: (spec: string) => LanguageModel): LanguageModel | null | undefined {
-  if (envToggle(env.CODEBERG_JUDGE_USE) === false) return null;
-  if (!env.CODEBERG_JUDGE_MODEL) return undefined;
-
-  try {
-    return resolve(env.CODEBERG_JUDGE_MODEL);
-  } catch (error) {
-    writeModuleLog('agent', 'judge_model_unavailable', { model: env.CODEBERG_JUDGE_MODEL, error: String(error) });
-
-    return null;
-  }
-}
-
 export function learningEnabledFromEnv(env: NodeJS.ProcessEnv = process.env): boolean {
   return !['false', '0', 'off', 'no'].includes(
     (env.CODEBERG_LEARNING_USE ?? '').trim().toLowerCase(),
   );
-}
-
-export function createAgentFromEntry(entry: EntryConfig): Agent {
-  return createAgent({
-    modelSpec: entry.modelSpec,
-    subagentModelSpec: entry.subagentModelSpec,
-    daemonUrl: entry.daemonUrl,
-    reasoning: reasoningFromEnv(),
-  });
 }
 
 function subagentOptions(

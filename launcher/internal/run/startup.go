@@ -17,7 +17,7 @@ func announceStartup(term *console.Terminal, c *config.Config, logPath string) (
 	}
 
 	switch {
-	case c.All || len(c.Repos) > 0 || len(c.Roots) > 1:
+	case len(c.Roots) > 1:
 		fmt.Fprintf(term, "› starting daemon — indexing %d repo(s): %s\n", len(c.Roots), strings.Join(rootKeys(c), ", "))
 	case len(c.Roots) == 1:
 		fmt.Fprintf(term, "› starting daemon — indexing %s\n", c.Roots[0].Root)

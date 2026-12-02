@@ -73,8 +73,8 @@ it('offers workers background tools but never sleep, memory writes, or more suba
   }
 });
 
-it('offers no run_subagents tool when CODEBERG_SUBAGENTS_USE is off', async () => {
-  const { agent, chat } = await agentWith({ CODEBERG_SUBAGENTS_USE: 'false' });
+it('offers no run_subagents tool when subagents are off in Models', async () => {
+  const { agent, chat } = await agentWith({}, { subagents: { enabled: false } });
 
   try {
     await agent.ask('Check all services').catch(() => undefined);

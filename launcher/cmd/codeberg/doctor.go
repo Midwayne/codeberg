@@ -65,15 +65,13 @@ func reportWebSearch(c *config.Config) {
 	switch {
 	case !c.WebUse:
 		fmt.Println("  • disabled (CODEBERG_WEB_USE=false) — fetch_url also off")
-	case !c.WebSearchUse:
-		fmt.Println("  • off by default — enable in Settings → Tools (saved browser preference takes precedence)")
 	case c.SearxngURL != "":
 		fmt.Printf("  ✓ external SearXNG: %s\n", c.SearxngURL)
 	case searxng.Installed(c.Home):
 		fmt.Printf("  ✓ managed SearXNG installed (%s) — runs on :%s with codeberg\n",
 			filepath.Join(c.Home, "searxng"), c.SearxngPort)
 	case searxng.Available():
-		fmt.Println("  ✘ not installed yet — `codeberg build` (or the next run) installs it")
+		fmt.Println("  • not installed yet — turning on web search in Settings → Tools installs it")
 	default:
 		fmt.Println("  ✘ python3 not found — install it to enable web_search (fetch_url still works)")
 	}

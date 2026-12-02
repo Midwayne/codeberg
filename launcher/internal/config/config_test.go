@@ -67,55 +67,6 @@ func TestResolveRootFallsBackToRepoWhenDistIncomplete(t *testing.T) {
 	}
 }
 
-func TestAllResolution(t *testing.T) {
-	home := t.TempDir()
-
-	// Default off.
-	c, err := Load(Overrides{Home: home, ConfigFile: filepath.Join(home, "config")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if c.All {
-		t.Fatal("All should default to false")
-	}
-
-	// Env turns it on; the CLI flag wins over env.
-	t.Setenv(KeyAll, "true")
-	c, err = Load(Overrides{Home: home, ConfigFile: filepath.Join(home, "config")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !c.All {
-		t.Fatal("CODEBERG_ALL=true should enable All")
-	}
-	off := false
-	c, err = Load(Overrides{Home: home, ConfigFile: filepath.Join(home, "config"), All: &off})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if c.All {
-		t.Fatal("CLI --all=false should beat env")
-	}
-}
-
-func TestSubagentModelResolutionAndPropagation(t *testing.T) {
-	home := t.TempDir()
-	c, err := Load(Overrides{
-		Home:          home,
-		ConfigFile:    filepath.Join(home, "config"),
-		SubagentModel: "openai:gpt-4o-mini",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := c.AgentEnv()[KeySubagentModel]; got != "openai:gpt-4o-mini" {
-		t.Fatalf("subagent model env = %q", got)
-	}
-	if got, ok := c.Get(KeySubagentModel); !ok || got != "openai:gpt-4o-mini" {
-		t.Fatalf("Get(%s) = %q, %v", KeySubagentModel, got, ok)
-	}
-}
-
 func TestLearningToggle(t *testing.T) {
 	home := t.TempDir()
 	c, err := Load(Overrides{Home: home})
@@ -144,17 +95,15 @@ func TestDaemonEnvRoots(t *testing.T) {
 		HTTPPort: "48080",
 		Socket:   "/tmp/s.sock",
 		Roots:    []registry.Entry{{Key: "alpha", Root: "/one"}, {Key: "beta", Root: "/two"}},
-		All:      true,
 	}
 	e := c.DaemonEnv()
 	if got, want := e[KeyRoots], "alpha\t/one\nbeta\t/two"; got != want {
 		t.Fatalf("roots env: got %q want %q", got, want)
 	}
 	if _, ok := e["CODEBERG_ROOT"]; ok {
-		t.Fatal("--all must not pin a single CODEBERG_ROOT")
+		t.Fatal("several roots must not pin a single CODEBERG_ROOT")
 	}
 
-	c.All = false
 	c.Roots = c.Roots[:1]
 	e = c.DaemonEnv()
 	if _, ok := e["CODEBERG_ROOT"]; ok {
@@ -228,67 +177,6 @@ func TestVerboseResolvesFromFlagThenSettings(t *testing.T) {
 	}
 }
 
-func TestReposSelectionParsing(t *testing.T) {
-	home := t.TempDir()
-	c, err := Load(Overrides{Home: home, ConfigFile: filepath.Join(home, "config"), Repos: " a , b ,,c "})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(c.Repos) != 3 || c.Repos[0] != "a" || c.Repos[2] != "c" {
-		t.Fatalf("repos parse: %+v", c.Repos)
-	}
-
-	// --repos mode must not pin a single CODEBERG_ROOT in the daemon env.
-	c.Roots = []registry.Entry{{Key: "a", Root: "/a"}, {Key: "c", Root: "/c"}}
-	c.Root = "/from-config-file"
-	c.HTTPPort, c.Socket = "48080", "/tmp/s.sock"
-	e := c.DaemonEnv()
-	if _, ok := e["CODEBERG_ROOT"]; ok {
-		t.Fatal("--repos must not send CODEBERG_ROOT")
-	}
-	if e[KeyRoots] != "a\t/a\nc\t/c" {
-		t.Fatalf("roots records: %q", e[KeyRoots])
-	}
-}
-
-func TestValidateForRunAllowsAllOrReposWithoutRoot(t *testing.T) {
-	cases := map[string]Config{
-		"--all":   {All: true},
-		"--repos": {Repos: []string{"a"}},
-	}
-
-	for flag, c := range cases {
-		t.Run(flag, func(t *testing.T) {
-			dist := t.TempDir()
-			writeArtifacts(t, dist)
-
-			c.Dist, c.Model = dist, "anthropic:claude"
-			if err := c.ValidateForRun(); err != nil {
-				t.Fatalf("%s must not require a root: %v", flag, err)
-			}
-		})
-	}
-}
-
-func TestValidateForRunRejectsRootWithAllOrRepos(t *testing.T) {
-	cases := map[string]Config{
-		"--all":   {All: true},
-		"--repos": {Repos: []string{"a"}},
-	}
-
-	for flag, c := range cases {
-		t.Run(flag, func(t *testing.T) {
-			dist := t.TempDir()
-			writeArtifacts(t, dist)
-
-			c.Dist, c.Model, c.Root = dist, "anthropic:claude", t.TempDir()
-			if err := c.ValidateForRun(); err == nil {
-				t.Fatalf("--root + %s must be rejected", flag)
-			}
-		})
-	}
-}
-
 func TestValidateForRunRejectsEmptyRootList(t *testing.T) {
 	dist := t.TempDir()
 	writeArtifacts(t, dist)
@@ -325,7 +213,6 @@ func TestInitFileWritesEmbeddedExample(t *testing.T) {
 	for _, want := range []string{
 		"CODEBERG_MODEL=",
 		"config.example",
-		"docs/multi-repo.md",
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("init template missing %q", want)
@@ -370,7 +257,7 @@ func TestEmbeddingSelectionIsolatesExistingIndex(t *testing.T) {
 }
 
 func TestLaunchWithoutRootOrRepoEnvironment(t *testing.T) {
-	for _, key := range []string{"CODEBERG_ROOT", KeyRepo, KeyAll, KeyReposSel, KeyDist} {
+	for _, key := range []string{"CODEBERG_ROOT", KeyRepo, KeyDist} {
 		t.Setenv(key, "")
 	}
 

@@ -221,10 +221,8 @@ Library helpers (for daemons and CLI tools):
 time and indexes the target tree. Symbolic links **inside** the tree are
 followed — symlinked directories are walked and watched like normal directories.
 
-**Multiple repos:** the launcher remembers every root you index and can search
-across all (or a chosen subset) of them combined —
-`codeberg <dir>` to index one, then `codeberg --all` or
-`codeberg --repos a,b`. See [docs/multi-repo.md](../docs/multi-repo.md) for the
+**Multiple repos:** add a project directory that holds several repositories, or
+run `codeberg --root a,b` to search several directories combined. See [docs/multi-repo.md](../docs/multi-repo.md) for the
 full picture and [launcher/README.md](../launcher/README.md#multi-repo-search)
 for the CLI-level walkthrough.
 

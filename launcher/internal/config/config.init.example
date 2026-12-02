@@ -5,14 +5,11 @@
 
 # --- project and model ----------------------------------------------------
 # Add and select projects in the browser. No repository setting is needed.
-# Optional terminal selection: codeberg /path/to/repo or codeberg --all.
-# See docs/multi-repo.md for the terminal registry.
+# Optional terminal selection: codeberg /path/to/repo or --root /a,/b.
 
 # LLM as provider:model (anthropic, openai, google).
 CODEBERG_MODEL=anthropic:claude-haiku-4-5
 
-# Optional model for background knowledge extraction; defaults to CODEBERG_MODEL.
-# CODEBERG_SUBAGENT_MODEL=anthropic:claude-haiku-4-5
 # CODEBERG_LEARNING_USE=true   # false disables feedback and background learning
 
 # API key matching CODEBERG_MODEL.
@@ -31,9 +28,7 @@ CODEBERG_MODEL=anthropic:claude-haiku-4-5
 # CODEBERG_EMBEDDING_MODEL=embeddinggemma-2-fp32-mlx  # Apple Silicon only
 # CODEBERG_EMBEDDING_MODEL=embeddinggemma-2
 # CODEBERG_WEB_PORT=48088
-# CODEBERG_REASONING=medium
 # CODEBERG_WEB_USE=true
-# CODEBERG_WEB_SEARCH_USE=false  # or enable Web search in Settings > Tools
 
 # MCP servers: edit ~/.codeberg/mcp.json (Cursor-compatible `mcpServers` JSON).
 # See launcher/internal/config/mcp.json.example and docs/mcp.md.

@@ -3,7 +3,7 @@ import type { LanguageModel } from 'ai';
 import type { ModelProfile } from '../../providers/profiles.js';
 import { HISTORY_SUMMARY_SYSTEM } from '../prompts/history-summary.js';
 import type { SubagentWorker } from '../subagents/loop.js';
-import { subagentMaxSteps, subagentsEnabled } from '../subagents/config.js';
+import { subagentMaxSteps } from '../subagents/config.js';
 import { summarize } from './history.js';
 import { modelLiveness } from './liveness.js';
 import { liveContextModel } from './live-model.js';
@@ -37,9 +37,9 @@ export function subagentWorker(state: AgentState): SubagentWorker {
   };
 }
 
-/** The Models switch wins; without one, CODEBERG_SUBAGENTS_USE decides. */
+/** The Models switch decides; without one, subagents are on. */
 export function subagentsOn(state: AgentState): boolean {
-  return state.options.subagents?.enabled ?? subagentsEnabled(state.env);
+  return state.options.subagents?.enabled ?? true;
 }
 
 function longRunning(state: AgentState, model: LanguageModel, profile: ModelProfile) {

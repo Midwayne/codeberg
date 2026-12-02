@@ -11,7 +11,7 @@ import { formatLocation } from './format.js';
 export class EvidenceLedger {
   // Insertion-ordered: a Map preserves first-seen order, newest at the end.
   // Keyed by (repo, id): chunk ids restart at 1 per repo, so the bare id
-  // would collapse distinct hits from different repos in --all runs.
+  // would collapse distinct hits from different repos in multi-root runs.
   private readonly seen = new Map<string, SearchResult>();
   private readonly max: number;
 

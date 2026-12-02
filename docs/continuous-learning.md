@@ -57,8 +57,8 @@ quotas or stages. If the solved investigations are mostly multi-step behavior,
 
 ## Model and feedback
 
-Set `CODEBERG_SUBAGENT_MODEL=provider:model` (or `--subagent-model`) to choose the
-background knowledge model. It defaults to `CODEBERG_MODEL`.
+Choose the background knowledge model under **Models → Learning**. It starts as
+the chat model.
 
 Learning is enabled by default. **Settings → Learning** saves project-level
 choices for the overall service, knowledge extraction/recall/source refresh,

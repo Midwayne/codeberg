@@ -6,14 +6,15 @@ import type { AgentOptions } from './options.js';
 export function agentEvaluationRuntime(options: AgentOptions) {
   const contextWindow = options.profile?.contextWindow ?? DEFAULT_PROFILE.contextWindow;
   const effort = options.reasoning ?? 'provider-default';
-  const judge = options.judgeModel === null ? undefined : options.judgeModel ?? options.model;
+  // Outside the app there is no Models setting: the chat model judges, never the subagent model.
+  const judge = options.model;
 
   return createAutomaticEvaluationRuntime({
     configuration: async () => ({
       candidate: { key: 'chat', model: modelId(options.model), effort, contextWindow },
-      ...(judge ? { judge: { key: 'judge', model: modelId(judge), effort, contextWindow } } : {}),
+      judge: { key: 'judge', model: modelId(judge), effort, contextWindow },
     }),
-    resolveModel: (selection) => (selection.key === 'chat' || !judge ? options.model : judge),
+    resolveModel: () => judge,
     search: (query, search, signal) => options.daemon.search(query, search, signal),
   });
 }

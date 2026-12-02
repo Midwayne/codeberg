@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MockLanguageModelV4 } from 'ai/test';
@@ -31,6 +31,10 @@ async function firstRequest(canvas: boolean | undefined) {
   const home = mkdtempSync(join(tmpdir(), 'cberg-diagram-'));
   dirs.push(home);
 
+  // Enabled the way Settings → Canvas saves it.
+  mkdirSync(join(home, 'canvas'), { recursive: true });
+  writeFileSync(join(home, 'canvas', 'settings.json'), JSON.stringify({ enabled: true }));
+
   const model = new MockLanguageModelV4({
     doGenerate: async () => ({
       content: [{ type: 'text', text: 'Done' }],
@@ -45,7 +49,7 @@ async function firstRequest(canvas: boolean | undefined) {
 
   const agent = new Agent({
     model, daemon, canvas, learning: false, promptHooks: [],
-    env: { CODEBERG_HOME: home, CODEBERG_CANVAS_USE: 'true' },
+    env: { CODEBERG_HOME: home },
     profile: { provider: 'openai', modelId: 'gpt', contextWindow: 128000, cache: 'openai' },
     web: webConfigFromEnv({ CODEBERG_WEB_USE: 'false' }),
     mcp: { enabled: false, servers: [], files: [], warnings: [] },

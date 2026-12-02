@@ -63,8 +63,7 @@ async function attempt(task: Task, trial: number, enabled: boolean, modelSpec: s
     learning: false,
     env: { ...process.env, CODEBERG_HOME: join(root, `${task.id}-${trial}-${enabled}`),
       CODEBERG_ROOTS: task.repositories.map((repo) => `${repo.key}\t${repo.root}`).join('\n'),
-      CODEBERG_SEARCH_BUNDLE_USE: String(enabled), CODEBERG_MCP_USE: 'false', CODEBERG_WEB_USE: 'false',
-      CODEBERG_CANVAS_USE: 'false' },
+      CODEBERG_SEARCH_BUNDLE_USE: String(enabled), CODEBERG_MCP_USE: 'false', CODEBERG_WEB_USE: 'false' },
     transformModel: (model) => measured(model, meter),
   });
   const started = performance.now();

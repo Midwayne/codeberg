@@ -6,7 +6,6 @@ import (
 
 	"codeberg.org/codeberg/launcher/internal/cleanindex"
 	"codeberg.org/codeberg/launcher/internal/config"
-	"codeberg.org/codeberg/launcher/internal/registry"
 	"codeberg.org/codeberg/launcher/internal/uninstall"
 )
 
@@ -32,43 +31,6 @@ func cmdCleanIndex(args []string) error {
 		return err
 	}
 	return cleanindex.Run(c, cleanindex.Options{DryRun: dryRun, AssumeYes: yes})
-}
-
-func cmdRepos(args []string) error {
-	fs := flag.NewFlagSet("repos", flag.ContinueOnError)
-	var home string
-	fs.StringVar(&home, "home", "", "managed home dir (default ~/.codeberg)")
-	fs.Usage = func() {
-		fmt.Fprint(fs.Output(), "Usage: codeberg repos\n\n"+
-			"Lists every repository codeberg has indexed (the set `--all` searches).\n"+
-			"Repos register automatically on each run; edit "+
-			"the registry file to drop one.\n")
-	}
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	c, err := config.Load(config.Overrides{Home: home})
-	if err != nil {
-		return err
-	}
-	entries, err := registry.Load(c.Home)
-	if err != nil {
-		return err
-	}
-	if len(entries) == 0 {
-		fmt.Printf("no repos registered yet — run `codeberg --root <dir>` (or `codeberg <dir>`) first\n")
-		return nil
-	}
-	for _, e := range entries {
-		mark := "✓"
-		if !isDir(e.Root) {
-			mark = "✘"
-		}
-		fmt.Printf("  %s %-24s %s\n", mark, e.Key, e.Root)
-	}
-	fmt.Printf("\n%d repo(s) in %s — `codeberg --all` searches the ✓ ones combined\n",
-		len(entries), registry.Path(c.Home))
-	return nil
 }
 
 func cmdUninstall(args []string) error {

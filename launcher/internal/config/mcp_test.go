@@ -56,14 +56,13 @@ func TestAgentEnvPropagatesRootsAndMcpConfig(t *testing.T) {
 		McpUse:    true,
 		McpConfig: "/extra/mcp.json",
 		Roots:     []registry.Entry{{Key: "alpha", Root: "/one"}, {Key: "beta", Root: "/two"}},
-		All:       true,
 	}
 	e := c.AgentEnv()
 	if e[KeyRoots] != "alpha\t/one\nbeta\t/two" {
 		t.Fatalf("roots env: got %q", e[KeyRoots])
 	}
 	if _, ok := e["CODEBERG_ROOT"]; ok {
-		t.Fatal("--all must not pin CODEBERG_ROOT on the agent")
+		t.Fatal("several roots must not pin CODEBERG_ROOT on the agent")
 	}
 	if e[KeyMcpConfig] != "/extra/mcp.json" {
 		t.Fatalf("mcp config: %q", e[KeyMcpConfig])
