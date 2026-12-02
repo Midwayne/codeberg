@@ -103,6 +103,9 @@ export class LearningServiceState {
 
   pendingSources = new Set<string>();
 
+  /** Background steps that failed on their last run, by step name, for Saved memory. */
+  readonly problems = new Map<string, string>();
+
   /** Serializes manual consolidation requests so double clicks queue one run. */
   dreamingRequest: Promise<unknown> = Promise.resolve();
 

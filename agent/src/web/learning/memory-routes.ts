@@ -64,6 +64,7 @@ async function memoryDashboard(learning: LearningService) {
         verification,
       })),
     pending: memoryJobs([...pending, ...processing]).length,
+    problems: learning.problems().map((problem) => redactSecrets(problem)),
     errors: memoryJobs([...pending, ...failed])
       .filter((job) => job.last_error)
       .sort((a, b) => b.updated_at.localeCompare(a.updated_at))

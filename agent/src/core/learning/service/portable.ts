@@ -21,8 +21,21 @@ export async function requestPortableSync(state: LearningServiceState): Promise<
 
 /** Turning sharing or learning off removes the pack files, so other agents stop reading old memory. */
 export async function withdrawPortablePack(state: LearningServiceState): Promise<void> {
-  if (!portableActive(state.preferences)) await state.portable.files.removePack();
+  if (portableActive(state.preferences)) return;
+
+  const removal = state.portable.files.removePack().catch((error: unknown) => {
+    writeModuleLog('learning-agent', 'portable_withdraw_failed', { error: String(error) });
+  });
+
+  // Usually immediate. If another process holds the pack lock, the removal finishes
+  // in the background once it is released, without stalling a settings save.
+  await Promise.race([
+    removal,
+    new Promise((resolve) => setTimeout(resolve, WITHDRAW_WAIT_MS).unref()),
+  ]);
 }
+
+const WITHDRAW_WAIT_MS = 1_000;
 
 /**
  * A remembered, forgotten or removed note reaches the pack at once. Notes need

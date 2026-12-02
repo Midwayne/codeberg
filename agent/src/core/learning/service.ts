@@ -23,6 +23,7 @@ import { LearningStore } from './store.js';
 import { profileContext } from './profile/extract.js';
 import type { ProfileStore } from './profile/store.js';
 import type { PortableMemory } from './portable/memory.js';
+import { learningProblems } from './service/problems.js';
 import type { FeedbackLabel, FeedbackRating, FeedbackRecord } from './types.js';
 import { KnowledgeWorker } from './worker.js';
 
@@ -108,6 +109,11 @@ export class LearningService {
 
   knowledgeIndex(): Promise<string> {
     return knowledgeIndex(this.state);
+  }
+
+  /** Problems a user should see in Saved memory, such as a failing background step. */
+  problems(): string[] {
+    return learningProblems(this.state);
   }
 
   /** Whether a learning model is configured; findings are ported only with one. */

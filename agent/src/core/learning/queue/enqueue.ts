@@ -48,6 +48,8 @@ export async function enqueue(
     created_at: existing?.created_at ?? timestamp,
     updated_at: timestamp,
     attempt_count: options.requeueCompleted ? 0 : (existing?.attempt_count ?? 0),
+    // New work: an old outage history must not block recovery from the next one.
+    ...(options.requeueCompleted ? { retry_cycles: undefined } : {}),
     status: 'pending',
     next_attempt_at: undefined,
     lease_expires_at: undefined,

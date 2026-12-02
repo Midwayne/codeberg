@@ -46,14 +46,19 @@ export async function dreamingCommand(
     store,
   );
 
-  // A running app picks up the decision for chats on its own; the shared pack is updated here.
-  if (portableActive(settings))
+  // A running app picks up the decision for chats on its own; the shared pack is updated
+  // here, best-effort: the decision is already saved, and the app's catch-up repeats this.
+  if (command !== 'dream-dismiss' && portableActive(settings))
     await new PortableMemory(
       store,
       new ProfileStore(store.root),
       () => settings,
       () => new LearningSettingsStore(store.root).current(),
-    ).sync(new DurableJobQueue(store.root));
+    )
+      .sync(new DurableJobQueue(store.root))
+      .catch((error: unknown) =>
+        console.error(`Decision saved; the memory pack will update later: ${String(error)}`),
+      );
 
   return decided;
 }

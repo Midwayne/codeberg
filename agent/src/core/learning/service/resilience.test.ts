@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -7,6 +7,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { withFileLock } from '../../fs-lock.js';
 import { isDailyDreaming } from '../dreaming/scheduler.js';
 import { LearningService } from '../service.js';
+import { SETTINGS_RESET_MESSAGE } from './problems.js';
 
 const roots: string[] = [];
 const services: LearningService[] = [];
@@ -60,11 +61,13 @@ it('pauses learning when its settings file is corrupt instead of re-enabling def
   await writeFile(join(root, 'settings.json'), '{"truncated');
 
   expect((await learning.getSettings()).enabled).toBe(false);
+  expect(learning.problems()).toEqual([SETTINGS_RESET_MESSAGE]);
 
   await learning.updateSettings({ enabled: true });
   expect((await readdir(root)).some((file) => file.startsWith('settings.json.corrupt-'))).toBe(
     true,
   );
+  expect(learning.problems()).toEqual([]);
 });
 
 it('still schedules consolidation when the source refresh scan fails at startup', async () => {
@@ -76,6 +79,9 @@ it('still schedules consolidation when the source refresh scan fails at startup'
 
   const pending = await learning.queue.list('pending');
   expect(pending.some((job) => isDailyDreaming(job.interaction_id))).toBe(true);
+  expect(learning.problems().join('\n')).toContain(
+    'Checking saved knowledge against the code failed: Error: disk read failed',
+  );
 });
 
 it('lets only one of two simultaneous cleanups run while portable work is running', async () => {
@@ -98,7 +104,7 @@ it('lets only one of two simultaneous cleanups run while portable work is runnin
   expect(second).toMatchObject({ status: 'rejected', reason: new Error('learning is busy') });
 });
 
-it('saves settings without waiting for the pack lock when no pack is published', async () => {
+it("saves settings without stalling on another process's pack lock, then withdraws what it wrote", async () => {
   const { learning, root } = await service();
   await mkdir(join(root, 'portable'), { recursive: true });
 
@@ -111,8 +117,45 @@ it('saves settings without waiting for the pack lock when no pack is published',
 
   const started = Date.now();
   await learning.updateSettings({ profile: false });
-  expect(Date.now() - started).toBeLessThan(1_000);
+  expect(Date.now() - started).toBeLessThan(2_500);
 
+  // The other process publishes while it still holds the lock, then releases it.
+  await writeFile(learning.portable.files.markdownPath, '# stale');
   release();
   await held;
+
+  await vi.waitFor(() => expect(access(learning.portable.files.markdownPath)).rejects.toThrow(), {
+    timeout: 3_000,
+  });
+});
+
+it('keeps a saved decision when the follow-up pack update fails', async () => {
+  const { learning } = await service();
+  await learning.initialize();
+  await learning.updateSettings({ portable: true });
+  const report = await learning.dreamingReports.save({
+    schema_version: 1,
+    id: 'dream-saved',
+    created_at: new Date().toISOString(),
+    summary: 'Nothing',
+    considered: 0,
+    omitted: 0,
+    changes: [],
+    status: 'proposed',
+    decisions: [],
+  });
+  const applied = {
+    status: 'applied',
+    decisions: [{ action: 'apply', timestamp: new Date().toISOString() }],
+  };
+  await mkdir(join(learning.store.root, 'dreaming', report.id), { recursive: true });
+  await writeFile(
+    join(learning.store.root, 'dreaming', report.id, '00000001.json'),
+    JSON.stringify(applied),
+  );
+  vi.spyOn(learning.queue, 'enqueuePortableSync').mockRejectedValue(new Error('disk full'));
+
+  await expect(learning.decideDreaming(report.id, 'undo')).resolves.toMatchObject({
+    status: 'undone',
+  });
 });

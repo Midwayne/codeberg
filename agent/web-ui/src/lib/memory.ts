@@ -15,6 +15,8 @@ export type MemoryDashboard = {
   /** Knowledge and profile jobs waiting or running. */
   pending: number;
   errors: { type: string; status: string; error?: string }[];
+  /** Background steps that are failing, or settings reset after an unreadable file. */
+  problems?: string[];
 };
 
 export async function loadMemory(fetcher: typeof fetch = fetch, signal?: AbortSignal): Promise<MemoryDashboard> {

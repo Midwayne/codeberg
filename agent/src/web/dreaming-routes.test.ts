@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { LearningService } from '../core/learning/service.js';
 import { routeDreaming } from './dreaming-routes.js';
 import { HttpError } from '../core/http-error.js';
@@ -86,4 +86,16 @@ it('rejects cross-origin writes and paused requests, while keeping reports reada
     ).status,
   ).toBe(409);
   expect((await fetch(url)).status).toBe(200);
+});
+
+it('still loads the review page when checking which reports are in effect fails', async () => {
+  const url = await fixture();
+  await learning!.requestDreaming();
+  await learning!.waitForCurrent();
+  vi.spyOn(learning!.store, 'dreamingInEffect').mockRejectedValue(new Error('repository unavailable'));
+
+  const response = await fetch(url);
+
+  expect(response.status).toBe(200);
+  expect((await response.json()).reports).toHaveLength(1);
 });

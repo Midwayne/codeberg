@@ -115,6 +115,11 @@ function MemoryActivity({ dashboard }: { dashboard: MemoryDashboard }) {
           Saving from {dashboard.pending} recent {dashboard.pending === 1 ? 'answer' : 'answers'}…
         </p>
       )}
+      {dashboard.problems?.map((problem) => (
+        <p key={problem} role="alert" className="break-words text-sm text-destructive">
+          {problem}
+        </p>
+      ))}
       {dashboard.errors.map((item, index) => (
         <p key={index} role="alert" className="break-words text-sm text-destructive">
           {item.type === 'extract_profile' ? 'Learning how you work' : 'Saving knowledge'}{' '}

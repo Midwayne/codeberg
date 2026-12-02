@@ -108,7 +108,8 @@ export class PortableStore {
   async removePack(): Promise<void> {
     // Nothing published and nothing being written here: no lock needed. Other
     // processes re-check settings inside the lock before writing.
-    if (!inFlight.get(this.directory) && !(await this.packExists())) return;
+    if (!inFlight.get(this.directory) && !(await this.packExists()) && !(await this.lockHeld()))
+      return;
 
     return this.locked(async () => {
       await rm(this.markdownPath, { force: true });
@@ -122,6 +123,14 @@ export class PortableStore {
    */
   locked<T>(run: () => Promise<T>): Promise<T> {
     return exclusive(this.directory, run);
+  }
+
+  /** Another process, such as the CLI, may be about to write the pack. */
+  private async lockHeld(): Promise<boolean> {
+    return access(join(this.directory, '.pack-lock')).then(
+      () => true,
+      () => false,
+    );
   }
 
   private async packExists(): Promise<boolean> {

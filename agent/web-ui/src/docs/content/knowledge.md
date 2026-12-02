@@ -65,6 +65,8 @@ The agent saves it at once and confirms; say `forget that` or correct it to chan
 
 **Settings → Learning → Saved memory** lists notes and findings with their status, saves in progress, and errors such as a missing learning model. **Remove** deletes a note.
 
+It also lists background steps that keep failing, such as checking findings against the code, and clears each once it works again. If the learning settings file cannot be read, learning is paused, your switches return to their defaults, and Saved memory says so; the unreadable file is kept beside it as `settings.json.corrupt-…`. Unreadable note files are set aside the same way.
+
 ## Share memory with other agents
 
 A **memory pack** lets agents that cannot read your code, such as a general-purpose assistant with database or API access, answer with what Codeberg has learned. It is off until you turn it on.
@@ -184,7 +186,7 @@ Skipped saves are logged in `projects/<id>/logs/learning-agent-trace.log`. Searc
 
 Generate a report in Settings, compare the before-and-after notes, then **Apply** or **Dismiss**. Applied reports offer **Undo**. Invalid suggestions are left out; merges that would lose a claim become links. Clicking generate again while a report is being made does not start a second one.
 
-An applied report stays in effect only while the findings it changed stay the same. When one of them is saved again from a newer answer, or refreshed after its code changes, the report shows **No longer in effect** and the original findings are used again; generate a new report to consolidate them.
+An applied report stays in effect only while the findings it changed stay the same. If a report's latest decision file cannot be read, the report is treated as undone or dismissed, never re-applied. When one of them is saved again from a newer answer, or refreshed after its code changes, the report shows **No longer in effect** and the original findings are used again; generate a new report to consolidate them.
 
 A report fails when the model returns no JSON, or when the learning model cannot be reached after several tries; check the learning model and try again.
 

@@ -76,3 +76,35 @@ it('keeps a run-again request made while a job is being claimed, with a fresh re
 
   expect(await queue.get(claimed!.job_id)).toMatchObject({ status: 'pending', attempt_count: 0 });
 });
+
+it('keeps the retry count when a run fails with a rerun pending, so retries still run out', async () => {
+  const queue = await queueAt({ now: Date.now() });
+  await queue.enqueueProfile('i-1');
+  const claimed = (await queue.claim())!;
+  await queue.enqueueProfile('i-1');
+
+  await queue.fail(claimed, 'NETWORK_ERROR', 'down');
+
+  const job = await queue.get(claimed.job_id);
+  expect(job).toMatchObject({ status: 'pending', attempt_count: 1 });
+  expect(job?.next_attempt_at).toBeDefined();
+  expect(job?.rerun_requested).toBeUndefined();
+});
+
+it('forgets past outages once a job succeeds', async () => {
+  const clock = { now: Date.now() };
+  const queue = await queueAt(clock);
+  const job = await queue.enqueueProfile('i-1');
+  await queue.claim();
+  await queue.fail(
+    { ...job, status: 'processing', attempt_count: MAX_ATTEMPTS },
+    'NETWORK_ERROR',
+    'down',
+  );
+  clock.now += OUTAGE_COOLDOWN_MS + 1;
+  await queue.recoverAfterOutage();
+
+  await queue.complete((await queue.claim())!);
+
+  expect((await queue.get(job.job_id))?.retry_cycles).toBeUndefined();
+});

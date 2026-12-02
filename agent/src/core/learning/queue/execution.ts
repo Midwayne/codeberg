@@ -61,12 +61,13 @@ async function requeueRerun(state: DurableJobQueueState, jobId: string): Promise
   const current = await find(state, jobId);
   if (current?.status !== 'processing' || !current.rerun_requested) return false;
 
-  // A rerun is new work, so it starts with a clean retry count.
+  // A rerun after a success is new work, so it starts with a clean retry count.
   await transition(state, jobId, 'processing', 'pending', {
     ...current,
     status: 'pending',
     updated_at: state.now().toISOString(),
     attempt_count: 0,
+    retry_cycles: undefined,
     next_attempt_at: undefined,
     lease_expires_at: undefined,
     rerun_requested: undefined,
@@ -86,6 +87,7 @@ export async function complete(state: DurableJobQueueState, job: KnowledgeJob): 
     next_attempt_at: undefined,
     last_error: undefined,
     last_error_category: undefined,
+    retry_cycles: undefined,
   };
 
   await transition(state, job.job_id, 'processing', 'completed', completed);
@@ -98,8 +100,8 @@ export async function fail(
   error: string,
   transient = isTransientFailure(category),
 ): Promise<void> {
-  if (await requeueRerun(state, job.job_id)) return;
-
+  // A rerun requested during a failed run does not reset the count: a transient
+  // failure already goes back to pending, so retries still run out and back off.
   const permanent = !transient || job.attempt_count >= MAX_ATTEMPTS;
   const delay = BACKOFF_MS[Math.min(Math.max(job.attempt_count - 1, 0), BACKOFF_MS.length - 1)];
   const next: KnowledgeJob = {

@@ -3,6 +3,7 @@ import { dreamingSummary } from '../core/learning/dreaming/review.js';
 import type { DreamingDecision } from '../core/learning/dreaming/types.js';
 import { redactSecrets } from '../core/learning/redact.js';
 import type { LearningService } from '../core/learning/service.js';
+import { writeModuleLog } from '../core/module-log.js';
 import { readJson, sameOrigin, sendJson, sendText } from './http.js';
 
 const PATH = '/api/learning/dreaming';
@@ -30,11 +31,11 @@ export async function routeDreaming(
     const report = await learning.dreamingReports.get(id);
     if (!report) return sendText(res, 404, 'dreaming report not found');
 
-    const inEffect = await learning.store.dreamingInEffect();
+    const inEffect = await reportsInEffect(learning);
 
     return sendJson(res, 200, {
       ...report,
-      ...(report.status === 'applied' ? { in_effect: inEffect.has(report.id) } : {}),
+      ...(report.status === 'applied' && inEffect ? { in_effect: inEffect.has(report.id) } : {}),
     });
   }
 
@@ -62,7 +63,7 @@ async function routeDreamingRoot(
 
   const [reports, inEffect, pending, processing, failed] = await Promise.all([
     learning.dreamingReports.list(),
-    learning.store.dreamingInEffect(),
+    reportsInEffect(learning),
     learning.queue.list('pending'),
     learning.queue.list('processing'),
     learning.queue.list('failed'),
@@ -87,6 +88,20 @@ async function routeDreamingRoot(
       })),
     canGenerate: learning.knowledgeEnabled,
   });
+}
+
+/**
+ * Best-effort: this checks current source files, and a repository that cannot
+ * be read must not stop the page from loading. The flag is then left out.
+ */
+async function reportsInEffect(learning: LearningService): Promise<Set<string> | undefined> {
+  try {
+    return await learning.store.dreamingInEffect();
+  } catch (error) {
+    writeModuleLog('agent', 'dreaming_in_effect_failed', { error: String(error) });
+
+    return undefined;
+  }
 }
 
 function validateDreamingWrite(

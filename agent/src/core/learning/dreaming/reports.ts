@@ -5,6 +5,7 @@ import { artifactFingerprint } from './revision.js';
 
 import { ifMissing, writeAtomic, writeJsonImmutable } from '../../fs.js';
 import { readJsonFile } from '../json-file.js';
+import { writeModuleLog } from '../../module-log.js';
 import type { LearningStore } from '../store.js';
 import type { DreamingDecision, DreamingReport } from './types.js';
 import { conflict, notFound } from '../../http-error.js';
@@ -21,13 +22,25 @@ export class DreamingReports {
     return join(this.dir, '.revision');
   }
 
-  /** Changes whenever any process decides a report; chats compare it to rebuild their prompt. */
-  revision(): number {
+  private checked = { at: 0, value: 0 };
+
+  /**
+   * Changes whenever any process decides a report; chats compare it to rebuild
+   * their prompt. Checked at most once a second, so chat turns rarely touch the disk.
+   */
+  revision(now = Date.now()): number {
+    if (now - this.checked.at < 1_000) return this.checked.value;
+
+    let value = 0;
     try {
-      return Math.floor(statSync(this.revisionPath).mtimeMs);
+      value = Math.floor(statSync(this.revisionPath).mtimeMs);
     } catch {
-      return 0;
+      // No decision has been made yet.
     }
+
+    this.checked = { at: now, value };
+
+    return value;
   }
 
   private checkId(id: string): void {
@@ -47,24 +60,34 @@ export class DreamingReports {
     const read = await readJsonFile(join(this.dir, `${id}.json`));
     if (!read || read.corrupt) return undefined;
 
-    const receipt = await this.latestReceipt(id);
+    const report = read.value as DreamingReport;
 
-    return { ...(read.value as DreamingReport), ...receipt };
+    return { ...report, ...(await this.latestReceipt(id, report)) };
   }
 
-  /** The newest readable decision; a corrupt one falls back to the decision before it. */
-  private async latestReceipt(id: string) {
-    const revisions = (await readdir(join(this.dir, id)).catch(ifMissing([])))
-      .filter((file) => /^\d{8}\.json$/.test(file))
-      .sort()
-      .reverse();
+  /**
+   * The newest decision. If it is unreadable, it is inferred from the one before:
+   * after an apply only an undo was possible; after a proposal it is read as
+   * dismissed, so an unreadable decision can never bring a consolidation back.
+   */
+  private async latestReceipt(id: string, report: DreamingReport): Promise<Receipt> {
+    const files = await this.receiptFiles(id);
+    let unreadable = 0;
 
-    for (const file of revisions) {
+    for (const file of [...files].reverse()) {
       const read = await readJsonFile(join(this.dir, id, file));
-      if (read && !read.corrupt) return read.value as Pick<DreamingReport, 'status' | 'decisions'>;
+      if (read && !read.corrupt) return inferAfter(read.value as Receipt, unreadable);
+
+      unreadable++;
     }
 
-    return undefined;
+    return inferAfter({ status: report.status, decisions: report.decisions }, unreadable);
+  }
+
+  private async receiptFiles(id: string): Promise<string[]> {
+    return (await readdir(join(this.dir, id)).catch(ifMissing([])))
+      .filter((file) => /^\d{8}\.json$/.test(file))
+      .sort();
   }
 
   async list(): Promise<DreamingReport[]> {
@@ -93,28 +116,7 @@ export class DreamingReports {
       throw conflict('dreaming report already decided');
     }
 
-    if (action === 'apply') {
-      if (!report.changes.length) throw conflict('dreaming report has no changes');
-
-      const freshIds = new Set(
-        (await store.currentKnowledgeArtifacts()).map((artifact) => artifact.id),
-      );
-      const current = new Map(
-        (await store.projectedKnowledgeArtifacts())
-          .filter((artifact) => freshIds.has(artifact.id))
-          .map((artifact) => [artifact.id, artifact]),
-      );
-
-      if (
-        !report.changes.every(
-          ({ before }) =>
-            current.has(before.id) &&
-            artifactFingerprint(current.get(before.id)!) === artifactFingerprint(before),
-        )
-      ) {
-        throw conflict('stale dreaming report; generate a new report against current knowledge');
-      }
-    }
+    if (action === 'apply') await this.ensureCurrent(report, store);
 
     const decisions = [...report.decisions, { action, timestamp: new Date().toISOString() }];
     const status = action === 'apply' ? 'applied' : action === 'undo' ? 'undone' : 'dismissed';
@@ -125,9 +127,52 @@ export class DreamingReports {
 
     if (!published) throw conflict('dreaming decision already changed; refresh the report');
 
-    // Tells every process, including a running app after a CLI decision, that knowledge changed.
-    await writeAtomic(this.revisionPath, `${Date.now()}\n`);
+    // Tells every process, including a running app after a CLI decision, that knowledge
+    // changed. Best-effort: the decision itself is already saved.
+    await writeAtomic(this.revisionPath, `${Date.now()}\n`).catch((error: unknown) => {
+      writeModuleLog('learning-agent', 'dreaming_revision_failed', { error: String(error) });
+    });
 
     return { ...report, status, decisions };
   }
+
+  /** A report can be applied only while every finding it changes is unchanged and fresh. */
+  private async ensureCurrent(report: DreamingReport, store: LearningStore): Promise<void> {
+    if (!report.changes.length) throw conflict('dreaming report has no changes');
+
+    const freshIds = new Set(
+      (await store.currentKnowledgeArtifacts()).map((artifact) => artifact.id),
+    );
+    const current = new Map(
+      (await store.projectedKnowledgeArtifacts())
+        .filter((artifact) => freshIds.has(artifact.id))
+        .map((artifact) => [artifact.id, artifact]),
+    );
+
+    if (
+      !report.changes.every(
+        ({ before }) =>
+          current.has(before.id) &&
+          artifactFingerprint(current.get(before.id)!) === artifactFingerprint(before),
+      )
+    ) {
+      throw conflict('stale dreaming report; generate a new report against current knowledge');
+    }
+  }
+}
+
+type Receipt = Pick<DreamingReport, 'status' | 'decisions'>;
+
+/** Apply the transitions for decisions that exist on disk but cannot be read. */
+function inferAfter(receipt: Receipt, unreadable: number): Receipt {
+  if (!unreadable) return receipt;
+
+  const status =
+    receipt.status === 'applied'
+      ? 'undone'
+      : receipt.status === 'proposed'
+        ? 'dismissed'
+        : receipt.status;
+
+  return { status, decisions: receipt.decisions };
 }

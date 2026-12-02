@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { DreamingDecision } from '../dreaming/types.js';
 import { isDailyDreaming } from '../dreaming/scheduler.js';
+import { writeModuleLog } from '../../module-log.js';
 import { wakeWorker } from './background.js';
 import { initialize } from './lifecycle.js';
 import { requestPortableSync } from './portable.js';
@@ -57,7 +58,11 @@ export async function decideDreaming(
   const report = await state.dreamingReports.decide(id, action, state.store);
   if (action !== 'dismiss') {
     state.settingsRevision++;
-    await requestPortableSync(state);
+
+    // Best-effort: the decision is saved; the 30-minute catch-up repeats the sync.
+    await requestPortableSync(state).catch((error: unknown) => {
+      writeModuleLog('learning-agent', 'portable_sync_request_failed', { error: String(error) });
+    });
   }
 
   return report;

@@ -419,16 +419,26 @@ it('falls back to original records when newer extraction changes an applied view
   ).toBe(changed.body);
 });
 
-it('reads a corrupt report or decision as missing, so knowledge recall keeps working', async () => {
+it('reads a corrupt report as missing and never revives a consolidation behind an unreadable undo', async () => {
   const { store, reports, consolidator } = await fixture();
   const report = await consolidator.plan('dream-corrupt');
   await reports.decide(report.id, 'apply', store);
   await writeFile(join(store.root, 'dreaming', report.id, '00000002.json'), '{"truncated');
   await writeFile(join(store.root, 'dreaming', 'dream-broken.json'), '{"truncated');
 
-  expect((await reports.get(report.id))?.status).toBe('applied');
+  expect((await reports.get(report.id))?.status).toBe('undone');
+  expect(await store.dreamingInEffect()).toEqual(new Set());
   expect((await reports.list()).map((item) => item.id)).toEqual([report.id]);
-  await expect(store.currentKnowledgeArtifacts()).resolves.toBeDefined();
+});
+
+it('reads an unreadable first decision as dismissed, so it allows no further decision', async () => {
+  const { store, reports, consolidator } = await fixture();
+  const report = await consolidator.plan('dream-unreadable');
+  await mkdir(join(store.root, 'dreaming', report.id), { recursive: true });
+  await writeFile(join(store.root, 'dreaming', report.id, '00000001.json'), '{"truncated');
+
+  expect((await reports.get(report.id))?.status).toBe('dismissed');
+  await expect(reports.decide(report.id, 'apply', store)).rejects.toThrow('already decided');
 });
 
 it('changes the decision revision so other processes rebuild chat prompts', async () => {
@@ -440,4 +450,15 @@ it('changes the decision revision so other processes rebuild chat prompts', asyn
   await reports.decide(report.id, 'apply', store);
 
   expect(new DreamingReports(store.root).revision()).toBeGreaterThan(before);
+});
+
+it('checks the decision revision at most once a second', async () => {
+  const { store, reports, consolidator } = await fixture();
+  const report = await consolidator.plan('dream-cached');
+  const first = reports.revision(1_000_000);
+
+  await new DreamingReports(store.root).decide(report.id, 'apply', store);
+
+  expect(reports.revision(1_000_500)).toBe(first);
+  expect(reports.revision(1_001_001)).not.toBe(first);
 });

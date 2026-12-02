@@ -28,11 +28,11 @@ export async function start(state: LearningServiceState): Promise<void> {
   await reconcileJobs(state);
 
   // Each step fails on its own: a failing source scan must not stop the rest, or startup.
-  for (const step of backgroundSteps(state)) await settle(step);
+  for (const step of backgroundSteps(state)) await settle(state, step);
 
   await withdrawPortablePack(state).catch(logFailure('portable_withdraw_failed'));
   await state.worker?.initialize();
-  await syncWatcher(state).catch(logFailure('watcher_update_failed'));
+  await settle(state, { name: 'watcher_update_failed', run: () => syncWatcher(state) });
   state.initialized = true;
   wakeWorker(state);
   state.refreshTimer = setInterval(() => backgroundTick(state), 2 * 60_000);
@@ -62,8 +62,17 @@ async function recoverOutages(state: LearningServiceState): Promise<void> {
   if (await state.queue.recoverAfterOutage()) wakeWorker(state);
 }
 
-function settle(step: Step): Promise<void> {
-  return step.run().then(() => undefined, logFailure(step.name));
+/** Failures are logged and listed in Saved memory until the step next succeeds. */
+function settle(state: LearningServiceState, step: Step): Promise<void> {
+  return step.run().then(
+    () => {
+      state.problems.delete(step.name);
+    },
+    (error: unknown) => {
+      state.problems.set(step.name, String(error));
+      logFailure(step.name)(error);
+    },
+  );
 }
 
 function logFailure(name: string) {
@@ -77,7 +86,7 @@ function backgroundTick(state: LearningServiceState): void {
   if (state.background) return;
 
   state.background = (async () => {
-    for (const step of backgroundSteps(state)) await settle(step);
+    for (const step of backgroundSteps(state)) await settle(state, step);
   })().finally(() => {
     state.background = undefined;
   });

@@ -13,6 +13,9 @@ export class LearningSettingsStore {
 
   constructor(private readonly root: string) {}
 
+  /** True while settings shown are defaults because the saved file was unreadable. */
+  recoveredFromCorrupt = false;
+
   private get path(): string {
     return join(this.root, 'settings.json');
   }
@@ -23,7 +26,11 @@ export class LearningSettingsStore {
         if (!read) return mergeLearningSettings(DEFAULT_LEARNING_SETTINGS, {});
 
         // Unreadable settings pause learning rather than re-enable what the user turned off.
-        if (read.corrupt) return { ...DEFAULT_LEARNING_SETTINGS, enabled: false };
+        if (read.corrupt) {
+          this.recoveredFromCorrupt = true;
+
+          return { ...DEFAULT_LEARNING_SETTINGS, enabled: false };
+        }
 
         return mergeLearningSettings(DEFAULT_LEARNING_SETTINGS, read.value);
       })
@@ -41,6 +48,8 @@ export class LearningSettingsStore {
       if ((await readJsonFile(this.path))?.corrupt) await setAsideCorrupt(this.path);
 
       await writeJsonAtomic(this.path, next);
+      // The user has now chosen their settings again.
+      this.recoveredFromCorrupt = false;
       this.loaded = Promise.resolve(next);
 
       return structuredClone(next);
