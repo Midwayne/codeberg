@@ -65,6 +65,35 @@ The agent saves it at once and confirms; say `forget that` or correct it to chan
 
 **Settings → Learning → Saved memory** lists notes and findings with their status, saves in progress, and errors such as a missing learning model. **Remove** deletes a note.
 
+## Share memory with other agents
+
+A **memory pack** is one self-contained file of what Codeberg has confirmed about the project, for agents that cannot read the codebase, such as a general-purpose assistant. It is off until you turn it on.
+
+1. In **Settings → Learning**, turn on **Share memory with other agents**.
+2. Optionally turn on **Include how you work** to add your work-style notes.
+3. Choose **Download Markdown** to paste into another agent's instructions, or **Download JSON** for your own tooling.
+
+Or from a terminal, for the saved default project:
+
+```sh
+codeberg learning memory-pack
+codeberg learning memory-pack --format json
+```
+
+Each writes a local file and prints its path.
+
+::: details What a pack contains
+| Part | Contents |
+| --- | --- |
+| Source versions | The newest commit each repository was checked at |
+| Findings | Current findings from enabled categories, by category and confidence, with quoted source excerpts |
+| Procedures | Taught procedures, including the tool inputs used when taught |
+| How the user works | Your notes, only with **Include how you work** |
+| Guidance | How the reading agent should treat the excerpts and confidence |
+
+Only findings that match the current code are included; stale ones and those needing verification stay out. A newer finding on the same topic replaces an older one. Secrets that look like keys, tokens, and passwords are redacted, but review the file before sharing it: excerpts are real source code. Building a pack makes no model calls and sends nothing anywhere. A pack is a snapshot; download a new one after the code or your knowledge changes.
+:::
+
 ## Memory settings
 
 All switches are in **Settings → Learning** for the selected project. Choose the learning model in **Models**; without one, saved memory is still used but nothing new is learned.
@@ -79,6 +108,8 @@ All switches are in **Settings → Learning** for the selected project. Choose t
 | **Automatic source refresh** | Recheck findings when cited files change. | One call per changed finding |
 | **Daily knowledge consolidation** | One reviewable report a day; off by default. | One call per report |
 | **Knowledge categories** | Which kinds are saved and recalled, including **Procedures**. | — |
+| **Share memory with other agents** | Allow [memory pack](#share-memory-with-other-agents) downloads; off by default. | None |
+| **Include how you work** | Add work-style notes to memory packs; off by default. | — |
 | **Learning history** | Local history of earlier investigations. | — |
 | **Record chats and feedback** | Save answers and ratings; all learning needs it. | Disk only |
 | **Use history in chats** | Let the agent search earlier attempts. | Chat context |

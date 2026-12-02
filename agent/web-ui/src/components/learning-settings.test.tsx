@@ -5,7 +5,7 @@ import { LearningSettingsView } from './learning-settings';
 
 it('explains token impact and exposes independently named controls', () => {
   const html = renderToStaticMarkup(<LearningSettingsView settings={DEFAULT_LEARNING_SETTINGS} busy={false} onChange={() => undefined} />);
-  for (const label of ['Enable learning', 'Codebase knowledge', 'Learning history', 'Dataset capture', 'Training review', 'Evaluations', 'Learn from confirmed answers', 'Learn how you work', 'Record chats and feedback', 'Use knowledge in chats', 'Automatic source refresh', 'Daily knowledge consolidation', 'Services', 'Flows', 'Concepts', 'Debugging', 'Procedures']) expect(html).toContain(label);
+  for (const label of ['Enable learning', 'Codebase knowledge', 'Learning history', 'Dataset capture', 'Training review', 'Evaluations', 'Learn from confirmed answers', 'Learn how you work', 'Record chats and feedback', 'Use knowledge in chats', 'Automatic source refresh', 'Daily knowledge consolidation', 'Services', 'Flows', 'Concepts', 'Debugging', 'Procedures', 'Share memory with other agents', 'Include how you work']) expect(html).toContain(label);
   expect(html).toContain('Background model calls');
   expect(html).toContain('No model calls');
   expect(html).toContain('role="switch"');
@@ -15,4 +15,13 @@ it('keeps component preferences checked but locks them when learning is paused',
   expect(html).toContain('Learning is paused');
   expect(html).toMatch(/disabled=""[^>]*aria-label="Codebase knowledge"[^>]*aria-checked="true"/);
   expect(html).toContain('Existing data is kept');
+});
+it('keeps portable memory off by default and offers downloads only once opted in', () => {
+  const off = renderToStaticMarkup(<LearningSettingsView settings={DEFAULT_LEARNING_SETTINGS} busy={false} onChange={() => undefined} />);
+  expect(off).toMatch(/aria-label="Share memory with other agents" aria-checked="false"/);
+  expect(off).not.toContain('Download Markdown');
+
+  const on = renderToStaticMarkup(<LearningSettingsView settings={{ ...DEFAULT_LEARNING_SETTINGS, portable: true }} busy={false} onChange={() => undefined} />);
+  expect(on).toContain('Download Markdown');
+  expect(on).toContain('Download JSON');
 });

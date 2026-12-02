@@ -1,6 +1,7 @@
 import { LoadingBoundary } from './loading';
 import { DatasetSettings, HistorySettings } from './learning-datasets';
 import { KnowledgeSettings } from './learning-knowledge';
+import { PortableSettings } from './learning-portable';
 import { ProfileSettings } from './learning-profile';
 import { MemoryPanel } from './memory-panel';
 import { Toggle } from './learning-controls';
@@ -101,6 +102,7 @@ export function LearningSettingsView({ settings, busy, onChange }: LearningSetti
       <div className="divide-y divide-border">
         <ProfileSettings settings={settings} locked={locked} set={set} />
         <KnowledgeSettings settings={settings} locked={locked} set={set} onChange={onChange} />
+        <PortableSettings settings={settings} locked={locked} set={set} />
         <HistorySettings settings={settings} locked={locked} set={set} />
         <DatasetSettings settings={settings} locked={locked} set={set} onChange={onChange} />
       </div>

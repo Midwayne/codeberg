@@ -34,6 +34,10 @@ export interface LearningSettings {
   dreaming: boolean;
   /** Learn how the user works from their messages and feedback, and use it in chats. */
   profile: boolean;
+  /** Allow a self-contained memory pack for agents that cannot read the codebase; off by default. */
+  portable: boolean;
+  /** Include work-style notes in the portable memory pack; off by default. */
+  portableNotes: boolean;
   datasets: boolean;
   training: boolean;
   evals: boolean;
@@ -51,6 +55,8 @@ export const DEFAULT_LEARNING_SETTINGS: LearningSettings = {
   knowledgeRefresh: true,
   dreaming: false,
   profile: true,
+  portable: false,
+  portableNotes: false,
   datasets: true,
   training: true,
   evals: true,
@@ -100,6 +106,11 @@ export function mergeLearningSettings(current: LearningSettings, patch: unknown)
 /** Work-style notes are learned, remembered and recalled only while this holds. */
 export function profileActive(settings: LearningSettings): boolean {
   return settings.enabled && settings.profile;
+}
+
+/** A portable memory pack can be built only after the user opts in. */
+export function portableActive(settings: LearningSettings): boolean {
+  return settings.enabled && settings.portable;
 }
 
 export function learningRecall(settings: LearningSettings) {

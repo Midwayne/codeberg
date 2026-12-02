@@ -2,6 +2,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { dreamingCommand } from './dreaming.js';
+import { writeMemoryPack } from './memory-pack.js';
 import { scoreOutputsFile } from './output-evals.js';
 
 import { DatasetStore, type Provenance } from '../core/learning/datasets.js';
@@ -106,6 +107,9 @@ async function datasetCommand(
       if (!args[0]) throw new Error('extract requires an interaction ID');
       console.log(JSON.stringify(await datasets.extract(args[0]), null, 2));
       return;
+    case 'memory-pack':
+      console.log(await writeMemoryPack(store, args));
+      return;
     case 'promote':
       return promoteExample(datasets, args);
     case 'export': {
@@ -119,7 +123,7 @@ async function datasetCommand(
     }
     default:
       console.error(
-        'Usage: codeberg-learning dream | dream-reports | dream-report <id> | dream-apply <id> | dream-undo <id> | dream-dismiss <id> | search-learning <query> | search-knowledge [--all] <query> | list-knowledge | list | show <interaction-id> | stats | metrics | eval-reports | score <runs.jsonl> | score-outputs <runs.jsonl> [--judge provider:model] | candidates | extract <interaction-id> | promote <example-id> <eval|training> <provenance> [oracle.json] | export --type eval|embedding|openai-chat|query-positive-negative|preference|knowledge',
+        'Usage: codeberg-learning dream | dream-reports | dream-report <id> | dream-apply <id> | dream-undo <id> | dream-dismiss <id> | search-learning <query> | search-knowledge [--all] <query> | list-knowledge | memory-pack [--format markdown|json] | list | show <interaction-id> | stats | metrics | eval-reports | score <runs.jsonl> | score-outputs <runs.jsonl> [--judge provider:model] | candidates | extract <interaction-id> | promote <example-id> <eval|training> <provenance> [oracle.json] | export --type eval|embedding|openai-chat|query-positive-negative|preference|knowledge',
       );
       process.exitCode = 1;
   }

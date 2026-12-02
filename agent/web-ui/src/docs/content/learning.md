@@ -66,6 +66,8 @@ Each writes local JSONL and prints its path. The CLI uses the saved default proj
 | `eval` | Held-out examples with their reviewed answers |
 | `knowledge` | Versioned knowledge for offline review |
 
+To give knowledge to an agent that cannot read the code, use a [memory pack](/docs/knowledge#share-memory-with-other-agents).
+
 For automatic evaluations and comparing models, see [Evaluations](/docs/evaluations).
 :::
 

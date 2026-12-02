@@ -3,6 +3,7 @@ import { routeDreaming } from './dreaming-routes.js';
 import { getFeedback, postFeedback } from './learning/feedback-routes.js';
 import { LEARNING_PATH } from './learning/paths.js';
 import { routeMemory } from './learning/memory-routes.js';
+import { routePortable } from './learning/portable-routes.js';
 import { reviewExample } from './learning/review-routes.js';
 import { routeEvaluations } from './learning/evaluation-routes.js';
 
@@ -30,8 +31,13 @@ export async function routeLearning(
   )
     return routeDreaming(req, res, learning, url);
 
-  if (url.pathname === `${LEARNING_PATH}/memory` || url.pathname.startsWith(`${LEARNING_PATH}/memory/`))
+  if (
+    url.pathname === `${LEARNING_PATH}/memory` ||
+    url.pathname.startsWith(`${LEARNING_PATH}/memory/`)
+  )
     return routeMemory(req, res, learning, url);
+
+  if (url.pathname === `${LEARNING_PATH}/portable`) return routePortable(req, res, learning, url);
 
   if (url.pathname === `${LEARNING_PATH}/settings`)
     return routeLearningSettings(req, res, learning);
