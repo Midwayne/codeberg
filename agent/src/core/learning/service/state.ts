@@ -23,6 +23,11 @@ export interface LearningServiceOptions {
   generator?: Generator;
   evaluation?: EvaluationRuntime;
   repositories?: () => Promise<RepositoryVersion[]>;
+  /**
+   * Whether this process maintains the memory pack. Only the web app does;
+   * other processes, such as codeberg-ask, never publish or withdraw it.
+   */
+  packWriter?: boolean;
 }
 
 export class LearningServiceState {
@@ -45,6 +50,8 @@ export class LearningServiceState {
   readonly evaluations?: AutomaticEvaluations;
 
   readonly hasGenerator: boolean;
+
+  readonly packWriter: boolean;
 
   readonly settingsStore: LearningSettingsStore;
 
@@ -125,6 +132,7 @@ export class LearningServiceState {
     this.portable = new PortableMemory(this.store, this.profile, () => this.preferences);
     this.stopNotes = this.profile.onChange(() => notesChanged(this));
     this.hasGenerator = Boolean(options.generator);
+    this.packWriter = options.packWriter === true;
     this.settingsStore = new LearningSettingsStore(root);
     this.datasets = new DatasetStore(this.store, () => refreshEvaluations(this));
     if (options.evaluation)
@@ -161,6 +169,7 @@ export class LearningServiceState {
       this.datasets,
       this.evaluations,
       this.profile,
+      this.packWriter,
     );
   }
 }

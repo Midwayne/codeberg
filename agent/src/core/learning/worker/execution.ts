@@ -9,8 +9,7 @@ import { KNOWLEDGE_EXTRACTION_VERSION, LearningPaused } from './constants.js';
 import { process } from './extraction.js';
 import { extractProfile } from '../profile/extract.js';
 import { learnProcedure } from '../procedure/learn.js';
-import { enabledType, jobEnabled } from './policy.js';
-import { portableActive } from '../preferences.js';
+import { enabledType, jobEnabled, packActive } from './policy.js';
 import type { KnowledgeWorkerState } from './state.js';
 
 export async function drain(state: KnowledgeWorkerState): Promise<void> {
@@ -65,7 +64,7 @@ const PORTABLE_TRIGGERS: KnowledgeJob['type'][] = [
 
 /** Never throws: the job is already complete, and the 30-minute catch-up repeats the sync. */
 async function followPortable(state: KnowledgeWorkerState, job: KnowledgeJob): Promise<void> {
-  if (!portableActive(state.settings())) return;
+  if (!packActive(state)) return;
 
   try {
     if (PORTABLE_TRIGGERS.includes(job.type)) await state.queue.enqueuePortableSync();

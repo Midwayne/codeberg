@@ -30,6 +30,8 @@ export class KnowledgeWorker {
     datasets = new DatasetStore(store),
     evaluations?: AutomaticEvaluations,
     profile?: ProfileStore,
+    /** Only the web app maintains the memory pack; other processes leave its jobs alone. */
+    packWriter = true,
   ) {
     this.state = new KnowledgeWorkerState(
       store,
@@ -40,6 +42,7 @@ export class KnowledgeWorker {
       datasets,
       evaluations,
       profile,
+      packWriter,
     );
   }
 

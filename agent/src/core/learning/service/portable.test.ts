@@ -1,4 +1,4 @@
-import { access, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -18,7 +18,7 @@ afterEach(async () => {
 it('removes the pack files when sharing is turned off and keeps them while it is on', async () => {
   const root = await mkdtemp(join(tmpdir(), 'portable-withdraw-'));
   roots.push(root);
-  const service = new LearningService({ root });
+  const service = new LearningService({ root, packWriter: true });
   await service.initialize();
 
   await service.updateSettings({ portable: true });
@@ -37,7 +37,7 @@ it('removes the pack files when sharing is turned off and keeps them while it is
 it('schedules a catch-up sync only when opted in and the last one is older than the interval', async () => {
   const root = await mkdtemp(join(tmpdir(), 'portable-schedule-'));
   roots.push(root);
-  const state = new LearningServiceState({ root });
+  const state = new LearningServiceState({ root, packWriter: true });
   const status = async () => (await state.queue.get(portableSyncJobId()))?.status;
 
   await schedulePortableSync(state);
@@ -60,7 +60,7 @@ it('schedules a catch-up sync only when opted in and the last one is older than 
 it('withdraws the pack before startup and when learning is paused', async () => {
   const root = await mkdtemp(join(tmpdir(), 'portable-paused-'));
   roots.push(root);
-  const service = new LearningService({ root });
+  const service = new LearningService({ root, packWriter: true });
   const published = () => access(service.portable.files.markdownPath);
 
   await service.updateSettings({ portable: true });
@@ -74,7 +74,7 @@ it('withdraws the pack before startup and when learning is paused', async () => 
 it('republishes the pack when a shared note is removed', async () => {
   const root = await mkdtemp(join(tmpdir(), 'portable-notes-'));
   roots.push(root);
-  const service = new LearningService({ root });
+  const service = new LearningService({ root, packWriter: true });
   await service.initialize();
   await service.updateSettings({ portable: true, portableNotes: true });
 
@@ -102,7 +102,7 @@ it('republishes the pack when a shared note is removed', async () => {
 it('lets cleanup run while portable work is queued, then refreshes the pack', async () => {
   const root = await mkdtemp(join(tmpdir(), 'portable-maintenance-'));
   roots.push(root);
-  const service = new LearningService({ root });
+  const service = new LearningService({ root, packWriter: true });
   await service.initialize();
   await service.updateSettings({ portable: true });
   await service.waitForCurrent();
@@ -121,7 +121,7 @@ it('lets cleanup run while portable work is queued, then refreshes the pack', as
 it('refreshes the pack after cleanup, which may have deleted findings', async () => {
   const root = await mkdtemp(join(tmpdir(), 'portable-cleanup-'));
   roots.push(root);
-  const service = new LearningService({ root });
+  const service = new LearningService({ root, packWriter: true });
   await service.initialize();
   await service.updateSettings({ portable: true });
   await service.waitForCurrent();
@@ -133,4 +133,43 @@ it('refreshes the pack after cleanup, which may have deleted findings', async ()
 
   service.stop();
   await service.waitForCurrent();
+});
+
+it('leaves the memory pack alone in a process that does not maintain it, such as codeberg-ask', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'portable-other-process-'));
+  roots.push(root);
+  const ask = new LearningService({ root });
+  await ask.initialize();
+  await ask.updateSettings({ portable: true });
+
+  // The web app published a pack; this process must neither rewrite nor withdraw it.
+  await mkdir(join(root, 'portable'), { recursive: true });
+  await writeFile(ask.portable.files.markdownPath, '# from the app');
+  await ask.queue.enqueuePortableSync();
+  ask.worker!.wake();
+  await ask.waitForCurrent();
+
+  expect((await ask.queue.get(portableSyncJobId()))?.status).toBe('pending');
+
+  // A note remembered in this process must not make it rebuild the pack either.
+  await ask.updateSettings({ portableNotes: true });
+  await ask.profile.update(() => [
+    {
+      id: 'profile-a',
+      kind: 'preference',
+      statement: 'Short.',
+      evidence: 'short',
+      source_interactions: [],
+      created_at: 'd',
+      updated_at: 'd',
+    },
+  ]);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(await readFile(ask.portable.files.markdownPath, 'utf8')).toBe('# from the app');
+
+  await ask.updateSettings({ portable: false });
+  expect(await readFile(ask.portable.files.markdownPath, 'utf8')).toBe('# from the app');
+
+  ask.stop();
+  await ask.waitForCurrent();
 });

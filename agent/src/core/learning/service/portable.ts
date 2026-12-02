@@ -8,7 +8,9 @@ import type { LearningServiceState } from './state.js';
 export const PORTABLE_SYNC_INTERVAL_MS = 30 * 60_000;
 
 function portableIdle(state: LearningServiceState): boolean {
-  return !portableActive(state.preferences) || state.stopping || state.maintenance;
+  return (
+    !state.packWriter || !portableActive(state.preferences) || state.stopping || state.maintenance
+  );
 }
 
 /** Sync now: settings or knowledge just changed. The sync itself makes no model calls. */
@@ -24,7 +26,8 @@ export async function requestPortableSync(state: LearningServiceState): Promise<
  * reading old memory. Quick: it waits only for file writes, never for a build.
  */
 export async function withdrawPortablePack(state: LearningServiceState): Promise<void> {
-  if (!portableActive(state.preferences)) await state.portable.files.removePack();
+  if (state.packWriter && !portableActive(state.preferences))
+    await state.portable.files.removePack();
 }
 
 /**

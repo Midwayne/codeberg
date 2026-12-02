@@ -184,3 +184,47 @@ it('stops a job that keeps crashing the process instead of rerunning it forever'
   clock.now += 100 * OUTAGE_COOLDOWN_MS;
   expect(await queue.recoverAfterOutage()).toBe(0);
 });
+
+it('runs a run-again request soon after a temporary failure, keeping the retry count', async () => {
+  const clock = { now: Date.now() };
+  const queue = await queueAt(clock);
+  await queue.enqueueProfile('i-1');
+  const claimed = (await queue.claim())!;
+  await queue.enqueueProfile('i-1');
+
+  await queue.fail(claimed, 'NETWORK_ERROR', 'down');
+
+  const job = await queue.get(claimed.job_id);
+  expect(job).toMatchObject({ status: 'pending', attempt_count: 1 });
+  expect(Date.parse(job!.next_attempt_at!)).toBeLessThanOrEqual(clock.now);
+});
+
+it('keeps an outage category when an interrupted outage retry runs out of attempts', async () => {
+  const clock = { now: Date.now() };
+  const queue = await queueAt(clock);
+  const job = await queue.enqueueProfile('i-1');
+  await queue.claim();
+  await queue.fail({ ...job, status: 'processing', attempt_count: 1 }, 'NETWORK_ERROR', 'down');
+
+  for (let run = 1; run < MAX_ATTEMPTS; run++) {
+    clock.now += 5 * 60 * 60_000;
+    await queue.claim();
+    clock.now += 11 * 60_000;
+    await queue.recoverExpired();
+  }
+
+  expect(await queue.get(job.job_id)).toMatchObject({
+    status: 'failed',
+    last_error_category: 'NETWORK_ERROR',
+  });
+
+  clock.now += OUTAGE_COOLDOWN_MS + 1;
+  expect(await queue.recoverAfterOutage()).toBe(1);
+});
+
+it('does not read numbers in paths or messages as provider outages', () => {
+  expect(classifyFailure(new Error("ENOENT: no such file, open '/repos/503/x.ts'"))).toBe(
+    'REPOSITORY_UNAVAILABLE',
+  );
+  expect(classifyFailure(new Error('schema mismatch at index 502'))).toBe('INVALID_RESPONSE');
+});

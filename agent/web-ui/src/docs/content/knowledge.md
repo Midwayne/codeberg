@@ -65,7 +65,7 @@ The agent saves it at once and confirms; say `forget that` or correct it to chan
 
 **Settings → Learning → Saved memory** lists notes and findings with their status, saves in progress, and errors such as a missing learning model. **Remove** deletes a note.
 
-It also lists background steps that keep failing, such as checking findings against the code, and clears each once it works again. If the learning settings file cannot be read, learning is paused, your switches return to their defaults, and Saved memory says so; the unreadable file is kept beside it as `settings.json.corrupt-…`. Unreadable note files are set aside the same way.
+It also lists background steps that keep failing, such as checking findings against the code, and clears each once it works again. If the learning settings file cannot be read, or a switch in it has an invalid value, learning is paused, your switches return to their defaults, and Saved memory says so; the unreadable file is kept beside it as `settings.json.corrupt-…`. Unreadable note files are set aside the same way.
 
 ## Share memory with other agents
 

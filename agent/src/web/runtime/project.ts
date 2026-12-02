@@ -35,6 +35,26 @@ export function defaultStaticRoot(): string {
   return fileURLToPath(new URL('../web-ui/dist', import.meta.url));
 }
 
+/** The project's learning service. The web app is the one process that maintains the memory pack. */
+function projectLearning(
+  project: Project,
+  { modelSettings, providers }: ProjectRuntimeOptions,
+  home: string,
+  daemonUrl: string,
+  track: ReturnType<typeof projectUsageTracker>,
+) {
+  if (!learningEnabledFromEnv()) return undefined;
+
+  return new LearningService({
+    root: join(home, 'learning'),
+    packWriter: true,
+    repositories: () => repositoryVersions(project.roots.map((root) => root.root)),
+    evaluation: projectEvaluationRuntime(daemonUrl, modelSettings, (spec) => providers.resolve(spec), track),
+    generator: createLearningGenerator(modelSettings, (spec) => providers.resolve(spec),
+      (model, key, spec) => track(model, key, spec, 'learning')),
+  });
+}
+
 export async function buildProjectHandler(project: Project, options: ProjectRuntimeOptions) {
   const { entry, catalog, modelSettings, providers, extensions, owned, title } = options;
 
@@ -44,15 +64,7 @@ export async function buildProjectHandler(project: Project, options: ProjectRunt
   const usage = sharedUsageStore();
   const track = projectUsageTracker(usage, modelSettings, project);
   const daemonUrl = `${entry.daemonUrl.replace(/\/$/, '')}/projects/${project.id}`;
-  const learning = learningEnabledFromEnv()
-    ? new LearningService({
-        root: join(home, 'learning'),
-        repositories: () => repositoryVersions(project.roots.map((root) => root.root)),
-        evaluation: projectEvaluationRuntime(daemonUrl, modelSettings, (spec) => providers.resolve(spec), track),
-        generator: createLearningGenerator(modelSettings, (spec) => providers.resolve(spec),
-          (model, key, spec) => track(model, key, spec, 'learning')),
-      })
-    : undefined;
+  const learning = projectLearning(project, options, home, daemonUrl, track);
 
   const sessions = new WebSessionStore(join(home, 'web-sessions'));
   const resources = new ResourceSettings({

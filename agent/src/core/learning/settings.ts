@@ -69,9 +69,25 @@ export class LearningSettingsStore {
   }
 }
 
-/** Not JSON, or JSON that is not a settings object. */
+/**
+ * Not JSON, not an object, or a known setting with the wrong type. Guessing a
+ * default for a broken switch could turn on something the user turned off.
+ */
 function unusable(read: JsonRead): boolean {
-  return read.corrupt || !isPlainObject(read.value);
+  return (
+    read.corrupt || !isPlainObject(read.value) || wrongType(DEFAULT_LEARNING_SETTINGS, read.value)
+  );
+}
+
+function wrongType(base: object, value: Record<string, unknown>): boolean {
+  return Object.entries(base).some(([key, item]) => {
+    if (!(key in value)) return false;
+
+    const saved = value[key];
+    if (typeof item === 'boolean') return typeof saved !== 'boolean';
+
+    return !isPlainObject(saved) || wrongType(item as object, saved);
+  });
 }
 
 /** Only the keys this build knows, with the right types; anything else is left out. */

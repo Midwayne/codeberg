@@ -34,6 +34,7 @@ export class KnowledgeWorkerState {
     readonly datasets = new DatasetStore(store),
     readonly evaluations?: AutomaticEvaluations,
     profile?: ProfileStore,
+    readonly packWriter = true,
   ) {
     this.profile = profile ?? new ProfileStore(store.root);
     this.portable = new PortableMemory(store, this.profile, settings);

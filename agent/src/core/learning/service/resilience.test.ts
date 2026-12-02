@@ -81,9 +81,7 @@ it('still schedules consolidation when the source refresh scan fails at startup'
 
   const pending = await learning.queue.list('pending');
   expect(pending.some((job) => isDailyDreaming(job.interaction_id))).toBe(true);
-  expect(learning.problems().join('\n')).toContain(
-    'Checking saved knowledge against the code failed: Error: disk read failed',
-  );
+  expect(failingSteps(learning)).toContain('refresh_scan_failed');
 });
 
 it('lets only one of two simultaneous cleanups run while portable work is running', async () => {
@@ -107,7 +105,7 @@ it('lets only one of two simultaneous cleanups run while portable work is runnin
 });
 
 it('withdraws the pack at once when sharing is turned off during a slow build', async () => {
-  const { learning } = await service();
+  const { learning } = await service({ packWriter: true });
   await learning.updateSettings({ portable: true });
 
   let finishScan!: () => void;
@@ -165,16 +163,14 @@ it('clears a watcher failure as soon as a later watcher update works, with hones
     .mockRejectedValueOnce(new Error('repository unreadable'));
 
   await learning.initialize();
-  expect(learning.problems().join('\n')).toContain(
-    'Watching cited files for changes failed: Error: repository unreadable. Codeberg tries again when knowledge or learning settings change',
-  );
+  expect(failingSteps(learning)).toContain('watcher_update_failed');
 
   await learning.updateSettings({ profile: false });
-  expect(learning.problems().join('\n')).not.toContain('Watching cited files');
+  expect(failingSteps(learning)).not.toContain('watcher_update_failed');
 });
 
 it('updates the memory pack after a consolidation decision made in another process', async () => {
-  const { learning, root } = await service();
+  const { learning, root } = await service({ packWriter: true });
   await learning.initialize();
   await learning.updateSettings({ portable: true });
   await learning.waitForCurrent();
@@ -196,35 +192,42 @@ it('clears a watcher failure once watching is turned off', async () => {
   vi.spyOn(watcher, 'sync').mockRejectedValue(new Error('repository unreadable'));
 
   await learning.initialize();
-  expect(learning.problems().join('\n')).toContain('Watching cited files');
+  expect(failingSteps(learning)).toContain('watcher_update_failed');
 
   await learning.updateSettings({ knowledgeRefresh: false });
-  expect(learning.problems().join('\n')).not.toContain('Watching cited files');
+  expect(failingSteps(learning)).not.toContain('watcher_update_failed');
 });
 
-it('keeps known settings from a newer build and pauses on settings that are not an object', async () => {
+it('keeps known settings when a newer build added keys this one does not know', async () => {
   const { learning, root } = await service();
   await writeFile(
     join(root, 'settings.json'),
-    JSON.stringify({ profile: false, futureSwitch: true, datasets: 'yes' }),
+    JSON.stringify({ profile: false, futureSwitch: true }),
   );
 
-  expect(await learning.getSettings()).toMatchObject({
-    enabled: true,
-    profile: false,
-    datasets: true,
-  });
+  expect(await learning.getSettings()).toMatchObject({ enabled: true, profile: false });
   expect(learning.problems()).toEqual([]);
+});
 
-  const other = await service();
-  await writeFile(join(other.root, 'settings.json'), 'null');
+it('pauses learning on settings that are not an object or have a wrong-typed switch', async () => {
+  for (const content of [
+    'null',
+    JSON.stringify({ enabled: 'false' }),
+    JSON.stringify({ categories: [] }),
+  ]) {
+    const { learning, root } = await service();
+    await writeFile(join(root, 'settings.json'), content);
 
-  expect((await other.learning.getSettings()).enabled).toBe(false);
-  expect(other.learning.problems()).toEqual([SETTINGS_RESET_MESSAGE]);
+    expect((await learning.getSettings()).enabled).toBe(false);
+    expect(learning.problems()).toEqual([SETTINGS_RESET_MESSAGE]);
+  }
 });
 
 it('updates the memory pack after cleanup even when the watcher update fails', async () => {
-  const { learning } = await service({ generator: { generate: async () => '{"action":"none"}' } });
+  const { learning } = await service({
+    packWriter: true,
+    generator: { generate: async () => '{"action":"none"}' },
+  });
   await learning.initialize();
   await learning.updateSettings({ portable: true });
   await learning.waitForCurrent();
@@ -238,3 +241,8 @@ it('updates the memory pack after cleanup even when the watcher update fails', a
 
   expect(sync).toHaveBeenCalled();
 });
+
+/** The background steps currently failing, by name. */
+function failingSteps(learning: LearningService): string[] {
+  return [...(learning as unknown as { state: LearningServiceState }).state.problems.keys()];
+}

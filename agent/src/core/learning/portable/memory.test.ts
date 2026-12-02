@@ -15,6 +15,7 @@ import { KnowledgeWorker } from '../worker.js';
 import { batchSignature, portableBackfillJobId } from './jobs.js';
 import { PortableMemory } from './memory.js';
 import { PortableStore } from './store.js';
+import type { PortableEntry } from './types.js';
 import { artifact, batchReply, optedIn } from './test-fixtures.js';
 
 const roots: string[] = [];
@@ -324,6 +325,20 @@ describe('porting existing knowledge', () => {
     await sync();
 
     expect(store.currentKnowledgeArtifacts).toHaveBeenCalledTimes(1);
+  });
+
+  it('publishes what is current after a backfill call, not what was current before it', async () => {
+    const { current, generate, portable, sync } = await fixture(findings(2));
+    generate.mockImplementationOnce(async ({ prompt }: Prompt) => {
+      current.artifacts = current.artifacts.slice(0, 1);
+
+      return batchReply(prompt);
+    });
+
+    await sync();
+
+    const pack = JSON.parse(await readFile(portable.files.jsonPath, 'utf8'));
+    expect(pack.entries.map((entry: PortableEntry) => entry.source.artifact_id)).toEqual(['k-0']);
   });
 
   it('survives a corrupt entry file by porting that finding again', async () => {

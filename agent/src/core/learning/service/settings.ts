@@ -67,10 +67,15 @@ export function jobEnabled(
 
   if (job.type === 'extract_profile') return state.profileCaptureEnabled;
 
-  if (job.type === 'sync_portable') return portableActive(state.preferences);
+  if (job.type === 'sync_portable') return state.packWriter && portableActive(state.preferences);
 
   if (job.type === 'rewrite_portable')
-    return state.hasGenerator && portableActive(state.preferences) && state.preferences.knowledge;
+    return (
+      state.packWriter &&
+      state.hasGenerator &&
+      portableActive(state.preferences) &&
+      state.preferences.knowledge
+    );
 
   if (job.type === 'consolidate_knowledge')
     return (

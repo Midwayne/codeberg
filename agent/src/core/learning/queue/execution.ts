@@ -108,7 +108,11 @@ export async function fail(
 
   // Values another enqueue wrote to the job file while it ran are kept.
   const current = await find(state, job.job_id);
-  const delay = BACKOFF_MS[Math.min(Math.max(job.attempt_count - 1, 0), BACKOFF_MS.length - 1)];
+  // A run-again request after a temporary failure runs without waiting for the
+  // backoff, but keeps the count, so a failing job still runs out of attempts.
+  const delay = current?.rerun_requested
+    ? 0
+    : BACKOFF_MS[Math.min(Math.max(job.attempt_count - 1, 0), BACKOFF_MS.length - 1)];
   const next: KnowledgeJob = {
     ...job,
     source_refresh: current?.source_refresh ?? job.source_refresh,

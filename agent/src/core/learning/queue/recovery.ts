@@ -25,7 +25,10 @@ export async function recoverExpired(state: DurableJobQueueState): Promise<numbe
       status: exhausted ? 'failed' : 'pending',
       updated_at: state.now().toISOString(),
       last_error: 'worker lease expired',
-      last_error_category: 'PROCESS_CRASH',
+      // An interrupted retry of an outage is still an outage, so it is retried later.
+      last_error_category: isOutage(job.last_error_category)
+        ? job.last_error_category
+        : 'PROCESS_CRASH',
       next_attempt_at: exhausted ? undefined : state.now().toISOString(),
       lease_expires_at: undefined,
     };

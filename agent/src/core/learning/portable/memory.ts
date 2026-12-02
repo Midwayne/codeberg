@@ -109,7 +109,8 @@ export class PortableMemory {
       if (rejected.length) await this.markRejected(rejected);
     }
 
-    await this.build({ settings, sources });
+    // A fresh scan: knowledge may have changed during the model call.
+    await this.build();
   }
 
   /**

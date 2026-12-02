@@ -57,7 +57,8 @@ export function classifyFailure(error: unknown): FailureCategory {
 
   if (/rate.?limit|\b429\b/.test(text)) return 'RATE_LIMITED';
 
-  if (/overloaded|service unavailable|bad gateway|gateway timeout|\b50[234]\b/.test(text))
+  // Only unambiguous phrases: a bare number could be a path, an index or a line.
+  if (/overloaded|service unavailable|bad gateway|gateway timeout/.test(text))
     return 'PROVIDER_UNAVAILABLE';
 
   if (/network|fetch failed|econn|enotfound|timeout|offline/.test(text)) return 'NETWORK_ERROR';
