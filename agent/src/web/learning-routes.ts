@@ -12,6 +12,27 @@ import type { LearningService } from '../core/learning/service.js';
 import { readJson, sameOrigin, sendJson, sendText } from './http.js';
 import { type WebSessionStore } from './sessions/store.js';
 
+type SectionRoute = (
+  req: IncomingMessage,
+  res: ServerResponse,
+  learning: LearningService,
+  url: URL,
+) => Promise<void>;
+
+/** Sections that own every path under their prefix. */
+const SECTIONS: [string, SectionRoute][] = [
+  ['evaluations', routeEvaluations],
+  ['dreaming', routeDreaming],
+  ['memory', routeMemory],
+  ['portable', routePortable],
+];
+
+function inSection(pathname: string, name: string): boolean {
+  const prefix = `${LEARNING_PATH}/${name}`;
+
+  return pathname === prefix || pathname.startsWith(`${prefix}/`);
+}
+
 export async function routeLearning(
   req: IncomingMessage,
   res: ServerResponse,
@@ -19,25 +40,8 @@ export async function routeLearning(
   sessions: WebSessionStore,
   url: URL,
 ): Promise<void> {
-  if (
-    url.pathname === `${LEARNING_PATH}/evaluations` ||
-    url.pathname.startsWith(`${LEARNING_PATH}/evaluations/`)
-  )
-    return routeEvaluations(req, res, learning, url);
-
-  if (
-    url.pathname === `${LEARNING_PATH}/dreaming` ||
-    url.pathname.startsWith(`${LEARNING_PATH}/dreaming/`)
-  )
-    return routeDreaming(req, res, learning, url);
-
-  if (
-    url.pathname === `${LEARNING_PATH}/memory` ||
-    url.pathname.startsWith(`${LEARNING_PATH}/memory/`)
-  )
-    return routeMemory(req, res, learning, url);
-
-  if (url.pathname === `${LEARNING_PATH}/portable`) return routePortable(req, res, learning, url);
+  const section = SECTIONS.find(([name]) => inSection(url.pathname, name));
+  if (section) return section[1](req, res, learning, url);
 
   if (url.pathname === `${LEARNING_PATH}/settings`)
     return routeLearningSettings(req, res, learning);

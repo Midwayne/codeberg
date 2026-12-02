@@ -67,31 +67,38 @@ The agent saves it at once and confirms; say `forget that` or correct it to chan
 
 ## Share memory with other agents
 
-A **memory pack** is one self-contained file of what Codeberg has confirmed about the project, for agents that cannot read the codebase, such as a general-purpose assistant. It is off until you turn it on.
+A **memory pack** lets agents that cannot read your code, such as a general-purpose assistant with database or API access, answer with what Codeberg has learned. It is off until you turn it on.
 
-1. In **Settings → Learning**, turn on **Share memory with other agents**.
-2. Optionally turn on **Include how you work** to add your work-style notes.
-3. Choose **Download Markdown** to paste into another agent's instructions, or **Download JSON** for your own tooling.
+::: flow How the pack stays current
+- Learn — Codeberg saves, refreshes, or consolidates a finding as usual.
+- Rewrite — In the background, the learning model rewrites each new or changed finding as plain facts: tables and fields and what their values mean, query templates, API endpoints and parameters, rules, concepts, and procedure steps.
+- Check — Names such as `orders.status`, `customer_id`, or `/v1/orders` must appear in the finding or its confirmed answer; lines naming anything else are dropped, along with source file paths.
+- Publish — The pack file is updated. Findings that go stale or are removed leave the pack.
+:::
 
-Or from a terminal, for the saved default project:
+1. Choose a learning model in **Models**.
+2. In **Settings → Learning**, turn on **Share memory with other agents**.
+3. Optionally turn on **Include how you work** to add your work-style notes.
+4. Point the other agent at the file path shown under the switch, or use **Download Markdown** or **Download JSON**.
+
+Existing findings are rewritten soon after you turn it on. A catch-up check also runs every 30 minutes while Codeberg is open. From a terminal, this prints the file path for the saved default project:
 
 ```sh
 codeberg learning memory-pack
 codeberg learning memory-pack --format json
 ```
 
-Each writes a local file and prints its path.
-
 ::: details What a pack contains
 | Part | Contents |
 | --- | --- |
-| Source versions | The newest commit each repository was checked at |
-| Findings | Current findings from enabled categories, by category and confidence, with quoted source excerpts |
-| Procedures | Taught procedures, including the tool inputs used when taught |
+| Source versions | The commit each repository was checked at |
+| Data, APIs, Procedures, Rules, Concepts | Rewritten findings with facts, a field table, steps, example queries or requests, and caveats |
 | How the user works | Your notes, only with **Include how you work** |
-| Guidance | How the reading agent should treat the excerpts and confidence |
+| Guidance | How the reading agent should treat confidence, caveats, and placeholders |
 
-Only findings that match the current code are included; stale ones and those needing verification stay out. A newer finding on the same topic replaces an older one. Secrets that look like keys, tokens, and passwords are redacted, but review the file before sharing it: excerpts are real source code. Building a pack makes no model calls and sends nothing anywhere. A pack is a snapshot; download a new one after the code or your knowledge changes.
+Each entry says whether it was checked against code or confirmed by a person, and its confidence. A finding waiting for its rewrite is left out and counted as waiting; the pack never shows an older rewrite of a changed finding. Rewrites rely on the learning model; without one, nothing new is added. A rewrite that fails is retried like other learning jobs, then waits until the finding changes.
+
+Secrets that look like keys, tokens, and passwords are redacted, but review the file before sharing it: examples can contain real table names and queries. The file stays on this computer; Codeberg does not send it anywhere.
 :::
 
 ## Memory settings
@@ -108,7 +115,7 @@ All switches are in **Settings → Learning** for the selected project. Choose t
 | **Automatic source refresh** | Recheck findings when cited files change. | One call per changed finding |
 | **Daily knowledge consolidation** | One reviewable report a day; off by default. | One call per report |
 | **Knowledge categories** | Which kinds are saved and recalled, including **Procedures**. | — |
-| **Share memory with other agents** | Allow [memory pack](#share-memory-with-other-agents) downloads; off by default. | None |
+| **Share memory with other agents** | Keep a [memory pack](#share-memory-with-other-agents) current for agents without the code; off by default. | One call per new or changed finding |
 | **Include how you work** | Add work-style notes to memory packs; off by default. | — |
 | **Learning history** | Local history of earlier investigations. | — |
 | **Record chats and feedback** | Save answers and ratings; all learning needs it. | Disk only |

@@ -8,6 +8,7 @@ import { DEFAULT_LEARNING_SETTINGS, profileActive, type LearningSettings } from 
 import { DurableJobQueue } from '../queue.js';
 import { LearningSettingsStore } from '../settings.js';
 import { ProfileStore } from '../profile/store.js';
+import { PortableMemory } from '../portable/memory.js';
 import { KnowledgeSourceWatcher } from '../source-watcher.js';
 import { LearningStore, defaultLearningRoot } from '../store.js';
 import type { RepositoryVersion } from '../types.js';
@@ -31,6 +32,8 @@ export class LearningServiceState {
   readonly profile: ProfileStore;
 
   readonly queue: DurableJobQueue;
+
+  readonly portable: PortableMemory;
 
   readonly worker?: KnowledgeWorker;
 
@@ -107,6 +110,7 @@ export class LearningServiceState {
     this.dreamingReports = new DreamingReports(root);
     this.profile = new ProfileStore(root);
     this.queue = new DurableJobQueue(root);
+    this.portable = new PortableMemory(this.store, this.profile, () => this.preferences);
     this.hasGenerator = Boolean(options.generator);
     this.settingsStore = new LearningSettingsStore(root);
     this.datasets = new DatasetStore(this.store, () => refreshEvaluations(this));

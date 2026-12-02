@@ -1,29 +1,25 @@
-import { join } from 'node:path';
-
-import { writeAtomic } from '../core/fs.js';
-import {
-  formatPortableMemory,
-  loadPortableMemory,
-  readPortableFormat,
-} from '../core/learning/portable/load.js';
+import { ensurePortableActive, readPortableFormat } from '../core/learning/portable/load.js';
+import { PortableMemory } from '../core/learning/portable/memory.js';
 import { ProfileStore } from '../core/learning/profile/store.js';
 import { LearningSettingsStore } from '../core/learning/settings.js';
 import type { LearningStore } from '../core/learning/store.js';
 
-/** Write the project's portable memory pack and return its path. */
+/**
+ * Rebuild the pack from saved rewrites and return its path. Rewrites happen
+ * in the app's background learning; this command makes no model calls.
+ */
 export async function writeMemoryPack(store: LearningStore, args: string[]): Promise<string> {
   const index = args.indexOf('--format');
   const format = readPortableFormat(index >= 0 ? (args[index + 1] ?? '') : undefined);
 
-  const pack = await loadPortableMemory({
-    store,
-    profile: new ProfileStore(store.root),
-    settings: await new LearningSettingsStore(store.root).current(),
-  });
+  const settings = await new LearningSettingsStore(store.root).current();
+  ensurePortableActive(settings);
 
-  const stamp = pack.generated_at.replaceAll(':', '-');
-  const path = join(store.root, 'portable', `${stamp}.${format === 'json' ? 'json' : 'md'}`);
-  await writeAtomic(path, formatPortableMemory(pack, format));
+  const portable = new PortableMemory(store, new ProfileStore(store.root), () => settings);
+  const pack = await portable.build();
 
-  return path;
+  if (pack.pending)
+    console.error(`${pack.pending} finding(s) are waiting to be rewritten by the learning model.`);
+
+  return format === 'json' ? portable.files.jsonPath : portable.files.markdownPath;
 }

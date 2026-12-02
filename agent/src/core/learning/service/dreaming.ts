@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { DreamingDecision } from '../dreaming/types.js';
 import { wakeWorker } from './background.js';
 import { initialize } from './lifecycle.js';
+import { requestPortableSync } from './portable.js';
 import type { LearningServiceState } from './state.js';
 import { conflict } from '../../http-error.js';
 import { procedureTrigger } from '../procedure/render.js';
@@ -32,7 +33,10 @@ export async function decideDreaming(
   }
 
   const report = await state.dreamingReports.decide(id, action, state.store);
-  if (action !== 'dismiss') state.settingsRevision++;
+  if (action !== 'dismiss') {
+    state.settingsRevision++;
+    await requestPortableSync(state);
+  }
 
   return report;
 }

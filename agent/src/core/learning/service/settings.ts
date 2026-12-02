@@ -1,6 +1,7 @@
 import { writeModuleLog } from '../../module-log.js';
 import { isDailyDreaming } from '../dreaming/scheduler.js';
-import type { LearningSettings } from '../preferences.js';
+import { portableActive, type LearningSettings } from '../preferences.js';
+import { requestPortableSync } from './portable.js';
 import { syncWatcher, wakeWorker } from './background.js';
 import { scheduleDreaming } from './dreaming-schedule.js';
 import { refreshEvaluations } from './evaluations.js';
@@ -31,6 +32,7 @@ export async function updateSettings(
 
       await reconcileJobs(state);
       await scheduleDreaming(state);
+      await requestPortableSync(state);
       await refreshEvaluations(state);
     } catch (error) {
       writeModuleLog('learning-agent', 'settings_reconcile_failed', { error: String(error) });
@@ -53,6 +55,11 @@ export function jobEnabled(
   if (job.type === 'evaluate_output') return Boolean(state.evaluations?.enabled());
 
   if (job.type === 'extract_profile') return state.profileCaptureEnabled;
+
+  if (job.type === 'sync_portable') return portableActive(state.preferences);
+
+  if (job.type === 'rewrite_portable')
+    return state.hasGenerator && portableActive(state.preferences) && state.preferences.knowledge;
 
   if (job.type === 'consolidate_knowledge')
     return (

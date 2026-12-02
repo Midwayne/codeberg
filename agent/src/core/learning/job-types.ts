@@ -4,7 +4,9 @@ export type KnowledgeJobType =
   | 'extract_dataset'
   | 'consolidate_knowledge'
   | 'evaluate_output'
-  | 'extract_profile';
+  | 'extract_profile'
+  | 'sync_portable'
+  | 'rewrite_portable';
 
 export type JobStatus = 'pending' | 'processing' | 'completed' | 'failed';
 

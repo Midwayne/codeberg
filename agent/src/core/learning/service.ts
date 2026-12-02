@@ -22,6 +22,7 @@ import { LearningServiceState, type LearningServiceOptions } from './service/sta
 import { LearningStore } from './store.js';
 import { profileContext } from './profile/extract.js';
 import type { ProfileStore } from './profile/store.js';
+import type { PortableMemory } from './portable/memory.js';
 import type { FeedbackLabel, FeedbackRating, FeedbackRecord } from './types.js';
 import { KnowledgeWorker } from './worker.js';
 
@@ -103,6 +104,10 @@ export class LearningService {
   }
 
   /** Learned working-style notes; kept while paused so they can still be reviewed. */
+  get portable(): PortableMemory {
+    return this.state.portable;
+  }
+
   get profile(): ProfileStore {
     return this.state.profile;
   }

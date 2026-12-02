@@ -6,6 +6,7 @@ import { DEFAULT_LEARNING_SETTINGS, type LearningSettings } from '../preferences
 import { DurableJobQueue } from '../queue.js';
 import { LearningStore } from '../store.js';
 import { ProfileStore } from '../profile/store.js';
+import { PortableMemory } from '../portable/memory.js';
 
 export class KnowledgeWorkerState {
   readonly logDir = moduleLogDirectory();
@@ -22,6 +23,8 @@ export class KnowledgeWorkerState {
 
   readonly profile: ProfileStore;
 
+  readonly portable: PortableMemory;
+
   constructor(
     readonly store: LearningStore,
     readonly queue: DurableJobQueue,
@@ -33,5 +36,6 @@ export class KnowledgeWorkerState {
     profile?: ProfileStore,
   ) {
     this.profile = profile ?? new ProfileStore(store.root);
+    this.portable = new PortableMemory(store, this.profile, settings);
   }
 }

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { writeModuleLog } from '../../module-log.js';
 import { syncWatcher, wakeWorker } from './background.js';
 import { scheduleDreaming } from './dreaming-schedule.js';
+import { schedulePortableSync } from './portable.js';
 import { refreshEvaluations } from './evaluations.js';
 import { reconcileJobs } from './reconciliation.js';
 import { refreshKnowledge } from './refresh.js';
@@ -27,6 +28,7 @@ export async function start(state: LearningServiceState): Promise<void> {
   await reconcileJobs(state);
   await refreshKnowledge(state);
   await scheduleDreaming(state);
+  await schedulePortableSync(state);
   await refreshEvaluations(state);
   await state.worker?.initialize();
   await syncWatcher(state);
@@ -38,6 +40,7 @@ export async function start(state: LearningServiceState): Promise<void> {
 
       state.background = refreshKnowledge(state)
         .then(() => scheduleDreaming(state))
+        .then(() => schedulePortableSync(state))
         .then(() => refreshEvaluations(state))
         .catch((error: unknown) => {
           console.error('knowledge refresh scan failed:', error);

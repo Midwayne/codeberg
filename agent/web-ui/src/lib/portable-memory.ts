@@ -1,4 +1,4 @@
-import { ensureOk } from './http';
+import { ensureOk, readJson } from './http';
 
 export type PortableFormat = 'markdown' | 'json';
 
@@ -14,4 +14,19 @@ export async function downloadPortableMemory(format: PortableFormat, api: typeof
   link.click();
 
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export interface PortableStatus {
+  entries: number;
+  notes: number;
+  pending: number;
+  generated_at: string;
+  markdown_path: string;
+  json_path: string;
+}
+
+export async function loadPortableStatus(api: typeof fetch): Promise<PortableStatus> {
+  const response = await api('/api/learning/portable/status', { cache: 'no-store' });
+
+  return readJson<PortableStatus>(response);
 }

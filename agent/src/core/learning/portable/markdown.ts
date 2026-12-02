@@ -1,21 +1,20 @@
-import type { KnowledgeCategory } from '../types.js';
-import type { PortableEntry, PortableExcerpt, PortableMemoryPack } from './types.js';
+import type { PortableEntry, PortableKind, PortableMemoryPack } from './types.js';
 
-const CATEGORY_HEADINGS: Record<KnowledgeCategory, string> = {
-  services: 'Services',
-  flows: 'Flows',
-  concepts: 'Concepts',
-  debugging: 'Debugging findings',
-  procedures: 'Procedures',
+const KIND_HEADINGS: Record<PortableKind, string> = {
+  data: 'Data',
+  api: 'APIs',
+  procedure: 'Procedures',
+  rule: 'Rules',
+  concept: 'Concepts',
 };
 
 const GUIDANCE = [
-  'This memory was consolidated by Codeberg from confirmed investigations of a codebase you may not be able to read.',
+  'Codeberg keeps this memory up to date from investigations a person confirmed. Use it to answer questions, query data and call APIs without reading the source code.',
   '',
-  '- Treat each entry as true as of the source versions below; the code may have changed since.',
-  '- Quoted excerpts are verbatim source. Do not assume code beyond them.',
-  '- **Source-verified** entries were checked against quoted code. **User-confirmed** entries were confirmed by a person but not quoted from source.',
-  '- Prefer high-confidence entries, and say when an answer relies on a low-confidence one.',
+  '- Each entry was true at the source versions below; the system may have changed since.',
+  '- **Source-verified** entries were checked against the code. **User-confirmed** entries were confirmed by a person.',
+  '- Prefer high-confidence entries, and say when an answer relies on a low-confidence one or a caveat.',
+  '- Examples are templates: replace placeholders such as `<customer_id>` before running them, and never guess values.',
 ];
 
 /** A standalone document an agent can load as context without any Codeberg tools. */
@@ -23,12 +22,12 @@ export function renderPortableMarkdown(
   pack: PortableMemoryPack,
   title = 'Codeberg memory',
 ): string {
-  const sections = [`# ${title}`, `Generated ${pack.generated_at}.`, GUIDANCE.join('\n')];
+  const sections = [`# ${title}`, `Updated ${pack.generated_at}.`, GUIDANCE.join('\n')];
 
   sections.push(sourceVersions(pack.repositories));
 
-  for (const [category, heading] of Object.entries(CATEGORY_HEADINGS)) {
-    const entries = pack.entries.filter((entry) => entry.category === category);
+  for (const [kind, heading] of Object.entries(KIND_HEADINGS)) {
+    const entries = pack.entries.filter((entry) => entry.kind === kind);
     if (entries.length) sections.push(`## ${heading}`, ...entries.map(renderEntry));
   }
 
@@ -51,44 +50,41 @@ function sourceVersions(repositories: PortableMemoryPack['repositories']): strin
 }
 
 function renderEntry(entry: PortableEntry): string {
-  const provenance = entry.provenance === 'source_verified' ? 'source-verified' : 'user-confirmed';
+  const provenance =
+    entry.source.provenance === 'source_verified' ? 'source-verified' : 'user-confirmed';
   const lines = [
     `### ${entry.title}`,
-    '',
-    `_Confidence: ${entry.confidence} · ${provenance} · updated ${entry.updated_at.slice(0, 10)}_`,
+    `_Confidence: ${entry.source.confidence} · ${provenance} · updated ${entry.source.updated_at.slice(0, 10)}_`,
   ];
 
-  for (const fact of entry.facts) {
-    lines.push('', `- ${fact.statement}`);
-    for (const excerpt of fact.excerpts) lines.push(...renderExcerpt(excerpt));
-  }
+  if (entry.summary) lines.push(entry.summary);
 
-  if (entry.text) lines.push('', demoteHeadings(entry.text));
+  if (entry.facts.length) lines.push(entry.facts.map((fact) => `- ${fact}`).join('\n'));
 
-  if (entry.related.length) lines.push('', `Related: ${entry.related.join('; ')}`);
+  if (entry.fields.length) lines.push(fieldTable(entry.fields));
 
-  return lines.join('\n');
+  if (entry.steps.length)
+    lines.push(entry.steps.map((step, index) => `${index + 1}. ${step}`).join('\n'));
+
+  for (const example of entry.examples)
+    lines.push(`${example.description}\n\n${fenced(example.text)}`);
+
+  if (entry.caveats.length)
+    lines.push(entry.caveats.map((caveat) => `- Caveat: ${caveat}`).join('\n'));
+
+  return lines.join('\n\n');
 }
 
-function renderExcerpt(excerpt: PortableExcerpt): string[] {
-  const location = `${excerpt.repo}/${excerpt.path}${excerpt.symbol ? ` · ${excerpt.symbol}` : ''}`;
-  const fence = '`'.repeat(Math.max(3, longestBacktickRun(excerpt.quote) + 1));
+function fieldTable(fields: PortableEntry['fields']): string {
+  const cell = (text: string) => text.replaceAll('|', '\\|').replaceAll('\n', ' ');
+  const rows = fields.map((field) => `| \`${cell(field.name)}\` | ${cell(field.meaning)} |`);
 
-  return [`  - \`${location}\``, `    ${fence}`, ...indent(excerpt.quote), `    ${fence}`];
+  return ['| Field | Meaning |', '| --- | --- |', ...rows].join('\n');
 }
 
-function indent(text: string): string[] {
-  return text.split('\n').map((line) => `    ${line}`);
-}
+function fenced(text: string): string {
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = '`'.repeat(Math.max(3, longest + 1));
 
-function longestBacktickRun(text: string): number {
-  return Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
-}
-
-/** Entry bodies use `##` sections; nest them under the entry's `###` title. */
-function demoteHeadings(text: string): string {
-  return text.replace(
-    /^(#{1,4}) /gm,
-    (_match, hashes: string) => `${'#'.repeat(Math.min(6, hashes.length + 2))} `,
-  );
+  return `${fence}\n${text}\n${fence}`;
 }

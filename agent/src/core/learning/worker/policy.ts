@@ -1,5 +1,5 @@
 import { isDailyDreaming } from '../dreaming/scheduler.js';
-import { profileActive } from '../preferences.js';
+import { portableActive, profileActive } from '../preferences.js';
 import type { KnowledgeJob } from '../types.js';
 import type { KnowledgeWorkerState } from './state.js';
 
@@ -10,6 +10,11 @@ export function jobEnabled(state: KnowledgeWorkerState, job: KnowledgeJob): bool
   if (job.type === 'evaluate_output') return Boolean(state.evaluations?.enabled());
 
   if (job.type === 'extract_profile') return Boolean(state.generator) && profileActive(settings);
+
+  if (job.type === 'sync_portable') return portableActive(settings);
+
+  if (job.type === 'rewrite_portable')
+    return Boolean(state.generator) && portableActive(settings) && settings.knowledge;
 
   if (
     job.type === 'consolidate_knowledge' &&
@@ -42,7 +47,9 @@ export function enabledType(
 
   const profile = Boolean(state.generator) && profileActive(settings);
 
-  return knowledge || profile || state.evaluations?.enabled()
+  const portable = portableActive(settings);
+
+  return knowledge || profile || portable || state.evaluations?.enabled()
     ? undefined
     : datasets
       ? 'extract_dataset'

@@ -10,6 +10,7 @@ import { process } from './extraction.js';
 import { extractProfile } from '../profile/extract.js';
 import { learnProcedure } from '../procedure/learn.js';
 import { enabledType, jobEnabled } from './policy.js';
+import { portableActive } from '../preferences.js';
 import type { KnowledgeWorkerState } from './state.js';
 
 export async function drain(state: KnowledgeWorkerState): Promise<void> {
@@ -32,6 +33,7 @@ export async function drain(state: KnowledgeWorkerState): Promise<void> {
     try {
       await runJob(state, job);
       await state.queue.complete(job);
+      await followPortable(state, job);
       writeModuleLog('learning-agent', 'job_completed', { id: job.job_id, type: job.type });
     } catch (error) {
       if (error instanceof LearningPaused) {
@@ -54,8 +56,25 @@ export async function drain(state: KnowledgeWorkerState): Promise<void> {
   }
 }
 
+/** Jobs that can change knowledge or notes keep the portable pack in step. */
+const PORTABLE_TRIGGERS: KnowledgeJob['type'][] = [
+  'extract_knowledge',
+  'consolidate_knowledge',
+  'extract_profile',
+];
+
+async function followPortable(state: KnowledgeWorkerState, job: KnowledgeJob): Promise<void> {
+  if (!PORTABLE_TRIGGERS.includes(job.type) || !portableActive(state.settings())) return;
+
+  await state.queue.enqueuePortableSync();
+}
+
 async function runJob(state: KnowledgeWorkerState, job: KnowledgeJob): Promise<void> {
-  if (job.type === 'evaluate_output') {
+  if (job.type === 'sync_portable') {
+    await state.portable.sync(state.queue);
+  } else if (job.type === 'rewrite_portable') {
+    await state.portable.rewrite(state.generator!, job);
+  } else if (job.type === 'evaluate_output') {
     await state.evaluations!.process(job.interaction_id, job.attempt_count);
   } else if (job.type === 'extract_profile') {
     // A changed profile bumps its own revision, which rebuilds chat prompts.

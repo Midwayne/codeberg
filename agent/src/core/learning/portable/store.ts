@@ -1,0 +1,76 @@
+import { readdir, readFile, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+
+import { isMissing, writeAtomic, writeJsonAtomic } from '../../fs.js';
+import type { PortableEntry } from './types.js';
+
+const SAFE_ID = /^[\w-]{1,120}$/;
+
+/**
+ * One file per rewritten finding, plus the assembled pack at fixed paths that
+ * other agents can read directly.
+ */
+export class PortableStore {
+  readonly directory: string;
+
+  constructor(root: string) {
+    this.directory = join(root, 'portable');
+  }
+
+  get markdownPath(): string {
+    return join(this.directory, 'memory.md');
+  }
+
+  get jsonPath(): string {
+    return join(this.directory, 'memory.json');
+  }
+
+  async list(): Promise<PortableEntry[]> {
+    let files: string[];
+    try {
+      files = await readdir(join(this.directory, 'entries'));
+    } catch (error) {
+      if (isMissing(error)) return [];
+
+      throw error;
+    }
+
+    const entries = await Promise.all(
+      files.filter((file) => file.endsWith('.json')).map((file) => this.read(file)),
+    );
+
+    return entries.filter((entry): entry is PortableEntry => Boolean(entry));
+  }
+
+  async put(entry: PortableEntry): Promise<void> {
+    await writeJsonAtomic(this.entryPath(entry.source.artifact_id), entry);
+  }
+
+  async remove(artifactId: string): Promise<void> {
+    await rm(this.entryPath(artifactId), { force: true });
+  }
+
+  async writePack(markdown: string, json: string): Promise<void> {
+    await writeAtomic(this.jsonPath, json);
+    await writeAtomic(this.markdownPath, markdown);
+  }
+
+  private entryPath(artifactId: string): string {
+    if (!SAFE_ID.test(artifactId)) throw new Error(`invalid knowledge id: ${artifactId}`);
+
+    return join(this.directory, 'entries', `${artifactId}.json`);
+  }
+
+  private async read(file: string): Promise<PortableEntry | undefined> {
+    try {
+      return JSON.parse(
+        await readFile(join(this.directory, 'entries', file), 'utf8'),
+      ) as PortableEntry;
+    } catch (error) {
+      // An entry removed between listing and reading is simply gone.
+      if (isMissing(error)) return undefined;
+
+      throw error;
+    }
+  }
+}

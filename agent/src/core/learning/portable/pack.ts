@@ -1,0 +1,46 @@
+import type { LearningSettings } from '../preferences.js';
+import type { ProfileNote } from '../profile/types.js';
+import type { KnowledgeArtifact } from '../types.js';
+import { fingerprint } from './sources.js';
+import type { PortableEntry, PortableMemoryPack } from './types.js';
+
+/**
+ * Pair each current finding with its rewrite. A rewrite of an older version
+ * stays out until it is redone, so the pack never states what the code no longer does.
+ */
+export function assemblePack(
+  sources: KnowledgeArtifact[],
+  entries: PortableEntry[],
+  notes: ProfileNote[],
+  settings: LearningSettings,
+  now = new Date(),
+): PortableMemoryPack {
+  const rewrites = new Map(entries.map((entry) => [entry.source.artifact_id, entry]));
+
+  const included = sources.filter(
+    (artifact) => rewrites.get(artifact.id)?.source.fingerprint === fingerprint(artifact),
+  );
+
+  const shared = settings.profile && settings.portableNotes ? notes : [];
+
+  return {
+    schema_version: 2,
+    record_type: 'codeberg_portable_memory',
+    generated_at: now.toISOString(),
+    repositories: newestCommits(included),
+    entries: included.map((artifact) => rewrites.get(artifact.id)!),
+    notes: shared
+      .map(({ kind, statement, updated_at }) => ({ kind, statement, updated_at }))
+      .sort((a, b) => b.updated_at.localeCompare(a.updated_at)),
+    pending: sources.length - included.length,
+  };
+}
+
+function newestCommits(artifacts: KnowledgeArtifact[]): Record<string, string> {
+  const commits: Record<string, string> = {};
+  const oldestFirst = [...artifacts].sort((a, b) => a.updated_at.localeCompare(b.updated_at));
+
+  for (const artifact of oldestFirst) Object.assign(commits, artifact.source_commits);
+
+  return Object.fromEntries(Object.entries(commits).sort(([a], [b]) => a.localeCompare(b)));
+}

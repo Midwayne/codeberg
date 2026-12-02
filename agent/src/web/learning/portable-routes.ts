@@ -1,20 +1,22 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import {
+  ensurePortableActive,
   formatPortableMemory,
-  loadPortableMemory,
   readPortableFormat,
 } from '../../core/learning/portable/load.js';
 import type { LearningService } from '../../core/learning/service.js';
-import { sendText } from '../http.js';
+import { sendJson, sendText } from '../http.js';
+import { LEARNING_PATH } from './paths.js';
 
+const PORTABLE_PATH = `${LEARNING_PATH}/portable`;
 const CONTENT_TYPES = {
   markdown: 'text/markdown; charset=utf-8',
   json: 'application/json; charset=utf-8',
 };
 const EXTENSIONS = { markdown: 'md', json: 'json' };
 
-/** A download of the project's portable memory pack; 409 until the user opts in. */
+/** The project's portable memory pack, as a download or a status summary; 409 until opted in. */
 export async function routePortable(
   req: IncomingMessage,
   res: ServerResponse,
@@ -24,19 +26,28 @@ export async function routePortable(
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'GET') return sendText(res, 405, 'method not allowed');
 
+  if (url.pathname !== PORTABLE_PATH && url.pathname !== `${PORTABLE_PATH}/status`)
+    return sendText(res, 404, 'not found');
+
+  ensurePortableActive(await learning.getSettings());
+
+  const pack = await learning.portable.build();
+
+  if (url.pathname.endsWith('/status'))
+    return sendJson(res, 200, {
+      entries: pack.entries.length,
+      notes: pack.notes.length,
+      pending: pack.pending,
+      generated_at: pack.generated_at,
+      markdown_path: learning.portable.files.markdownPath,
+      json_path: learning.portable.files.jsonPath,
+    });
+
   const format = readPortableFormat(url.searchParams.get('format'));
-
-  const pack = await loadPortableMemory({
-    store: learning.store,
-    profile: learning.profile,
-    settings: await learning.getSettings(),
-  });
-
-  const day = pack.generated_at.slice(0, 10);
 
   res.writeHead(200, {
     'Content-Type': CONTENT_TYPES[format],
-    'Content-Disposition': `attachment; filename="codeberg-memory-${day}.${EXTENSIONS[format]}"`,
+    'Content-Disposition': `attachment; filename="codeberg-memory-${pack.generated_at.slice(0, 10)}.${EXTENSIONS[format]}"`,
   });
   res.end(formatPortableMemory(pack, format));
 }

@@ -64,7 +64,11 @@ it('serves the pack as markdown or JSON only after the user opts in', async () =
   expect(await markdown.text()).toContain('- Amounts are in USD. (convention)');
 
   const json = await (await fetch(`${url}?format=json`)).json();
-  expect(json).toMatchObject({ record_type: 'codeberg_portable_memory', entries: [] });
+  expect(json).toMatchObject({ record_type: 'codeberg_portable_memory', entries: [], pending: 0 });
+
+  const status = await (await fetch(`${url}/status`)).json();
+  expect(status).toMatchObject({ entries: 0, notes: 1, pending: 0 });
+  expect(status.markdown_path).toMatch(/portable[\\/]memory\.md$/);
 
   expect((await fetch(`${url}?format=yaml`)).status).toBe(400);
   expect((await fetch(url, { method: 'POST' })).status).toBe(405);

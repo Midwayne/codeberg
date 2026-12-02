@@ -1,10 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { actionClass } from './button-styles';
 import { Toggle } from './learning-controls';
 
 import type { LearningSettings } from '../lib/learning-settings';
-import { downloadPortableMemory, type PortableFormat } from '../lib/portable-memory';
+import {
+  downloadPortableMemory,
+  loadPortableStatus,
+  type PortableFormat,
+  type PortableStatus,
+} from '../lib/portable-memory';
 import { useProjectApi } from '../lib/project-api';
 
 type PortableSettingsProps = {
@@ -20,8 +25,8 @@ export function PortableSettings({ settings, locked, set }: PortableSettingsProp
     <div className="py-5">
       <Toggle
         label="Share memory with other agents"
-        description="Build a self-contained memory pack from confirmed findings and procedures, with quoted source, for agents that cannot read this codebase. Off until you turn it on; packs are built only when you download them."
-        impact="No model calls · local file only"
+        description="Keep a memory pack for agents that cannot read this codebase. As Codeberg learns, each new or changed finding and procedure is rewritten into plain facts about data, APIs, fields and concepts. Off until you turn it on."
+        impact="One learning-model call per new or changed finding · local file only"
         checked={settings.portable}
         disabled={locked}
         onChange={(value) => set('portable', value)}
@@ -41,8 +46,40 @@ export function PortableSettings({ settings, locked, set }: PortableSettingsProp
   );
 }
 
+function usePortableStatus(api: typeof fetch) {
+  const [status, setStatus] = useState<PortableStatus>();
+
+  useEffect(() => {
+    let active = true;
+
+    loadPortableStatus(api)
+      .then((next) => active && setStatus(next))
+      .catch(() => active && setStatus(undefined));
+
+    return () => {
+      active = false;
+    };
+  }, [api]);
+
+  return status;
+}
+
+function PortableStatusLine({ status }: { status?: PortableStatus }) {
+  if (!status) return null;
+
+  const waiting = status.pending ? ` · ${status.pending} waiting for the learning model` : '';
+
+  return (
+    <p className="text-xs leading-5 text-muted-foreground">
+      {status.entries} findings · {status.notes} notes{waiting}. Other agents can read{' '}
+      <code className="break-all">{status.markdown_path}</code>
+    </p>
+  );
+}
+
 function PortableDownloads() {
   const { fetch: api } = useProjectApi();
+  const status = usePortableStatus(api);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -61,6 +98,7 @@ function PortableDownloads() {
 
   return (
     <div className="space-y-2 py-3">
+      <PortableStatusLine status={status} />
       <div className="flex flex-wrap gap-2">
         <button type="button" className={actionClass} disabled={busy} onClick={() => void download('markdown')}>
           Download Markdown

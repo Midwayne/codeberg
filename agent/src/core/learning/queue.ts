@@ -5,6 +5,7 @@ import { reconcileStates, recoverExpired, recoverRetryableFailures } from './que
 import { counts, nextDueAt } from './queue/scheduling.js';
 import { DurableJobQueueState } from './queue/state.js';
 import { get, list } from './queue/storage.js';
+import { PORTABLE_SYNC_ID } from './portable/jobs.js';
 import type { FailureCategory, JobStatus, KnowledgeJob } from './types.js';
 
 export class DurableJobQueue {
@@ -39,6 +40,15 @@ export class DurableJobQueue {
   /** Profile jobs rerun whenever the interaction gets a new rating reason. */
   enqueueProfile(interactionId: string): Promise<KnowledgeJob> {
     return enqueue(this.state, 'extract_profile', interactionId, { requeueCompleted: true });
+  }
+
+  /** One sync job, requeued whenever knowledge may have changed; it makes no model calls. */
+  enqueuePortableSync(): Promise<KnowledgeJob> {
+    return enqueue(this.state, 'sync_portable', PORTABLE_SYNC_ID, { requeueCompleted: true });
+  }
+
+  enqueuePortableRewrite(artifactId: string): Promise<KnowledgeJob> {
+    return enqueue(this.state, 'rewrite_portable', artifactId, { requeueCompleted: true });
   }
 
   enqueueEvaluation(
