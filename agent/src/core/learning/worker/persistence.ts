@@ -11,7 +11,7 @@ import { recordCorrectionNote } from './correction.js';
 import { retireConfirmedAnswer } from './confirmed.js';
 import type { KnowledgeWorkerState } from './state.js';
 import { saveInlinePortable } from '../portable/inline.js';
-import { portableActive } from '../preferences.js';
+import { packActive } from './policy.js';
 
 export async function persistExtraction(
   state: KnowledgeWorkerState,
@@ -52,7 +52,7 @@ export async function persistExtraction(
   if (rejectedIndexes.length) await recordCorrectionNote(state, job, final, revision, [artifact]);
 
   // Same call, no extra model request: the extractor also wrote the portable form.
-  if (portableActive(state.settings()))
+  if (packActive(state))
     await saveInlinePortable(state.portable.files, artifact, {
       ...context,
       portable: response.portable,

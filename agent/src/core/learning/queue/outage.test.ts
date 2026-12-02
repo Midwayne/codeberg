@@ -199,7 +199,7 @@ it('runs a run-again request soon after a temporary failure, keeping the retry c
   expect(Date.parse(job!.next_attempt_at!)).toBeLessThanOrEqual(clock.now);
 });
 
-it('keeps an outage category when an interrupted outage retry runs out of attempts', async () => {
+it('records a crash, not an outage, when an interrupted retry runs out of attempts', async () => {
   const clock = { now: Date.now() };
   const queue = await queueAt(clock);
   const job = await queue.enqueueProfile('i-1');
@@ -213,15 +213,30 @@ it('keeps an outage category when an interrupted outage retry runs out of attemp
     await queue.recoverExpired();
   }
 
+  // A job that may be crashing the process is never restarted as an outage.
   expect(await queue.get(job.job_id)).toMatchObject({
     status: 'failed',
-    last_error_category: 'NETWORK_ERROR',
+    last_error_category: 'PROCESS_CRASH',
   });
 
-  clock.now += OUTAGE_COOLDOWN_MS + 1;
-  expect(await queue.recoverAfterOutage()).toBe(1);
+  clock.now += 100 * OUTAGE_COOLDOWN_MS;
+  expect(await queue.recoverAfterOutage()).toBe(0);
 });
 
+it('still runs a run-again request made before a crash on the final attempt', async () => {
+  const clock = { now: Date.now() };
+  const queue = await queueAt(clock);
+  const job = await queue.enqueueProfile('i-1');
+
+  for (let run = 0; run < MAX_ATTEMPTS; run++) {
+    await queue.claim();
+    if (run === MAX_ATTEMPTS - 1) await queue.enqueueProfile('i-1');
+    clock.now += 11 * 60_000;
+    await queue.recoverExpired();
+  }
+
+  expect(await queue.get(job.job_id)).toMatchObject({ status: 'pending', attempt_count: 0 });
+});
 it('does not read numbers in paths or messages as provider outages', () => {
   expect(classifyFailure(new Error("ENOENT: no such file, open '/repos/503/x.ts'"))).toBe(
     'REPOSITORY_UNAVAILABLE',

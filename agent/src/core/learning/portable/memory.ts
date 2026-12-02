@@ -20,9 +20,6 @@ import type { PortableEntry, PortableMemoryPack } from './types.js';
 /** Findings already checked against the code, and the settings they were checked under. */
 type Scan = { settings: LearningSettings; sources: KnowledgeArtifact[] };
 
-/** Tries before a batch whose replies are unusable is set aside. */
-const CONTENT_ATTEMPTS = 2;
-
 /**
  * Keeps the portable pack in step with knowledge. New findings arrive already
  * rewritten by the extraction call; this ports procedures, removes what is
@@ -127,7 +124,13 @@ export class PortableMemory {
       const category = classifyFailure(error);
       if (isOutage(category)) throw error;
 
-      if (category !== 'PERMANENT_ERROR' && job.attempt_count < CONTENT_ATTEMPTS) throw error;
+      // Set aside on a permanent error, or on the second content failure in a row;
+      // an earlier outage or crash on this job does not count as a try.
+      const failedBefore =
+        Boolean(job.last_error_category) &&
+        !isOutage(job.last_error_category) &&
+        job.last_error_category !== 'PROCESS_CRASH';
+      if (category !== 'PERMANENT_ERROR' && !failedBefore) throw error;
 
       writeModuleLog('learning-agent', 'portable_batch_set_aside', { error: String(error) });
 

@@ -32,4 +32,7 @@ it('explains why portable findings are missing from the pack', async () => {
   expect(portableBacklog({ ...status, learning_model: true })).toBe(' · 3 waiting to be ported · 1 could not be ported until they change');
   expect(portableBacklog({ ...status, skipped: 0, learning_model: false })).toBe(' · 3 need a learning model in Models');
   expect(portableBacklog({ ...status, pending: 0, skipped: 0, learning_model: true })).toBe('');
+  expect(portableBacklog({ ...status, skipped: 0, learning_model: true, stalled: 'disk full' })).toBe(
+    ' · porting stopped: disk full; it resumes when those findings change',
+  );
 });

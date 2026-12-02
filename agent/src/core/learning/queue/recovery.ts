@@ -18,26 +18,41 @@ export async function recoverExpired(state: DurableJobQueueState): Promise<numbe
   for (const job of await list(state, 'processing')) {
     if (job.lease_expires_at && Date.parse(job.lease_expires_at) > state.now().getTime()) continue;
 
-    // Interrupted runs count as attempts: a job that keeps crashing the process stops.
-    const exhausted = job.attempt_count >= MAX_ATTEMPTS;
-    const next: KnowledgeJob = {
-      ...job,
-      status: exhausted ? 'failed' : 'pending',
-      updated_at: state.now().toISOString(),
-      last_error: 'worker lease expired',
-      // An interrupted retry of an outage is still an outage, so it is retried later.
-      last_error_category: isOutage(job.last_error_category)
-        ? job.last_error_category
-        : 'PROCESS_CRASH',
-      next_attempt_at: exhausted ? undefined : state.now().toISOString(),
-      lease_expires_at: undefined,
-    };
-
-    await transition(state, job.job_id, 'processing', next.status, next);
+    await transition(state, job.job_id, 'processing', expiredState(job), expired(state, job));
     recovered++;
   }
 
   return recovered;
+}
+
+/**
+ * Interrupted runs count as attempts, so a job that keeps crashing the process
+ * stops, and an exhausted one is recorded as a crash, never retried as an
+ * outage. A run-again request made before the crash is new work and still runs.
+ */
+function expiredState(job: KnowledgeJob): 'pending' | 'failed' {
+  return job.attempt_count >= MAX_ATTEMPTS && !job.rerun_requested ? 'failed' : 'pending';
+}
+
+function expired(state: DurableJobQueueState, job: KnowledgeJob): KnowledgeJob {
+  const status = expiredState(job);
+  const rerun = Boolean(job.rerun_requested);
+  const timestamp = state.now().toISOString();
+
+  return {
+    ...job,
+    status,
+    updated_at: timestamp,
+    last_error: 'worker lease expired',
+    // A pending re-run of an outage keeps its category; an exhausted job is a crash.
+    last_error_category:
+      status === 'pending' && isOutage(job.last_error_category)
+        ? job.last_error_category
+        : 'PROCESS_CRASH',
+    ...(rerun ? { attempt_count: 0, rerun_requested: undefined } : {}),
+    next_attempt_at: status === 'failed' ? undefined : timestamp,
+    lease_expires_at: undefined,
+  };
 }
 
 export async function reconcileStates(state: DurableJobQueueState): Promise<void> {

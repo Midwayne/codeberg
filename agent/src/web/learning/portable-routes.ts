@@ -5,11 +5,19 @@ import {
   formatPortableMemory,
   readPortableFormat,
 } from '../../core/learning/portable/load.js';
+import { portableBackfillJobId } from '../../core/learning/portable/jobs.js';
+import { redactSecrets } from '../../core/learning/redact.js';
 import type { LearningService } from '../../core/learning/service.js';
 import { sendJson, sendText } from '../http.js';
 import { LEARNING_PATH } from './paths.js';
 
 const PORTABLE_PATH = `${LEARNING_PATH}/portable`;
+
+async function stalledBackfill(learning: LearningService): Promise<string | undefined> {
+  const job = await learning.queue.get(portableBackfillJobId());
+
+  return job?.status === 'failed' ? redactSecrets(job.last_error ?? 'unknown error') : undefined;
+}
 const CONTENT_TYPES = {
   markdown: 'text/markdown; charset=utf-8',
   json: 'application/json; charset=utf-8',
@@ -38,6 +46,8 @@ export async function routePortable(
 
   if (url.pathname.endsWith('/status'))
     return sendJson(res, 200, {
+      // A backfill that failed for good waits for its findings to change; say why.
+      stalled: await stalledBackfill(learning),
       entries: pack.entries.length,
       notes: pack.notes.length,
       pending: pack.pending,

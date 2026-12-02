@@ -50,8 +50,12 @@ export function PortableSettings({ settings, busy, locked, set }: PortableSettin
   );
 }
 
+const STATUS_POLL_MS = 10_000;
+
+/** Fetched after each save, and every few seconds while findings are still being ported. */
 function usePortableStatus(api: typeof fetch, revision?: string) {
   const [status, setStatus] = useState<PortableStatus>();
+  const [tick, setTick] = useState(0);
 
   useEffect(() => {
     if (revision === undefined) return;
@@ -65,7 +69,17 @@ function usePortableStatus(api: typeof fetch, revision?: string) {
     return () => {
       active = false;
     };
-  }, [api, revision]);
+  }, [api, revision, tick]);
+
+  const porting = Boolean(status?.pending && status.learning_model && !status.stalled);
+
+  useEffect(() => {
+    if (!porting) return;
+
+    const timer = setTimeout(() => setTick((value) => value + 1), STATUS_POLL_MS);
+
+    return () => clearTimeout(timer);
+  }, [porting, status]);
 
   return status;
 }
@@ -74,7 +88,8 @@ function usePortableStatus(api: typeof fetch, revision?: string) {
 export function portableBacklog(status: PortableStatus): string {
   const waiting = status.learning_model ? 'waiting to be ported' : 'need a learning model in Models';
   const parts = [
-    ...(status.pending ? [`${status.pending} ${waiting}`] : []),
+    ...(status.stalled ? [`porting stopped: ${status.stalled}; it resumes when those findings change`] : []),
+    ...(status.pending && !status.stalled ? [`${status.pending} ${waiting}`] : []),
     ...(status.skipped ? [`${status.skipped} could not be ported until they change`] : []),
   ];
 

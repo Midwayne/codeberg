@@ -27,6 +27,8 @@ export interface PortableStatus {
   entries: number;
   notes: number;
   pending: number;
+  /** Set when porting stopped on an error; it resumes once those findings change. */
+  stalled?: string;
   skipped: number;
   learning_model: boolean;
   generated_at: string;

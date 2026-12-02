@@ -341,6 +341,38 @@ describe('porting existing knowledge', () => {
     expect(pack.entries.map((entry: PortableEntry) => entry.source.artifact_id)).toEqual(['k-0']);
   });
 
+  it('needs two content failures in a row to set a batch aside; an outage before does not count', async () => {
+    const { clock, generate, portable, sync, worker } = await fixture(findings(1));
+    const outage = Object.assign(new Error('unavailable'), { statusCode: 503 });
+    generate.mockRejectedValueOnce(outage).mockResolvedValueOnce('not json');
+
+    await sync();
+    clock.now += 2 * 60_000;
+    await worker.runUntilIdle();
+    expect(await portable.files.skipped()).toEqual({});
+
+    generate.mockResolvedValueOnce('still not json');
+    clock.now += 10 * 60_000;
+    await worker.runUntilIdle();
+    expect(Object.keys(await portable.files.skipped())).toEqual(['k-0']);
+  });
+
+  it('gives a re-queued backfill a clean record, so an old failure is not counted as a try', async () => {
+    const { generate, portable, queue, sync } = await fixture([artifact()]);
+    const job = await queue.enqueuePortableBackfill();
+    await queue.claim('rewrite_portable');
+    await queue.fail(
+      { ...job, status: 'processing', source_revision: 'an older batch' },
+      'PERMANENT_ERROR',
+      'old',
+    );
+    generate.mockResolvedValueOnce('not json');
+
+    await sync();
+
+    expect(await portable.files.skipped()).toEqual({});
+  });
+
   it('survives a corrupt entry file by porting that finding again', async () => {
     const { generate, portable, sync } = await fixture([artifact()]);
     await sync();

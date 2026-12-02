@@ -8,8 +8,8 @@ import { LearningPaused } from './constants.js';
 import type { ExtractionContext } from './context.js';
 import { keepUngrounded } from './confirmed.js';
 import { persistExtraction } from './persistence.js';
-import { extractionAddendum } from '../portable/inline.js';
-import { jobEnabled } from './policy.js';
+import { PORTABLE_EXTRACTION_ADDENDUM } from '../portable/inline.js';
+import { jobEnabled, packActive } from './policy.js';
 import { prepareExtraction } from './preparation.js';
 import type { KnowledgeWorkerState } from './state.js';
 
@@ -102,7 +102,7 @@ async function generateExtraction(state: KnowledgeWorkerState, context: Extracti
         enabled && SOURCE_CATEGORIES.includes(category as (typeof SOURCE_CATEGORIES)[number]),
     )
     .map(([category]) => category);
-  const system = `${EXTRACTION_SYSTEM}\nOnly use these enabled categories: ${categories.join(', ')}. Return action none for other categories.${extractionAddendum(state.settings())}`;
+  const system = `${EXTRACTION_SYSTEM}\nOnly use these enabled categories: ${categories.join(', ')}. Return action none for other categories.${packActive(state) ? PORTABLE_EXTRACTION_ADDENDUM : ''}`;
   const raw = await state.generator!.generate({ system, prompt, traceId: job.job_id });
   writeLearningTrace('model_response', { job_id: job.job_id, raw });
 

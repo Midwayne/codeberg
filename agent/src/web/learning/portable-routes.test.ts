@@ -73,6 +73,12 @@ it('serves the pack as markdown or JSON only after the user opts in', async () =
   const status = await (await fetch(`${url}/status`)).json();
   await expect(access(learning!.portable.files.markdownPath)).rejects.toThrow();
   expect(status).toMatchObject({ entries: 0, notes: 1, pending: 0 });
+  expect(status.stalled).toBeUndefined();
+
+  const backfill = await learning!.queue.enqueuePortableBackfill();
+  await learning!.queue.claim('rewrite_portable');
+  await learning!.queue.fail({ ...backfill, status: 'processing' }, 'PERMANENT_ERROR', 'disk full');
+  expect((await (await fetch(`${url}/status`)).json()).stalled).toBe('disk full');
   expect(status.markdown_path).toMatch(/portable[\\/]memory\.md$/);
 
   expect((await fetch(url, { method: 'POST' })).status).toBe(405);
