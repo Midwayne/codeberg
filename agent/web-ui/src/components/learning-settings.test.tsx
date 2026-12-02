@@ -25,3 +25,11 @@ it('keeps portable memory off by default and offers downloads only once opted in
   expect(on).toContain('Download Markdown');
   expect(on).toContain('Download JSON');
 });
+it('explains why portable findings are missing from the pack', async () => {
+  const { portableBacklog } = await import('./learning-portable');
+  const status = { entries: 2, notes: 0, pending: 3, skipped: 1, generated_at: '', markdown_path: '', json_path: '' };
+
+  expect(portableBacklog({ ...status, learning_model: true })).toBe(' · 3 waiting to be ported · 1 could not be ported until they change');
+  expect(portableBacklog({ ...status, skipped: 0, learning_model: false })).toBe(' · 3 need a learning model in Models');
+  expect(portableBacklog({ ...status, pending: 0, skipped: 0, learning_model: true })).toBe('');
+});

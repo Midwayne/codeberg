@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { withUserNotes } from '../artifact-body.js';
 import { formatPortableMemory, readPortableFormat } from './load.js';
 import { renderPortableMarkdown } from './markdown.js';
 import { assemblePack } from './pack.js';
@@ -38,6 +39,22 @@ describe('selectSources', () => {
     expect(selected.map((a) => a.id)).toEqual(['svc-high', 'svc-low', 'new']);
   });
 
+  it('fingerprints the body chats see, without provisional user notes', () => {
+    const noted = artifact({
+      body: withUserNotes(source.body, [
+        {
+          interaction_id: 'i',
+          source_revision: 'r',
+          text: 'note',
+          confirmed_at: 'd',
+          provenance: 'user_confirmed',
+        },
+      ]),
+    });
+
+    expect(fingerprint(noted)).toBe(fingerprint(source));
+  });
+
   it('marks findings without quoted claims as user-confirmed', () => {
     expect(sourceInfo(artifact({ claims: [], category: 'procedures' })).provenance).toBe(
       'user_confirmed',
@@ -59,6 +76,12 @@ describe('assemblePack', () => {
 
     expect(pack.entries.map((entry) => entry.source.artifact_id)).toEqual(['k-orders']);
     expect(pack.pending).toBe(1);
+    expect(assemblePack([changed], [], [], optedIn, { 'k-2': fingerprint(changed) })).toMatchObject(
+      {
+        pending: 0,
+        skipped: 1,
+      },
+    );
     expect(pack.repositories).toEqual({ api: 'aaa111' });
   });
 
@@ -106,6 +129,20 @@ describe('parsePortableContent', () => {
     expect(content.fields.map((field) => field.name)).toEqual(['orders.status']);
     expect(content.examples).toHaveLength(1);
     expect(content.caveats).toEqual(['Refunds may differ']);
+  });
+
+  it('keeps prose abbreviations and word pairs while still checking real names', () => {
+    const content = parsePortableContent(
+      JSON.stringify({
+        title: 'Order status',
+        summary: 'Statuses are read/write, e.g. pending, i.e. not final, and/or true/false flags.',
+        facts: ['Call GET /v1/orders for a list', 'orders.status is shipped once accepted'],
+      }),
+      sourceText,
+    );
+
+    expect(content.summary).toContain('e.g. pending');
+    expect(content.facts).toEqual(['orders.status is shipped once accepted']);
   });
 
   it('rejects a reply with nothing grounded', () => {

@@ -103,11 +103,17 @@ export class LearningService {
     return knowledgeIndex(this.state);
   }
 
-  /** Learned working-style notes; kept while paused so they can still be reviewed. */
+  /** Whether a learning model is configured; findings are ported only with one. */
+  get hasLearningModel(): boolean {
+    return this.state.hasGenerator;
+  }
+
+  /** The memory pack for agents that cannot read the codebase. */
   get portable(): PortableMemory {
     return this.state.portable;
   }
 
+  /** Learned working-style notes; kept while paused so they can still be reviewed. */
   get profile(): ProfileStore {
     return this.state.profile;
   }

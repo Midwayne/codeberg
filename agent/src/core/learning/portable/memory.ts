@@ -4,7 +4,7 @@ import type { ProfileStore } from '../profile/store.js';
 import type { DurableJobQueue } from '../queue.js';
 import type { LearningStore } from '../store.js';
 import type { KnowledgeArtifact, KnowledgeJob } from '../types.js';
-import { backlog, pruneSkipped, staleProcedures } from './backlog.js';
+import { backlog, markSkipped, pruneSkipped, staleProcedures } from './backlog.js';
 import { batchSignature, portableBackfillJobId } from './jobs.js';
 import { formatPortableMemory } from './load.js';
 import { assemblePack } from './pack.js';
@@ -12,7 +12,7 @@ import { procedureContent } from './procedure.js';
 import { BACKFILL_BATCH, rewriteFindings } from './rewrite.js';
 import { portableSources, sourceInfo } from './sources.js';
 import { PortableStore } from './store.js';
-import type { PortableMemoryPack } from './types.js';
+import type { PortableEntry, PortableMemoryPack } from './types.js';
 
 /**
  * Keeps the portable pack in step with knowledge. New findings arrive already
@@ -30,22 +30,32 @@ export class PortableMemory {
     this.files = new PortableStore(store.root);
   }
 
-  /** Assemble from saved entries and write the pack files; makes no model calls. */
+  /** Assemble from saved entries and write the pack files while sharing is on; makes no model calls. */
   async build(): Promise<PortableMemoryPack> {
-    const [sources, entries, notes] = await Promise.all([
+    const [sources, entries, notes, skipped] = await Promise.all([
       portableSources(this.store, this.settings()),
       this.files.list(),
       this.profile.list(),
+      this.files.skipped(),
     ]);
 
-    const pack = assemblePack(sources, entries, notes, this.settings());
+    const pack = assemblePack(sources, entries, notes, this.settings(), skipped);
+
+    await this.publish(pack);
+
+    return pack;
+  }
+
+  /** Writes the files only while sharing is on, and withdraws them if it was turned off meanwhile. */
+  private async publish(pack: PortableMemoryPack): Promise<void> {
+    if (!this.settings().portable) return;
 
     await this.files.writePack(
       formatPortableMemory(pack, 'markdown'),
       formatPortableMemory(pack, 'json'),
     );
 
-    return pack;
+    if (!this.settings().portable) await this.files.removePack();
   }
 
   /** No model calls: prune, convert procedures, and queue a backfill when findings lack a rewrite. */
@@ -56,16 +66,9 @@ export class PortableMemory {
     for (const artifact of staleProcedures(sources, entries))
       await this.files.put(this.procedureEntry(artifact));
 
-    const todo = backlog(sources, entries, await this.files.skipped());
+    const skipped = await this.skipFailedBatch(queue, sources, entries);
 
-    if (todo.length) {
-      const job = await queue.get(portableBackfillJobId());
-      const retryBlocked =
-        job?.status === 'failed' &&
-        job.source_revision === batchSignature(todo.slice(0, BACKFILL_BATCH));
-
-      if (!retryBlocked) await queue.enqueuePortableBackfill();
-    }
+    if (backlog(sources, entries, skipped).length) await queue.enqueuePortableBackfill();
 
     return this.build();
   }
@@ -83,8 +86,7 @@ export class PortableMemory {
 
       for (const entry of entries) await this.files.put(entry);
 
-      for (const artifact of rejected) skipped[artifact.id] = sourceInfo(artifact).fingerprint;
-      await this.files.setSkipped(skipped);
+      await this.files.setSkipped(markSkipped(skipped, rejected));
     }
 
     await this.build();
@@ -92,16 +94,44 @@ export class PortableMemory {
     if (todo.length > batch.length) await queue.enqueuePortableBackfill();
   }
 
-  private async prune(sources: KnowledgeArtifact[]) {
-    const ids = new Set(sources.map((artifact) => artifact.id));
+  /**
+   * A batch that failed for good is set aside until its findings change, so the
+   * rest of the backlog keeps moving.
+   */
+  private async skipFailedBatch(
+    queue: DurableJobQueue,
+    sources: KnowledgeArtifact[],
+    entries: PortableEntry[],
+  ): Promise<Record<string, string>> {
+    const skipped = await this.files.skipped();
+    const batch = backlog(sources, entries, skipped).slice(0, BACKFILL_BATCH);
+    const job = await queue.get(portableBackfillJobId());
+
+    if (!batch.length || job?.status !== 'failed' || job.source_revision !== batchSignature(batch))
+      return skipped;
+
+    const next = markSkipped(skipped, batch);
+    await this.files.setSkipped(next);
+
+    return next;
+  }
+
+  /**
+   * Delete only entries whose finding no longer exists. Stale, paused or
+   * disabled findings keep their entry, so turning them back on costs no calls.
+   */
+  private async prune(sources: KnowledgeArtifact[]): Promise<PortableEntry[]> {
+    const stored = await this.store.knowledgeArtifacts();
+    const existing = new Set([...stored, ...sources].map((artifact) => artifact.id));
     const entries = await this.files.list();
 
     for (const entry of entries)
-      if (!ids.has(entry.source.artifact_id)) await this.files.remove(entry.source.artifact_id);
+      if (!existing.has(entry.source.artifact_id))
+        await this.files.remove(entry.source.artifact_id);
 
-    await this.files.setSkipped(pruneSkipped(await this.files.skipped(), sources));
+    await this.files.setSkipped(pruneSkipped(await this.files.skipped(), existing));
 
-    return entries.filter((entry) => ids.has(entry.source.artifact_id));
+    return entries.filter((entry) => existing.has(entry.source.artifact_id));
   }
 
   private procedureEntry(artifact: KnowledgeArtifact) {

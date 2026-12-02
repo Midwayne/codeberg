@@ -69,6 +69,12 @@ export class PortableStore {
     return join(this.directory, 'skipped.json');
   }
 
+  /** Withdraw the files other agents read; saved entries stay for when sharing returns. */
+  async removePack(): Promise<void> {
+    await rm(this.markdownPath, { force: true });
+    await rm(this.jsonPath, { force: true });
+  }
+
   async writePack(markdown: string, json: string): Promise<void> {
     await writeAtomic(this.jsonPath, json);
     await writeAtomic(this.markdownPath, markdown);

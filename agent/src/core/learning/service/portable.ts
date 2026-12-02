@@ -18,6 +18,11 @@ export async function requestPortableSync(state: LearningServiceState): Promise<
   wakeWorker(state);
 }
 
+/** Turning sharing off removes the pack files, so other agents stop reading old memory. */
+export async function withdrawPortablePack(state: LearningServiceState): Promise<void> {
+  if (!state.preferences.portable) await state.portable.files.removePack();
+}
+
 /** Catch up at intervals, e.g. after a cited file changed and hid a finding. */
 export async function schedulePortableSync(
   state: LearningServiceState,

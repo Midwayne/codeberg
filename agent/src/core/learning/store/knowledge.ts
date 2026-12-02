@@ -1,5 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { withoutUserNotes } from '../artifact-body.js';
 import { projectDreamingKnowledge } from '../dreaming/projection.js';
 import { DreamingReports } from '../dreaming/reports.js';
 import { memorySourceState, type SourceObservation } from '../memory-source.js';
@@ -22,7 +23,7 @@ export async function currentKnowledgeArtifacts(
 
       return {
         ...verified,
-        body: artifact.body.split('\n## User-confirmed notes (not source-verified)\n')[0].trim(),
+        body: withoutUserNotes(artifact.body),
       };
     },
   );

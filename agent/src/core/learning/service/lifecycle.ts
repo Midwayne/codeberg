@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { writeModuleLog } from '../../module-log.js';
 import { syncWatcher, wakeWorker } from './background.js';
 import { scheduleDreaming } from './dreaming-schedule.js';
-import { schedulePortableSync } from './portable.js';
+import { schedulePortableSync, withdrawPortablePack } from './portable.js';
 import { refreshEvaluations } from './evaluations.js';
 import { reconcileJobs } from './reconciliation.js';
 import { refreshKnowledge } from './refresh.js';
@@ -29,6 +29,7 @@ export async function start(state: LearningServiceState): Promise<void> {
   await refreshKnowledge(state);
   await scheduleDreaming(state);
   await schedulePortableSync(state);
+  await withdrawPortablePack(state);
   await refreshEvaluations(state);
   await state.worker?.initialize();
   await syncWatcher(state);
@@ -45,7 +46,8 @@ export async function start(state: LearningServiceState): Promise<void> {
         .catch((error: unknown) => {
           console.error('knowledge refresh scan failed:', error);
           writeModuleLog('learning-agent', 'refresh_scan_failed', { error: String(error) });
-        }).finally(() => {
+        })
+        .finally(() => {
           state.background = undefined;
         });
     }, 2 * 60_000);

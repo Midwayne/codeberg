@@ -19,7 +19,12 @@ export async function writeMemoryPack(store: LearningStore, args: string[]): Pro
   const pack = await portable.build();
 
   if (pack.pending)
-    console.error(`${pack.pending} finding(s) are waiting to be rewritten by the learning model.`);
+    console.error(`${pack.pending} finding(s) are waiting to be ported while Codeberg runs.`);
+
+  if (pack.skipped)
+    console.error(
+      `${pack.skipped} finding(s) could not be ported; they are retried when they change.`,
+    );
 
   return format === 'json' ? portable.files.jsonPath : portable.files.markdownPath;
 }

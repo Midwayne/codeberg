@@ -64,14 +64,23 @@ function usePortableStatus(api: typeof fetch) {
   return status;
 }
 
+/** Why some findings are not in the pack yet, if any are missing. */
+export function portableBacklog(status: PortableStatus): string {
+  const waiting = status.learning_model ? 'waiting to be ported' : 'need a learning model in Models';
+  const parts = [
+    ...(status.pending ? [`${status.pending} ${waiting}`] : []),
+    ...(status.skipped ? [`${status.skipped} could not be ported until they change`] : []),
+  ];
+
+  return parts.map((part) => ` · ${part}`).join('');
+}
+
 function PortableStatusLine({ status }: { status?: PortableStatus }) {
   if (!status) return null;
 
-  const waiting = status.pending ? ` · ${status.pending} waiting for the learning model` : '';
-
   return (
     <p className="text-xs leading-5 text-muted-foreground">
-      {status.entries} findings · {status.notes} notes{waiting}. Other agents can read{' '}
+      {status.entries} findings · {status.notes} notes{portableBacklog(status)}. Other agents can read{' '}
       <code className="break-all">{status.markdown_path}</code>
     </p>
   );

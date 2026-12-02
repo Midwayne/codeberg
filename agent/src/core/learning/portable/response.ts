@@ -8,8 +8,20 @@ const MAX_TEXT = 600;
 const MAX_EXAMPLE = 4_000;
 const MAX_ITEMS = 20;
 
-/** Dotted, slashed, snake_case and camelCase names: the identifiers an agent would act on. */
-const IDENTIFIER = /[A-Za-z_][\w-]*(?:[./:][\w{}<>-]+)+|\b[a-z][a-z\d]*_[\w]+|\b[a-z]+[A-Z]\w*/g;
+/**
+ * Names an agent would act on: dotted names whose parts have two or more
+ * characters (`orders.status`, not "e.g."), snake_case, camelCase, and paths
+ * that start with a slash (`/v1/orders`, not "and/or").
+ */
+const IDENTIFIER = new RegExp(
+  [
+    String.raw`\b[A-Za-z_]\w+(?:\.[A-Za-z_]\w+)+\b`,
+    String.raw`\b[A-Za-z][A-Za-z\d]*_[A-Za-z\d_]+\b`,
+    String.raw`\b[a-z]+[A-Z][A-Za-z\d]*\b`,
+    String.raw`(?<![\w/])\/[A-Za-z{<][\w{}<>.-]*(?:\/[\w{}<>:.-]+)*`,
+  ].join('|'),
+  'g',
+);
 
 /** Source paths mean nothing to an agent without the repository. */
 const SOURCE_PATH =

@@ -1,7 +1,7 @@
 import { writeModuleLog } from '../../module-log.js';
 import { isDailyDreaming } from '../dreaming/scheduler.js';
 import { portableActive, type LearningSettings } from '../preferences.js';
-import { requestPortableSync } from './portable.js';
+import { requestPortableSync, withdrawPortablePack } from './portable.js';
 import { syncWatcher, wakeWorker } from './background.js';
 import { scheduleDreaming } from './dreaming-schedule.js';
 import { refreshEvaluations } from './evaluations.js';
@@ -33,6 +33,7 @@ export async function updateSettings(
       await reconcileJobs(state);
       await scheduleDreaming(state);
       await requestPortableSync(state);
+      await withdrawPortablePack(state);
       await refreshEvaluations(state);
     } catch (error) {
       writeModuleLog('learning-agent', 'settings_reconcile_failed', { error: String(error) });

@@ -20,6 +20,8 @@ export interface PortableStatus {
   entries: number;
   notes: number;
   pending: number;
+  skipped: number;
+  learning_model: boolean;
   generated_at: string;
   markdown_path: string;
   json_path: string;

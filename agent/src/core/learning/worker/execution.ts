@@ -63,10 +63,18 @@ const PORTABLE_TRIGGERS: KnowledgeJob['type'][] = [
   'extract_profile',
 ];
 
+/** Never throws: the job is already complete, and the 30-minute catch-up repeats the sync. */
 async function followPortable(state: KnowledgeWorkerState, job: KnowledgeJob): Promise<void> {
   if (!PORTABLE_TRIGGERS.includes(job.type) || !portableActive(state.settings())) return;
 
-  await state.queue.enqueuePortableSync();
+  try {
+    await state.queue.enqueuePortableSync();
+  } catch (error) {
+    writeModuleLog('learning-agent', 'portable_sync_enqueue_failed', {
+      id: job.job_id,
+      error: String(error),
+    });
+  }
 }
 
 async function runJob(state: KnowledgeWorkerState, job: KnowledgeJob): Promise<void> {

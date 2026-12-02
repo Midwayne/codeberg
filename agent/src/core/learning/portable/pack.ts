@@ -13,6 +13,7 @@ export function assemblePack(
   entries: PortableEntry[],
   notes: ProfileNote[],
   settings: LearningSettings,
+  skipped: Record<string, string> = {},
   now = new Date(),
 ): PortableMemoryPack {
   const rewrites = new Map(entries.map((entry) => [entry.source.artifact_id, entry]));
@@ -20,6 +21,9 @@ export function assemblePack(
   const included = sources.filter(
     (artifact) => rewrites.get(artifact.id)?.source.fingerprint === fingerprint(artifact),
   );
+
+  const missing = sources.filter((artifact) => !included.includes(artifact));
+  const setAside = missing.filter((artifact) => skipped[artifact.id] === fingerprint(artifact));
 
   const shared = settings.profile && settings.portableNotes ? notes : [];
 
@@ -32,7 +36,8 @@ export function assemblePack(
     notes: shared
       .map(({ kind, statement, updated_at }) => ({ kind, statement, updated_at }))
       .sort((a, b) => b.updated_at.localeCompare(a.updated_at)),
-    pending: sources.length - included.length,
+    pending: missing.length - setAside.length,
+    skipped: setAside.length,
   };
 }
 

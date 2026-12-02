@@ -38,6 +38,8 @@ export async function routePortable(
       entries: pack.entries.length,
       notes: pack.notes.length,
       pending: pack.pending,
+      skipped: pack.skipped,
+      learning_model: learning.hasLearningModel,
       generated_at: pack.generated_at,
       markdown_path: learning.portable.files.markdownPath,
       json_path: learning.portable.files.jsonPath,

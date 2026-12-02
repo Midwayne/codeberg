@@ -67,6 +67,8 @@ export interface PortableMemoryPack {
   notes: PortableNote[];
   /** Current findings not yet rewritten, for example while the learning model is busy. */
   pending: number;
+  /** Findings the learning model could not port; retried when they change. */
+  skipped: number;
 }
 
 export type PortableFormat = 'markdown' | 'json';

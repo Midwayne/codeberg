@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 
+import { withoutUserNotes } from '../artifact-body.js';
 import { KNOWLEDGE_CATEGORIES, type LearningSettings } from '../preferences.js';
 import type { LearningStore } from '../store.js';
 import type { KnowledgeArtifact, KnowledgeConfidence } from '../types.js';
@@ -51,7 +52,8 @@ export function fingerprint(artifact: KnowledgeArtifact): string {
   const content = [
     artifact.category,
     artifact.title,
-    artifact.body,
+    // Chats and the pack see the body without provisional notes; so does the fingerprint.
+    withoutUserNotes(artifact.body),
     JSON.stringify(artifact.claims ?? []),
   ];
 
@@ -70,6 +72,14 @@ function newestPerTopic(artifacts: KnowledgeArtifact[]): KnowledgeArtifact[] {
   }
 
   return [...byTopic.values()];
+}
+
+/** Most useful first: higher confidence, then category, then newest. */
+export function byConfidence(a: KnowledgeArtifact, b: KnowledgeArtifact): number {
+  const confidence =
+    CONFIDENCE_ORDER.indexOf(a.confidence) - CONFIDENCE_ORDER.indexOf(b.confidence);
+
+  return confidence || compareArtifacts(a, b);
 }
 
 function compareArtifacts(a: KnowledgeArtifact, b: KnowledgeArtifact): number {

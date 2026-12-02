@@ -27,10 +27,17 @@ async function fixture(initial: KnowledgeArtifact[], settings: LearningSettings 
   const root = await mkdtemp(join(tmpdir(), 'portable-memory-'));
   roots.push(root);
 
-  const current = { artifacts: initial, settings, omit: [] as string[] };
+  const current = {
+    artifacts: initial,
+    settings,
+    omit: [] as string[],
+    stored: undefined as KnowledgeArtifact[] | undefined,
+  };
   const store = {
     root,
     currentKnowledgeArtifacts: async () => current.artifacts,
+    // Every saved finding, current or not; defaults to the current ones.
+    knowledgeArtifacts: async () => current.stored ?? current.artifacts,
     interaction: async () => ({
       attempts: [
         { user_query: 'what does shipped mean?', answer: 'The carrier accepted the parcel.' },
@@ -166,19 +173,55 @@ describe('porting existing knowledge', () => {
     expect(await portable.files.list()).toHaveLength(1);
   });
 
-  it('does not retry a batch that failed for good until the batch changes', async () => {
-    const { current, generate, queue, sync } = await fixture([artifact()]);
+  it('sets aside a batch that failed for good so the rest of the backlog keeps moving', async () => {
+    const { current, generate, portable, queue, sync } = await fixture(findings(7));
     generate.mockRejectedValueOnce(new Error('PERMANENT_ERROR: the model refused'));
 
     await sync();
     expect((await queue.get(portableBackfillJobId()))?.status).toBe('failed');
 
     await sync();
-    expect(generate).toHaveBeenCalledTimes(1);
-
-    current.artifacts = [artifact({ body: 'changed' })];
-    await sync();
     expect(generate).toHaveBeenCalledTimes(2);
+    expect((await portable.files.list()).map((entry) => entry.source.artifact_id)).toEqual(['k-6']);
+    expect(JSON.parse(await readFile(portable.files.jsonPath, 'utf8'))).toMatchObject({
+      pending: 0,
+      skipped: 6,
+    });
+
+    current.artifacts = [
+      artifact({ id: 'k-0', slug: 'topic-0', body: 'changed' }),
+      ...current.artifacts.slice(1),
+    ];
+    await sync();
+    expect(generate).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps ported entries while knowledge is off or a finding is stale, so they return without calls', async () => {
+    const all = findings(2);
+    const { current, generate, portable, sync } = await fixture(all);
+    await sync();
+
+    current.stored = all;
+    current.artifacts = [all[0]!];
+    current.settings = { ...optedIn, knowledge: false };
+    await sync();
+    expect(await portable.files.list()).toHaveLength(2);
+
+    current.artifacts = all;
+    current.settings = optedIn;
+    await sync();
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(await readFile(portable.files.jsonPath, 'utf8')).entries).toHaveLength(2);
+  });
+
+  it('keeps the worker running when queueing the follow-up sync fails', async () => {
+    const { queue, worker } = await fixture([artifact()]);
+    vi.spyOn(queue, 'enqueuePortableSync').mockRejectedValueOnce(new Error('disk full'));
+
+    const job = await queue.enqueueProfile('i-1');
+    await worker.runUntilIdle();
+
+    expect((await queue.get(job.job_id))?.status).toBe('completed');
   });
 
   it('leaves jobs queued and writes nothing until the user opts in', async () => {
