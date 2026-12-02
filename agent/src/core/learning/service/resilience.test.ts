@@ -7,7 +7,10 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { withFileLock } from '../../fs-lock.js';
 import { isDailyDreaming } from '../dreaming/scheduler.js';
 import { LearningService } from '../service.js';
+import { portableSyncJobId } from '../portable/jobs.js';
+import { schedulePortableSync } from './portable.js';
 import { SETTINGS_RESET_MESSAGE } from './problems.js';
+import type { LearningServiceState } from './state.js';
 
 const roots: string[] = [];
 const services: LearningService[] = [];
@@ -158,4 +161,38 @@ it('keeps a saved decision when the follow-up pack update fails', async () => {
   await expect(learning.decideDreaming(report.id, 'undo')).resolves.toMatchObject({
     status: 'undone',
   });
+});
+
+it('clears a watcher failure as soon as a later watcher update works, with honest retry wording', async () => {
+  const { learning } = await service({ generator: { generate: async () => '{"action":"none"}' } });
+  const watcher = (learning as unknown as { state: LearningServiceState }).state.sourceWatcher;
+  // Both startup updates fail: the one inside the source scan and the one after it.
+  vi.spyOn(watcher, 'sync')
+    .mockRejectedValueOnce(new Error('repository unreadable'))
+    .mockRejectedValueOnce(new Error('repository unreadable'));
+
+  await learning.initialize();
+  expect(learning.problems().join('\n')).toContain(
+    'Watching cited files for changes failed: Error: repository unreadable. Codeberg tries again when knowledge or learning settings change',
+  );
+
+  await learning.updateSettings({ profile: false });
+  expect(learning.problems().join('\n')).not.toContain('Watching cited files');
+});
+
+it('updates the memory pack after a consolidation decision made in another process', async () => {
+  const { learning, root } = await service();
+  await learning.initialize();
+  await learning.updateSettings({ portable: true });
+  await learning.waitForCurrent();
+  const state = (learning as unknown as { state: LearningServiceState }).state;
+  await schedulePortableSync(state);
+  learning.worker!.pause();
+
+  await mkdir(join(root, 'dreaming'), { recursive: true });
+  await writeFile(join(root, 'dreaming', '.revision'), `${Date.now()}\n`);
+  await new Promise((resolve) => setTimeout(resolve, 1_100));
+  await schedulePortableSync(state);
+
+  expect((await learning.queue.get(portableSyncJobId()))?.status).toBe('pending');
 });

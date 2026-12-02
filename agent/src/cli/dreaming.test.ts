@@ -1,18 +1,16 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it } from 'vitest';
 
 import { DreamingReports } from '../core/learning/dreaming/reports.js';
-import { PortableMemory } from '../core/learning/portable/memory.js';
 import { LearningStore } from '../core/learning/store.js';
 import { dreamingCommand } from './dreaming.js';
 
 const roots: string[] = [];
 
 afterEach(async () => {
-  vi.restoreAllMocks();
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
@@ -48,21 +46,13 @@ async function project(status: 'proposed' | 'applied') {
   return store;
 }
 
-it('reports a saved decision as saved even when the memory pack update fails', async () => {
+it('saves a decision without touching the job queue, which only the running app changes', async () => {
   const store = await project('applied');
-  vi.spyOn(PortableMemory.prototype, 'sync').mockRejectedValue(new Error('pack lock busy'));
-  vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
   await expect(dreamingCommand('dream-undo', ['dream-cli'], store)).resolves.toMatchObject({
     status: 'undone',
   });
-});
 
-it('does not update the memory pack after a dismiss, matching the app', async () => {
-  const store = await project('proposed');
-  const sync = vi.spyOn(PortableMemory.prototype, 'sync');
-
-  await dreamingCommand('dream-dismiss', ['dream-cli'], store);
-
-  expect(sync).not.toHaveBeenCalled();
+  for (const status of ['pending', 'processing', 'completed', 'failed'])
+    expect(await readdir(join(store.root, 'jobs', status)).catch(() => [])).toEqual([]);
 });

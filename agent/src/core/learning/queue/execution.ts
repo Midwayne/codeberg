@@ -100,12 +100,18 @@ export async function fail(
   error: string,
   transient = isTransientFailure(category),
 ): Promise<void> {
-  // A rerun requested during a failed run does not reset the count: a transient
-  // failure already goes back to pending, so retries still run out and back off.
   const permanent = !transient || job.attempt_count >= MAX_ATTEMPTS;
+
+  // A run-again request is new work: even after a final failure it runs once more.
+  // A transient failure keeps its count instead, so retries still run out and back off.
+  if (permanent && (await requeueRerun(state, job.job_id))) return;
+
+  // Values another enqueue wrote to the job file while it ran are kept.
+  const current = await find(state, job.job_id);
   const delay = BACKOFF_MS[Math.min(Math.max(job.attempt_count - 1, 0), BACKOFF_MS.length - 1)];
   const next: KnowledgeJob = {
     ...job,
+    source_refresh: current?.source_refresh ?? job.source_refresh,
     status: permanent ? 'failed' : 'pending',
     updated_at: state.now().toISOString(),
     last_error: error,

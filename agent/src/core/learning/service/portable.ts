@@ -56,6 +56,14 @@ export async function schedulePortableSync(
 ): Promise<void> {
   if (portableIdle(state)) return;
 
+  // A consolidation decision made from the CLI changes knowledge without this process knowing.
+  const decisions = state.dreamingReports.revision();
+  if (decisions !== state.seenDecisionRevision) {
+    state.seenDecisionRevision = decisions;
+
+    return requestPortableSync(state);
+  }
+
   const job = await state.queue.get(portableSyncJobId());
   if (job && ['pending', 'processing'].includes(job.status)) return;
 

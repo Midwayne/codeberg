@@ -32,7 +32,7 @@ export async function start(state: LearningServiceState): Promise<void> {
 
   await withdrawPortablePack(state).catch(logFailure('portable_withdraw_failed'));
   await state.worker?.initialize();
-  await settle(state, { name: 'watcher_update_failed', run: () => syncWatcher(state) });
+  await syncWatcher(state).catch(logFailure('watcher_update_failed'));
   state.initialized = true;
   wakeWorker(state);
   state.refreshTimer = setInterval(() => backgroundTick(state), 2 * 60_000);

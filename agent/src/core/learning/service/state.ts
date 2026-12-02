@@ -103,6 +103,9 @@ export class LearningServiceState {
 
   pendingSources = new Set<string>();
 
+  /** The consolidation decision revision the memory pack last followed. */
+  seenDecisionRevision = 0;
+
   /** Background steps that failed on their last run, by step name, for Saved memory. */
   readonly problems = new Map<string, string>();
 

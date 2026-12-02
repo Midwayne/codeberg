@@ -8,6 +8,8 @@ are in the git history.
 
 ### Added
 
+- **Saved memory** lists background learning steps that keep failing, until they work again.
+- Applied knowledge consolidation reports show when they are no longer in effect.
 - Opt in to keep a memory pack for agents that cannot read the codebase: plain facts about data, APIs, fields, concepts, and procedures, written as Codeberg learns and ported from existing knowledge.
 - Click a citation in an answer to open the cited file beside the chat with the cited lines highlighted.
 - Choose a model and effort for one chat from the composer; other chats keep following the default from **Models**.
@@ -27,6 +29,8 @@ are in the git history.
 
 ### Changed
 
+- Learning that failed during a model or network outage is retried later instead of being dropped.
+- An unreadable learning settings file pauses learning and says so, instead of turning switches back on.
 - Adding a project indexes its files several times faster on multi-core machines.
 - Symbol, graph, and text search work while a new project is still embedding, instead of after; semantic results fill in as embedding continues.
 - Codeberg starts and opens the browser about half a second sooner.
@@ -52,6 +56,9 @@ are in the git history.
 
 ### Fixed
 
+- Clicking generate again while a consolidation report is being made no longer starts a second one.
+- Consolidation decisions made with `codeberg learning` now reach open chats.
+- An unreadable notes or consolidation file no longer stops chats from starting.
 - Scheduled and repeating runs no longer draw diagrams because the message that scheduled them had **Diagram** on.
 - A search pattern the agent gives its working list can no longer freeze Codeberg.
 - Generated theme art that would freeze the page when drawn is refused.

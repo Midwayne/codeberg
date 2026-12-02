@@ -91,9 +91,13 @@ export class PortableMemory {
     if (batch.length) {
       const { entries, rejected } = await this.rewriteBatch(generator, job, batch);
 
-      for (const entry of entries) await this.files.put(entry);
+      // The model call can take a while: re-read the skip list under the lock so
+      // changes made meanwhile by a sync are kept.
+      await this.files.locked(async () => {
+        for (const entry of entries) await this.files.put(entry);
 
-      await this.files.setSkipped(markSkipped(skipped, rejected));
+        await this.files.setSkipped(markSkipped(await this.files.skipped(), rejected));
+      });
     }
 
     await this.build();
@@ -129,15 +133,17 @@ export class PortableMemory {
   private async prune(sources: KnowledgeArtifact[]): Promise<PortableEntry[]> {
     const stored = await this.store.knowledgeArtifacts();
     const existing = new Set([...stored, ...sources].map((artifact) => artifact.id));
-    const entries = await this.files.list();
+    return this.files.locked(async () => {
+      const entries = await this.files.list();
 
-    for (const entry of entries)
-      if (!existing.has(entry.source.artifact_id))
-        await this.files.remove(entry.source.artifact_id);
+      for (const entry of entries)
+        if (!existing.has(entry.source.artifact_id))
+          await this.files.remove(entry.source.artifact_id);
 
-    await this.files.setSkipped(pruneSkipped(await this.files.skipped(), existing));
+      await this.files.setSkipped(pruneSkipped(await this.files.skipped(), existing));
 
-    return entries.filter((entry) => existing.has(entry.source.artifact_id));
+      return entries.filter((entry) => existing.has(entry.source.artifact_id));
+    });
   }
 
   private procedureEntry(artifact: KnowledgeArtifact) {

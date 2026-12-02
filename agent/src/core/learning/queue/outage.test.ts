@@ -108,3 +108,31 @@ it('forgets past outages once a job succeeds', async () => {
 
   expect((await queue.get(job.job_id))?.retry_cycles).toBeUndefined();
 });
+
+it('runs a run-again request once more even after a final failure, keeping later enqueue values', async () => {
+  const queue = await queueAt({ now: Date.now() });
+  await queue.enqueueKnowledge('i-1', { sourceRefresh: true });
+  const claimed = (await queue.claim())!;
+  await queue.enqueueKnowledge('i-1', { requeueCompleted: true });
+
+  await queue.fail(claimed, 'PERMANENT_ERROR', 'gone');
+
+  expect(await queue.get(claimed.job_id)).toMatchObject({
+    status: 'pending',
+    source_refresh: false,
+  });
+});
+
+it('keeps values a later enqueue wrote when a run fails and is retried', async () => {
+  const queue = await queueAt({ now: Date.now() });
+  await queue.enqueueKnowledge('i-1', { sourceRefresh: true });
+  const claimed = (await queue.claim())!;
+  await queue.enqueueKnowledge('i-1', { requeueCompleted: true });
+
+  await queue.fail(claimed, 'NETWORK_ERROR', 'down');
+
+  expect(await queue.get(claimed.job_id)).toMatchObject({
+    status: 'pending',
+    source_refresh: false,
+  });
+});

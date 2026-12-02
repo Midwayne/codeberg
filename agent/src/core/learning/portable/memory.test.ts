@@ -223,6 +223,19 @@ describe('porting existing knowledge', () => {
     });
   });
 
+  it('keeps skip marks written by another sync while a backfill call was running', async () => {
+    const { generate, portable, sync } = await fixture([artifact()]);
+    generate.mockImplementationOnce(async ({ prompt }: Prompt) => {
+      await portable.files.setSkipped({ 'k-elsewhere': 'print' });
+
+      return batchReply(prompt, ['k-orders']);
+    });
+
+    await sync();
+
+    expect(Object.keys(await portable.files.skipped()).sort()).toEqual(['k-elsewhere', 'k-orders']);
+  });
+
   it('survives a corrupt entry file by porting that finding again', async () => {
     const { generate, portable, sync } = await fixture([artifact()]);
     await sync();
