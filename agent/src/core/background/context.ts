@@ -14,6 +14,17 @@ export interface BackgroundContext extends BackgroundOwner {
   withdrawWakeIds?: string[];
   /** A sleep withdrawn at the end of a step; the next step tells the model why it is still awake. */
   sleepWithdrawn?: boolean;
+  /** Output tokens the main agent generated so far this turn, for proactive budgets. */
+  outputTokens?: number;
+  /** Proactive waits this turn, by their sorted job IDs (CODEBERG_PROACTIVE_USE). */
+  proactiveWaits?: Map<string, ProactiveWait>;
+}
+
+export interface ProactiveWait {
+  /** `outputTokens` when the agent first asked to sleep on these jobs. */
+  startTokens: number;
+  /** Sleeps declined so far with a keep-working nudge. */
+  nudges: number;
 }
 
 export const backgroundContext = new AsyncLocalStorage<BackgroundContext>();

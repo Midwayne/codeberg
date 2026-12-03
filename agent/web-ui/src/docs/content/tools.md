@@ -100,7 +100,7 @@ choose when to check again. Keep checking until it completes, then summarize.
 
 ::: loop 2 Work that outlasts a turn
 - Start — `start_background_tool` launches the job and returns a job ID at once.
-- Sleep — `sleep_agent` ends the turn with a continuation prompt and a wake-up time. No model runs while it waits.
+- Sleep — `sleep_agent` ends the turn with a continuation prompt and a wake-up time. No model runs while it waits, unless [proactive compute](#keep-working-while-a-job-runs) is on.
 - Wake and check — A new turn in the same chat reads `background_tool_status`. Still running? The agent picks a new delay and sleeps again.
 - Answer — Once the job finishes, the agent reads the result and writes the summary.
 :::
@@ -120,6 +120,28 @@ The chat shows a **Sleeping · wakes in 10m** divider that counts down, then **W
 - After a restart, unfinished jobs become **Interrupted** and are never rerun. Check outside state before retrying.
 - Cancelling a wake-up leaves its job running, and vice versa.
 - If an MCP returns its own job handle (for example Kafka's `scan_messages` with `wait_seconds: 0`), the agent saves it, sleeps, then calls the server's `get_job`. Use the server's `cancel_job` to stop it. Those jobs live only as long as the MCP process.
+:::
+
+## Keep working while a job runs
+
+Proactive compute is off by default. When it is on, an agent that asks to sleep on a running job keeps working first: it rereads code, plans the next step, and works out what it will do if the job succeeds or fails. That work stays in the chat, so the turn after the job finishes starts further ahead.
+
+1. Set the variable and restart Codeberg:
+
+   ```bash
+   CODEBERG_PROACTIVE_USE=true codeberg
+   ```
+
+2. Optionally change the budget per wait with `CODEBERG_PROACTIVE_TOKENS` (default `4096`).
+
+Until the agent has generated that many tokens since it first asked to sleep, `sleep_agent` answers **Not sleeping yet** with a nudge and the turn continues. Then it sleeps as usual and wakes when the jobs finish. If the jobs already finished, it is told to read their results instead.
+
+::: details Costs and limits
+- It trades tokens for time: the agent finishes sooner but spends up to the budget again on each wait.
+- Only the main agent's sleeps on background jobs count; a sleep with only a delay, and subagents, are unchanged.
+- The agent may sleep after three declined sleeps in one wait, even with budget left.
+- Normal tool permissions apply, so an action that needs approval still waits for you.
+- Budgets count output tokens your provider reports; reasoning tokens count when the provider includes them.
 :::
 
 ## Keep a working list

@@ -8,6 +8,7 @@ are in the git history.
 
 ### Added
 
+- Opt in to proactive compute: the agent keeps working while a background job runs instead of sleeping at once.
 - Download approved training data as JSONL from **Training**.
 - See automatic evaluation results, with scores and who judged them, in **Training**.
 - **Saved memory** lists background learning steps that keep failing, until they work again.
