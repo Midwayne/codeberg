@@ -181,8 +181,12 @@ export class LearningServiceState {
   }
 }
 
-/** Studies run, and notes reach chats, only while opted in and not stopping or in maintenance. */
+/**
+ * Notes reach chats while opted in. Studies also wait out stopping and
+ * maintenance, which must not hide notes from a chat built meanwhile.
+ */
 function codebaseLearnings(state: LearningServiceState, root: string, options: LearningServiceOptions): CodebaseLearnings {
   return new CodebaseLearnings({ root, runtime: options.codebaseStudy, repositories: options.repositories,
-    active: () => codebaseLearningsActive(state.preferences) && !state.stopping && !state.maintenance });
+    active: () => codebaseLearningsActive(state.preferences),
+    canStudy: () => !state.stopping && !state.maintenance });
 }

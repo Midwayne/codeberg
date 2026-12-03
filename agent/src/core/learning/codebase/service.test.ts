@@ -56,3 +56,21 @@ it('stops a running study when the switch is turned off, so it spends no more to
   service.stop();
   await service.waitForCurrent();
 });
+
+it('keeps giving chats the notes during maintenance, while holding back new studies', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'codebase-service-'));
+  roots.push(root);
+  const study = vi.fn(async () => ({ notes: 'Entry point: src/main.ts', files: [], outputTokens: 10 }));
+  const service = new LearningService({ root, codebaseStudy: { study } });
+  await service.initialize();
+  await service.updateSettings({ codebaseLearnings: true });
+  await vi.waitFor(async () => expect(await service.codebase.context()).toContain('Entry point'));
+
+  await service.withMaintenance(async () => {
+    expect(await service.codebase.context()).toContain('Entry point');
+    await expect(service.codebase.request()).rejects.toThrow('maintenance');
+  });
+
+  service.stop();
+  await service.waitForCurrent();
+});

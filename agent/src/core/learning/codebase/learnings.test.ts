@@ -101,3 +101,27 @@ it('treats a stopped or interrupted study as not studied, so it neither blocks r
   await f.store.write({ status: 'studying', updated_at: '', notes: 'earlier notes' });
   expect((await f.learnings.status()).status).toBe('ready');
 });
+
+it('logs a study whose results cannot be saved instead of rejecting unhandled', async () => {
+  const f = await fixture();
+  vi.spyOn(CodebaseLearningsStore.prototype, 'write').mockRejectedValue(new Error('disk full'));
+
+  await f.learnings.scheduleIfDue();
+  await f.settle();
+
+  expect((await f.learnings.status()).status).toBe('idle');
+  vi.restoreAllMocks();
+});
+
+it('starts a new study at once after a stop, instead of waiting for the old one to wind down', async () => {
+  const f = await fixture({ study: (signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason))) });
+
+  await f.learnings.request();
+  await vi.waitFor(() => expect(f.study).toHaveBeenCalledOnce());
+  f.learnings.stop();
+  await f.learnings.request();
+
+  await vi.waitFor(() => expect(f.study).toHaveBeenCalledTimes(2));
+  expect((await f.learnings.status()).status).toBe('studying');
+  f.learnings.stop();
+});

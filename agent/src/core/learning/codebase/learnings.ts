@@ -16,8 +16,10 @@ const CONTEXT_CHARS = 24_000;
 export interface CodebaseLearningsOptions {
   root: string;
   runtime?: CodebaseStudyRuntime;
-  /** Learning on and the Codebase learnings switch on. */
+  /** Learning on and the Codebase learnings switch on: notes reach chats. */
   active: () => boolean;
+  /** Whether a study may run now, e.g. not during maintenance; defaults to `active`. */
+  canStudy?: () => boolean;
   repositories?: () => Promise<RepositoryVersion[]>;
 }
 
@@ -51,8 +53,8 @@ export class CodebaseLearnings {
   /** Study now, from Settings. Runs at most one study at a time. */
   async request(): Promise<CodebaseLearningsStatus> {
     if (!this.available) throw new HttpError(409, 'Codebase studies need the Codeberg app and a learning model.');
-    if (!this.options.active())
-      throw new HttpError(409, 'Turn on Codebase learnings first, or try again once learning maintenance finishes.');
+    if (!this.options.active()) throw new HttpError(409, 'Turn on Codebase learnings first.');
+    if (!this.canStudy()) throw new HttpError(409, 'Try again once learning maintenance finishes.');
 
     this.start();
 
@@ -61,7 +63,7 @@ export class CodebaseLearnings {
 
   /** From the learning background tick: study when there are no notes, or the code moved. */
   async scheduleIfDue(now = Date.now()): Promise<void> {
-    if (!this.available || !this.options.active() || this.running) return;
+    if (!this.available || !this.canStudy() || this.running) return;
 
     const record = await this.store.read();
     if (await this.due(record, now)) this.start();
@@ -77,8 +79,14 @@ export class CodebaseLearnings {
     return contextBlock(record);
   }
 
+  /** Abort a running study. It no longer counts as running, so a new one can start at once. */
   stop(): void {
     this.running?.controller.abort();
+    this.running = undefined;
+  }
+
+  private canStudy(): boolean {
+    return this.options.active() && (this.options.canStudy?.() ?? true);
   }
 
   private async due(record: CodebaseLearningsRecord, now: number): Promise<boolean> {
@@ -96,9 +104,14 @@ export class CodebaseLearnings {
     if (this.running) return;
 
     const controller = new AbortController();
-    const promise = this.study(controller.signal).finally(() => {
-      this.running = undefined;
-    });
+
+    // A disk error while saving must never become an unhandled rejection that stops the app.
+    const promise = this.study(controller.signal)
+      .catch((error: unknown) => writeModuleLog('learning-agent', 'codebase_study_save_failed', { error: String(error) }))
+      .finally(() => {
+        if (this.running?.controller === controller) this.running = undefined;
+      });
+
     this.running = { promise, controller };
   }
 
