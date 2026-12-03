@@ -10,7 +10,7 @@ export function useToolSettings() {
   const saving = useRef(false);
   const load = useToolSettingsRequest(setSettings, setError);
   const refresh = useCallback(() => load(), [load]);
-  const change = async (value: boolean | Partial<Pick<ToolSettings, 'browserUse' | 'browserVision'>>) => {
+  const change = async (value: boolean | Partial<Pick<ToolSettings, 'browserUse' | 'browserVision' | 'proactive'>>) => {
     if (saving.current) return;
 
     saving.current = true;

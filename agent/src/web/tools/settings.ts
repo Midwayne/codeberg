@@ -7,6 +7,14 @@ import { webConfigFromEnv } from '../../core/web/config.js';
 import type { ToolSettings } from '../../core/web/types.js';
 import { errorMessage } from '../../core/errors.js';
 import { HttpError } from '../../core/http-error.js';
+import { envEnabled } from '../../core/env-flag.js';
+
+const KEYS = ['webSearch', 'browserUse', 'browserVision', 'proactive'] as const;
+
+/** Switches that need web access; proactive waits do not. */
+const WEB_KEYS = ['webSearch', 'browserUse', 'browserVision'] as const;
+
+type Preference = Record<(typeof KEYS)[number], boolean>;
 
 type SearchStatus = { status: 'disabled' | 'starting' | 'ready' | 'error'; url?: string; message?: string };
 
@@ -39,34 +47,28 @@ export class ToolSettingsStore {
 
       return { CODEBERG_WEB_SEARCH_USE: String(settings.webSearch && settings.status === 'ready'), CODEBERG_SEARXNG_URL: url,
         CODEBERG_BROWSER_USE: String(settings.browserUse), CODEBERG_BROWSER_VISION: String(settings.browserVision),
-        CODEBERG_BROWSER_SETTINGS_PATH: this.path };
+        CODEBERG_BROWSER_SETTINGS_PATH: this.path, CODEBERG_PROACTIVE_USE: String(settings.proactive) };
     }).catch(() => ({ CODEBERG_WEB_SEARCH_USE: 'false', CODEBERG_SEARXNG_URL: '',
-      CODEBERG_BROWSER_USE: 'false', CODEBERG_BROWSER_VISION: 'false', CODEBERG_BROWSER_SETTINGS_PATH: this.path }));
+      CODEBERG_BROWSER_USE: 'false', CODEBERG_BROWSER_VISION: 'false', CODEBERG_BROWSER_SETTINGS_PATH: this.path,
+      CODEBERG_PROACTIVE_USE: 'false' }));
   }
 
   update(input: unknown): Promise<ToolSettings> {
     return this.serialize(async () => {
-      const values = input as { webSearch?: unknown; browserUse?: unknown; browserVision?: unknown } | null;
-      if (!values || typeof values !== 'object' || Array.isArray(values) ||
-        (values.webSearch === undefined && values.browserUse === undefined && values.browserVision === undefined))
-        throw new ToolSettingsError('Provide webSearch, browserUse, or browserVision as a boolean.');
-      for (const key of ['webSearch', 'browserUse', 'browserVision'] as const) {
-        if (values[key] !== undefined && typeof values[key] !== 'boolean')
-          throw new ToolSettingsError(`${key} must be a boolean.`);
-      }
-      if ((values.webSearch === true || values.browserUse === true || values.browserVision === true) && !webConfigFromEnv(this.env).enabled)
+      const values = validUpdate(input);
+      if (WEB_KEYS.some((key) => values[key] === true) && !webConfigFromEnv(this.env).enabled)
         throw new ToolSettingsError('Web access is disabled by CODEBERG_WEB_USE=false.');
 
+      // A broken file may still be repaired by turning a switch off.
       const previous = await this.preference().catch((error) => {
-        if (values.webSearch !== false && values.browserUse !== false && values.browserVision !== false) throw error;
+        if (!KEYS.some((key) => values[key] === false)) throw error;
 
-        return { webSearch: false, browserUse: false, browserVision: false };
+        return { webSearch: false, browserUse: false, browserVision: false, proactive: false };
       });
-      const webSearch = values.webSearch === undefined ? previous.webSearch : values.webSearch;
-      const browserUse = values.browserUse === undefined ? previous.browserUse : values.browserUse;
-      const browserVision = values.browserVision === undefined ? previous.browserVision : values.browserVision;
-      await writeJsonAtomic(this.path, { webSearch, browserUse, browserVision });
-      if (!browserUse) await cancelBrowserTasks(this.path);
+      const next = Object.fromEntries(KEYS.map((key) => [key, values[key] ?? previous[key]])) as Preference;
+
+      await writeJsonAtomic(this.path, next);
+      if (!next.browserUse) await cancelBrowserTasks(this.path);
 
       return (await this.snapshot()).settings;
     });
@@ -79,22 +81,24 @@ export class ToolSettingsStore {
     return pending;
   }
 
-  private async preference(): Promise<{ webSearch: boolean; browserUse: boolean; browserVision: boolean }> {
+  private async preference(): Promise<Preference> {
+    // Before it is saved here, proactive waits follow CODEBERG_PROACTIVE_USE.
+    const proactive = envEnabled(this.env.CODEBERG_PROACTIVE_USE);
+
     try {
       const stored = JSON.parse(await readFile(this.path, 'utf8'));
       if (typeof stored?.webSearch !== 'boolean' ||
-        (stored.browserUse !== undefined && typeof stored.browserUse !== 'boolean') ||
-        (stored.browserVision !== undefined && typeof stored.browserVision !== 'boolean')) throw new SyntaxError('Invalid tool settings.');
+        KEYS.some((key) => stored[key] !== undefined && typeof stored[key] !== 'boolean')) throw new SyntaxError('Invalid tool settings.');
 
       return { webSearch: stored.webSearch, browserUse: stored.browserUse ?? false,
-        browserVision: stored.browserVision ?? false };
+        browserVision: stored.browserVision ?? false, proactive: stored.proactive ?? proactive };
     } catch (error) {
       if (error instanceof SyntaxError)
         throw new Error('Saved tool settings are invalid. Open the config directory, repair or remove tool-settings.json, and retry.');
       if (!isMissing(error)) throw error;
 
       // Nothing saved yet: every switch starts off until it is turned on in Settings → Tools.
-      return { webSearch: false, browserUse: false, browserVision: false };
+      return { webSearch: false, browserUse: false, browserVision: false, proactive };
     }
   }
 
@@ -111,7 +115,8 @@ export class ToolSettingsStore {
       : provider === 'external' ? 'ready' : worker?.status ?? 'unavailable';
     const url = status === 'ready' ? config.searxngUrl || worker?.url || '' : '';
 
-    return { settings: { webSearch, browserUse, browserVision: preferences.browserVision, allowed: config.enabled, provider, status,
+    return { settings: { webSearch, browserUse, browserVision: preferences.browserVision, proactive: preferences.proactive,
+      allowed: config.enabled, provider, status,
       message: !config.enabled ? 'Web access is disabled by CODEBERG_WEB_USE=false.' : worker?.message }, url };
   }
 
@@ -127,6 +132,20 @@ export class ToolSettingsStore {
 
     return validateSearchStatus(await response.json(), enabled);
   }
+}
+
+/** A partial update: at least one known switch, each a boolean. */
+function validUpdate(input: unknown): Partial<Preference> {
+  const values = input as Partial<Record<(typeof KEYS)[number], unknown>> | null;
+  if (!values || typeof values !== 'object' || Array.isArray(values) || KEYS.every((key) => values[key] === undefined))
+    throw new ToolSettingsError('Provide webSearch, browserUse, browserVision, or proactive as a boolean.');
+
+  for (const key of KEYS) {
+    if (values[key] !== undefined && typeof values[key] !== 'boolean')
+      throw new ToolSettingsError(`${key} must be a boolean.`);
+  }
+
+  return values as Partial<Preference>;
 }
 
 function searchControlError(error: unknown): SearchStatus {

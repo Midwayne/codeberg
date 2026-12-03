@@ -1,0 +1,82 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, expect, it, vi } from 'vitest';
+
+import { CodebaseLearnings } from './learnings.js';
+import { CodebaseLearningsStore } from './store.js';
+import type { CodebaseStudyRuntime } from './types.js';
+
+const dirs: string[] = [];
+const DAY = 24 * 60 * 60_000;
+
+afterEach(async () => {
+  await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+});
+
+async function fixture(options: { active?: boolean; commit?: string; study?: CodebaseStudyRuntime['study'] } = {}) {
+  const root = await mkdtemp(join(tmpdir(), 'codeberg-codebase-'));
+  dirs.push(root);
+
+  const state = { active: options.active ?? true, commit: options.commit ?? 'aaa111' };
+  const study = vi.fn(options.study ?? (async () => ({ notes: '## Map\n- src/index.ts — entry', files: ['src/index.ts'], outputTokens: 900, model: 'test:model' })));
+  const learnings = new CodebaseLearnings({ root, runtime: { study }, active: () => state.active,
+    repositories: async () => [{ path: '/repo', commit: state.commit }] });
+
+  const settle = () => vi.waitFor(async () => expect((await learnings.status()).status).not.toBe('studying'));
+
+  return { root, state, study, learnings, settle, store: new CodebaseLearningsStore(root) };
+}
+
+it('studies a project with no notes and gives chats the notes with the code they describe', async () => {
+  const f = await fixture();
+
+  await f.learnings.scheduleIfDue();
+  await f.settle();
+
+  const context = await f.learnings.context();
+  expect(f.study).toHaveBeenCalledOnce();
+  expect(context).toContain('src/index.ts — entry');
+  expect(context).toContain('/repo@aaa111');
+  expect(f.learnings.revision).toBe(1);
+});
+
+it('does nothing while off, and keeps saved notes out of chats', async () => {
+  const f = await fixture({ active: false });
+  await f.store.write({ status: 'ready', updated_at: '', studied_at: new Date().toISOString(), notes: 'saved' });
+
+  await f.learnings.scheduleIfDue();
+
+  expect(f.study).not.toHaveBeenCalled();
+  expect(await f.learnings.context()).toBe('');
+  await expect(f.learnings.request()).rejects.toThrow('Turn on Codebase learnings');
+});
+
+it('restudies only after a day and only when the code moved', async () => {
+  const f = await fixture();
+  await f.learnings.scheduleIfDue();
+  await f.settle();
+  const studied = Date.parse((await f.store.read()).studied_at!);
+
+  await f.learnings.scheduleIfDue(studied + DAY + 1);
+  f.state.commit = 'bbb222';
+  await f.learnings.scheduleIfDue(studied + DAY - 1);
+  expect(f.study).toHaveBeenCalledOnce();
+
+  await f.learnings.scheduleIfDue(studied + DAY + 1);
+  await f.settle();
+  expect(f.study).toHaveBeenCalledTimes(2);
+});
+
+it('keeps the earlier notes when a study fails, and waits before retrying', async () => {
+  const f = await fixture({ study: async () => { throw new Error('model unreachable'); } });
+  await f.store.write({ status: 'ready', updated_at: '', studied_at: '2020-01-01T00:00:00.000Z', notes: 'earlier notes' });
+
+  await f.learnings.scheduleIfDue();
+  await f.settle();
+  const failed = await f.learnings.status();
+
+  expect(failed).toMatchObject({ status: 'failed', notes: 'earlier notes', error: expect.stringContaining('model unreachable') });
+  await f.learnings.scheduleIfDue(Date.parse(failed.updated_at) + 60_000);
+  expect(f.study).toHaveBeenCalledOnce();
+});

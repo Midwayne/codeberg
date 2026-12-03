@@ -1,4 +1,5 @@
 import { BrowserUseSettings } from './browser-use-settings';
+import { ProactiveSettings } from './proactive-settings';
 import type { ToolSettings } from '@agent/core/web/types.js';
 import { useToolSettings } from '../lib/use-tool-settings';
 import { LoadingBoundary } from './loading';
@@ -30,6 +31,7 @@ export function ToolsSettingsView({ settings, busy, error, refresh, change }: Re
           </p>
           <SearchServiceStatus settings={settings} />
           <BrowserUseSettings settings={settings} busy={busy} change={change} />
+          <ProactiveSettings settings={settings} busy={busy} change={change} />
         </div>}
       </LoadingBoundary>
       <p role="status" className="text-xs text-muted-foreground">{busy ? 'Saving…' : 'Changes save automatically for all projects.'}</p>

@@ -126,13 +126,8 @@ The chat shows a **Sleeping · wakes in 10m** divider that counts down, then **W
 
 Proactive compute is off by default. When it is on, an agent that asks to sleep on a running job keeps working first: it rereads code, plans the next step, and works out what it will do if the job succeeds or fails. That work stays in the chat, so the turn after the job finishes starts further ahead.
 
-1. Set the variable and restart Codeberg:
-
-   ```bash
-   CODEBERG_PROACTIVE_USE=true codeberg
-   ```
-
-2. Optionally change the budget per wait with `CODEBERG_PROACTIVE_TOKENS` (default `4096`).
+1. Open **Settings → Tools** and turn on **Keep working while jobs run**. It applies to all projects from the next chat turn.
+2. Optionally change the budget per wait with `CODEBERG_PROACTIVE_TOKENS` (default `4096`) and restart Codeberg.
 
 Until the agent has generated that many tokens since it first asked to sleep, `sleep_agent` answers **Not sleeping yet** with a nudge and the turn continues. Then it sleeps as usual and wakes when the jobs finish. If the jobs already finished, it is told to read their results instead.
 

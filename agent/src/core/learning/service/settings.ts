@@ -46,6 +46,7 @@ function reconcileSteps(state: LearningServiceState): (() => Promise<unknown>)[]
     () => scheduleDreaming(state),
     () => requestPortableSync(state),
     () => refreshEvaluations(state),
+    () => state.codebase.scheduleIfDue(),
   ];
 }
 

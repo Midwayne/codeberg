@@ -5,7 +5,7 @@ import { LearningSettingsView } from './learning-settings';
 
 it('explains token impact and exposes independently named controls', () => {
   const html = renderToStaticMarkup(<LearningSettingsView settings={DEFAULT_LEARNING_SETTINGS} busy={false} onChange={() => undefined} />);
-  for (const label of ['Enable learning', 'Codebase knowledge', 'Learning history', 'Dataset capture', 'Training review', 'Evaluations', 'Learn from confirmed answers', 'Learn how you work', 'Record chats and feedback', 'Use knowledge in chats', 'Automatic source refresh', 'Daily knowledge consolidation', 'Services', 'Flows', 'Concepts', 'Debugging', 'Procedures', 'Share memory with other agents', 'Include how you work']) expect(html).toContain(label);
+  for (const label of ['Enable learning', 'Codebase knowledge', 'Learning history', 'Dataset capture', 'Training review', 'Evaluations', 'Learn from confirmed answers', 'Learn how you work', 'Record chats and feedback', 'Use knowledge in chats', 'Automatic source refresh', 'Daily knowledge consolidation', 'Services', 'Flows', 'Concepts', 'Debugging', 'Procedures', 'Share memory with other agents', 'Include how you work', 'Codebase learnings']) expect(html).toContain(label);
   expect(html).toContain('Background model calls');
   expect(html).toContain('No model calls');
   expect(html).toContain('role="switch"');
@@ -38,4 +38,10 @@ it('explains why portable findings are missing from the pack', async () => {
   expect(
     portableBacklog({ ...status, skipped: 0, learning_model: true, stalled: { error: 'fetch failed', outage: true } }),
   ).toBe(' · porting stopped: fetch failed; it resumes on its own after the outage');
+});
+it('keeps codebase learnings off by default and independent of codebase knowledge', () => {
+  const html = renderToStaticMarkup(<LearningSettingsView settings={{ ...DEFAULT_LEARNING_SETTINGS, knowledge: false }} busy={false} onChange={() => undefined} />);
+
+  expect(html).toMatch(/aria-label="Codebase learnings" aria-checked="false"/);
+  expect(html).not.toMatch(/disabled=""[^>]*aria-label="Codebase learnings"/);
 });
