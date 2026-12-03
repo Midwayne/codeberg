@@ -43,15 +43,16 @@ export class CodebaseLearnings {
 
   async status(): Promise<CodebaseLearningsStatus> {
     const record = await this.store.read();
-    const studying = this.running ? { status: 'studying' as const } : {};
+    const status = this.running ? 'studying' : settled(record);
 
-    return { ...record, ...studying, available: this.available, active: this.options.active() };
+    return { ...record, status, available: this.available, active: this.options.active() };
   }
 
   /** Study now, from Settings. Runs at most one study at a time. */
   async request(): Promise<CodebaseLearningsStatus> {
     if (!this.available) throw new HttpError(409, 'Codebase studies need the Codeberg app and a learning model.');
-    if (!this.options.active()) throw new HttpError(409, 'Turn on Codebase learnings first.');
+    if (!this.options.active())
+      throw new HttpError(409, 'Turn on Codebase learnings first, or try again once learning maintenance finishes.');
 
     this.start();
 
@@ -115,10 +116,20 @@ export class CodebaseLearnings {
       this.revision++;
       writeModuleLog('learning-agent', 'codebase_study_completed', { duration_ms: Date.now() - started, output_tokens: result.outputTokens });
     } catch (error) {
+      // Stopped (shutdown or opt-out) is not a failure: keep the earlier notes and allow a study soon.
+      if (signal.aborted) return this.store.write({ ...previous, status: settled(previous) });
+
       await this.store.write({ ...previous, status: 'failed', updated_at: new Date().toISOString(), error: String(error) });
       writeModuleLog('learning-agent', 'codebase_study_failed', { duration_ms: Date.now() - started, error: String(error) });
     }
   }
+}
+
+/** A saved 'studying' outlives a restart or a stop; with no study running it reads as its last outcome. */
+function settled(record: CodebaseLearningsRecord): CodebaseLearningsRecord['status'] {
+  if (record.status !== 'studying') return record.status;
+
+  return record.notes ? 'ready' : 'idle';
 }
 
 function versionKey(repositories: readonly RepositoryVersion[]): string {

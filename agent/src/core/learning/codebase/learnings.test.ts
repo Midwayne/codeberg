@@ -80,3 +80,24 @@ it('keeps the earlier notes when a study fails, and waits before retrying', asyn
   await f.learnings.scheduleIfDue(Date.parse(failed.updated_at) + 60_000);
   expect(f.study).toHaveBeenCalledOnce();
 });
+
+it('treats a stopped or interrupted study as not studied, so it neither blocks retries nor shows as running', async () => {
+  const f = await fixture({
+    study: (signal) => new Promise((_, reject) => {
+      if (signal.aborted) reject(signal.reason);
+
+      signal.addEventListener('abort', () => reject(signal.reason));
+    }),
+  });
+  await f.store.write({ status: 'ready', updated_at: '', studied_at: '2020-01-01T00:00:00.000Z', notes: 'earlier notes' });
+
+  await f.learnings.scheduleIfDue();
+  f.learnings.stop();
+  await f.settle();
+
+  expect(await f.learnings.status()).toMatchObject({ status: 'ready', notes: 'earlier notes' });
+
+  // A process that died mid-study leaves 'studying' on disk.
+  await f.store.write({ status: 'studying', updated_at: '', notes: 'earlier notes' });
+  expect((await f.learnings.status()).status).toBe('ready');
+});

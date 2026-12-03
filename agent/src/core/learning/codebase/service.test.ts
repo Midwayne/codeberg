@@ -33,3 +33,26 @@ it('studies once the switch is turned on, and gives chats the notes only while i
   service.stop();
   await service.waitForCurrent();
 });
+
+it('stops a running study when the switch is turned off, so it spends no more tokens', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'codebase-service-'));
+  roots.push(root);
+  let signal: AbortSignal | undefined;
+  const study = vi.fn((abort: AbortSignal) => new Promise<never>((_, reject) => {
+    signal = abort;
+    abort.addEventListener('abort', () => reject(abort.reason));
+  }));
+  const service = new LearningService({ root, codebaseStudy: { study } });
+  await service.initialize();
+
+  await service.updateSettings({ codebaseLearnings: true });
+  await vi.waitFor(() => expect(study).toHaveBeenCalledOnce());
+
+  await service.updateSettings({ codebaseLearnings: false });
+
+  expect(signal?.aborted).toBe(true);
+  await vi.waitFor(async () => expect((await service.codebase.status()).status).toBe('idle'));
+
+  service.stop();
+  await service.waitForCurrent();
+});
