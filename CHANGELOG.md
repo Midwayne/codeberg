@@ -8,6 +8,7 @@ are in the git history.
 
 ### Added
 
+- Dictate a message with the microphone button in the composer instead of typing; it runs on your device when the browser can, downloading the speech model in the background.
 - **Settings → Learning** shows last week's learning spend and which features are on.
 - **Settings → Usage** shows spend by activity, estimated at GPT-6 Luna rates for models without prices.
 - Browser Use tasks are counted in **Settings → Usage**, and **Settings → Tools** shows last week's Browser Use spend.

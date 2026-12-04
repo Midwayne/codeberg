@@ -4,6 +4,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { clipboardImages, PromptInput } from './prompt-input';
 import { createPromptSubmit } from './use-prompt-input';
 import { PromptFiles } from './prompt-files';
+import { PromptDictation } from './prompt-dictation';
+import { PromptTextarea } from './prompt-textarea';
+import { userEdit } from './use-dictation';
 import type { PromptInputViewProps } from './prompt-input';
 
 describe('PromptInput attachments', () => {
@@ -73,7 +76,8 @@ describe('PromptInput attachments', () => {
     const send = vi.fn();
     const steer = vi.fn();
     const clear = vi.fn();
-    const state = { value: '  Follow up  ', files: [file], disabled: false, onSend: send, onSteer: steer,
+    const cancelDictation = vi.fn();
+    const state = { cancelDictation, value: '  Follow up  ', files: [file], disabled: false, onSend: send, onSteer: steer,
       diagram: false, setDiagram: vi.fn(), setValue: clear, setFiles: vi.fn(), setFileError: vi.fn(), fileRef: { current: null }, setDismissed: vi.fn() };
 
     try {
@@ -84,6 +88,7 @@ describe('PromptInput attachments', () => {
       expect(send).toHaveBeenCalledWith('Follow up', [file], { diagram: false });
       expect(steer).toHaveBeenCalledWith('Follow up', [file], { diagram: false });
       expect(clear).toHaveBeenCalledWith('');
+      expect(cancelDictation).toHaveBeenCalledTimes(2);
 
       createPromptSubmit({ ...state, disabled: true }).submit();
       expect(send).toHaveBeenCalledTimes(1);
@@ -96,5 +101,50 @@ describe('PromptInput attachments', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('offers dictation only where the browser supports it and shows when it is listening', () => {
+    const render = (dictationSupported: boolean, listening: boolean) => renderToStaticMarkup(
+      <PromptDictation state={{ dictationSupported, listening, disabled: false } as PromptInputViewProps} />,
+    );
+
+    expect(render(false, false)).toBe('');
+    expect(render(true, false)).toContain('aria-label="Dictate"');
+    expect(render(true, true)).toContain('aria-label="Stop dictation"');
+    expect(render(true, true)).toContain('aria-pressed="true"');
+  });
+
+  it('stops dictation for every edit that is not speech, such as typing or a chosen slash command', () => {
+    const order: string[] = [];
+    const edit = userEdit((value) => order.push(`set ${value}`), () => order.push('cancel'));
+
+    edit('/review ');
+
+    expect(order).toEqual(['cancel', 'set /review ']);
+  });
+
+  it('stops dictation when the user places the caret or presses a key, but not for a lone modifier', () => {
+    const textareaFor = (listening: boolean) => {
+      const state = { listening, cancelDictation: vi.fn(), onKeyDown: vi.fn() };
+      const textarea = PromptTextarea({ state: state as unknown as PromptInputViewProps });
+
+      return { state, props: textarea.props };
+    };
+
+    const clicked = textareaFor(true);
+    clicked.props.onPointerDown();
+    expect(clicked.state.cancelDictation).toHaveBeenCalledTimes(1);
+
+    const keyed = textareaFor(true);
+    keyed.props.onKeyDown({ key: 'Shift' });
+    expect(keyed.state.cancelDictation).not.toHaveBeenCalled();
+    keyed.props.onKeyDown({ key: 'ArrowLeft' });
+    expect(keyed.state.cancelDictation).toHaveBeenCalledTimes(1);
+    expect(keyed.state.onKeyDown).toHaveBeenCalledTimes(2);
+
+    const idle = textareaFor(false);
+    idle.props.onPointerDown();
+    idle.props.onKeyDown({ key: 'a' });
+    expect(idle.state.cancelDictation).not.toHaveBeenCalled();
   });
 });

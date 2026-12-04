@@ -3,8 +3,15 @@ import { expect, it } from 'vitest';
 
 import { HitList, HIT_PAGE } from './tool-source-cards';
 
+// Grep hits: id 0 (identity falls back to path and line), no symbol, no score.
 const hits = (count: number) => Array.from({ length: count }, (_, i) => ({
-  path: `src/file${i}.c`, start_line: i + 1, end_line: i + 1, snippet: `line ${i}`,
+  id: 0,
+  path: `src/file${i}.c`,
+  symbol: '',
+  start_line: i + 1,
+  end_line: i + 1,
+  score: 0,
+  snippet: `line ${i}`,
 }));
 
 it('renders a large result a page at a time, with the rest behind a button', () => {

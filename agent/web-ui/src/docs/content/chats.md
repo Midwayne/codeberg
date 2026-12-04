@@ -119,6 +119,16 @@ Codeberg reconnects up to three times on its own. After that, reopen the chat or
 
 Restarting Codeberg interrupts running searches; partial output stays but does not resume. A tool with a saved start and no outcome may have run, so check before retrying Browser Use or MCP writes. Reconnection needs the normal built web UI.
 
+## Dictate a message
+
+Choose the microphone button beside **Send** and speak; words appear in the message box as you talk and join any text you already typed. Choose it again to stop, then edit and send as usual. Typing, clicking in the message box, choosing a slash command, or sending also stops dictation and keeps the text as it is.
+
+::: details Browser support and privacy
+The button appears only in browsers with speech recognition, such as Chrome, Edge, and Safari; Firefox does not offer it. The first time, allow microphone access when the browser asks. If you blocked it, allow the microphone in the browser's site settings and reload.
+
+Chrome and Edge keep dictation on your device when they have a speech model for your language, and fetch one in the background the first time; until then, and in other browsers, the browser maker's speech service (for example Google or Microsoft) turns the audio into text. Codeberg receives only the text, never the audio. Recognition follows the browser's language setting.
+:::
+
 ## Use slash commands
 
 Type `/` in the composer to list commands. Each applies to its own message only.

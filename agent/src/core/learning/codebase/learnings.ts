@@ -82,10 +82,18 @@ export class CodebaseLearnings {
     return contextBlock(record);
   }
 
-  /** Abort a running study. It no longer counts as running, so a new one can start at once. */
-  stop(): void {
+  /**
+   * Abort a running study. It no longer counts as running, so a new one can start at once.
+   * Resolves once the stopped study has finished winding down (its last write is on disk);
+   * callers that only need it stopped can ignore the promise.
+   */
+  stop(): Promise<void> {
+    const winding = this.running?.promise ?? Promise.resolve();
+
     this.running?.controller.abort();
     this.running = undefined;
+
+    return winding;
   }
 
   private canStudy(): boolean {
