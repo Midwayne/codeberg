@@ -140,16 +140,15 @@ describe('PromptInput attachments', () => {
     expect(typing(false).cancelDictation).not.toHaveBeenCalled();
   });
 
-  it('shows touch users where the audio goes while listening', () => {
+  it('tells touch users where the audio goes while listening, and only on touch screens', () => {
     const render = (listening: boolean, dictationOnDevice: boolean) => renderToStaticMarkup(
-      <PromptDictationStatus
-        state={{ dictationSupported: true, listening, dictationOnDevice } as PromptInputViewProps}
-        placement="inline"
-      />,
+      <PromptDictationStatus state={{ dictationSupported: true, listening, dictationOnDevice } as PromptInputViewProps} />,
     );
 
     expect(render(true, true)).toContain('Listening · on this device');
     expect(render(true, false)).toContain('Listening · browser speech service');
     expect(render(false, true)).toBe('');
+    expect(render(true, true)).toContain('hidden');
+    expect(render(true, true)).toContain('pointer-coarse:block');
   });
 });

@@ -61,12 +61,11 @@ export function PromptInputView(state: PromptInputViewProps) {
           <PromptFiles state={state} />
           <PromptTextarea state={state} />
         </div>
-        <PromptDictationStatus state={state} placement="stacked" />
+        <PromptDictationStatus state={state} />
         <div className="mt-1 flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center">
+          <div className="flex items-center">
             <PromptAttachments state={state} />
             <PromptDiagram state={state} />
-            <PromptDictationStatus state={state} placement="inline" />
           </div>
           <div className="flex items-center gap-2">
             {state.accessory}

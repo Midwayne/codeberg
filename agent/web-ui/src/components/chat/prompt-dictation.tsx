@@ -19,23 +19,15 @@ export function dictationTitle({ listening, dictationOnDevice, dictationDownload
   return `${action} (browser speech service)`;
 }
 
-type StatusProps = { state: PromptInputViewProps; placement: 'inline' | 'stacked' };
-
-const PLACEMENT = {
-  // Beside the composer tools on wider screens; its own line on phones, where that row is full.
-  inline: 'hidden min-w-0 truncate px-2 sm:block',
-  stacked: 'block px-2 pb-1 sm:hidden',
-};
-
 /**
- * Visible while listening, so touch users (who get no tooltip) can see where the audio goes.
- * Announced politely to screen readers; only the placement on screen is ever announced.
+ * Where the audio goes, shown while listening on touch screens only: they get no
+ * tooltip, while a mouse can hover the mic. Its own line, since the tool row is full there.
  */
-export function PromptDictationStatus({ state, placement }: StatusProps) {
+export function PromptDictationStatus({ state }: { state: PromptInputViewProps }) {
   if (!state.dictationSupported || !state.listening) return null;
 
   return (
-    <span aria-live="polite" className={`dictation-status text-xs text-muted-foreground ${PLACEMENT[placement]}`}>
+    <span aria-live="polite" className="dictation-status hidden px-2 pb-1 text-xs text-muted-foreground pointer-coarse:block">
       {state.dictationOnDevice ? 'Listening · on this device' : 'Listening · browser speech service'}
     </span>
   );
