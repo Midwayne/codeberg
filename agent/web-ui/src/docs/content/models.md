@@ -102,13 +102,15 @@ These apply to the chat model only. For models without catalog entries, use `COD
 
 ## Select models in the app
 
-Open **Models**, choose models and efforts, and save. New turns and background jobs use the change; running work keeps its choice.
+Open **Models** in the header, choose models and efforts, and save. New turns and background jobs use the change; running work keeps its choice.
+
+**Defaults** holds Chat and Learning, each with its context size. **Helpers** holds Summaries, Subagents, Evaluation judge, and Decisions API. A role that follows another model names the model it resolves to, such as **Same as chat · GPT-6 Luna**. **How it works** under a role opens the details.
 
 | Setting | Notes |
 | --- | --- |
 | Chat | The default. Chats left on **Default** follow it. |
-| Subagents | On/off, model, effort. Starts as **Same as summary model**. A small, fast model keeps checks cheap; the chat model still reviews reports. |
-| Summaries | Starts as **Same as chat model**. A smaller one lowers the cost of [long chats](#how-chat-context-stays-bounded). |
+| Summaries | Starts as **Same as chat**. A smaller one lowers the cost of [long chats](#how-chat-context-stays-bounded). |
+| Subagents | On/off, model, effort. Starts as **Same as summary**. A small, fast model keeps checks cheap; the chat model still reviews reports. |
 | Evaluation judge | On/off, model, effort. Starts as the chat model. Pick one at least as capable so it does not [grade itself](/docs/evaluations#choose-the-judge). |
 
 Menus group models under their provider. A model shows its provider beside its name only when two providers use the same name.

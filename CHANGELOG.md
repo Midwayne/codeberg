@@ -43,6 +43,7 @@ are in the git history.
 - Every screen, including chat, uses the same quieter type; themes keep their colors, fonts, and corners.
 - Letter spacing follows each theme's typeface, so monospaced and slab themes keep their natural spacing.
 - Model menus group models under their provider and show cleaner names.
+- The Models panel is shorter: one row per role, details folded away, and following roles name the model they use.
 - Learning that failed during a model or network outage is retried later instead of being dropped.
 - `codeberg build` no longer installs web search; it installs the first time you turn web search on in **Settings → Tools**.
 - An unreadable learning settings file pauses learning and says so, instead of turning switches back on.

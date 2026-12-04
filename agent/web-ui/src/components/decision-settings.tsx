@@ -1,29 +1,38 @@
 import type { DecisionModel } from '@agent/core/decisions/types.js';
+
 import { ModelOptions } from './model-options';
+import { ModelRole } from './model-role';
 import { Select } from './ui';
 
-export function DecisionSettings({ models, value, onChange }: {
+type DecisionSettingsProps = {
   models: readonly DecisionModel[];
   value?: string | null;
   onChange: (value: string | null) => void;
-}) {
+};
+
+export function DecisionSettings({ models, value, onChange }: DecisionSettingsProps) {
   return (
-    <fieldset className="space-y-2">
-      <legend className="float-left mb-2 w-full text-sm font-medium">Decisions API</legend>
-      <label htmlFor="decisions-model" className="block text-xs text-muted-foreground">Model</label>
+    <ModelRole
+      label="Decisions API"
+      caption="A cheaper model for small, bounded choices."
+      single
+      notice={!models.length && <>
+        Add decision_models in models.yml and set the provider API key, then restart Codeberg.{' '}
+        <a href="/docs/models#use-a-decisions-api">Setup guide</a>
+      </>}
+      details={
+        <p>
+          Adds a decide tool the agent can use to choose files, score relevance, or check evidence.
+          Chat and learning keep their selected models. Decision calls have separate provider costs.
+        </p>
+      }
+    >
+      <label htmlFor="decisions-model" className="sr-only">Model</label>
       <Select field id="decisions-model" value={value ?? ''}
         onChange={(event) => onChange(event.currentTarget.value || null)}>
         <option value="">Off</option>
         <ModelOptions models={models.map((model) => ({ ...model, model: model.key }))} />
       </Select>
-      <p className="text-xs leading-5 text-muted-foreground">
-        Adds a decide tool the agent can use to choose files, score relevance, or check evidence.
-        Chat and learning keep their selected models. Decision calls have separate provider costs.
-      </p>
-      {!models.length && <p className="text-xs leading-5 text-muted-foreground">
-        Add decision_models in models.yml and set the provider API key, then restart Codeberg.
-        {' '}<a href="/docs/models#use-a-decisions-api" className="underline underline-offset-2">Setup guide</a>
-      </p>}
-    </fieldset>
+    </ModelRole>
   );
 }
