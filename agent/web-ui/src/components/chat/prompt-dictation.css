@@ -20,6 +20,14 @@
   }
 }
 
+/* The orb, its ring, and the bars are circles and pills: they opt out of the
+   app's continuous (squircle) corners, like `.rounded-full`. */
+.dictation-bloom,
+.dictation-ping,
+.dictation-bar {
+  corner-shape: round;
+}
+
 .dictation-bloom,
 .dictation-ping {
   position: absolute;
