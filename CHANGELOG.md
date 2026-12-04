@@ -8,7 +8,7 @@ are in the git history.
 
 ### Added
 
-- Pin any message in a chat and jump back to it from the **Pinned** bar above the conversation.
+- Pin any message in a chat and jump back to it from the pin button at the top of the chat.
 - Download approved training data as JSONL from **Training**.
 - See automatic evaluation results, with scores and who judged them, in **Training**.
 - **Saved memory** lists background learning steps that keep failing, until they work again.

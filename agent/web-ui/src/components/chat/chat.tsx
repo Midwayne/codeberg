@@ -1,5 +1,4 @@
 import { ChatError } from './chat-error';
-import { ChatCanvasActions } from '../../canvas/chat-actions';
 import { canvasAnchor } from '../../canvas/conversation';
 import { useChatScroll } from './use-chat-scroll';
 import { useProjectApi } from '../../lib/project-api';
@@ -14,9 +13,8 @@ import { ChatActivityLayout } from './chat-activity-layout';
 import { MessageList } from './message-list';
 import { MessageRail } from './message-rail';
 import { ChatComposer } from './chat-composer';
-import { PinnedMessages } from './pinned-messages';
+import { ChatActions, hasChatActions } from './chat-actions';
 import { useMessagePins } from './use-message-pins';
-import { scrollToMessage } from './use-rail-navigation';
 import { ChatEmptyState } from './chat-empty';
 
 import { chatModelEntry, type ChatModels, type ModelSelection } from '../../lib/models';
@@ -113,11 +111,10 @@ export function ChatView(state: ChatViewProps) {
 
   return (
     <ChatActivityLayout messages={state.messages}>
-      <ChatPinnedBar state={state} />
       <div className="relative flex min-h-0 flex-1 flex-col">
-        <ChatCanvasActions messages={state.messages} sessionId={state.sessionId} />
+        <ChatActions state={state} />
         <div ref={state.scrollRef} className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
-          <div className={`mx-auto flex max-w-4xl flex-col gap-6 px-4 sm:px-8 ${contentSpacing(state.hasCanvas, empty)}`}>
+          <div className={`mx-auto flex max-w-4xl flex-col gap-6 px-4 sm:px-8 ${contentSpacing(hasChatActions(state), empty)}`}>
             {empty && <ChatEmptyState />}
 
             <MessageList
@@ -148,28 +145,11 @@ export function ChatView(state: ChatViewProps) {
   );
 }
 
-function contentSpacing(hasCanvas: boolean, empty: boolean): string {
-  if (empty) return `min-h-full justify-center pb-6 sm:justify-end sm:pb-4 ${hasCanvas ? 'pt-16 lg:pt-6' : 'pt-6'}`;
+/** Floating chat actions get room above the transcript on narrow screens. */
+function contentSpacing(hasActions: boolean, empty: boolean): string {
+  if (empty) return `min-h-full justify-center pb-6 sm:justify-end sm:pb-4 ${hasActions ? 'pt-16 lg:pt-6' : 'pt-6'}`;
 
-  return hasCanvas ? 'pt-16 pb-6 lg:pt-6' : 'py-6';
-}
-
-type ChatPinnedBarProps = { state: Parameters<typeof ChatView>[0] };
-
-function ChatPinnedBar({ state }: ChatPinnedBarProps) {
-  const jump = (messageId: string) => {
-    const root = state.scrollRef.current;
-    if (root) scrollToMessage(root, messageId, state.holdScroll);
-  };
-
-  return (
-    <PinnedMessages
-      messages={state.pins.pinnedMessages}
-      onJump={jump}
-      onUnpin={state.pins.togglePin}
-      error={state.pins.error}
-    />
-  );
+  return hasActions ? 'pt-16 pb-6 lg:pt-6' : 'py-6';
 }
 
 type ChatNavigationProps = { state: Parameters<typeof ChatView>[0] };

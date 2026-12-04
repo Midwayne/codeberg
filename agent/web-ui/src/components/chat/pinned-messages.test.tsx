@@ -16,13 +16,13 @@ describe('PinnedMessages', () => {
     expect(renderToStaticMarkup(<PinnedMessages messages={[]} onJump={noop} onUnpin={noop} />)).toBe('');
   });
 
-  it('collapsed, counts pins and previews the latest; expanded, lists a jump and unpin per pin', () => {
+  it('closed, is one button with the pin count; open, lists a jump and unpin per pin', () => {
     const pins = [message('u1', 'user', 'Where is auth?'), message('a1', 'assistant', 'In auth.ts')];
 
-    const collapsed = renderToStaticMarkup(<PinnedMessages messages={pins} onJump={noop} onUnpin={noop} />);
-    expect(collapsed).toContain('Pinned · 2');
-    expect(collapsed).toContain('In auth.ts');
-    expect(collapsed).not.toContain('Jump to pinned message');
+    const closed = renderToStaticMarkup(<PinnedMessages messages={pins} onJump={noop} onUnpin={noop} />);
+    expect(closed).toContain('aria-label="Pinned messages (2)"');
+    expect(closed).toContain('aria-expanded="false"');
+    expect(closed).not.toContain('In auth.ts');
 
     const open = renderToStaticMarkup(<PinnedMessages messages={pins} onJump={noop} onUnpin={noop} defaultOpen />);
     expect(open).toContain('Jump to pinned message: Where is auth?');
@@ -33,7 +33,7 @@ describe('PinnedMessages', () => {
     const html = renderToStaticMarkup(<PinnedMessages messages={[]} onJump={noop} onUnpin={noop} error="Could not update the pin" />);
 
     expect(html).toContain('role="alert"');
-    expect(html).not.toContain('Pinned ·');
+    expect(html).not.toContain('Pinned messages (');
   });
 });
 
