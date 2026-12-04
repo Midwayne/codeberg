@@ -18,7 +18,7 @@ export function ChatSearchResults({ state }: ChatSearchResultsProps) {
       className="min-h-24 overflow-y-auto p-2"
     >
       {state.all.length === 0 && !state.loading && !state.error && (
-        <p className="px-3 py-6 text-center text-xs text-muted-foreground">{emptyScopeMessage(state.scope, state.query)}</p>
+        <p className="mx-auto max-w-prose px-3 py-6 text-center text-xs text-muted-foreground">{emptyScopeMessage(state.scope, state.query)}</p>
       )}
       {state.error && (
         <p role="alert" className="px-3 py-3 text-xs text-destructive">

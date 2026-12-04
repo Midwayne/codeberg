@@ -134,7 +134,8 @@
 .docs-prose ul,
 .docs-prose ol {
   margin-block: 0.875rem;
-  max-width: 65ch;
+  /* About 75 average characters a line; 65ch gives about 87. */
+  max-width: 35em;
 }
 
 .docs-prose ul,

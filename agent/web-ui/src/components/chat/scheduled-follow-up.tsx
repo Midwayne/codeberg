@@ -12,7 +12,7 @@ export function ScheduledFollowUp({ message }: { message: UIMessage }) {
         <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 transition-colors group-hover/task:text-foreground">
           <Clock className="size-3.5 shrink-0" aria-hidden="true" />
           Resuming scheduled task…
-          <span aria-hidden="true" className="opacity-50">·</span>
+          <span aria-hidden="true" className="text-muted-foreground">·</span>
           Task details
           <ChevronDown
             className="size-3.5 shrink-0 transition-transform group-open/task:rotate-180"
