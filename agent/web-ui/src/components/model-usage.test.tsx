@@ -111,13 +111,14 @@ describe('Usage view', () => {
 
   it('marks a request without cache reporting instead of showing no cache use', () => {
     const html = renderToStaticMarkup(<UsageView {...props} report={{ ...report,
-      totals: { ...totals, requests: 1, inputTokens: 40, outputTokens: 5 },
+      totals: { ...totals, requests: 1, inputTokens: 40, outputTokens: 5, unreportedCacheRequests: 1 },
       records: [{ id: '1', timestamp: Date.UTC(2026, 9, 1), model: 'custom:model', key: 'custom:model',
         kind: 'chat', inputTokens: 40, outputTokens: 5, cacheReadTokens: null, cacheWriteTokens: null, costUsd: null }],
     }} />);
 
     expect(html).toMatch(/<td[^>]*>40<\/td><td[^>]*>Not reported<\/td><td[^>]*>5<\/td>/);
     expect(html).toContain('cache not reported');
+    expect(html).toContain('1 requests did not report cached input');
     expect(html).not.toContain('written to cache');
   });
 

@@ -67,6 +67,10 @@ describe('model usage', () => {
     expect(summary.models.map((model) => model.model)).toEqual(['custom:model', 'custom:other']);
     expect(summary.kinds.chat).toMatchObject({ requests: 1, inputTokens: 0, outputTokens: 0, unreportedRequests: 1 });
     expect(summary.kinds.learning).toMatchObject({ requests: 1, inputTokens: 1000, outputTokens: 200, unreportedRequests: 0 });
+
+    // A missing cache count adds 0 to Cached input, so it is counted for the coverage note.
+    expect(summary.totals.unreportedCacheRequests).toBe(1);
+    expect(summary.kinds.learning.unreportedCacheRequests).toBe(0);
   });
 
   it('totals the tokens of unpriced calls on their own, so spend can be estimated for exactly those', () => {

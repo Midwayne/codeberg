@@ -2,7 +2,7 @@ import type { UsageRecord, UsageSummary, UsageTotals } from '../../core/usage.js
 
 function empty(): UsageTotals {
   return { requests: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0,
-    costUsd: 0, unpricedRequests: 0, unreportedRequests: 0,
+    costUsd: 0, unpricedRequests: 0, unreportedRequests: 0, unreportedCacheRequests: 0,
     unpricedInputTokens: 0, unpricedOutputTokens: 0, unpricedCacheReadTokens: 0 };
 }
 
@@ -15,6 +15,7 @@ function add(total: UsageTotals, row: UsageRecord) {
   total.costUsd += row.costUsd ?? 0;
   total.unpricedRequests += Number(row.costUsd === null);
   total.unreportedRequests += Number(row.inputTokens === null || row.outputTokens === null);
+  total.unreportedCacheRequests = (total.unreportedCacheRequests ?? 0) + Number(row.cacheReadTokens === null);
 
   if (row.costUsd === null) addUnpriced(total, row);
 }

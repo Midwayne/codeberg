@@ -112,10 +112,10 @@ describe('usage API', () => {
 
     expect(content.split('\r\n')).toHaveLength(4);
     expect(content.split('\r\n')[0])
-      .toBe('Date (UTC),Project,Type,Model,Model key,Input tokens,Cached input tokens,Cache write tokens,Output tokens');
+      .toBe('Date (UTC),Project,Type,Model,Model key,Input tokens,Output tokens,Cached input tokens,Cache write tokens');
 
-    // Cache reads are their own column; an unreported cache write stays blank, not zero.
-    expect(content.split('\r\n')[1]).toMatch(/,"10","4","","20"$/);
+    // Cache columns follow the original ones; an unreported cache write stays blank, not zero.
+    expect(content.split('\r\n')[1]).toMatch(/,"10","20","4",""$/);
     expect(content).not.toMatch(/estimated|cost/i);
   });
 
