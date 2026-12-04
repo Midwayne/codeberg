@@ -15,6 +15,8 @@ export const MessageList = memo(function MessageList({
   onRegenerate,
   onBranch,
   branch,
+  pinnedIds,
+  onTogglePin,
 }: {
   messages: UIMessage[];
   sessionId: string;
@@ -23,6 +25,8 @@ export const MessageList = memo(function MessageList({
   onRegenerate: () => void;
   onBranch?: (throughIndex: number) => void;
   branch?: { parentTitle: string; messageCount: number };
+  pinnedIds?: ReadonlySet<string>;
+  onTogglePin?: (messageId: string) => void;
 }) {
   const anchor = canvasAnchor(messages);
   const editing = busy && canvasEditing(messages);
@@ -40,6 +44,8 @@ export const MessageList = memo(function MessageList({
             learningEnabled={learningEnabled && !busy}
             onRegenerate={!busy && message.role === 'assistant' && index === messages.length - 1 ? onRegenerate : undefined}
             onBranch={!busy ? onBranch : undefined}
+            pinned={pinnedIds?.has(message.id) ?? false}
+            onTogglePin={!busy ? onTogglePin : undefined}
             index={index}
           />
 

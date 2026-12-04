@@ -26,6 +26,8 @@ export interface WebSessionRecord {
   readAt?: number;
   /** This chat's own model; absent follows the default chat model from Models. */
   model?: ModelSelection;
+  /** Messages the user pinned in this chat, in the order they were pinned. */
+  pinnedMessageIds?: string[];
 }
 
 /** True when a finished reply arrived after the user last viewed the chat. */
@@ -67,6 +69,17 @@ export function normalizeSessionTitle(value: unknown): string | undefined {
 
 export function home(env: NodeJS.ProcessEnv = process.env): string {
   return codebergDataHome(env);
+}
+
+/** Pins that still name a message in `messages`; an edit or regenerate drops the rest. */
+export function keptPins(
+  existing: Pick<WebSessionRecord, 'pinnedMessageIds'> | null,
+  messages: UIMessage[],
+): Pick<WebSessionRecord, 'pinnedMessageIds'> {
+  const present = new Set(messages.map((message) => message.id));
+  const kept = (existing?.pinnedMessageIds ?? []).filter((id) => present.has(id));
+
+  return kept.length > 0 ? { pinnedMessageIds: kept } : {};
 }
 
 export function countTurns(messages: UIMessage[]): number {

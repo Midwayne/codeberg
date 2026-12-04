@@ -1,7 +1,6 @@
 import { ChatError } from './chat-error';
 import { ChatCanvasActions } from '../../canvas/chat-actions';
 import { canvasAnchor } from '../../canvas/conversation';
-import { useCanvasSettings } from '../../canvas/use-settings';
 import { useChatScroll } from './use-chat-scroll';
 import { useProjectApi } from '../../lib/project-api';
 import type { UseChatHelpers } from '@ai-sdk/react';
@@ -10,18 +9,18 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import type { TurnQueue } from '../../sessions/turn-queue';
 import { useTurnQueue } from './use-turn-queue';
 import { WorkingStatus } from './working-status';
-import { QueuedFollowUps } from './queued-follow-ups';
 
 import { ChatActivityLayout } from './chat-activity-layout';
 import { MessageList } from './message-list';
 import { MessageRail } from './message-rail';
-import { PromptInput } from './prompt-input';
+import { ChatComposer } from './chat-composer';
+import { PinnedMessages } from './pinned-messages';
+import { useMessagePins } from './use-message-pins';
+import { scrollToMessage } from './use-rail-navigation';
 import { ChatEmptyState } from './chat-empty';
-import { ContextMeter } from './context-meter';
 
 import { chatModelEntry, type ChatModels, type ModelSelection } from '../../lib/models';
 import type { ChatModelChoice } from '../../sessions/chat-model';
-import { ChatModelPicker } from './chat-model-picker';
 import { useChatModel } from './use-chat-model';
 import { historyInputs } from '../../lib/prompt-files';
 import { useSceneEvents } from './use-scene-events';
@@ -73,6 +72,7 @@ export function useChatView({ chat, turns, onBranch, sessionId, learningEnabled,
   const hasCanvas = useMemo(() => Boolean(canvasAnchor(messages)), [messages]);
   const { ownModel, modelError } = useChatModel(model);
   const fileInputs = useMemo(() => historyInputs(messages), [messages]);
+  const pins = useMessagePins(sessionId, messages);
 
   return {
     scrollRef,
@@ -98,6 +98,7 @@ export function useChatView({ chat, turns, onBranch, sessionId, learningEnabled,
     fileInputs,
     chatInputs: chatModelEntry(chatModels, ownModel)?.inputs ?? ['text'],
     queue,
+    pins,
   };
 }
 
@@ -112,6 +113,7 @@ export function ChatView(state: ChatViewProps) {
 
   return (
     <ChatActivityLayout messages={state.messages}>
+      <ChatPinnedBar state={state} />
       <div className="relative flex min-h-0 flex-1 flex-col">
         <ChatCanvasActions messages={state.messages} sessionId={state.sessionId} />
         <div ref={state.scrollRef} className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
@@ -126,6 +128,8 @@ export function ChatView(state: ChatViewProps) {
               onRegenerate={onRegenerate}
               onBranch={state.onBranch}
               branch={state.branch}
+              pinnedIds={state.pins.pinnedIds}
+              onTogglePin={state.pins.togglePin}
             />
 
             <WorkingStatus status={state.status} messages={state.messages} steering={state.queue.snapshot.steering} />
@@ -150,39 +154,21 @@ function contentSpacing(hasCanvas: boolean, empty: boolean): string {
   return hasCanvas ? 'pt-16 pb-6 lg:pt-6' : 'py-6';
 }
 
-type ChatComposerProps = { state: Parameters<typeof ChatView>[0] };
+type ChatPinnedBarProps = { state: Parameters<typeof ChatView>[0] };
 
-function ChatComposer({ state }: ChatComposerProps) {
-  const { enabled: canvasEnabled } = useCanvasSettings();
+function ChatPinnedBar({ state }: ChatPinnedBarProps) {
+  const jump = (messageId: string) => {
+    const root = state.scrollRef.current;
+    if (root) scrollToMessage(root, messageId, state.holdScroll);
+  };
 
   return (
-    <section aria-label="Message composer" className="chat-composer shrink-0 bg-background">
-      <div className="mx-auto max-w-4xl px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-8">
-        <QueuedFollowUps queue={state.queue} busy={state.busy} failed={state.status === 'error'} />
-        <PromptInput
-          key={state.sessionId}
-          value={state.draft}
-          onValueChange={state.setDraft}
-          inputRef={state.promptRef}
-          busy={state.busy}
-          disabled={!state.ready}
-          inputs={state.chatInputs}
-          diagrams={canvasEnabled === true}
-          onSend={state.queue.send}
-          onSteer={state.queue.steer}
-          onStop={state.queue.stop}
-          accessory={(
-            <>
-              {state.onModelChange && (
-                <ChatModelPicker models={state.chatModels} value={state.ownModel} saveError={state.modelError} required={state.fileInputs}
-                  onChange={state.onModelChange} disabled={!state.ready} />
-              )}
-              <ContextMeter sessionId={state.sessionId} busy={state.busy} />
-            </>
-          )}
-        />
-      </div>
-    </section>
+    <PinnedMessages
+      messages={state.pins.pinnedMessages}
+      onJump={jump}
+      onUnpin={state.pins.togglePin}
+      error={state.pins.error}
+    />
   );
 }
 

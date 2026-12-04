@@ -6,12 +6,11 @@ import type { LearningService } from '../../core/learning/service.js';
 import { writeModuleLog } from '../../core/module-log.js';
 import { readJson, sendJson, sendText } from '../http.js';
 import { WebSessionStore, isValidSessionId, normalizeSessionTitle } from './store.js';
-import { readContextStats } from './context-stats.js';
+import { routeChatResource } from './chat-resources.js';
 import { readChatModel } from '../model-selection/chat-model.js';
 import type { ModelSelection } from '../../core/model-types.js';
 
 const SESSIONS_PATH = '/api/sessions';
-const CONTEXT_SUFFIX = '/context';
 
 /** Saved-chat collection and item routes; the client owns the conversation and id. */
 export async function routeSessions(
@@ -27,10 +26,8 @@ export async function routeSessions(
   // Collection: list saved chats.
   if (rest === '') return listSessions(req, res, store);
 
-  // Context usage for one chat, recorded as its turns run.
-  if (rest.endsWith(CONTEXT_SUFFIX)) {
-    return routeContextStats(req, res, store, rest.slice(0, -CONTEXT_SUFFIX.length));
-  }
+  // One chat's context usage or pinned messages.
+  if (await routeChatResource(req, res, store, rest)) return;
 
   // Item: one chat by id.
   const id = rest;
@@ -179,14 +176,6 @@ function readParentId(value: unknown, id: string): string | undefined {
   }
 
   return value;
-}
-
-async function routeContextStats(req: IncomingMessage, res: ServerResponse, store: WebSessionStore, id: string): Promise<void> {
-  if (req.method !== 'GET') return sendText(res, 405, 'method not allowed');
-
-  if (!isValidSessionId(id)) return sendText(res, 400, 'invalid session id');
-
-  return sendJson(res, 200, await readContextStats(store.dir, id));
 }
 
 async function listSessions(req: IncomingMessage, res: ServerResponse, store: WebSessionStore): Promise<void> {

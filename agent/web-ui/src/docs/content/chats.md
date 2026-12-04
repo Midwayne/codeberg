@@ -27,6 +27,23 @@ Open the **⋯** menu beside a chat in the sidebar:
 
 Wait for a new chat to appear in the sidebar before renaming it.
 
+## Pin messages in a chat
+
+Pin any question or answer to find it again without scrolling.
+
+1. Hover a message (or focus it) and choose **Pin message** under it.
+2. A **Pinned · N** bar appears above the conversation, previewing the latest pin.
+3. Select the bar to list every pin; select one to jump to that message.
+
+Unpin with **Unpin message** under the message, or the unpin button beside it in the list. Pinned questions keep their pin button visible.
+
+::: details Pin limits
+- Pins are saved with the chat and kept across reloads. Another open tab shows new pins after you reopen the chat there. Branches start with no pinned messages.
+- Pin and unpin are unavailable while a response is running.
+- **Regenerate** replaces the latest answer, so its pin is dropped.
+- A pin that fails to save is undone and the bar shows why.
+:::
+
 ## Branch a chat
 
 Branching copies a conversation into a new chat so you can try another direction.

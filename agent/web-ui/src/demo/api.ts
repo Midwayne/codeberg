@@ -1,4 +1,5 @@
 import { contextDemoResponse } from './context';
+import { pinsDemoResponse } from './pins';
 import { canvas, example, extensions, learning, models, projects, review } from './fixtures';
 import { resourceReport, usageReport } from './reports';
 import { scheduleDemoResponse } from './schedules';
@@ -25,8 +26,8 @@ export function installDemoApi(delay: number): void {
 }
 
 function demoResponse(url: URL, init?: RequestInit): Response {
-  const context = contextDemoResponse(url, init);
-  if (context) return context;
+  const chatResource = contextDemoResponse(url, init) ?? pinsDemoResponse(url, init);
+  if (chatResource) return chatResource;
 
   const transcript = transcriptResponse(url, init);
   if (transcript) return transcript;

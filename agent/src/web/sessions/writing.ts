@@ -2,7 +2,7 @@ import { writeJsonAtomic } from '../../core/fs.js';
 import { prune, spill } from './blobs.js';
 import { chatPath, writeMeta } from './meta.js';
 import { load } from './reading.js';
-import type { WebSessionRecord } from './records.js';
+import { keptPins, type WebSessionRecord } from './records.js';
 import type { ModelSelection } from '../../core/model-types.js';
 import type { WebSessionStoreState } from './state.js';
 
@@ -34,6 +34,7 @@ export async function upsert(
       ...input,
       ...readState(existing, responded ? now : undefined),
       ...chatModel(existing, model),
+      ...keptPins(existing, input.messages),
       // Without a title, keep the saved one; a new chat starts untitled.
       title: input.title ?? existing?.title ?? 'New chat',
       createdAt: existing?.createdAt ?? now,

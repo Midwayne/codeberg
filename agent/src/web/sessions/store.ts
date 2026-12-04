@@ -1,5 +1,6 @@
 import { remove, removeOlder } from './deletion.js';
 import type { WebSessionMeta } from './meta.js';
+import { setMessagePin } from './message-pins.js';
 import { list, load, meta, search } from './reading.js';
 import type { WebSessionRecord, WebSessionSearchResult, WebSessionSummary } from './records.js';
 import { WebSessionStoreState } from './state.js';
@@ -39,6 +40,11 @@ export class WebSessionStore {
     flags: { pinned?: boolean; archived?: boolean },
   ): Promise<WebSessionRecord | null> {
     return setFlags(this.state, id, flags);
+  }
+
+  /** Pins or unpins one message; the chat's pinned ids, or null when the chat or message is missing. */
+  setMessagePin(id: string, messageId: string, pinned: boolean): Promise<string[] | null> {
+    return setMessagePin(this.state, id, messageId, pinned);
   }
 
   /** A chat-specific model, or `null` to follow the default again. */

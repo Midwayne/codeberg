@@ -12,6 +12,21 @@ function flashMessage(el: HTMLElement): void {
   el.classList.add('message-flash');
 }
 
+/** Scrolls the transcript to a message and flashes it; false when it is not rendered. */
+export function scrollToMessage(root: HTMLElement, id: string, beforeScroll?: () => void): boolean {
+  const el = root.querySelector(`[${MESSAGE_ID_ATTR}="${CSS.escape(id)}"]`);
+  if (!(el instanceof HTMLElement)) return false;
+
+  beforeScroll?.();
+  el.scrollIntoView({
+    behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+    block: 'start',
+  });
+  flashMessage(el);
+
+  return true;
+}
+
 type RailNavigationOptions = Pick<Parameters<typeof useMessageRail>[0], 'scrollRef' | 'onNavigate'> & {
   railRef: React.RefObject<HTMLElement | null>;
   laid: MarkerLayout[];
@@ -21,15 +36,7 @@ export function useRailNavigation({ scrollRef, onNavigate, railRef, laid }: Rail
   const jumpTo = useCallback(
     (id: string) => {
       const root = scrollRef.current;
-      if (!root) return;
-      const el = root.querySelector(`[${MESSAGE_ID_ATTR}="${CSS.escape(id)}"]`);
-      if (!(el instanceof HTMLElement)) return;
-      onNavigate?.();
-      el.scrollIntoView({
-        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
-        block: 'start',
-      });
-      flashMessage(el);
+      if (root) scrollToMessage(root, id, onNavigate);
     },
     [scrollRef, onNavigate],
   );

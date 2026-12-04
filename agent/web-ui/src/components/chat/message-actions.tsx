@@ -1,5 +1,5 @@
 import { FeedbackActions } from './message-feedback';
-import { GitBranch, RefreshCw } from 'lucide-react';
+import { GitBranch, Pin, RefreshCw } from 'lucide-react';
 
 import { CopyButton, IconButton } from '../ui';
 
@@ -12,6 +12,8 @@ export function MessageActions({
   onBranch,
   conversationId,
   learningEnabled,
+  pinned = false,
+  onTogglePin,
 }: MessageActionsProps) {
   const isUser = message.role === 'user';
   const text = message.parts
@@ -22,7 +24,8 @@ export function MessageActions({
     <div
       className={cn(
         'flex items-center gap-0.5 transition-opacity group-hover/message:opacity-100 focus-within:opacity-100',
-        isUser ? 'opacity-0' : 'opacity-100',
+        // A pinned message keeps its actions visible, so its pin shows without hovering.
+        isUser && !pinned ? 'opacity-0' : 'opacity-100',
         isUser && 'flex-row-reverse',
       )}
     >
@@ -30,6 +33,7 @@ export function MessageActions({
       {!isUser && learningEnabled && conversationId && (
         <FeedbackActions conversationId={conversationId} messageId={message.id} />
       )}
+      {onTogglePin && <PinButton pinned={pinned} onToggle={onTogglePin} />}
       {onBranch && (
         <IconButton onClick={onBranch} aria-label="Branch from here" title="Branch from here" className="md:size-7">
           <GitBranch className="size-3.5" />
@@ -41,5 +45,22 @@ export function MessageActions({
         </IconButton>
       )}
     </div>
+  );
+}
+
+function PinButton({ pinned, onToggle }: { pinned: boolean; onToggle: () => void }) {
+  const label = pinned ? 'Unpin message' : 'Pin message';
+
+  return (
+    <IconButton
+      onClick={onToggle}
+      aria-pressed={pinned}
+      aria-label={label}
+      title={label}
+      className={cn('md:size-7', pinned && 'text-foreground')}
+    >
+      {/* A filled pin marks the message as pinned; selecting it unpins. */}
+      <Pin className={cn('size-3.5', pinned && 'fill-current')} />
+    </IconButton>
   );
 }
