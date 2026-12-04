@@ -108,7 +108,19 @@ Secrets that look like keys, tokens, and passwords are redacted, but review the 
 
 All switches are in **Settings → Learning** for the selected project. Choose the learning model in **Models**; without one, saved memory is still used but nothing new is learned.
 
-The card at the top shows learning spend for the last 7 days (tokens when the learning model has no prices), a gauge of how much the current switches can spend, and which features are running. Finer switches are folded under each component's **options**; **How it works** opens the details.
+The card at the top shows learning spend for the last 7 days, a gauge of how much the current switches can spend, and which features are running. Finer switches are folded under each component's **options**; **How it works** opens the details.
+
+::: details How spend is estimated
+Calls with prices from your provider catalog use those prices. Calls without prices are estimated at standard GPT-6 Luna rates and marked **≈**:
+
+| Tokens | USD per million |
+| --- | --- |
+| Input | $0.10 |
+| Output | $0.50 |
+| Cached input | $0.01 |
+
+The monthly figure is the last 7 days' pace times 30 days. **Settings → Usage** still shows tokens only.
+:::
 
 | Switch | Does | Cost |
 | --- | --- | --- |

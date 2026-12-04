@@ -3,7 +3,8 @@ import type { UsageTotals } from '@agent/core/usage';
 
 import { learningFootprint, type FeatureCost } from '../lib/learning-footprint';
 import type { LearningSettings } from '../lib/learning-settings';
-import { formatTokens, loadUsage, usageRange } from '../lib/model-usage';
+import { loadUsage, usageRange } from '../lib/model-usage';
+import { DEFAULT_PRICING, estimateSpend, formatSpend, formatUsd } from '../lib/spend-estimate';
 import { useProjectApi } from '../lib/project-api';
 
 import './learning-cost.css';
@@ -14,8 +15,6 @@ const COST_LABELS: Record<FeatureCost, string> = {
   context: 'Adds chat context',
   free: 'Free',
 };
-
-const usd = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' });
 
 /** Learning spend over the last week; null when it could not be loaded. */
 function useLearningSpend() {
@@ -82,19 +81,14 @@ export function LearningCostView({ settings, spend }: LearningCostViewProps) {
 function Spend({ spend }: { spend: LearningCostViewProps['spend'] }) {
   if (spend === undefined) return <SpendLines value="…" detail="Loading the last 7 days" />;
   if (spend === null) return <SpendLines value="—" detail="Spend is unavailable right now" />;
-  if (spend.requests === 0) return <SpendLines value={usd.format(0)} detail="No learning calls in the last 7 days" />;
+  if (spend.requests === 0) return <SpendLines value={formatUsd(0)} detail="No learning calls in the last 7 days" />;
 
   const calls = `${spend.requests} ${spend.requests === 1 ? 'call' : 'calls'}`;
+  const spent = estimateSpend(spend);
+  const month = formatSpend({ ...spent, usd: (spent.usd / 7) * 30 });
+  const basis = spent.estimated ? ` · estimated at ${DEFAULT_PRICING.model} rates` : '';
 
-  if (spend.costUsd === 0 && spend.unpricedRequests > 0) {
-    const tokens = formatTokens(spend.inputTokens + spend.outputTokens);
-
-    return <SpendLines value={`${tokens} tokens`} detail={`${calls} · no prices set for the learning model`} />;
-  }
-
-  const month = usd.format((spend.costUsd / 7) * 30);
-
-  return <SpendLines value={usd.format(spend.costUsd)} detail={`${calls} · about ${month} a month at this pace`} />;
+  return <SpendLines value={formatSpend(spent)} detail={`${calls} · about ${month} a month at this pace${basis}`} />;
 }
 
 function SpendLines({ value, detail }: { value: string; detail: string }) {

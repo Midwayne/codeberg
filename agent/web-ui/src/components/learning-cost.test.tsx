@@ -29,15 +29,26 @@ describe('LearningCostView', () => {
     expect(html).toContain('$3.00');
   });
 
-  it('falls back to tokens when the learning model has no prices', () => {
+  it('estimates unpriced calls at standard GPT-6 Luna rates and says so', () => {
     const html = renderToStaticMarkup(
       <LearningCostView
         settings={DEFAULT_LEARNING_SETTINGS}
-        spend={totals({ requests: 3, inputTokens: 9000, outputTokens: 3000, unpricedRequests: 3 })}
+        spend={totals({ requests: 3, inputTokens: 2_000_000, outputTokens: 1_000_000, unpricedRequests: 3 })}
       />,
     );
 
-    expect(html).toContain('12K tokens');
-    expect(html).not.toContain('$0.00');
+    expect(html).toContain('≈$0.70');
+    expect(html).toContain('GPT-6 Luna');
+  });
+
+  it('shows a floor instead of $0.00 for tiny estimated spend', () => {
+    const html = renderToStaticMarkup(
+      <LearningCostView
+        settings={DEFAULT_LEARNING_SETTINGS}
+        spend={totals({ requests: 1, inputTokens: 9000, outputTokens: 3000, unpricedRequests: 1 })}
+      />,
+    );
+
+    expect(html).toContain('>&lt;$0.01<');
   });
 });
