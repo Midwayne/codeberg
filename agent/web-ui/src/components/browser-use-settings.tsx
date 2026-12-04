@@ -9,27 +9,19 @@ export function BrowserUseSettings({ settings, busy, change }: {
 }) {
   return (
     <div className="space-y-3 border-t border-border pt-6">
-      <Toggle label="Browser Use" description="Let Codeberg delegate browser tasks to a separate local agent. Off by default."
+      <Toggle label="Browser Use" description="Hand browser tasks to a separate local agent."
+        impact="Billed by your model provider"
         checked={settings.browserUse} disabled={busy || !settings.allowed}
-        onChange={(value) => void change({ browserUse: value })} />
-      <p className="max-w-prose text-sm leading-6 text-muted-foreground">
-        Starts a local browser only when the agent delegates a task, and closes it by default.
-        Ask to leave the browser open to inspect the tabs or continue in it later.
-        Turning this off cancels active browser tasks and closes retained browsers. Actions already completed may have taken effect.
-      </p>
-      <Toggle label="Browser vision" description="Allow the browser agent to use screenshots. Off by default."
+        onChange={(value) => void change({ browserUse: value })}
+        details={<>
+          <p>A browser opens only when the agent delegates a task, and closes after unless you ask to leave it open to continue in it later. New sessions use a fresh profile; retained browsers keep their tabs and logins.</p>
+          <p>Off cancels active browser tasks and closes retained browsers. Finished actions stay done.</p>
+          <p>Requires uv and Chrome or Chromium. First use downloads Python and Browser Use. Uses your chat model unless a browser model is set. <a href="/docs/browser-use" className="underline underline-offset-4">Setup guide</a></p>
+        </>} />
+      <Toggle label="Browser vision" description="Let the browser agent use screenshots."
         checked={settings.browserVision} disabled={busy || !settings.allowed}
-        onChange={(value) => void change({ browserVision: value })} />
-      <p className="max-w-prose text-sm leading-6 text-muted-foreground">
-        Browser Use requires a model marked with vision input support in models.yml, even when screenshots are off.
-        Vision changes apply to the next browser task, including tasks in retained browsers. An active task keeps its current setting.
-      </p>
-      <p className="max-w-prose text-sm leading-6 text-muted-foreground">
-        Requires uv and Chrome or Chromium on the machine running Codeberg. First use downloads the Python runtime
-        and Browser Use package. Uses your chat model unless a browser model is configured; provider usage is billed separately.
-        New sessions use a fresh browser profile; retained sessions reuse their tabs and logins.
-        {' '}<a href="/docs/browser-use" className="underline underline-offset-4">Browser Use setup</a>
-      </p>
+        onChange={(value) => void change({ browserVision: value })}
+        details={<p>Browser Use needs a model with vision input support in models.yml, even when screenshots are off. Changes apply from the next browser task.</p>} />
     </div>
   );
 }

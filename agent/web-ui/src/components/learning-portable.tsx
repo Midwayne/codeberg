@@ -29,8 +29,9 @@ export function PortableSettings({ settings, busy, locked, set }: PortableSettin
     <div className="py-5">
       <Toggle
         label="Share memory with other agents"
-        description="Keep a memory pack for agents that cannot read this codebase: plain facts about data, APIs, fields, concepts and procedures. New findings are written into it as Codeberg learns them; existing ones are ported in the background. Off until you turn it on."
-        impact="Longer learning replies · one model call per 6 existing findings to port"
+        description="Keep a plain-facts memory pack for agents that can't read this code."
+        impact="One model call per 6 findings to port · longer learning replies"
+        details={<p>Covers data, APIs, fields, concepts, and procedures. New findings are added as Codeberg learns; existing ones are ported in the background.</p>}
         checked={settings.portable}
         disabled={locked}
         onChange={(value) => set('portable', value)}

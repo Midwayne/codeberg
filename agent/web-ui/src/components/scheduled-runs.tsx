@@ -3,6 +3,7 @@ import type { ScheduleSummary } from '@agent/core/schedules/summary';
 import { useProjectApi } from '../lib/project-api';
 import { useScheduledRuns } from '../lib/use-scheduled-runs';
 import { buttonClass } from './button-styles';
+import { Reveal } from './reveal';
 import { ScheduledRunRow } from './scheduled-run-row';
 import { useScheduleWorkspace } from '../lib/schedule-workspace';
 import { isActiveSchedule } from '../lib/schedule-summary';
@@ -67,7 +68,9 @@ export function ScheduledRunsView(props: ScheduledRunsProps) {
         {props.loading && props.jobs ? 'Refreshing…' : 'Refresh'}
       </button>
     </div>
-    <p className={`max-w-prose leading-6 text-muted-foreground ${props.chatId ? 'text-xs' : 'text-sm'}`}>Cancel schedule prevents future checks. Stop &amp; cancel also stops the active turn. Cancel tool requests a stop for background work separately; cancelling a wake-up leaves its tool running. Keep Codeberg running.</p>
+    <Reveal label="What the cancel buttons do">
+      <p className="max-w-prose pb-1 text-sm leading-6 text-muted-foreground">Cancel schedule stops future checks. Stop &amp; cancel also stops the active turn. Cancel tool stops background work on its own; cancelling a wake-up leaves its tool running. Runs need Codeberg running.</p>
+    </Reveal>
     <ScheduleFilters {...props} />
     {props.error && <p role="alert" className="break-words text-sm text-destructive">{props.error}</p>}
     {props.notice && <p role="status" className="text-sm">{props.notice}</p>}
@@ -79,7 +82,7 @@ export function ScheduledRunsView(props: ScheduledRunsProps) {
     {jobs && jobs.length > 0 && <ul aria-label="Scheduled runs" className="min-w-0">
       {jobs.map((job) => <ScheduledRunRow key={job.id} job={job} cancellingId={props.cancellingId} onCancel={props.onCancel} onOpenChat={props.onOpenChat} />)}
     </ul>}
-    <p className="text-xs text-muted-foreground">Updates every 5 seconds while visible. Times use your browser’s timezone. Each run uses its saved model selection and incurs normal provider costs.</p>
+    <p className="text-xs text-muted-foreground">Refreshes every 5 seconds. Times are in your timezone. Each run uses its saved model and bills normally.</p>
   </section>;
 }
 

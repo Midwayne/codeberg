@@ -108,6 +108,8 @@ Secrets that look like keys, tokens, and passwords are redacted, but review the 
 
 All switches are in **Settings → Learning** for the selected project. Choose the learning model in **Models**; without one, saved memory is still used but nothing new is learned.
 
+The card at the top shows learning spend for the last 7 days (tokens when the learning model has no prices), a gauge of how much the current switches can spend, and which features are running. Finer switches are folded under each component's **options**; **How it works** opens the details.
+
 | Switch | Does | Cost |
 | --- | --- | --- |
 | **Enable learning** | Master switch; off pauses everything and keeps data. | — |

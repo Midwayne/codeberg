@@ -45,3 +45,26 @@
     transition: none;
   }
 }
+
+/* What a setting costs, as a small chip under its description. */
+.setting-impact {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-top: 0.5rem;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  color: color-mix(in srgb, var(--foreground) 62%, transparent);
+}
+
+.setting-impact::before {
+  content: '';
+  width: 0.375rem;
+  height: 0.375rem;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background-color: color-mix(in srgb, var(--foreground) 40%, transparent);
+}

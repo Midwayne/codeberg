@@ -1,0 +1,16 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { expect, it } from 'vitest';
+
+import { CleanupSpace } from './cleanup-space';
+
+it('counts only the selected categories as space to free', () => {
+  const rows = [
+    { category: 'chats' as const, count: 3, bytes: 1024 },
+    { category: 'knowledge' as const, count: 1, bytes: 4096 },
+  ];
+  const html = renderToStaticMarkup(<CleanupSpace rows={rows} selected={['knowledge']} />);
+
+  expect(html).toContain('to free · 1 files');
+  expect(html).toMatch(/data-category="chats" data-selected="false"/);
+  expect(html).toMatch(/data-category="knowledge" data-selected="true"/);
+});

@@ -15,7 +15,7 @@ export function ToolsSettingsView({ settings, busy, error, refresh, change }: Re
       <div className="space-y-2">
         <h2 id="tools-settings-heading" className="settings-panel-heading text-lg font-semibold">Tools</h2>
         <p className="max-w-prose text-sm leading-6 text-muted-foreground">
-          Choose optional tools for the agent. These settings apply to all projects.
+          Optional tools for the agent, in all projects.
         </p>
       </div>
       {error && <div role="alert" className="text-sm text-destructive">{error}{' '}
@@ -23,18 +23,15 @@ export function ToolsSettingsView({ settings, busy, error, refresh, change }: Re
       </div>}
       <LoadingBoundary loading={!settings && !error} label="Loading tool settings…" kind="control">
         {settings && <div className="space-y-4">
-          <Toggle label="Web search" description="Let the agent search the public web for documentation and answers. Off by default."
-            checked={settings.webSearch} disabled={busy || !settings.allowed} onChange={(value) => void change(value)} />
-          <p className="max-w-prose text-sm leading-6 text-muted-foreground">
-            Turning this off stops the local search service and cancels setup in progress.
-            Direct URL fetching and code search remain available. An external search service is managed separately.
-          </p>
+          <Toggle label="Web search" description="Search the public web for docs and answers."
+            checked={settings.webSearch} disabled={busy || !settings.allowed} onChange={(value) => void change(value)}
+            details={<p>Off stops the local search service and cancels setup. URL fetching and code search still work. An external search service is managed separately.</p>} />
           <SearchServiceStatus settings={settings} />
           <BrowserUseSettings settings={settings} busy={busy} change={change} />
           <ProactiveSettings settings={settings} busy={busy} change={change} />
         </div>}
       </LoadingBoundary>
-      <p role="status" className="text-xs text-muted-foreground">{busy ? 'Saving…' : 'Changes save automatically for all projects.'}</p>
+      <p role="status" className="text-xs text-muted-foreground">{busy ? 'Saving…' : 'Saves automatically.'}</p>
     </section>
   );
 }
@@ -42,13 +39,13 @@ export function ToolsSettingsView({ settings, busy, error, refresh, change }: Re
 function SearchServiceStatus({ settings }: { settings: ToolSettings }) {
   const messages = {
     disabled: 'Web search is off. The local search service is stopped.',
-    starting: 'Setting up web search… First setup can take several minutes. You can turn it off to cancel.',
-    ready: settings.provider === 'external' ? 'Web search uses your external search service.' : 'Web search is ready.',
-    error: 'Web search service needs attention. Check the service message and retry.',
-    unavailable: 'Start Codeberg with the launcher for local web search, or configure an external SearXNG service and restart.',
+    starting: 'Setting up web search… the first run can take minutes. Turn it off to cancel.',
+    ready: settings.provider === 'external' ? 'Using your external search service.' : 'Web search is ready.',
+    error: 'Web search needs attention. Check the message below and retry.',
+    unavailable: 'Start Codeberg with the launcher, or set an external SearXNG service and restart.',
   };
 
-  return <p role={settings.status === 'error' ? 'alert' : 'status'} className="max-w-prose text-sm leading-6 text-muted-foreground">
+  return <p role={settings.status === 'error' ? 'alert' : 'status'} className="max-w-prose text-xs leading-5 text-muted-foreground">
     {messages[settings.status]}{settings.message && ` ${settings.message}`}
   </p>;
 }

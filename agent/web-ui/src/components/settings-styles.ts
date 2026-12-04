@@ -23,11 +23,9 @@ export const labels: Record<CleanupCategory, string> = {
 };
 
 export const descriptions: Record<CleanupCategory, string> = {
-  chats: 'Saved conversations, including archived chats. Pinned chats are kept.',
-  training:
-    'Candidates and their training, evaluation, and dismissed copies. Recently reviewed examples are kept together.',
-  knowledge:
-    'Generated service, flow, concept, and debugging documents, plus consolidation reports and revisions. Original repository files are kept.',
+  chats: 'Saved and archived chats. Pinned chats are kept.',
+  training: 'Training candidates with their evaluation and dismissed copies.',
+  knowledge: 'Generated knowledge documents, reports, and revisions. Repository files are untouched.',
 };
 
 export { buttonClass } from './button-styles';

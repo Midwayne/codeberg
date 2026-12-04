@@ -2,6 +2,7 @@ import { labels, descriptions, buttonClass } from './settings-styles';
 
 import { formatBytes, type CleanupCategory, type CleanupPreview } from '../lib/resources';
 import { Select } from './ui';
+import { CleanupSpace } from './cleanup-space';
 
 type CleanupOptionsProps = {
   preview?: CleanupPreview;
@@ -25,9 +26,8 @@ export function CleanupOptions({
   onDelete,
 }: CleanupOptionsProps) {
   const rows = preview?.categories;
-  const matches = rows?.filter((row) => selected.includes(row.category)) ?? [];
-  const count = matches.reduce((sum, row) => sum + row.count, 0);
-  const bytes = matches.reduce((sum, row) => sum + row.bytes, 0);
+  const count = rows?.filter((row) => selected.includes(row.category)).reduce((sum, row) => sum + row.count, 0) ?? 0;
+
   return (
     <div className="space-y-4">
       <CleanupAge days={days} busy={busy} onDays={onDays} />
@@ -39,10 +39,10 @@ export function CleanupOptions({
         onSelect={onSelect}
         unavailable={unavailable}
       />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground">
-          {count} files selected · {formatBytes(bytes)} reclaimable
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <CleanupSpace rows={rows} selected={selected} />
+        </div>
         <button
           type="button"
           disabled={busy || !preview || !count}
@@ -80,7 +80,10 @@ function CleanupCategories({ busy, preview, rows, selected, onSelect, unavailabl
               className="mt-1 size-5 shrink-0 accent-primary"
             />
             <span className="min-w-0 flex-1">
-              <span className="text-sm font-medium">{labels[category]}</span>
+              <span data-category={category} className="flex items-center gap-2 text-sm font-medium">
+                <span className="cleanup-space-dot" aria-hidden="true" />
+                {labels[category]}
+              </span>
               <span className="mt-1 block text-xs leading-5 text-muted-foreground">{descriptions[category]}</span>
             </span>
             <span className="shrink-0 text-right text-xs tabular-nums text-muted-foreground">

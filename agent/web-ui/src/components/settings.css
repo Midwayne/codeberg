@@ -206,7 +206,7 @@
 /* Setting rows sit in hairline cards; adjacent rows join into one card. */
 
 .settings-page [data-setting-row] {
-  padding: 0.875rem 1rem;
+  padding: 0.125rem 1rem;
   border: 1px solid var(--settings-rule);
   border-radius: 0.5rem;
   background-color: var(--settings-surface);

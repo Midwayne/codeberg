@@ -114,8 +114,7 @@ function DreamingHeader({ state }: DreamingHeaderProps) {
           Knowledge consolidation
         </h3>
         <p className="max-w-prose text-sm leading-6 text-muted-foreground">
-          Connect related findings and combine overlapping notes. Review a report before applying it; original notes and
-          source references are kept for undo.
+          Links related findings and merges overlaps. Review before applying; you can undo.
         </p>
       </div>
       <div className="flex flex-wrap gap-2">

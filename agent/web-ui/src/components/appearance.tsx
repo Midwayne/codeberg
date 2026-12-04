@@ -36,7 +36,7 @@ export function AppearancePanel() {
       <div>
         <h2 className="settings-panel-heading text-lg font-semibold">Appearance</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Choose a theme or create your own. Changes apply immediately and are saved in this browser.
+          Choose a theme or create your own. Saved in this browser.
         </p>
       </div>
       <ThemeStudio selected={theme} editing={editing} onDoneEditing={() => setEditingId(undefined)} />

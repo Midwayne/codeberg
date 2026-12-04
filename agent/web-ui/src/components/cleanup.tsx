@@ -5,6 +5,7 @@ import { useProjectApi } from '../lib/project-api';
 import { useEffect, useState } from 'react';
 import { previewCleanup, type CleanupCategory, type CleanupPreview } from '../lib/resources';
 import { ErrorNotice } from './ui';
+import { Reveal } from './reveal';
 import type { CleanupPreviewErrorProps } from './settings';
 import { useCleanupRemoval } from './use-cleanup-removal';
 
@@ -59,7 +60,7 @@ export function CleanupPanelView(state: CleanupPanelViewProps) {
       <div>
         <h2 className="settings-panel-heading text-lg font-semibold">Free up resources</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Choose what to remove and how old it should be. Cleanup permanently deletes matching files.
+          Permanently delete old data to free space.
         </p>
       </div>
       <CleanupPreviewError state={state} />
@@ -75,10 +76,12 @@ export function CleanupPanelView(state: CleanupPanelViewProps) {
         setSelected={state.setSelected}
         busy={state.busy}
       />
-      <p className="text-xs text-muted-foreground">
-        Interaction/feedback source records and job receipts are kept to preserve provenance and prevent automatic
-        regeneration on restart. New feedback or code changes may generate new training or knowledge data.
-      </p>
+      <Reveal label="What is always kept">
+        <p className="max-w-prose pb-1 text-xs leading-5 text-muted-foreground">
+          Source records and job receipts stay, so deleted data is not regenerated on restart. New feedback or code
+          changes can still create new training or knowledge data.
+        </p>
+      </Reveal>
       <CleanupConfirmation
         confirming={state.confirming}
         count={state.count}
