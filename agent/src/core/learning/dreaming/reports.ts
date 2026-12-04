@@ -127,8 +127,8 @@ export class DreamingReports {
 
     if (!published) throw conflict('dreaming decision already changed; refresh the report');
 
-    // Tells every process, including a running app after a CLI decision, that knowledge
-    // changed. Best-effort: the decision itself is already saved.
+    // Tells every process sharing this learning data, such as an agent embedded through the
+    // library, that knowledge changed. Best-effort: the decision itself is already saved.
     await writeAtomic(this.revisionPath, `${Date.now()}\n`).catch((error: unknown) => {
       writeModuleLog('learning-agent', 'dreaming_revision_failed', { error: String(error) });
     });

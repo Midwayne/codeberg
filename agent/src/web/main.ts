@@ -20,8 +20,8 @@ import { trackChatContext } from './sessions/context-stats.js';
 
 // Serves the interactive chat UI over HTTP. The route streams the shared
 // `toolLoopAgent()`'s UI-message output
-// to a browser client that owns the conversation state. The CLI's
-// seeded-question flow does not apply. Model setup is required for chat,
+// to a browser client that owns the conversation state. The library's
+// seeded-question flow (`Agent.ask`) does not apply. Model setup is required for chat,
 // while the shell and documentation remain available before setup.
 //
 // The web path now gets prompt caching, in-loop pruning (both ride on
@@ -32,7 +32,7 @@ import { trackChatContext } from './sessions/context-stats.js';
 // Still missing (by design): the conversation-lifetime evidence ledger from
 // `Agent.ask`. It can't hang off the single shared agent without bleeding
 // evidence across conversations — the UI switches between saved sessions, which
-// are stateless on the server — so it stays a CLI-only optimization.
+// are stateless on the server — so it stays an `Agent.ask`-only optimization.
 //
 // The port defaults to an uncommon high one (rather than the much-contended
 // 3000) so it rarely collides with another dev server, while staying below the

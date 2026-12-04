@@ -7,6 +7,7 @@ import { routePortable } from './learning/portable-routes.js';
 import { routeExport } from './learning/export-routes.js';
 import { reviewExample } from './learning/review-routes.js';
 import { routeEvaluations } from './learning/evaluation-routes.js';
+import { routeCodebase } from './learning/codebase-routes.js';
 
 import { reviewDashboard } from '../core/learning/review.js';
 import type { LearningService } from '../core/learning/service.js';
@@ -27,6 +28,7 @@ const SECTIONS: [string, SectionRoute][] = [
   ['memory', routeMemory],
   ['portable', routePortable],
   ['export', routeExport],
+  ['codebase', routeCodebase],
 ];
 
 function inSection(pathname: string, name: string): boolean {

@@ -1,6 +1,6 @@
 import { writeModuleLog } from '../../module-log.js';
 import { isDailyDreaming } from '../dreaming/scheduler.js';
-import { portableActive, type LearningSettings } from '../preferences.js';
+import { codebaseLearningsActive, portableActive, type LearningSettings } from '../preferences.js';
 import { requestPortableSync, withdrawPortablePack } from './portable.js';
 import { syncWatcher, wakeWorker, WATCHER_PROBLEM } from './background.js';
 import { scheduleDreaming } from './dreaming-schedule.js';
@@ -46,6 +46,7 @@ function reconcileSteps(state: LearningServiceState): (() => Promise<unknown>)[]
     () => scheduleDreaming(state),
     () => requestPortableSync(state),
     () => refreshEvaluations(state),
+    () => followCodebase(state),
   ];
 }
 
@@ -60,6 +61,13 @@ async function followWatcher(state: LearningServiceState): Promise<void> {
   state.sourceWatcher.resume();
   await refreshKnowledge(state);
   await syncWatcher(state);
+}
+
+/** Opting out stops a study already running, so it spends no more learning-model tokens. */
+async function followCodebase(state: LearningServiceState): Promise<void> {
+  if (!codebaseLearningsActive(state.preferences)) return state.codebase.stop();
+
+  await state.codebase.scheduleIfDue();
 }
 
 function logReconcileFailure(error: unknown): void {

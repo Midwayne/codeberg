@@ -55,6 +55,7 @@ function backgroundSteps(state: LearningServiceState): Step[] {
       ? [{ name: 'evaluation_refresh_failed', run: () => refreshEvaluations(state) }]
       : []),
     { name: 'outage_recovery_failed', run: () => recoverOutages(state) },
+    { name: 'codebase_study_failed', run: () => state.codebase.scheduleIfDue() },
   ];
 }
 
@@ -99,6 +100,7 @@ export function stop(state: LearningServiceState): void {
 
   state.sourceWatcher.stop();
   state.worker?.stop();
+  state.codebase.stop();
 }
 
 async function ensureLayout(state: LearningServiceState): Promise<void> {

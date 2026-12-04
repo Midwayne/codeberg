@@ -70,6 +70,9 @@ See [Models and credentials](/docs/models).
 | `CODEBERG_MODEL_TIMEOUT_RETRIES` | `3` | Retries for requests that timed out before any output. |
 | `CODEBERG_TOOL_TIMEOUT_MS` | `600000` | Limit per ordinary tool call; `0` turns it off. Scripts, Browser Use, subagents, and background jobs have none. |
 | `CODEBERG_SEARCH_BUNDLE_USE` | `false` | Experimental `search_bundle`; needs embeddings. |
+| `CODEBERG_PROACTIVE_USE` | `false` | Starting value of **Settings → Tools → Keep working while jobs run**; the saved switch wins. See [Keep working while a job runs](/docs/tools#keep-working-while-a-job-runs). |
+| `CODEBERG_PROACTIVE_TOKENS` | `4096` | Output tokens the agent spends per wait before it may sleep; `256`–`32768`. |
+| `CODEBERG_CODEBASE_STUDY_TOKENS` | `16384` | Output tokens one [codebase study](/docs/knowledge#study-the-codebase-before-you-ask) spends exploring; `1024`–`131072`. |
 
 Turns and subagents have no overall time limit; they run until they answer or you press **Stop**.
 

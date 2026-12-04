@@ -120,6 +120,7 @@ All switches are in **Settings → Learning** for the selected project. Choose t
 | **Knowledge categories** | Which kinds are saved and recalled, including **Procedures**. | — |
 | **Share memory with other agents** | Keep a [memory pack](#share-memory-with-other-agents) current for agents without the code; off by default. | Longer learning replies; one call per six existing findings |
 | **Include how you work** | Add work-style notes to memory packs; off by default. | — |
+| **Codebase learnings** | [Study the code](#study-the-codebase-before-you-ask) before you ask and give chats the notes; off by default. | One study when the code changes, at most daily; notes add chat context |
 | **Learning history** | Local history of earlier investigations. | — |
 | **Record chats and feedback** | Save answers and ratings; all learning needs it. | Disk only |
 | **Use history in chats** | Let the agent search earlier attempts. | Chat context |
@@ -133,6 +134,31 @@ All switches are in **Settings → Learning** for the selected project. Choose t
 | Save nothing new | — | **Record chats and feedback** |
 
 `CODEBERG_LEARNING_USE=false` turns off the whole subsystem after a restart and keeps stored data.
+:::
+
+## Study the codebase before you ask
+
+**Codebase learnings** has Codeberg study a project's code in the background, before any question, and gives every chat the notes. It is separate from the knowledge above, which only comes from answers you rate, and from daily consolidation, which only reorganizes those findings. It is off until you turn it on.
+
+1. Choose a learning model in **Models**.
+2. Open **Settings → Learning** and turn on **Codebase learnings**.
+3. The first study starts within a few minutes; choose **Study now** to start it at once.
+
+::: flow How a study works
+- Explore — The learning model reads the project with the same read-only code tools chats use: architecture, entry points, core modules, configuration.
+- Write — Once it has spent its budget, it must stop exploring and write notes: overview, a map of where things live, main flows, conventions, and gotchas, citing paths.
+- Use — New chats get the notes, marked with the commit they describe. The agent uses them to know where to look and checks current code before relying on a detail.
+- Refresh — When a repository's commit changes, the project is studied again, at most once a day.
+:::
+
+Read the current notes under **Read the notes chats receive**. A failed study keeps the earlier notes and is retried after six hours; the error shows beside **Study now**.
+
+::: details Costs and limits
+- One study spends up to 16,384 learning-model output tokens exploring (change with `CODEBERG_CODEBASE_STUDY_TOKENS`), plus the files it reads as input and up to 8,000 tokens of notes.
+- It makes at most 40 tool calls, and each tool result is cut at 8,000 characters, so a very large project is studied in outline.
+- It stops exploring once it fills about 60% of the learning model's context window, and drops its oldest tool results if needed, so a small-window model writes shorter notes instead of failing.
+- Chats receive up to 24,000 characters of notes as context on every turn.
+- Studies run only while Codeberg is open, in the app, one at a time per project. Turning the switch off stops sending notes to chats and keeps the saved notes.
 :::
 
 ## Keep knowledge current

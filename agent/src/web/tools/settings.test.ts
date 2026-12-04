@@ -33,8 +33,20 @@ it('persists the global preference and applies it to subsequent request environm
 
   await store.update({ webSearch: false });
 
-  expect(JSON.parse(await readFile(join(home, 'tool-settings.json'), 'utf8'))).toEqual({ webSearch: false, browserUse: false, browserVision: false });
+  expect(JSON.parse(await readFile(join(home, 'tool-settings.json'), 'utf8'))).toEqual({ webSearch: false, browserUse: false, browserVision: false, proactive: false });
   expect((await store.environment()).CODEBERG_WEB_SEARCH_USE).toBe('false');
+});
+
+it('follows CODEBERG_PROACTIVE_USE until saved, works without web access, and reaches the chat environment', async () => {
+  const env = { CODEBERG_PROACTIVE_USE: 'true', CODEBERG_WEB_USE: 'false' };
+  const store = new ToolSettingsStore({ home, env });
+
+  expect(await store.current()).toMatchObject({ proactive: true });
+  expect(await store.environment()).toMatchObject({ CODEBERG_PROACTIVE_USE: 'true' });
+
+  expect(await store.update({ proactive: false })).toMatchObject({ proactive: false });
+  expect(await new ToolSettingsStore({ home, env }).environment()).toMatchObject({ CODEBERG_PROACTIVE_USE: 'false' });
+  await expect(store.update({ proactive: 'yes' })).rejects.toThrow('proactive must be a boolean');
 });
 
 it('starts and stops the managed worker through its private control endpoint', async () => {
@@ -120,7 +132,7 @@ it('serializes conflicting changes and keeps the queue usable after invalid inpu
 
   expect(changes.map((value) => value.status)).toEqual(['fulfilled', 'rejected', 'fulfilled']);
   expect(await store.current()).toMatchObject({ webSearch: false });
-  expect(JSON.parse(await readFile(join(home, 'tool-settings.json'), 'utf8'))).toEqual({ webSearch: false, browserUse: false, browserVision: false });
+  expect(JSON.parse(await readFile(join(home, 'tool-settings.json'), 'utf8'))).toEqual({ webSearch: false, browserUse: false, browserVision: false, proactive: false });
 });
 
 it('recovers from a failed disk write without poisoning future changes', async () => {
@@ -168,7 +180,7 @@ it.each([false, true])('allows reading and changing browser preferences when sea
   expect(await store.update({ browserUse: true })).toMatchObject({ browserUse: true, webSearch, status: 'error' });
   expect(await store.environment()).toMatchObject({ CODEBERG_BROWSER_USE: 'true', CODEBERG_WEB_SEARCH_USE: 'false', CODEBERG_SEARXNG_URL: '' });
   expect(await store.update({ browserUse: false })).toMatchObject({ browserUse: false, webSearch });
-  expect(JSON.parse(await readFile(join(home, 'tool-settings.json'), 'utf8'))).toEqual({ browserUse: false, browserVision: false, webSearch });
+  expect(JSON.parse(await readFile(join(home, 'tool-settings.json'), 'utf8'))).toEqual({ browserUse: false, browserVision: false, webSearch, proactive: false });
 });
 
 it('keeps external search available when stopping the unrelated managed worker fails', async () => {

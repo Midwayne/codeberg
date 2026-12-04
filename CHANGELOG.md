@@ -10,6 +10,8 @@ are in the git history.
 
 - Search only pinned chats or pinned messages, or browse every pin across chats, from the search window.
 - Pin any message in a chat and jump back to it from the pin button at the top of the chat; hide the chat's top buttons when they get in the way.
+- Turn on **Keep working while jobs run** in **Settings → Tools**: the agent reads code and prepares next steps while a background job runs instead of sleeping at once.
+- Turn on **Codebase learnings** in **Settings → Learning**: Codeberg studies the project's code before you ask and gives chats the notes.
 - Download approved training data as JSONL from **Training**.
 - See automatic evaluation results, with scores and who judged them, in **Training**.
 - **Saved memory** lists background learning steps that keep failing, until they work again.

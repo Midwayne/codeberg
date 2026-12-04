@@ -67,15 +67,16 @@ export async function prepareSystem(
     if (toolNames.some(family.offered)) state.system += family.text;
   }
 
-  const [repositories, knowledgeIndex, profile] = await Promise.all([
+  const [repositories, knowledgeIndex, profile, codebase] = await Promise.all([
     repositoryContext(state.daemon, toolNames),
     optionalContext('knowledge_index', state.learning?.knowledgeIndex()),
     optionalContext('profile_context', state.learning?.profileContext()),
+    optionalContext('codebase_learnings', state.learning?.codebase.context()),
   ]);
 
   const clock = clockContext();
 
-  state.systemContext = contextBlocks([clock, repositories, sections.dynamic, knowledgeIndex, profile]);
+  state.systemContext = contextBlocks([clock, repositories, sections.dynamic, knowledgeIndex, profile, codebase]);
   state.subagentContext = contextBlocks([clock, repositories, sections.dynamic]);
 
   return mergeProviderOptions(

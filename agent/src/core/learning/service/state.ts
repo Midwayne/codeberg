@@ -4,7 +4,9 @@ import { DatasetStore } from '../datasets.js';
 import { DreamingReports } from '../dreaming/reports.js';
 import { AutomaticEvaluations } from '../evaluation/automatic.js';
 import type { EvaluationRuntime } from '../evaluation/automatic-types.js';
-import { DEFAULT_LEARNING_SETTINGS, profileActive, type LearningSettings } from '../preferences.js';
+import { codebaseLearningsActive, DEFAULT_LEARNING_SETTINGS, profileActive, type LearningSettings } from '../preferences.js';
+import { CodebaseLearnings } from '../codebase/learnings.js';
+import type { CodebaseStudyRuntime } from '../codebase/types.js';
 import { DurableJobQueue } from '../queue.js';
 import { LearningSettingsStore } from '../settings.js';
 import { ProfileStore } from '../profile/store.js';
@@ -22,6 +24,8 @@ export interface LearningServiceOptions {
   root?: string;
   generator?: Generator;
   evaluation?: EvaluationRuntime;
+  /** Runs opt-in codebase studies; only the web app provides one. */
+  codebaseStudy?: CodebaseStudyRuntime;
   repositories?: () => Promise<RepositoryVersion[]>;
   /**
    * Whether this service maintains the memory pack. Only the web app's does;
@@ -54,6 +58,8 @@ export class LearningServiceState {
   readonly packWriter: boolean;
 
   readonly settingsStore: LearningSettingsStore;
+
+  readonly codebase: CodebaseLearnings;
 
   preferences = structuredClone(DEFAULT_LEARNING_SETTINGS);
 
@@ -134,6 +140,7 @@ export class LearningServiceState {
     this.hasGenerator = Boolean(options.generator);
     this.packWriter = options.packWriter === true;
     this.settingsStore = new LearningSettingsStore(root);
+    this.codebase = codebaseLearnings(this, root, options);
     this.datasets = new DatasetStore(this.store, () => refreshEvaluations(this));
     if (options.evaluation)
       this.evaluations = new AutomaticEvaluations(
@@ -172,4 +179,14 @@ export class LearningServiceState {
       this.packWriter,
     );
   }
+}
+
+/**
+ * Notes reach chats while opted in. Studies also wait out stopping and
+ * maintenance, which must not hide notes from a chat built meanwhile.
+ */
+function codebaseLearnings(state: LearningServiceState, root: string, options: LearningServiceOptions): CodebaseLearnings {
+  return new CodebaseLearnings({ root, runtime: options.codebaseStudy, repositories: options.repositories,
+    active: () => codebaseLearningsActive(state.preferences),
+    canStudy: () => !state.stopping && !state.maintenance });
 }

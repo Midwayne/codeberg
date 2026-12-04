@@ -17,6 +17,9 @@ import { finalStep, turnMaxSteps } from './turn-budget.js';
 import { toolTimeoutMs, withToolTimeouts } from '../tools/timeout.js';
 import { modelLiveness } from './liveness.js';
 import { backgroundTools } from '../background/tools.js';
+import { proactiveConfig } from '../proactive/config.js';
+import { withProactiveSleep } from '../proactive/sleep.js';
+import { noteTurnUsage } from '../proactive/usage.js';
 import { beginAgentStep } from '../background/context.js';
 import { sleepEndsTurn, withSleepNote } from '../background/sleep.js';
 import { presentToolOutput, SPILL_CHARS } from '../context/spill.js';
@@ -71,8 +74,9 @@ async function createLoop(state: AgentState): Promise<ToolLoopAgent> {
     ...(state.reasoning && state.reasoning !== 'max' ? { reasoning: state.reasoning } : {}),
     // The model boundary archives/compacts complete tool exchanges as needed.
     // Keep the transcript cacheable and activate only requested MCP schemas.
-    prepareStep: async ({ messages, stepNumber }) => {
+    prepareStep: async ({ messages, stepNumber, steps }) => {
       beginAgentStep();
+      noteTurnUsage(steps);
 
       // Light models get the key rules again at the end of the latest user message.
       const reminded = withSleepNote(withTierReminder(messages, state.profile));
@@ -96,6 +100,7 @@ async function createLoop(state: AgentState): Promise<ToolLoopAgent> {
  * The subagent tools sit beside them so `run_subagents` can also run as a background job;
  * subagents get their own background tools over the same set, without the subagent tools.
  * Foreground calls are stopped after CODEBERG_TOOL_TIMEOUT_MS; background jobs run unbounded.
+ * With CODEBERG_PROACTIVE_USE, the main agent keeps working on a wait before it may sleep.
  */
 function composedTools(state: AgentState, base: ToolSet): ToolSet {
   const scripts = scriptConfig(state.env);
@@ -112,7 +117,8 @@ function composedTools(state: AgentState, base: ToolSet): ToolSet {
   const forSubagents = toolsForTier({ ...timed, ...backgroundTools(scripted, present) }, state.profile);
   const delegation = subagents(state, forSubagents);
   const detachable = { ...scripted, ...delegation };
-  const recorded = recordToolExecutions({ ...timed, ...delegation, ...backgroundTools(detachable, present) });
+  const background = withProactiveSleep(backgroundTools(detachable, present), proactiveConfig(state.env));
+  const recorded = recordToolExecutions({ ...timed, ...delegation, ...background });
 
   // Subagent and background tools are added here, so the tier filter runs again.
   const raw = toolsForTier(recorded, state.profile);

@@ -27,6 +27,7 @@ import { projectUsageTracker } from '../usage/project.js';
 import { decisionUsageTracker } from '../usage/decisions.js';
 import type { ToolSettingsStore } from '../tools/settings.js';
 import { projectEvaluationRuntime } from './evaluations.js';
+import { projectCodebaseStudy } from './codebase-study.js';
 
 // The built React SPA lives at `web-ui/dist`, one level up from this bundle
 // (`dist/web.js`). Override with CODEBERG_WEB_ROOT; if it is unbuilt, the server
@@ -50,6 +51,7 @@ function projectLearning(
     packWriter: true,
     repositories: () => repositoryVersions(project.roots.map((root) => root.root)),
     evaluation: projectEvaluationRuntime(daemonUrl, modelSettings, (spec) => providers.resolve(spec), track),
+    codebaseStudy: projectCodebaseStudy(daemonUrl, modelSettings, (spec) => providers.resolve(spec), track),
     generator: createLearningGenerator(modelSettings, (spec) => providers.resolve(spec),
       (model, key, spec) => track(model, key, spec, 'learning')),
   });

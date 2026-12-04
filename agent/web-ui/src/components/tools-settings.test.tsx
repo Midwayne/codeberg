@@ -4,7 +4,7 @@ import { ToolsSettingsView } from './tools-settings';
 import type { useToolSettings } from '../lib/use-tool-settings';
 
 function render(overrides: Partial<ReturnType<typeof useToolSettings>> = {}) {
-  return renderToStaticMarkup(<ToolsSettingsView settings={{ browserUse: false, browserVision: false, webSearch: false, allowed: true, provider: 'managed', status: 'disabled' }}
+  return renderToStaticMarkup(<ToolsSettingsView settings={{ browserUse: false, browserVision: false, proactive: false, webSearch: false, allowed: true, provider: 'managed', status: 'disabled' }}
     busy={false} error="" refresh={async () => {}} change={async () => {}} {...overrides} />);
 }
 
@@ -20,7 +20,7 @@ it('offers an accessible off-by-default web search switch and explains resource 
 });
 
 it('keeps the toggle available during background setup but disables it while saving', () => {
-  const settings = { browserUse: false, browserVision: false, webSearch: true, allowed: true, provider: 'managed' as const, status: 'starting' as const };
+  const settings = { browserUse: false, browserVision: false, proactive: false, webSearch: true, allowed: true, provider: 'managed' as const, status: 'starting' as const };
 
   expect(render({ settings })).toContain('Setting up web search');
   expect(render({ settings })).not.toContain('disabled=""');
@@ -30,7 +30,7 @@ it('keeps the toggle available during background setup but disables it while sav
 it('shows actionable errors and respects the launcher master switch', () => {
   expect(render({ error: 'Could not save.' })).toContain('role="alert"');
   expect(render({ error: 'Could not save.' })).toContain('Retry');
-  expect(render({ settings: { browserUse: false, browserVision: false, webSearch: false, allowed: false, provider: 'managed', status: 'disabled',
+  expect(render({ settings: { browserUse: false, browserVision: false, proactive: false, webSearch: false, allowed: false, provider: 'managed', status: 'disabled',
     message: 'Web access is disabled by CODEBERG_WEB_USE=false.' } })).toContain('disabled=""');
 });
 
@@ -55,7 +55,7 @@ it('explains explicit retention, follow-ups, and closing retained browsers', () 
 });
 
 it('keeps both switches usable when search control is unavailable without claiming the worker stopped', () => {
-  const html = render({ settings: { browserUse: true, browserVision: false, webSearch: false, allowed: true,
+  const html = render({ settings: { browserUse: true, browserVision: false, proactive: false, webSearch: false, allowed: true,
     provider: 'managed', status: 'error', message: 'Search control unavailable. Restart Codeberg and retry.' } });
 
   expect(html).toContain('aria-label="Web search"');
@@ -72,4 +72,12 @@ it('offers an off-by-default screenshot toggle and explains the model eligibilit
   expect(html).toContain('vision input support in models.yml');
   expect(html).toContain('even when screenshots are off');
   expect(html).toContain('next browser task');
+});
+
+it('keeps the proactive switch usable when web access is turned off, since it needs none', () => {
+  const html = render({ settings: { browserUse: false, browserVision: false, proactive: true, webSearch: false, allowed: false,
+    provider: 'managed', status: 'disabled' } });
+
+  expect(html).toMatch(/aria-label="Keep working while jobs run" aria-checked="true"/);
+  expect(html).not.toMatch(/disabled=""[^>]*aria-label="Keep working while jobs run"/);
 });

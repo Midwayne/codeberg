@@ -11,7 +11,7 @@ vi.mock('react', async (importOriginal) => ({
   useEffect: vi.fn(),
 }));
 
-const ready = { browserUse: false, browserVision: false, webSearch: true, allowed: true, provider: 'managed', status: 'ready' };
+const ready = { browserUse: false, browserVision: false, proactive: false, webSearch: true, allowed: true, provider: 'managed', status: 'ready' };
 const off = { ...ready, webSearch: false, status: 'disabled' };
 let values: unknown[];
 let refs: { current: unknown }[];

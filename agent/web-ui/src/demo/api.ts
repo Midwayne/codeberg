@@ -50,6 +50,7 @@ function demoResponse(url: URL, init?: RequestInit): Response {
     '/api/learning/settings': learning,
     '/api/learning/status': { working: false, active: 0 },
     '/api/learning/dreaming': { reports: [], jobs: [], canGenerate: false },
+    '/api/learning/codebase': { status: 'idle', updated_at: '', available: false, active: false },
     '/api/learning/review': review,
     '/api/learning/review/example': example,
     '/api/extensions': extensions,
@@ -82,7 +83,7 @@ function transcriptResponse(url: URL, init?: RequestInit): Response | undefined 
   return Response.json(transcriptSession());
 }
 
-const toolSettings = { webSearch: false, allowed: true, provider: 'managed', status: 'disabled' };
+const toolSettings = { webSearch: false, browserUse: false, browserVision: false, proactive: false, allowed: true, provider: 'managed', status: 'disabled' };
 
 function waitForDemo(delay: number, signal?: AbortSignal | null): Promise<void> {
   return new Promise((resolve, reject) => {

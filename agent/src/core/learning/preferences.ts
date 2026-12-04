@@ -38,6 +38,8 @@ export interface LearningSettings {
   portable: boolean;
   /** Include work-style notes in the portable memory pack; off by default. */
   portableNotes: boolean;
+  /** Study the codebase in the background and give chats the notes; off by default. */
+  codebaseLearnings: boolean;
   datasets: boolean;
   training: boolean;
   evals: boolean;
@@ -57,6 +59,7 @@ export const DEFAULT_LEARNING_SETTINGS: LearningSettings = {
   profile: true,
   portable: false,
   portableNotes: false,
+  codebaseLearnings: false,
   datasets: true,
   training: true,
   evals: true,
@@ -106,6 +109,11 @@ export function mergeLearningSettings(current: LearningSettings, patch: unknown)
 /** Work-style notes are learned, remembered and recalled only while this holds. */
 export function profileActive(settings: LearningSettings): boolean {
   return settings.enabled && settings.profile;
+}
+
+/** Codebase studies run, and reach chats, only after the user opts in. */
+export function codebaseLearningsActive(settings: LearningSettings): boolean {
+  return settings.enabled && settings.codebaseLearnings;
 }
 
 /** A portable memory pack can be built only after the user opts in. */

@@ -1,9 +1,10 @@
 import type { UIMessage } from 'ai';
+import type { CodebaseLearnings } from './codebase/learnings.js';
 import { DatasetStore } from './datasets.js';
 import { DreamingReports } from './dreaming/reports.js';
 import type { DreamingDecision } from './dreaming/types.js';
 import { EvaluationReports } from './evaluation/reports.js';
-import { profileActive, type LearningSettings } from './preferences.js';
+import type { LearningSettings } from './preferences.js';
 import { DurableJobQueue } from './queue.js';
 import {
   activeJobs,
@@ -20,7 +21,7 @@ import { refreshKnowledge } from './service/refresh.js';
 import { getSettings, updateSettings } from './service/settings.js';
 import { LearningServiceState, type LearningServiceOptions } from './service/state.js';
 import { LearningStore } from './store.js';
-import { profileContext } from './profile/extract.js';
+import { activeProfileContext } from './service/profile.js';
 import type { ProfileStore } from './profile/store.js';
 import type { PortableMemory } from './portable/memory.js';
 import { learningProblems } from './service/problems.js';
@@ -62,15 +63,21 @@ export class LearningService {
     return this.state.datasets;
   }
 
+  /** Opt-in background studies of the project's code. */
+  get codebase(): CodebaseLearnings {
+    return this.state.codebase;
+  }
+
   /**
    * Changes when settings, knowledge, remembered notes or a consolidation
-   * decision (also one made from the CLI) change, so chats rebuild their prompt.
+   * decision (also one made by another process sharing this data) change, so chats rebuild their prompt.
    */
   get settingsRevision() {
     return (
       this.state.settingsRevision +
       this.state.profile.revision +
-      this.state.dreamingReports.revision()
+      this.state.dreamingReports.revision() +
+      this.state.codebase.revision
     );
   }
 
@@ -131,10 +138,8 @@ export class LearningService {
     return this.state.profile;
   }
 
-  async profileContext(): Promise<string> {
-    if (!profileActive(this.state.preferences)) return '';
-
-    return profileContext(await this.state.profile.list());
+  profileContext(): Promise<string> {
+    return activeProfileContext(this.state);
   }
 
   recordSession(

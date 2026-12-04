@@ -49,7 +49,7 @@ export async function schedulePortableSync(
 ): Promise<void> {
   if (portableIdle(state)) return;
 
-  // A consolidation decision made from the CLI changes knowledge without this process knowing.
+  // A consolidation decision made by another process changes knowledge without this one knowing.
   const decisions = state.dreamingReports.revision();
   if (decisions !== state.seenDecisionRevision) {
     state.seenDecisionRevision = decisions;

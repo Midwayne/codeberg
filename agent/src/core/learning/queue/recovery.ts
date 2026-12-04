@@ -89,9 +89,10 @@ export async function reconcileStates(state: DurableJobQueueState): Promise<void
 }
 
 /**
- * A job that failed for a temporary reason (network, rate limit, model or
- * repository unavailable) is not lost: once a cool-down has passed it runs
- * again with fresh attempts. Content and permanent failures stay failed.
+ * A job that failed for a temporary reason outside it (network, rate limit,
+ * model provider unavailable; see `isOutage`) is not lost: once a cool-down
+ * has passed it runs again with fresh attempts. Model errors, invalid replies,
+ * unreadable repositories, crashes, and permanent failures stay failed.
  */
 export async function recoverAfterOutage(state: DurableJobQueueState): Promise<number> {
   let recovered = 0;

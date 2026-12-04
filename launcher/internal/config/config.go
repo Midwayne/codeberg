@@ -17,7 +17,7 @@ import "codeberg.org/codeberg/launcher/internal/registry"
 // (via the matching flag) on the command line.
 const (
 	KeyRoots        = "CODEBERG_ROOTS"                 // key\tpath records of every served repo (daemon scope)
-	KeyNoIndex      = "CODEBERG_NO_INDEX"              // "true" => register nothing, build no vector index
+	KeyNoIndex      = "CODEBERG_NO_INDEX"              // "true" => one-off run: build or reuse no vector index
 	KeyVerbose      = "CODEBERG_VERBOSE"               // "true" => detailed startup output instead of a spinner
 	KeyModel        = "CODEBERG_MODEL"                 // LLM provider:model (agent scope)
 	KeyLearningUse  = "CODEBERG_LEARNING_USE"          // "false" => disable learning, feedback, and background extraction

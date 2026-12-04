@@ -20,6 +20,10 @@ const STEPS: Record<string, { label: string; retry: string }> = {
     label: 'Retrying learning jobs after an outage failed',
     retry: EVERY_FEW_MINUTES,
   },
+  codebase_study_failed: {
+    label: 'Checking whether the codebase needs a new study failed',
+    retry: EVERY_FEW_MINUTES,
+  },
   watcher_update_failed: {
     label: 'Watching cited files for changes failed',
     retry: 'Codeberg tries again when knowledge or learning settings change, and at restart.',
