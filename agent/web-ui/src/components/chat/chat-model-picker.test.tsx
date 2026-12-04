@@ -36,8 +36,8 @@ describe('ChatModelPicker', () => {
     const html = render({ key: 'openai:large', effort: 'high' }, ['vision']);
 
     expect(html).toContain('<option value="" disabled="">Default (Small · low)</option>');
-    expect(html).toContain('<option value="openai:small" disabled="">openai · Small · can&#x27;t read this chat&#x27;s files</option>');
-    expect(html).toContain('<option value="openai:large" selected="">openai · Large</option>');
+    expect(html).toContain('<option value="openai:small" disabled="">Small · can&#x27;t read this chat&#x27;s files</option>');
+    expect(html).toContain('<option value="openai:large" selected="">Large</option>');
   });
 
   it('keeps a shared effort when switching and clears the choice for Default', () => {

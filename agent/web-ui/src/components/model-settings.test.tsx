@@ -24,7 +24,7 @@ describe('ModelSettingsForm', () => {
     expect(html).toContain('Add decision_models in models.yml');
     expect(html).toContain('Context window: 50,000 tokens');
     expect(html).toContain('Context window: 90,000 tokens');
-    expect(html).toContain('<option value="openai:beta">openai · Beta (beta)</option>');
+    expect(html).toContain('<option value="openai:beta">Beta (beta)</option>');
   });
 
   it('defaults summaries to the chat model and shows an effort once a model is chosen', () => {
@@ -106,8 +106,8 @@ describe('ModelSettingsForm', () => {
       onChange={() => undefined}
     />);
 
-    expect(html).toContain('<option value="typesafe:fast" selected="">typesafe · Jev</option>');
-    expect(html.match(/typesafe · Jev/g)).toHaveLength(1);
+    expect(html).toContain('<optgroup label="typesafe"><option value="typesafe:fast" selected="">Jev</option>');
+    expect(html.match(/>Jev</g)).toHaveLength(1);
     expect(html).toContain('Decision calls have separate provider costs.');
     expect(html).not.toContain('Add decision_models');
   });

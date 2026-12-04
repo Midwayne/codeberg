@@ -10,7 +10,8 @@ import { X } from 'lucide-react';
 import { Dialog, IconButton, Select } from './ui';
 import { ModelSettingsActions, ModelSettingsError } from './model-settings-actions';
 
-import { modelOptionLabel, selectModel, type CatalogModel, type ModelSelection } from '../lib/models';
+import { selectModel, type CatalogModel, type ModelSelection } from '../lib/models';
+import { ModelOptions } from './model-options';
 
 type ModelSettingsPanelProps = { onClose: () => void; onSaved: () => void };
 
@@ -126,11 +127,7 @@ function ChoiceFields({ label, prefix, models, value, onChange }: ChoiceFieldsPr
         value={value.key}
         onChange={(event) => onChange(selectModel(value, event.currentTarget.value, models))}
       >
-        {models.map((model) => (
-          <option key={model.key} value={model.key}>
-            {modelOptionLabel(model)}
-          </option>
-        ))}
+        <ModelOptions models={models} />
       </Select>
       <label htmlFor={`${prefix}-effort`} className="block text-xs text-muted-foreground">
         Effort

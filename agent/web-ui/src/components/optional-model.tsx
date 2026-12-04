@@ -1,6 +1,7 @@
 import { Select } from './ui';
 
-import { modelOptionLabel, selectModel, type CatalogModel, type ModelSelection } from '../lib/models';
+import { selectModel, type CatalogModel, type ModelSelection } from '../lib/models';
+import { ModelOptions } from './model-options';
 
 type OptionalModelProps = {
   id: string;
@@ -34,11 +35,7 @@ export function OptionalModel({ id, models, value, fallback, disabled = false, o
         }}
       >
         <option value="">{fallback}</option>
-        {models.map((model) => (
-          <option key={model.key} value={model.key}>
-            {modelOptionLabel(model)}
-          </option>
-        ))}
+        <ModelOptions models={models} />
       </Select>
       <OptionalEffort
         id={id}

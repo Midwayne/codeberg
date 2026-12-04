@@ -1,7 +1,8 @@
 import { useId, useState } from 'react';
 
 import { Select } from '../ui';
-import { modelOptionLabel, selectModel, type CatalogModel, type ChatModels, type ModelSelection } from '../../lib/models';
+import { ModelOptions as ProviderOptions } from '../model-options';
+import { selectModel, type CatalogModel, type ChatModels, type ModelSelection } from '../../lib/models';
 import { errorMessage } from '@agent/core/errors.js';
 
 const DEFAULT_OPTION = '';
@@ -67,11 +68,8 @@ function ModelOptions({ models, value, listed, required }: ModelOptionsProps) {
       {value && !listed && (
         <option value={UNAVAILABLE_OPTION} disabled>{unavailableLabel(models, value)}</option>
       )}
-      {models.models.map((model) => (
-        <option key={model.key} value={model.key} disabled={model.key !== value?.key && !fits(model)}>
-          {fits(model) ? modelOptionLabel(model) : `${modelOptionLabel(model)} · can't read this chat's files`}
-        </option>
-      ))}
+      <ProviderOptions models={models.models}
+        blocked={(model) => (model.key === value?.key || fits(model) ? undefined : "can't read this chat's files")} />
     </>
   );
 }

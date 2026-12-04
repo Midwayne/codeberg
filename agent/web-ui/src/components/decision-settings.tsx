@@ -1,4 +1,5 @@
 import type { DecisionModel } from '@agent/core/decisions/types.js';
+import { ModelOptions } from './model-options';
 import { Select } from './ui';
 
 export function DecisionSettings({ models, value, onChange }: {
@@ -13,9 +14,7 @@ export function DecisionSettings({ models, value, onChange }: {
       <Select field id="decisions-model" value={value ?? ''}
         onChange={(event) => onChange(event.currentTarget.value || null)}>
         <option value="">Off</option>
-        {models.map((model) => (
-          <option key={model.key} value={model.key}>{model.provider} · {model.label}</option>
-        ))}
+        <ModelOptions models={models.map((model) => ({ ...model, model: model.key }))} />
       </Select>
       <p className="text-xs leading-5 text-muted-foreground">
         Adds a decide tool the agent can use to choose files, score relevance, or check evidence.
