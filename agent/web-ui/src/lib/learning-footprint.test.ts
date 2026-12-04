@@ -20,6 +20,21 @@ describe('learningFootprint', () => {
     expect(refresh?.on).toBe(false);
   });
 
+  it('stops capture and datasets when history is not recorded, as the core does', () => {
+    const footprint = learningFootprint({ ...DEFAULT_LEARNING_SETTINGS, historyCapture: false, datasets: true });
+    const on = (id: string) => footprint.features.find((feature) => feature.id === id)?.on;
+
+    expect(on('knowledgeCapture')).toBe(false);
+    expect(on('datasets')).toBe(false);
+  });
+
+  it('adds no knowledge to chats when every knowledge category is off', () => {
+    const categories = Object.fromEntries(Object.keys(DEFAULT_LEARNING_SETTINGS.categories).map((key) => [key, false]));
+    const footprint = learningFootprint({ ...DEFAULT_LEARNING_SETTINGS, categories } as typeof DEFAULT_LEARNING_SETTINGS);
+
+    expect(footprint.features.find((feature) => feature.id === 'knowledgeRecall')?.on).toBe(false);
+  });
+
   it('grows when a background component is switched on', () => {
     const base = { ...DEFAULT_LEARNING_SETTINGS, codebaseLearnings: false };
     const before = learningFootprint(base).score;

@@ -38,6 +38,10 @@ describe('ChatModelPicker', () => {
     expect(html).toContain('<option value="" disabled="">Default (Small · low)</option>');
     expect(html).toContain('<option value="openai:small" disabled="">Small · can&#x27;t read this chat&#x27;s files</option>');
     expect(html).toContain('<option value="openai:large" selected="">Large</option>');
+
+    // The chat's own model stays selectable but still says it cannot read the files.
+    expect(render({ key: 'openai:small', effort: 'low' }, ['vision']))
+      .toContain('<option value="openai:small" selected="">Small · can&#x27;t read this chat&#x27;s files</option>');
   });
 
   it('keeps a shared effort when switching and clears the choice for Default', () => {

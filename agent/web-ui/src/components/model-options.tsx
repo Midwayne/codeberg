@@ -3,21 +3,23 @@ export type ListedModel = { key: string; model: string; provider: string; label:
 
 type ModelOptionsProps<T extends ListedModel> = {
   models: readonly T[];
-  /** Why a model cannot be chosen right now; undefined when it can. */
-  blocked?: (model: T) => string | undefined;
+  /** A short note after a model's name, such as why it does not fit. */
+  note?: (model: T) => string | undefined;
+  /** Whether a model cannot be chosen right now. */
+  disabled?: (model: T) => boolean;
 };
 
 /** Model <option>s grouped under a caption per provider, named by label alone where that is unambiguous. */
-export function ModelOptions<T extends ListedModel>({ models, blocked }: ModelOptionsProps<T>) {
+export function ModelOptions<T extends ListedModel>({ models, note, disabled }: ModelOptionsProps<T>) {
   return byProvider(models).map(([provider, entries]) => (
     <optgroup key={provider} label={provider}>
       {entries.map((model) => {
-        const reason = blocked?.(model);
         const name = modelName(model, models);
+        const extra = note?.(model);
 
         return (
-          <option key={model.key} value={model.key} disabled={Boolean(reason)}>
-            {reason ? `${name} · ${reason}` : name}
+          <option key={model.key} value={model.key} disabled={disabled?.(model) ?? false}>
+            {extra ? `${name} · ${extra}` : name}
           </option>
         );
       })}
@@ -29,7 +31,12 @@ export function ModelOptions<T extends ListedModel>({ models, blocked }: ModelOp
 function byProvider<T extends ListedModel>(models: readonly T[]): [string, T[]][] {
   const groups = new Map<string, T[]>();
 
-  for (const model of models) groups.set(model.provider, [...(groups.get(model.provider) ?? []), model]);
+  for (const model of models) {
+    const group = groups.get(model.provider);
+
+    if (group) group.push(model);
+    else groups.set(model.provider, [model]);
+  }
 
   return [...groups];
 }

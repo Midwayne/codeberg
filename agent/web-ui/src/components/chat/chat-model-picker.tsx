@@ -69,7 +69,8 @@ function ModelOptions({ models, value, listed, required }: ModelOptionsProps) {
         <option value={UNAVAILABLE_OPTION} disabled>{unavailableLabel(models, value)}</option>
       )}
       <ProviderOptions models={models.models}
-        blocked={(model) => (model.key === value?.key || fits(model) ? undefined : "can't read this chat's files")} />
+        note={(model) => (fits(model) ? undefined : "can't read this chat's files")}
+        disabled={(model) => model.key !== value?.key && !fits(model)} />
     </>
   );
 }

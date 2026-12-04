@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { UsageTotals } from '@agent/core/usage';
+import type { UsageSummary } from '@agent/core/usage';
 
 import { learningFootprint, type FeatureCost } from '../lib/learning-footprint';
 import type { LearningSettings } from '../lib/learning-settings';
@@ -16,16 +16,30 @@ const COST_LABELS: Record<FeatureCost, string> = {
   free: 'Free',
 };
 
+/** Learning usage across all projects over the last week, per model, and how many days of it have passed. */
+type LearningSpend = Pick<UsageSummary, 'totals' | 'models'> & { days: number };
+
+/** Days elapsed since the range began; today is usually only partly over. */
+function elapsedDays(start: string, now = Date.now()) {
+  return Math.min(7, Math.max(1, (now - Date.parse(start)) / 86_400_000));
+}
+
 /** Learning spend over the last week; null when it could not be loaded. */
 function useLearningSpend() {
   const { fetch: api } = useProjectApi();
-  const [spend, setSpend] = useState<UsageTotals | null>();
+  const [spend, setSpend] = useState<LearningSpend | null>();
 
   useEffect(() => {
     const controller = new AbortController();
 
-    loadUsage(usageRange('7d'), 1, api, controller.signal, 'learning')
-      .then((report) => !controller.signal.aborted && setSpend(report.totals))
+    const range = usageRange('7d');
+
+    loadUsage(range, 1, api, controller.signal, 'learning')
+      .then((report) => {
+        if (controller.signal.aborted) return;
+
+        setSpend({ totals: report.totals, models: report.models, days: elapsedDays(range.start) });
+      })
       .catch(() => !controller.signal.aborted && setSpend(null));
 
     return () => controller.abort();
@@ -38,7 +52,7 @@ export function LearningCost({ settings }: { settings: LearningSettings }) {
   return <LearningCostView settings={settings} spend={useLearningSpend()} />;
 }
 
-type LearningCostViewProps = { settings: LearningSettings; spend: UsageTotals | null | undefined };
+type LearningCostViewProps = { settings: LearningSettings; spend: LearningSpend | null | undefined };
 
 export function LearningCostView({ settings, spend }: LearningCostViewProps) {
   const footprint = learningFootprint(settings);
@@ -81,11 +95,14 @@ export function LearningCostView({ settings, spend }: LearningCostViewProps) {
 function Spend({ spend }: { spend: LearningCostViewProps['spend'] }) {
   if (spend === undefined) return <SpendLines value="…" detail="Loading the last 7 days" />;
   if (spend === null) return <SpendLines value="—" detail="Spend is unavailable right now" />;
-  if (spend.requests === 0) return <SpendLines value={formatUsd(0)} detail="No learning calls in the last 7 days" />;
 
-  const calls = `${spend.requests} ${spend.requests === 1 ? 'call' : 'calls'}`;
-  const spent = estimateSpend(spend);
-  const month = formatSpend({ ...spent, usd: (spent.usd / 7) * 30 });
+  const { requests } = spend.totals;
+
+  if (requests === 0) return <SpendLines value={formatUsd(0)} detail="No learning calls in the last 7 days" />;
+
+  const calls = `${requests} ${requests === 1 ? 'call' : 'calls'}`;
+  const spent = estimateSpend(spend.models);
+  const month = formatSpend({ ...spent, usd: (spent.usd / spend.days) * 30 });
   const basis = spent.estimated ? ` · estimated at ${DEFAULT_PRICING.model} rates` : '';
 
   return <SpendLines value={formatSpend(spent)} detail={`${calls} · about ${month} a month at this pace${basis}`} />;
@@ -94,7 +111,7 @@ function Spend({ spend }: { spend: LearningCostViewProps['spend'] }) {
 function SpendLines({ value, detail }: { value: string; detail: string }) {
   return (
     <div className="min-w-0">
-      <p className="learning-cost-caption">Learning spend · last 7 days</p>
+      <p className="learning-cost-caption">Learning spend · all projects · last 7 days</p>
       <p className="learning-cost-value">{value}</p>
       <p className="learning-cost-detail">{detail}</p>
     </div>

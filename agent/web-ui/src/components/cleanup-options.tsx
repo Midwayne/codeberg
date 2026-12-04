@@ -2,7 +2,7 @@ import { labels, descriptions, buttonClass } from './settings-styles';
 
 import { formatBytes, type CleanupCategory, type CleanupPreview } from '../lib/resources';
 import { Select } from './ui';
-import { CleanupSpace } from './cleanup-space';
+import { CleanupSpace, fileCount, selectedTotals } from './cleanup-space';
 
 type CleanupOptionsProps = {
   preview?: CleanupPreview;
@@ -26,7 +26,7 @@ export function CleanupOptions({
   onDelete,
 }: CleanupOptionsProps) {
   const rows = preview?.categories;
-  const count = rows?.filter((row) => selected.includes(row.category)).reduce((sum, row) => sum + row.count, 0) ?? 0;
+  const { count } = selectedTotals(rows ?? [], selected);
 
   return (
     <div className="space-y-4">
@@ -89,7 +89,7 @@ function CleanupCategories({ busy, preview, rows, selected, onSelect, unavailabl
             <span className="shrink-0 text-right text-xs tabular-nums text-muted-foreground">
               {row ? (
                 <>
-                  {row.count} files
+                  {fileCount(row.count)}
                   <br />
                   {formatBytes(row.bytes)}
                 </>

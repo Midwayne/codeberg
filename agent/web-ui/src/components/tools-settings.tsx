@@ -41,7 +41,7 @@ function SearchServiceStatus({ settings }: { settings: ToolSettings }) {
     disabled: 'Web search is off. The local search service is stopped.',
     starting: 'Setting up web search… the first run can take minutes. Turn it off to cancel.',
     ready: settings.provider === 'external' ? 'Using your external search service.' : 'Web search is ready.',
-    error: 'Web search needs attention. Check the message below and retry.',
+    error: 'Web search needs attention. Check the message and retry.',
     unavailable: 'Start Codeberg with the launcher, or set an external SearXNG service and restart.',
   };
 

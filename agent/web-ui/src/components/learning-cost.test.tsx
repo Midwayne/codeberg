@@ -5,10 +5,15 @@ import type { UsageTotals } from '@agent/core/usage';
 
 import { LearningCostView } from './learning-cost';
 
-const totals = (overrides: Partial<UsageTotals>): UsageTotals => ({
-  requests: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0,
-  costUsd: 0, unpricedRequests: 0, unreportedRequests: 0, ...overrides,
-});
+/** One model's week of learning usage, as the card receives it. */
+const totals = (overrides: Partial<UsageTotals>) => {
+  const row: UsageTotals = {
+    requests: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0,
+    costUsd: 0, unpricedRequests: 0, unreportedRequests: 0, ...overrides,
+  };
+
+  return { totals: row, models: [{ ...row, model: 'm' }], days: 7 };
+};
 
 describe('LearningCostView', () => {
   it('meters the current settings and marks which features run', () => {
@@ -39,6 +44,13 @@ describe('LearningCostView', () => {
 
     expect(html).toContain('≈$0.70');
     expect(html).toContain('GPT-6 Luna');
+  });
+
+  it('projects the month from the days that have passed', () => {
+    const spend = { ...totals({ requests: 14, costUsd: 0.7 }), days: 3.5 };
+    const html = renderToStaticMarkup(<LearningCostView settings={DEFAULT_LEARNING_SETTINGS} spend={spend} />);
+
+    expect(html).toContain('about $6.00 a month');
   });
 
   it('shows a floor instead of $0.00 for tiny estimated spend', () => {

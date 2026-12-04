@@ -95,7 +95,7 @@ describe('themes', () => {
     expect(properties.get('--radius')).toBe('0.75rem');
   });
 
-  it('tightens letter spacing only for proportional sans faces', () => {
+  it('keeps natural spacing for mono and slab faces and tightens sans and serif', () => {
     applyTheme('graphite');
 
     expect(properties.get('--tracking-body')).toBe('-0.01em');

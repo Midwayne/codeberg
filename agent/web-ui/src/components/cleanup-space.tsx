@@ -7,17 +7,27 @@ type CleanupRow = { category: CleanupCategory; count: number; bytes: number };
 
 type CleanupSpaceProps = { rows: CleanupRow[] | undefined; selected: CleanupCategory[] };
 
+/** Files and bytes in the selected categories. */
+export function selectedTotals(rows: readonly CleanupRow[], selected: readonly CleanupCategory[]) {
+  const chosen = rows.filter((row) => selected.includes(row.category));
+
+  return {
+    count: chosen.reduce((sum, row) => sum + row.count, 0),
+    bytes: chosen.reduce((sum, row) => sum + row.bytes, 0),
+  };
+}
+
+export const fileCount = (count: number) => `${count} ${count === 1 ? 'file' : 'files'}`;
+
 /* How the matching data splits by category, with the selection lit up. */
 export function CleanupSpace({ rows = [], selected }: CleanupSpaceProps) {
   const total = rows.reduce((sum, row) => sum + row.bytes, 0);
-  const chosen = rows.filter((row) => selected.includes(row.category));
-  const bytes = chosen.reduce((sum, row) => sum + row.bytes, 0);
-  const count = chosen.reduce((sum, row) => sum + row.count, 0);
+  const { count, bytes } = selectedTotals(rows, selected);
 
   return (
     <div className="cleanup-space">
       <p className="cleanup-space-value">
-        {formatBytes(bytes)} <span>to free · {count} files</span>
+        {formatBytes(bytes)} <span>to free · {fileCount(count)}</span>
       </p>
 
       <div className="cleanup-space-bar" role="img" aria-label={`${formatBytes(bytes)} of ${formatBytes(total)} selected`}>

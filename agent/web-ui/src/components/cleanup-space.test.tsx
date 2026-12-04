@@ -10,7 +10,7 @@ it('counts only the selected categories as space to free', () => {
   ];
   const html = renderToStaticMarkup(<CleanupSpace rows={rows} selected={['knowledge']} />);
 
-  expect(html).toContain('to free · 1 files');
+  expect(html).toContain('to free · 1 file<');
   expect(html).toMatch(/data-category="chats" data-selected="false"/);
   expect(html).toMatch(/data-category="knowledge" data-selected="true"/);
 });

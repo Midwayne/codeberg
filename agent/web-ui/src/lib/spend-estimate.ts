@@ -10,19 +10,39 @@ export const DEFAULT_PRICING: ModelPricing & { model: string } = {
 
 export type SpendEstimate = { usd: number; estimated: boolean };
 
-/** Real cost plus, for calls without prices, their share of tokens at the default rates. */
-export function estimateSpend(totals: UsageTotals): SpendEstimate {
-  if (totals.unpricedRequests === 0 || totals.requests === 0) return { usd: totals.costUsd, estimated: false };
+/** Real cost plus, per model, the tokens of its unpriced calls at the default rates. */
+export function estimateSpend(models: readonly UsageTotals[]): SpendEstimate {
+  let usd = 0;
+  let estimated = false;
 
-  // Totals do not split tokens by priced and unpriced calls, so take the unpriced calls' share.
-  const share = totals.unpricedRequests / totals.requests;
+  for (const model of models) {
+    usd += model.costUsd;
 
-  const perToken =
-    totals.inputTokens * DEFAULT_PRICING.input +
-    totals.outputTokens * DEFAULT_PRICING.output +
-    totals.cacheReadTokens * (DEFAULT_PRICING.cacheRead ?? DEFAULT_PRICING.input);
+    // Unreported calls carry no tokens, so only reported unpriced calls can be estimated.
+    const unpriced = model.unpricedRequests - model.unreportedRequests;
+    const reported = model.requests - model.unreportedRequests;
 
-  return { usd: totals.costUsd + (share * perToken) / 1_000_000, estimated: true };
+    if (unpriced <= 0 || reported <= 0) continue;
+
+    // Totals do not split one model's tokens by call, so take the unpriced calls' share.
+    usd += (unpriced / reported) * defaultCost(model);
+    estimated = true;
+  }
+
+  return { usd, estimated };
+}
+
+/** A model's tokens at the default rates; input totals already include cached input. */
+function defaultCost(tokens: UsageTotals): number {
+  const cached = tokens.cacheReadTokens;
+  const uncached = Math.max(0, tokens.inputTokens - cached);
+
+  const perMillion =
+    uncached * DEFAULT_PRICING.input +
+    cached * (DEFAULT_PRICING.cacheRead ?? DEFAULT_PRICING.input) +
+    tokens.outputTokens * DEFAULT_PRICING.output;
+
+  return perMillion / 1_000_000;
 }
 
 const usd = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' });

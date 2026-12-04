@@ -31,10 +31,14 @@ describe('ModelOptions', () => {
     expect(html).toContain('<option value="openai:mini">Mini · openai</option>');
   });
 
-  it('marks options that cannot be chosen and says why', () => {
-    const html = render({ blocked: (model) => model.key === 'openai:large' ? "can't read this chat's files" : undefined });
+  it('adds a note to a model and disables options separately', () => {
+    const html = render({
+      note: (model) => (model.provider === 'openai' ? 'no vision' : undefined),
+      disabled: (model) => model.key === 'openai:large',
+    });
 
-    expect(html).toContain('<option value="openai:large" disabled="">Large · can&#x27;t read this chat&#x27;s files</option>');
-    expect(html).toContain('<option value="openai:mini">');
+    expect(html).toContain('<option value="openai:large" disabled="">Large · no vision</option>');
+    expect(html).toContain('<option value="openai:mini">Mini · openai · no vision</option>');
+    expect(html).toContain('<option value="anthropic:fast">Haiku (fast)</option>');
   });
 });
