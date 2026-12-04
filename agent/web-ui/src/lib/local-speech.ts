@@ -3,11 +3,11 @@ import type { SpeechRecognitionConstructor } from './dictation';
 /** On-device model state for one language, as the Web Speech API reports it. */
 export type LocalSpeechStatus = 'unavailable' | 'downloadable' | 'downloading' | 'available';
 
-type LocalSpeechOptions = { langs: string[]; processLocally: boolean };
+type BrowserSpeechOptions = { langs: string[]; processLocally: boolean };
 
 type OnDeviceRecognition = SpeechRecognitionConstructor & {
-  available?: (options: LocalSpeechOptions) => Promise<LocalSpeechStatus>;
-  install?: (options: LocalSpeechOptions) => Promise<boolean>;
+  available?: (options: BrowserSpeechOptions) => Promise<LocalSpeechStatus>;
+  install?: (options: BrowserSpeechOptions) => Promise<boolean>;
 };
 
 type BrandScope = { navigator?: { userAgentData?: { brands?: { brand: string }[] } } };
@@ -26,64 +26,102 @@ export function canAskOnDevice(scope: object = globalThis): boolean {
   return brands.some(({ brand }) => ON_DEVICE_BRANDS.has(brand));
 }
 
+/** Languages whose on-device model refused a session; shared by every composer on the page. */
+const PAGE_FAILURES = new Set<string>();
+
+export type LocalSpeechSettings = {
+  onChange?: (status: LocalSpeechStatus) => void;
+  askOnDevice?: boolean;
+  /** Where refused languages are remembered; the whole page by default. */
+  failures?: Set<string>;
+};
+
+type LocalState = {
+  recognizer: OnDeviceRecognition;
+  lang: string;
+  options: BrowserSpeechOptions;
+  askOnDevice: boolean;
+  failures: Set<string>;
+  onChange: (status: LocalSpeechStatus) => void;
+  status: LocalSpeechStatus;
+  /** The first model check has returned. */
+  checked: boolean;
+  installing: boolean;
+};
+
 /**
  * Tracks whether dictation can stay on this device. Browsers without on-device
  * support (Safari, older Chrome) stay `unavailable`, so dictation uses the
  * browser's own speech service. A model download never blocks dictation.
  */
-export function createLocalSpeech(
-  Recognition: SpeechRecognitionConstructor,
-  lang: string,
-  onChange: (status: LocalSpeechStatus) => void = () => undefined,
-  askOnDevice = canAskOnDevice(),
-) {
-  const recognizer = Recognition as OnDeviceRecognition;
-  const options = { langs: [lang], processLocally: true };
-  let status: LocalSpeechStatus = 'unavailable';
-  let failed = false;
-  let installing = false;
+export function createLocalSpeech(Recognition: SpeechRecognitionConstructor, lang: string, settings: LocalSpeechSettings = {}) {
+  const local: LocalState = {
+    recognizer: Recognition as OnDeviceRecognition,
+    lang,
+    options: { langs: [lang], processLocally: true },
+    askOnDevice: settings.askOnDevice ?? canAskOnDevice(),
+    failures: settings.failures ?? PAGE_FAILURES,
+    onChange: settings.onChange ?? (() => undefined),
+    status: 'unavailable',
+    checked: false,
+    installing: false,
+  };
 
-  function update(next: LocalSpeechStatus) {
-    status = failed ? 'unavailable' : next;
-    onChange(status);
-  }
+  return {
+    refresh: () => refresh(local),
+    installInBackground: () => installInBackground(local),
+    markFailed: () => {
+      local.failures.add(lang);
+      update(local, 'unavailable');
+    },
+    onDevice: () => local.status === 'available',
+  };
+}
 
-  /** Asks the browser for the model's state; cheap and needs no microphone permission. */
-  async function refresh() {
-    if (!askOnDevice || !recognizer.available || failed) return status;
+function update(local: LocalState, next: LocalSpeechStatus) {
+  local.status = local.failures.has(local.lang) ? 'unavailable' : next;
+  local.onChange(local.status);
+}
 
-    const next = await settle(recognizer.available(options));
+/** Asks the browser for the model's state; cheap and needs no microphone permission. */
+async function refresh(local: LocalState) {
+  const { askOnDevice, recognizer, failures, lang, options } = local;
+  if (!askOnDevice || !recognizer.available || failures.has(lang)) return local.status;
 
-    // The browser may still say "downloadable" just after our download began.
-    update(installing ? 'downloading' : next);
+  const answer = await settle(recognizer.available(options));
 
-    return status;
-  }
+  local.checked = true;
 
-  /** Starts the model download without waiting for it; call it from a click, which browsers may require. */
-  function installInBackground() {
-    if (!askOnDevice || !recognizer.install || installing || status !== 'downloadable') return;
+  // The browser may still say "downloadable" just after our download began.
+  update(local, local.installing ? 'downloading' : answer);
 
-    installing = true;
-    update('downloading');
+  return local.status;
+}
 
-    void download(recognizer, options).then((next) => {
-      installing = false;
-      update(next);
-    });
-  }
+/**
+ * Starts the model download without waiting for it. Call it only inside a click:
+ * browsers may refuse it later. Before the first check returns, it tries anyway;
+ * after a refused download the status is checked again, so the next click retries.
+ */
+function installInBackground(local: LocalState) {
+  const worthTrying = local.status === 'downloadable' || !local.checked;
+  const blocked = !local.askOnDevice || !local.recognizer.install || local.failures.has(local.lang);
+  if (blocked || local.installing || !worthTrying) return;
 
-  /** The browser refused a local session; use its speech service for the rest of this page. */
-  function markFailed() {
-    failed = true;
-    update('unavailable');
-  }
+  local.installing = true;
+  update(local, 'downloading');
 
-  return { refresh, installInBackground, markFailed, onDevice: () => status === 'available' };
+  void download(local.recognizer, local.options).then((next) => {
+    local.installing = false;
+
+    // After a refused download, ask again (no download here) so the next click can retry.
+    if (next === 'available') update(local, next);
+    else void refresh(local);
+  });
 }
 
 /** Installs the model; reports where it ended, `available` or `unavailable`. */
-function download(recognizer: OnDeviceRecognition, options: LocalSpeechOptions) {
+function download(recognizer: OnDeviceRecognition, options: BrowserSpeechOptions) {
   const installed = recognizer.install?.(options) ?? Promise.resolve(false);
 
   return settle(installed.then((ok) => (ok ? 'available' : 'unavailable')));

@@ -50,33 +50,21 @@ export function joinDictation(draft: string, spoken: string): string {
 }
 
 /**
- * Combines a session's results into one phrase. Browsers differ: Chrome on
- * desktop starts later results with a space, Safari does not, and Chrome on
- * Android repeats the whole transcript in each result. Pieces are joined with
- * one space. A piece replaces the text before it only when it repeats that text
- * as whole words and does not start with a space, so desktop Chrome's "no" then
- * " no way" keeps both phrases. Safari saying "no" then "no way" stays ambiguous
- * with Android and keeps only the second.
+ * Combines a session's results into one phrase. The recognizer is the source of
+ * truth: each transcript is kept exactly as returned. The only change is a space
+ * where two results would otherwise touch (Safari does not start later results
+ * with one, Chrome on desktop does).
  */
 export function joinResults(pieces: string[]): string {
   let spoken = '';
 
   for (const piece of pieces) {
-    const text = piece.trim();
-    if (!text) continue;
+    const touching = /\S$/.test(spoken) && /^\S/.test(piece);
 
-    if (spoken && repeats(piece, spoken)) spoken = text;
-    else spoken = spoken ? `${spoken} ${text}` : text;
+    spoken += touching ? ` ${piece}` : piece;
   }
 
-  return spoken;
-}
-
-/** Compares the piece untrimmed at the start, so a leading space (desktop Chrome) never counts as a repeat. */
-function repeats(piece: string, spoken: string) {
-  const text = piece.trimEnd();
-
-  return text === spoken || text.startsWith(`${spoken} `);
+  return spoken.trim();
 }
 
 const ERROR_MESSAGES: Record<string, string> = {

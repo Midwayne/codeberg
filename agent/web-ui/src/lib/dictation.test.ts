@@ -56,16 +56,15 @@ describe('dictation', () => {
     expect(joinDictation('Explain', '   ')).toBe('Explain');
   });
 
-  it('joins phrases the way each browser reports them', () => {
+  it('keeps each transcript as the recognizer returned it, adding a space only where results touch', () => {
     expect(joinResults(['hello', ' world'])).toBe('hello world');
     expect(joinResults(['hello', 'world'])).toBe('hello world');
-    expect(joinResults(['hello', 'hello world', 'hello world again'])).toBe('hello world again');
     expect(joinResults(['', '  ', 'hi'])).toBe('hi');
 
-    // A shared first word is not a repeat: no spoken word may be dropped.
+    // No repeat detection: the recognizer is the source of truth.
     expect(joinResults(['set', 'settings page'])).toBe('set settings page');
-    expect(joinResults(['no', ' no way'])).toBe('no no way');
-    expect(joinResults(['go', ' go home', ' go'])).toBe('go go home go');
+    expect(joinResults(['test', 'test again'])).toBe('test test again');
+    expect(joinResults(['Hello,', ' world.'])).toBe('Hello, world.');
   });
 
   it('streams interim words live, replacing them as the recognizer settles', () => {

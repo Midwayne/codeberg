@@ -13,7 +13,7 @@ type DictationOptions = {
   disabled: boolean;
 };
 
-const IDLE: DictationSnapshot = { listening: false, speaking: false, onDevice: false, localStatus: 'unavailable', error: '' };
+const IDLE: DictationSnapshot = { listening: false, speaking: false, error: '' };
 
 /**
  * Microphone dictation into the composer draft, on this device when the browser
@@ -66,9 +66,28 @@ export function useDictation({ value, setValue, disabled }: DictationOptions) {
 }
 
 /**
+ * Wraps the draft setter for every change that is not speech (typing, a chosen
+ * slash command): the user takes over, so dictation stops and keeps the text.
+ */
+export function userEdit(setValue: (value: string) => void, cancelDictation: () => void) {
+  return (value: string) => {
+    cancelDictation();
+    setValue(value);
+  };
+}
+
+/** Keys that change or move within the draft; modifiers alone leave dictation running. */
+const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock']);
+
+export function editsDraft(key: string) {
+  return !MODIFIER_KEYS.has(key);
+}
+
+/**
  * While dictating, keeps the newest words and the caret in view as the draft
  * grows past its maximum height. Only speech changes the draft while listening:
- * typing stops dictation first, so the caret never jumps away from an edit.
+ * typing, clicking, or moving the caret stops dictation first, so the caret
+ * never jumps away from where the user put it.
  */
 export function useFollowDictation(ref: RefObject<HTMLTextAreaElement | null>, value: string, listening: boolean) {
   useEffect(() => {

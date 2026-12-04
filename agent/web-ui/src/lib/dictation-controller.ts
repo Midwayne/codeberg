@@ -1,13 +1,11 @@
 import { startDictation, type DictationSession, type SpeechRecognitionConstructor } from './dictation';
-import { createLocalSpeech, type LocalSpeech, type LocalSpeechStatus } from './local-speech';
+import { createLocalSpeech, type LocalSpeech } from './local-speech';
 
-/** What the composer shows about dictation. `onDevice` is the current session's mode, or the next one's. */
+/** What the composer shows about dictation. Where audio is processed is deliberately not part of it. */
 export type DictationSnapshot = {
   listening: boolean;
   /** Words arrived within the last moment. */
   speaking: boolean;
-  onDevice: boolean;
-  localStatus: LocalSpeechStatus;
   error: string;
 };
 
@@ -19,6 +17,8 @@ type ControllerOptions = {
   onChange: (snapshot: DictationSnapshot) => void;
   /** Ask the browser about on-device speech; defaults to official Chrome and Edge only. */
   askOnDevice?: boolean;
+  /** Languages whose local model failed; the whole page by default. */
+  localFailures?: Set<string>;
 };
 
 type Controller = ControllerOptions & {
@@ -41,25 +41,17 @@ export const SPEAKING_HOLD_MS = 700;
  * the model downloads in the background; later sessions stay on the device.
  */
 export function createDictationController(options: ControllerOptions) {
-  const state: DictationSnapshot = {
-    listening: false,
-    speaking: false,
-    onDevice: false,
-    localStatus: 'unavailable',
-    error: '',
-  };
+  const state: DictationSnapshot = { listening: false, speaking: false, error: '' };
 
   // Filled in below; `publish` and the local-speech callback only run after that.
   const controller = { ...options, state, session: null, disposed: false, stopping: false } as Controller;
 
   controller.publish = (patch) => publish(controller, patch);
   controller.speech = speakingSignal(controller);
-  controller.local = createLocalSpeech(
-    options.Recognition,
-    options.lang,
-    (localStatus) => controller.publish({ localStatus }),
-    options.askOnDevice,
-  );
+  controller.local = createLocalSpeech(options.Recognition, options.lang, {
+    askOnDevice: options.askOnDevice,
+    failures: options.localFailures,
+  });
 
   return {
     refresh: controller.local.refresh,
@@ -75,10 +67,7 @@ function publish(controller: Controller, patch: Partial<DictationSnapshot>) {
   const { state } = controller;
   Object.assign(state, patch);
 
-  if (!state.listening) {
-    state.onDevice = state.localStatus === 'available';
-    state.speaking = false;
-  }
+  if (!state.listening) state.speaking = false;
 
   controller.onChange({ ...state });
 }
@@ -95,15 +84,19 @@ function toggle(controller: Controller) {
 
   begin(controller, local.onDevice());
 
-  // Inside the click, so the browser may allow the download. Asking again catches a
-  // status the first check missed (a quick click) or that changed (a finished download).
+  // Inside the click, where browsers allow the download. Asking again catches a
+  // download that finished meanwhile, e.g. in another tab.
   local.installInBackground();
-  void local.refresh().then(() => local.installInBackground());
+  void local.refresh();
 }
 
 /** Drops pending speech and any error, e.g. when the draft is sent or the user types. */
 function cancel(controller: Controller) {
   const current = controller.session;
+  const { error, speaking } = controller.state;
+
+  // Runs on every keystroke; with nothing to drop, it must not re-render the composer.
+  if (!current && !error && !speaking) return;
 
   controller.session = null;
   controller.speech.clear();
@@ -140,7 +133,7 @@ function begin(controller: Controller, processLocally: boolean) {
   let retryInCloud = false;
 
   controller.stopping = false;
-  publish({ listening: true, onDevice: processLocally, error: '' });
+  publish({ listening: true, error: '' });
 
   const current: DictationSession = startDictation({
     Recognition,

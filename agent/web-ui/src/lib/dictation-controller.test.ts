@@ -4,6 +4,9 @@ import { createDictationController, SPEAKING_HOLD_MS, type DictationSnapshot } f
 import type { SpeechRecognitionLike } from './dictation';
 import { canAskOnDevice, type LocalSpeechStatus } from './local-speech';
 
+/** Lets pending promise callbacks (model checks and downloads) run. */
+const settle = () => new Promise((resolve) => setTimeout(resolve));
+
 type Install = { resolve: (installed: boolean) => void };
 
 /** A recognizer with on-device support whose model starts in `status`. */
@@ -62,7 +65,12 @@ function fakeBrowser(status: LocalSpeechStatus | null) {
   return { FakeRecognition, sessions, session, installs, available, install, setStatus, refuseStart };
 }
 
-async function controllerFor(status: LocalSpeechStatus | null, askOnDevice = true, refresh = true) {
+async function controllerFor(
+  status: LocalSpeechStatus | null,
+  askOnDevice = true,
+  refresh = true,
+  localFailures = new Set<string>(),
+) {
   const browser = fakeBrowser(status);
   const snapshots: DictationSnapshot[] = [];
   const setValue = vi.fn();
@@ -73,6 +81,7 @@ async function controllerFor(status: LocalSpeechStatus | null, askOnDevice = tru
     setValue,
     onChange: (snapshot) => snapshots.push(snapshot),
     askOnDevice,
+    localFailures,
   });
 
   if (refresh) await controller.refresh();
@@ -85,32 +94,29 @@ describe('dictation controller', () => {
     const { controller, session, install, available, latest } = await controllerFor('available');
 
     expect(available).toHaveBeenCalledWith({ langs: ['en-US'], processLocally: true });
-    expect(latest()?.onDevice).toBe(true);
 
     controller.toggle();
 
     expect(session(0).processLocally).toBe(true);
     expect(install).not.toHaveBeenCalled();
-    expect(latest()).toMatchObject({ listening: true, onDevice: true });
+    expect(latest()?.listening).toBe(true);
   });
 
   it('dictates through the speech service while the model downloads, then switches to local', async () => {
-    const { controller, session, installs, install, latest } = await controllerFor('downloadable');
+    const { controller, session, installs, install } = await controllerFor('downloadable');
 
     controller.toggle();
 
     expect(session(0).processLocally).toBeUndefined();
     expect(session(0).start).toHaveBeenCalled();
     expect(install).toHaveBeenCalledWith({ langs: ['en-US'], processLocally: true });
-    expect(latest()).toMatchObject({ listening: true, onDevice: false, localStatus: 'downloading' });
 
     // A second click stops this session; it does not start another download.
     controller.toggle();
     expect(install).toHaveBeenCalledTimes(1);
 
     installs[0]?.resolve(true);
-    await vi.waitFor(() => expect(latest()?.localStatus).toBe('available'));
-    expect(latest()).toMatchObject({ listening: false, onDevice: true, localStatus: 'available' });
+    await settle();
 
     controller.toggle();
     expect(session(1).processLocally).toBe(true);
@@ -125,7 +131,7 @@ describe('dictation controller', () => {
 
     expect(sessions).toHaveLength(2);
     expect(session(1).processLocally).toBeUndefined();
-    expect(latest()).toMatchObject({ listening: true, onDevice: false, error: '' });
+    expect(latest()).toMatchObject({ listening: true, error: '' });
   });
 
   it('uses the speech service in browsers without on-device support', async () => {
@@ -134,7 +140,7 @@ describe('dictation controller', () => {
     controller.toggle();
 
     expect(session(0).processLocally).toBeUndefined();
-    expect(latest()).toMatchObject({ listening: true, onDevice: false, localStatus: 'unavailable' });
+    expect(latest()?.listening).toBe(true);
   });
 
   it('cancels without retrying, so a sent draft is not refilled', async () => {
@@ -206,14 +212,14 @@ describe('dictation controller', () => {
   });
 
   it('notices a download that finished elsewhere when the mic is next clicked', async () => {
-    const { controller, session, setStatus, latest } = await controllerFor('downloading');
+    const { controller, session, setStatus } = await controllerFor('downloading');
 
     setStatus('available');
     controller.toggle();
     expect(session(0).processLocally).toBeUndefined();
 
     controller.toggle();
-    await vi.waitFor(() => expect(latest()?.onDevice).toBe(true));
+    await settle();
 
     controller.toggle();
     expect(session(1).processLocally).toBe(true);
@@ -271,13 +277,43 @@ describe('dictation controller', () => {
     expect(latest()?.error).not.toBe('');
   });
 
-  it('keeps reporting the download while it runs, even if the browser still says downloadable', async () => {
-    const { controller, setStatus, latest } = await controllerFor('downloadable');
+  it('retries a refused download on the next click, never outside one', async () => {
+    const { controller, installs, install } = await controllerFor('downloadable');
 
     controller.toggle();
-    setStatus('downloadable');
-    await controller.refresh();
+    installs[0]?.resolve(false);
+    await settle();
+    controller.toggle();
+    await settle();
 
-    expect(latest()?.localStatus).toBe('downloading');
+    expect(install).toHaveBeenCalledTimes(1);
+
+    controller.toggle();
+    expect(install).toHaveBeenCalledTimes(2);
+  });
+
+  it('remembers a refused local model for the whole page, not one chat', async () => {
+    const failures = new Set<string>();
+    const first = await controllerFor('available', true, true, failures);
+
+    first.controller.toggle();
+    first.session(0).onerror?.({ error: 'language-not-supported' });
+    first.session(0).onend?.();
+
+    const next = await controllerFor('available', true, true, failures);
+    next.controller.toggle();
+
+    expect(next.session(0).processLocally).toBeUndefined();
+    expect(next.sessions).toHaveLength(1);
+  });
+
+  it('does nothing on cancel when there is nothing to stop, since every keystroke cancels', async () => {
+    const { controller, snapshots } = await controllerFor(null);
+    const published = snapshots.length;
+
+    controller.cancel();
+    controller.cancel();
+
+    expect(snapshots).toHaveLength(published);
   });
 });

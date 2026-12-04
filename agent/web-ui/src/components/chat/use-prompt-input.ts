@@ -4,7 +4,7 @@ import type { CatalogModel } from '../../lib/models';
 
 import { usePromptCommands, usePromptKeyboard } from './use-prompt-commands';
 import { inputFor } from '../../lib/prompt-files';
-import { useDictation, useFollowDictation } from './use-dictation';
+import { useDictation, useFollowDictation, userEdit } from './use-dictation';
 
 /** Per-message choices sent with the text, such as the Diagram toggle. */
 export type PromptSendOptions = { diagram?: boolean };
@@ -42,6 +42,9 @@ export function usePromptInput({
   const dictation = useDictation({ value, setValue, disabled });
   useFollowDictation(commands.ref, value, dictation.listening);
 
+  // Speech writes through `setValue`; every other change goes through `editValue` and stops dictation.
+  const editValue = userEdit(setValue, dictation.cancelDictation);
+
   const { submit, steer } = createPromptSubmit({
     ...files,
     value,
@@ -55,9 +58,9 @@ export function usePromptInput({
     setDismissed: commands.setDismissed,
     cancelDictation: dictation.cancelDictation,
   });
-  const keyboard = usePromptKeyboard({ ...commands, setValue, submit });
+  const keyboard = usePromptKeyboard({ ...commands, setValue: editValue, submit });
 
-  return { ...files, ...commands, ...keyboard, value, setValue, inputs, busy, disabled, onStop, submit, steer,
+  return { ...files, ...commands, ...keyboard, value, setValue: editValue, inputs, busy, disabled, onStop, submit, steer,
     diagrams, diagram, setDiagram, ...dictation };
 }
 

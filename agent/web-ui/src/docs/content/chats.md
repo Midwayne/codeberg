@@ -121,7 +121,7 @@ Restarting Codeberg interrupts running searches; partial output stays but does n
 
 ## Dictate a message
 
-Choose the microphone button beside **Send** and speak; words appear in the message box as you talk and join any text you already typed. Choose it again to stop, then edit and send as usual. Typing or sending also stops dictation, and keeps the text as it is.
+Choose the microphone button beside **Send** and speak; words appear in the message box as you talk and join any text you already typed. Choose it again to stop, then edit and send as usual. Typing, clicking in the message box, choosing a slash command, or sending also stops dictation and keeps the text as it is.
 
 ::: details Browser support and privacy
 The button appears only in browsers with speech recognition, such as Chrome, Edge, and Safari; Firefox does not offer it. The first time, allow microphone access when the browser asks. If you blocked it, allow the microphone in the browser's site settings and reload.
