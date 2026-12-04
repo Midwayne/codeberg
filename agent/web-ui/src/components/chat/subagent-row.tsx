@@ -30,7 +30,7 @@ export const SubagentRowView = memo(function SubagentRowView({ row, single, now 
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="truncate font-medium text-foreground">{row.description}</span>
-            <span className="shrink-0 rounded-xs border border-border px-1 text-[10px] uppercase tracking-wide text-muted-foreground">
+            <span className="shrink-0 rounded-xs border border-border px-1 text-[11px] uppercase tracking-wide text-muted-foreground">
               {row.agentType}
             </span>
           </span>
@@ -99,7 +99,7 @@ function Footnote({ row }: { row: SubagentRow }) {
 function Section({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
-      <div className="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground">{label}</div>
+      <div className="mb-1 text-[11px] uppercase tracking-wide text-muted-foreground">{label}</div>
       {children}
     </div>
   );

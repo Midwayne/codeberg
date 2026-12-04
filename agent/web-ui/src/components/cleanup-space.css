@@ -15,7 +15,7 @@
 .cleanup-space-value > span {
   font-size: 0.875rem;
   letter-spacing: normal;
-  color: color-mix(in srgb, var(--foreground) 55%, transparent);
+  color: var(--muted-foreground);
 }
 
 .cleanup-space-bar {
@@ -62,7 +62,7 @@
   gap: 0.25rem 1rem;
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
-  color: color-mix(in srgb, var(--foreground) 55%, transparent);
+  color: var(--muted-foreground);
 }
 
 .cleanup-space-legend > span {

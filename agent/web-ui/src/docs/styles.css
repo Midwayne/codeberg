@@ -4,8 +4,9 @@
 
 .docs-page {
   --docs-ink: var(--foreground);
-  --docs-muted: color-mix(in srgb, var(--foreground) 64%, transparent);
-  --docs-faint: color-mix(in srgb, var(--foreground) 38%, transparent);
+  /* Secondary text uses the theme's checked muted color (WCAG 4.5:1). */
+  --docs-muted: var(--muted-foreground);
+  --docs-faint: var(--muted-foreground);
   --docs-surface: var(--popover);
   --docs-paper: color-mix(in srgb, var(--card) 70%, var(--background));
 

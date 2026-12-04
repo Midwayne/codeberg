@@ -18,7 +18,7 @@
   font-size: 0.8125rem;
   font-weight: 400;
   letter-spacing: normal;
-  color: color-mix(in srgb, var(--foreground) 45%, transparent);
+  color: var(--muted-foreground);
 }
 
 .model-group-card {
@@ -56,7 +56,7 @@
 .model-panel-note {
   font-size: 0.8125rem;
   line-height: 1.45;
-  color: color-mix(in srgb, var(--foreground) 62%, transparent);
+  color: var(--muted-foreground);
 }
 
 .model-role-caption {

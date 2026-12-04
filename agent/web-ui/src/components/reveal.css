@@ -9,7 +9,7 @@
   padding-inline: 0.25rem;
   border-radius: var(--radius-sm);
   font-size: 0.8125rem;
-  color: color-mix(in srgb, var(--foreground) 55%, transparent);
+  color: var(--muted-foreground);
   transition: color 0.15s ease;
 }
 

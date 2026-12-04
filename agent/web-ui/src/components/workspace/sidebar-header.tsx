@@ -57,7 +57,7 @@ function SidebarViewTabs({ state }: SidebarViewTabsProps) {
           )}
         >
           {name}
-          <span className="ml-1.5 tabular-nums opacity-70">
+          <span className="ml-1.5 tabular-nums text-muted-foreground">
             {state.sessions.filter((session) => session.archived === (name === 'archived')).length}
           </span>
         </button>

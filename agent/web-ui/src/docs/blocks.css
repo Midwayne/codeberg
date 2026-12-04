@@ -101,7 +101,7 @@
   padding: 0 0.875rem;
   border-radius: 9999px;
   corner-shape: round;
-  color: color-mix(in srgb, var(--foreground) 60%, transparent);
+  color: var(--muted-foreground);
   font-size: 0.875rem;
   white-space: nowrap;
   transition: color 0.15s ease, background-color 0.15s ease;
@@ -217,7 +217,7 @@
   margin-left: -1px;
   padding: 0.3rem 0 0.3rem 0.75rem;
   border-left: 2px solid transparent;
-  color: color-mix(in srgb, var(--foreground) 55%, transparent);
+  color: var(--muted-foreground);
   transition: color 140ms var(--ui-ease-out), border-color 140ms var(--ui-ease-out);
 }
 

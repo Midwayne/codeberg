@@ -26,7 +26,7 @@
 .learning-cost-caption,
 .learning-cost-detail {
   font-size: 0.8125rem;
-  color: color-mix(in srgb, var(--foreground) 55%, transparent);
+  color: var(--muted-foreground);
 }
 
 .learning-cost-value {
@@ -137,7 +137,7 @@
   flex-wrap: wrap;
   gap: 0.25rem 1rem;
   font-size: 0.75rem;
-  color: color-mix(in srgb, var(--foreground) 55%, transparent);
+  color: var(--muted-foreground);
 }
 
 .learning-cost-legend > span {
