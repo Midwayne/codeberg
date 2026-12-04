@@ -1,0 +1,47 @@
+/* An on/off switch drawn over a native checkbox, so forms and tests still see
+   a checkbox with role="switch". Colors follow the active theme. */
+.setting-switch {
+  appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 2.125rem;
+  height: 1.25rem;
+  border-radius: 9999px;
+  background-color: color-mix(in srgb, var(--foreground) 18%, transparent);
+  cursor: pointer;
+  transition: background-color 0.2s var(--ui-ease-feedback, ease);
+}
+
+.setting-switch::before {
+  content: '';
+  position: absolute;
+  top: 0.125rem;
+  left: 0.125rem;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 9999px;
+  background-color: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 22%);
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease;
+}
+
+.setting-switch:checked {
+  background-color: var(--primary);
+}
+
+.setting-switch:checked::before {
+  transform: translateX(0.875rem);
+  background-color: var(--primary-foreground);
+}
+
+.setting-switch:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .setting-switch,
+  .setting-switch::before {
+    transition: none;
+  }
+}

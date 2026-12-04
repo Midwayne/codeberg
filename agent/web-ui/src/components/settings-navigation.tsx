@@ -1,12 +1,12 @@
 import { CanvasSettings } from '../canvas/settings';
 import { ToolsSettings } from './tools-settings';
-import { sections } from './settings-styles';
+import { sectionGroups, sections } from './settings-styles';
 
 import { ProjectExtensions } from './extensions';
 import { LearningSettingsPanel } from './learning-settings';
 import { AppearancePanel } from './appearance';
 import { ProjectsPanel } from './project-list';
-import { cn } from '../lib/utils';
+import { Fragment } from 'react';
 
 import type { Settings } from './settings';
 import { ResourceUsagePanel } from './resource-usage';
@@ -23,22 +23,25 @@ type SettingsNavigationProps = {
 
 export function SettingsNavigation({ section, setSection }: SettingsNavigationProps) {
   return (
-    <nav
-      role="tablist"
-      aria-label="Settings sections"
-      aria-orientation="vertical"
-      className="grid grid-cols-2 gap-1 sm:grid-cols-3 md:gap-0.5 border-b border-border pb-3 md:sticky md:top-0 md:grid-cols-1 md:border-b-0 md:pb-0"
-    >
-      {sections.map(({ id, label, shortLabel, icon: Icon }) => (
-        <SettingsTab
-          key={id}
-          id={id}
-          label={label}
-          section={section}
-          setSection={setSection}
-          Icon={Icon}
-          shortLabel={shortLabel}
-        />
+    <nav role="tablist" aria-label="Settings sections" aria-orientation="vertical" className="settings-nav">
+      {sectionGroups.map((group) => (
+        <Fragment key={group}>
+          <div role="presentation" aria-hidden="true" data-settings-group={group} className="settings-nav-caption">
+            {group}
+          </div>
+          {sections
+            .filter((item) => item.group === group)
+            .map(({ id, label, shortLabel }) => (
+              <SettingsTab
+                key={id}
+                id={id}
+                label={label}
+                section={section}
+                setSection={setSection}
+                shortLabel={shortLabel}
+              />
+            ))}
+        </Fragment>
       ))}
     </nav>
   );
@@ -59,7 +62,7 @@ export function SettingsPanels({ section, onLearningSaved }: SettingsPanelsProps
           aria-labelledby={`settings-tab-${id}`}
           hidden={section !== id}
           tabIndex={0}
-          className="focus-visible:outline-2 focus-visible:outline-ring"
+          className="settings-panel focus-visible:outline-2 focus-visible:outline-ring"
         >
           {section === id && (
             <>
@@ -85,14 +88,24 @@ export function SettingsPanels({ section, onLearningSaved }: SettingsPanelsProps
 type SettingsTabProps = Pick<Parameters<typeof SettingsNavigation>[0], 'section' | 'setSection'> & {
   id: SettingsSection;
   label: (typeof sections)[number]['label'];
-  Icon: (typeof sections)[number]['icon'];
   shortLabel: (typeof sections)[number]['shortLabel'];
 };
 
-function SettingsTab({ id, label, section, setSection, Icon, shortLabel }: SettingsTabProps) {
+function SettingsTab({ id, label, section, setSection, shortLabel }: SettingsTabProps) {
+  function onKeyDown(event: React.KeyboardEvent<HTMLButtonElement>) {
+    const index = sections.findIndex((item) => item.id === id);
+    const next = nextTabIndex(event.key, index);
+    if (next === undefined) return;
+
+    event.preventDefault();
+    setSection(sections[next]!.id);
+
+    const tabs = event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    tabs?.[next]?.focus();
+  }
+
   return (
     <button
-      key={id}
       type="button"
       role="tab"
       id={`settings-tab-${id}`}
@@ -101,33 +114,23 @@ function SettingsTab({ id, label, section, setSection, Icon, shortLabel }: Setti
       aria-controls={`settings-panel-${id}`}
       tabIndex={section === id ? 0 : -1}
       onClick={() => setSection(id)}
-      onKeyDown={(event) => {
-        const index = sections.findIndex((item) => item.id === id);
-        const next =
-          event.key === 'Home'
-            ? 0
-            : event.key === 'End'
-              ? sections.length - 1
-              : ['ArrowRight', 'ArrowDown'].includes(event.key)
-                ? (index + 1) % sections.length
-                : ['ArrowLeft', 'ArrowUp'].includes(event.key)
-                  ? (index + sections.length - 1) % sections.length
-                  : undefined;
-        if (next === undefined) return;
-        event.preventDefault();
-        setSection(sections[next]!.id);
-        event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
-      }}
-      className={cn(
-        'flex min-h-11 items-center justify-center gap-2 rounded-lg px-2 py-3 text-sm transition-colors md:min-h-8 md:justify-start md:px-2.5 md:py-1.5 focus-visible:outline-2 focus-visible:outline-ring',
-        section === id
-          ? 'bg-accent font-medium text-foreground'
-          : 'text-muted-foreground hover:bg-accent hover:text-foreground',
-      )}
+      onKeyDown={onKeyDown}
+      className="settings-nav-tab"
     >
-      <Icon className="hidden size-4 shrink-0 min-[380px]:block" />
       <span className="md:hidden">{shortLabel}</span>
       <span className="hidden md:inline">{label}</span>
     </button>
   );
+}
+
+/* Arrow keys wrap around; Home and End jump to the first and last section. */
+function nextTabIndex(key: string, index: number) {
+  const last = sections.length - 1;
+
+  if (key === 'Home') return 0;
+  if (key === 'End') return last;
+  if (key === 'ArrowRight' || key === 'ArrowDown') return index === last ? 0 : index + 1;
+  if (key === 'ArrowLeft' || key === 'ArrowUp') return index === 0 ? last : index - 1;
+
+  return undefined;
 }

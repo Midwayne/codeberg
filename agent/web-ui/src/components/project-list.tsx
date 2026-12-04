@@ -104,7 +104,7 @@ function ProjectList({ catalog, selectedProject, setCatalog, onProjectRenamed, o
 function ProjectsHeading() {
   return (
     <div className="space-y-2">
-      <h2 id="projects-heading" data-projects-heading tabIndex={-1} className="text-lg font-semibold focus-visible:outline-2 focus-visible:outline-ring">
+      <h2 id="projects-heading" data-projects-heading tabIndex={-1} className="settings-panel-heading text-lg font-semibold focus-visible:outline-2 focus-visible:outline-ring">
         Projects
       </h2>
       <p className="max-w-prose text-sm leading-6 text-muted-foreground">

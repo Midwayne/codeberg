@@ -1,5 +1,7 @@
 import { useId, type ReactNode } from 'react';
 
+import './switch.css';
+
 type ComponentsProps = { label: string; disabled: boolean; children: ReactNode };
 
 export function Components({ label, disabled, children }: ComponentsProps) {
@@ -27,16 +29,20 @@ type ToggleProps = {
 
 export function Toggle({ label, description, impact, checked, disabled, onChange, small = false }: ToggleProps) {
   const id = useId();
+
   return (
-    <label className="flex min-h-11 cursor-pointer items-start justify-between gap-4 py-3 has-disabled:cursor-default">
+    <label
+      data-setting-row={small ? undefined : ''}
+      className="flex min-h-11 cursor-pointer items-start justify-between gap-4 py-3 has-disabled:cursor-default"
+    >
       <span className="min-w-0">
-        <span className={`block text-sm ${small ? '' : 'font-medium'}`}>{label}</span>
+        <span className={`block ${small ? 'text-sm' : 'text-[0.9375rem] tracking-[-0.015em]'}`}>{label}</span>
         {description && (
           <span id={id} className="mt-1 block max-w-prose text-sm leading-6 text-muted-foreground">
             {description}
           </span>
         )}
-        {impact && <span className="mt-2 block text-xs font-medium text-muted-foreground">{impact}</span>}
+        {impact && <span className="mt-2 block text-xs text-muted-foreground">{impact}</span>}
       </span>
       <input
         type="checkbox"
@@ -47,7 +53,7 @@ export function Toggle({ label, description, impact, checked, disabled, onChange
         aria-checked={checked}
         aria-describedby={description ? id : undefined}
         onChange={(event) => onChange(event.currentTarget.checked)}
-        className="mt-0.5 size-5 shrink-0 cursor-pointer accent-primary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring disabled:cursor-default disabled:opacity-50"
+        className="setting-switch mt-0.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
       />
     </label>
   );

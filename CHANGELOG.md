@@ -35,6 +35,7 @@ are in the git history.
 
 ### Changed
 
+- **Settings** has a calmer layout: sections are grouped in a text sidebar, the title shows where you are, and switches sit in tidy cards.
 - Learning that failed during a model or network outage is retried later instead of being dropped.
 - `codeberg build` no longer installs web search; it installs the first time you turn web search on in **Settings → Tools**.
 - An unreadable learning settings file pauses learning and says so, instead of turning switches back on.

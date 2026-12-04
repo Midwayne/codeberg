@@ -13,7 +13,7 @@ export function ToolsSettingsView({ settings, busy, error, refresh, change }: Re
   return (
     <section className="space-y-6" aria-labelledby="tools-settings-heading">
       <div className="space-y-2">
-        <h2 id="tools-settings-heading" className="text-lg font-semibold">Tools</h2>
+        <h2 id="tools-settings-heading" className="settings-panel-heading text-lg font-semibold">Tools</h2>
         <p className="max-w-prose text-sm leading-6 text-muted-foreground">
           Choose optional tools for the agent. These settings apply to all projects.
         </p>

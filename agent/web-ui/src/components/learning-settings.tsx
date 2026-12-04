@@ -35,7 +35,7 @@ function LearningSettingsPanelView({
   return (
     <section className="space-y-6" aria-labelledby="learning-settings-heading">
       <div className="space-y-2">
-        <h2 id="learning-settings-heading" className="text-lg font-semibold">
+        <h2 id="learning-settings-heading" className="settings-panel-heading text-lg font-semibold">
           Learning
         </h2>
         <p className="max-w-prose text-sm leading-6 text-muted-foreground">

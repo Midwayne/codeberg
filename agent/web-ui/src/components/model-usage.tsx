@@ -26,7 +26,7 @@ export function UsageView({ report, error, loading = !report, onPage, onRetry, .
   return (
     <section className="space-y-5" aria-label="Model usage" aria-busy={loading}>
       <div className="flex items-start justify-between gap-3">
-        <div><h2 className="text-lg font-semibold">Usage</h2><p className="mt-1 text-sm text-muted-foreground">All projects · input and output tokens</p></div>
+        <div><h2 className="settings-panel-heading text-lg font-semibold">Usage</h2><p className="mt-1 text-sm text-muted-foreground">All projects · input and output tokens</p></div>
         {onRetry && <button type="button" className={buttonClass} onClick={onRetry}>Refresh</button>}
       </div>
       <UsageControls {...controls} />

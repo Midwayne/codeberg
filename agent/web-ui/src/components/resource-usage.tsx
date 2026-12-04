@@ -115,7 +115,7 @@ export function ResourceUsageView({ usage, range, onRange }: ResourceUsageViewPr
   return (
     <section className="space-y-5" aria-label="Resource usage">
       <div>
-        <h2 className="text-lg font-semibold">Resource usage</h2>
+        <h2 className="settings-panel-heading text-lg font-semibold">Resource usage</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           Codeberg’s resource footprint. Samples every 10 seconds; one hour of history is kept by the background
           collector.

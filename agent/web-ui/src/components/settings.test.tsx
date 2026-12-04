@@ -19,6 +19,16 @@ describe('settings', () => {
     expect(html).not.toContain('Loading resource usage');
   });
 
+  it('groups sections under captions and names the open section in the title', () => {
+    const html = renderToStaticMarkup(<Settings onClose={() => undefined} />);
+    const captions = [...html.matchAll(/data-settings-group="([^"]+)"/g)].map((match) => match[1]);
+    const heading = html.match(/<h1[^>]*>(.*?)<\/h1>/)?.[1] ?? '';
+
+    expect(captions).toEqual(['General', 'Agent', 'Learning', 'System']);
+    expect(heading).toContain('Settings');
+    expect(heading).toContain('Appearance');
+  });
+
   it('labels only Codeberg usage and history retention', () => {
     const html = renderToStaticMarkup(<ResourceUsageView usage={{ current: null, history: [], retentionMs: 3_600_000, sampleIntervalMs: 10_000 }} range={60} onRange={() => undefined} />);
     expect(html).toContain('Codeberg CPU');

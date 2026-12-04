@@ -57,7 +57,7 @@ export function CleanupPanelView(state: CleanupPanelViewProps) {
   return (
     <section className="space-y-5" aria-label="Free up resources">
       <div>
-        <h2 className="text-lg font-semibold">Free up resources</h2>
+        <h2 className="settings-panel-heading text-lg font-semibold">Free up resources</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           Choose what to remove and how old it should be. Cleanup permanently deletes matching files.
         </p>

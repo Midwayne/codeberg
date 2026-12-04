@@ -8,7 +8,7 @@ export function CanvasSettings() {
   return (
     <section className="space-y-6" aria-labelledby="canvas-settings-heading">
       <div className="space-y-2">
-        <h2 id="canvas-settings-heading" className="text-lg font-semibold">Canvas</h2>
+        <h2 id="canvas-settings-heading" className="settings-panel-heading text-lg font-semibold">Canvas</h2>
         <p className="max-w-prose text-sm leading-6 text-muted-foreground">
           Sketch architecture and flows with your agent on a shared local Excalidraw canvas.
           Each chat gets one canvas automatically when the agent draws. Expand the drawing to edit alongside your agent.

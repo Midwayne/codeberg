@@ -9,7 +9,7 @@ import { isActiveSchedule } from '../lib/schedule-summary';
 
 export function ScheduledRunsPanel() {
   const { project } = useProjectApi();
-  if (!project) return <section className="space-y-2"><h2 className="text-lg font-semibold">Scheduled runs</h2>
+  if (!project) return <section className="space-y-2"><h2 className="settings-panel-heading text-lg font-semibold">Scheduled runs</h2>
     <p className="text-sm text-muted-foreground">Select a project to view scheduled runs across its chats.</p></section>;
 
   return <ConnectedScheduledRuns key={project.id} projectName={project.name} />;
@@ -60,7 +60,7 @@ export function ScheduledRunsView(props: ScheduledRunsProps) {
   return <section className="space-y-5" aria-labelledby={headingId}>
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0 space-y-2">
-        <h2 id={headingId} className={props.chatId ? 'sr-only' : 'text-lg font-semibold'}>Scheduled runs</h2>
+        <h2 id={headingId} className={props.chatId ? 'sr-only' : 'settings-panel-heading text-lg font-semibold'}>Scheduled runs</h2>
         <p className={`max-w-prose break-words leading-6 text-muted-foreground ${props.chatId ? 'text-xs' : 'text-sm'}`}>{props.chatId ? 'Scheduled runs and background tools for this chat.' : `Scheduled runs and background tools across all chats in ${props.projectName}.`}</p>
       </div>
       <button type="button" className={buttonClass} disabled={props.loading || Boolean(props.cancellingId)} onClick={props.onRefresh}>
