@@ -826,6 +826,10 @@ describe('web server', () => {
       snippet: 'The unique answer is here',
     });
     expect(
+      (await (await fetch(`${baseUrl}${CHAT_SEARCH_PATH}?q=&scope=pinned-chats`)).json()).map((item: { id: string }) => item.id),
+    ).toEqual(['second', 'first']);
+    expect((await fetch(`${baseUrl}${CHAT_SEARCH_PATH}?q=x&scope=starred`)).status).toBe(400);
+    expect(
       (await (await fetch(`${url}?q=other%20chat`)).json()).map((item: { id: string }) => item.id),
     ).toEqual(['second']);
     expect((await (await fetch(url)).json()).map((item: { id: string }) => item.id)).toContain(

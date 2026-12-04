@@ -32,6 +32,8 @@ it('keeps result indexes stable across repeated renders without mutating shared 
     choose: () => {},
     setActive: () => {},
     setQuery: () => {},
+    scope: 'all',
+    setScope: () => {},
   };
 
   const first = renderToStaticMarkup(<ChatSearchResults state={state} />);
@@ -41,4 +43,18 @@ it('keeps result indexes stable across repeated renders without mutating shared 
   expect(first).toContain('data-search-index="0"');
   expect(first).toContain('data-search-index="1"');
   expect(state).not.toHaveProperty('index');
+});
+
+it('explains an empty pinned scope instead of the search hint, and says when a scoped search has no matches', () => {
+  const empty = (scope: ChatSearchResultsProps['state']['scope'], query: string) => renderToStaticMarkup(
+    <ChatSearchResults state={{
+      current: [], others: [], all: [], query, active: 0, loading: false, error: '',
+      dialogRef: createRef<HTMLElement>(), inputRef: createRef<HTMLInputElement>(), resultsRef: createRef<HTMLDivElement>(),
+      onClose: () => {}, choose: () => {}, setActive: () => {}, setQuery: () => {}, scope, setScope: () => {},
+    }} />,
+  );
+
+  expect(empty('pinned-messages', '')).not.toBe(empty('all', ''));
+  expect(empty('pinned-chats', '')).not.toBe(empty('pinned-messages', ''));
+  expect(empty('pinned-messages', 'auth')).not.toBe(empty('pinned-messages', ''));
 });

@@ -46,6 +46,18 @@ To keep the pin and canvas buttons from covering the chat, select **Hide chat ac
 - A pin that fails to save is undone and a note under the pin button says why.
 :::
 
+## Search your chats
+
+Select **Search** in the header (**⌘K / Ctrl+K**) to search titles, questions, and answers across every chat in the project, archived ones included. Pick where to look under the search box:
+
+| Choice | Searches |
+| --- | --- |
+| **All chats** | Every chat. Type to see results. |
+| **Pinned chats** | Only chats pinned in the sidebar. Lists them all before you type. |
+| **Pinned messages** | Only messages pinned inside chats. Lists every pin before you type, so you can browse them across chats. |
+
+Select a result to open its chat at that message. The choice resets to **All chats** when the search closes.
+
 ## Branch a chat
 
 Branching copies a conversation into a new chat so you can try another direction.

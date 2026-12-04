@@ -12,7 +12,7 @@ import type { ModelSettingsStore } from '../model-selection/settings.js';
 import { CHAT_PAGE_HTML } from '../page.js';
 import { ResourceSettings } from '../resources.js';
 import { routeSessions } from '../sessions/routes.js';
-import { WebSessionStore } from '../sessions/store.js';
+import { WebSessionStore, readSearchScope } from '../sessions/store.js';
 import { serveStatic } from '../static.js';
 import { routeResources } from './resources.js';
 import { routeUsage } from '../usage/routes.js';
@@ -105,11 +105,7 @@ async function routeApi(
     return;
   }
 
-  if (path === CHAT_SEARCH_PATH) {
-    if (req.method !== 'GET') return sendText(res, 405, 'method not allowed');
-
-    return sendJson(res, 200, await sessions.search(url.searchParams.get('q') ?? ''));
-  }
+  if (path === CHAT_SEARCH_PATH) return routeChatSearch(req, res, sessions, url);
 
   if (opts.learning && (path === LEARNING_PATH || path.startsWith(LEARNING_PATH + '/'))) {
     await routeLearning(req, res, opts.learning, sessions, url);
@@ -184,4 +180,14 @@ async function protectedSessionRoute(req: IncomingMessage, res: ServerResponse, 
   }
 
   await routeSessions(req, res, sessions, path, opts.learning, opts.canvas);
+}
+
+/** Searches saved chats, optionally only pinned chats or pinned messages (`scope`). */
+async function routeChatSearch(req: IncomingMessage, res: ServerResponse, sessions: WebSessionStore, url: URL): Promise<void> {
+  if (req.method !== 'GET') return sendText(res, 405, 'method not allowed');
+
+  const scope = readSearchScope(url.searchParams.get('scope'));
+  if (!scope) return sendText(res, 400, 'scope must be all, pinned-chats, or pinned-messages');
+
+  return sendJson(res, 200, await sessions.search(url.searchParams.get('q') ?? '', scope));
 }

@@ -40,3 +40,34 @@ export function messageSearchHits(
 
   return hits;
 }
+
+const PREVIEW_LENGTH = 150;
+
+/**
+ * Hits for the pinned messages only. With a query, the pinned messages that match it;
+ * without one, every pinned message with the start of its text as the snippet.
+ */
+export function pinnedMessageHits(
+  messages: readonly UIMessage[],
+  pinnedIds: readonly string[],
+  query: string,
+): MessageSearchHit[] {
+  const pinned = new Set(pinnedIds);
+  if (pinned.size === 0) return [];
+
+  if (query.trim()) return messageSearchHits(messages, query).filter((hit) => pinned.has(hit.messageId));
+
+  return messages.flatMap((message) => {
+    if (!message.id || !pinned.has(message.id)) return [];
+    if (message.role !== 'user' && message.role !== 'assistant') return [];
+
+    const text = message.parts
+      .flatMap((part) => (part.type === 'text' ? [part.text] : []))
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const snippet = text.length > PREVIEW_LENGTH ? `${text.slice(0, PREVIEW_LENGTH)}…` : text;
+
+    return [{ messageId: message.id, role: message.role, snippet }];
+  });
+}

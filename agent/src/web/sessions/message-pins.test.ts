@@ -118,3 +118,44 @@ describe('GET and PATCH /api/sessions/:id/pins', () => {
     expect((await fetch(`${base}/api/sessions/fresh/pins`, { method: 'DELETE' })).status).toBe(405);
   });
 });
+
+describe('pinned search scopes', () => {
+  async function seeded(): Promise<WebSessionStore> {
+    const store = await tempStore();
+
+    await store.upsert({ id: 'pinned-chat', messages: [message('p1', 'user', 'auth tokens in the pinned chat')] });
+    await store.setFlags('pinned-chat', { pinned: true });
+
+    await store.upsert({
+      id: 'plain-chat',
+      messages: [message('q1', 'user', 'auth question'), message('r1', 'assistant', 'auth answer, kept for later')],
+    });
+    await store.setMessagePin('plain-chat', 'r1', true);
+
+    return store;
+  }
+
+  it('limits matches to pinned chats, and lists every pinned chat without a query', async () => {
+    const store = await seeded();
+
+    expect(new Set((await store.search('auth', 'pinned-chats')).map((hit) => hit.id))).toEqual(new Set(['pinned-chat']));
+    expect(await store.search('', 'pinned-chats')).toMatchObject([{ id: 'pinned-chat', role: 'title' }]);
+  });
+
+  it('limits matches to pinned messages, and lists every pinned message without a query', async () => {
+    const store = await seeded();
+
+    expect(await store.search('auth', 'pinned-messages')).toMatchObject([{ id: 'plain-chat', messageId: 'r1', role: 'assistant' }]);
+    expect(await store.search('question', 'pinned-messages')).toEqual([]);
+    expect(await store.search('', 'pinned-messages')).toMatchObject([
+      { id: 'plain-chat', messageId: 'r1', snippet: 'auth answer, kept for later' },
+    ]);
+  });
+
+  it('searches everything with the default scope and nothing for an empty query', async () => {
+    const store = await seeded();
+
+    expect((await store.search('auth')).length).toBe(3);
+    expect(await store.search('')).toEqual([]);
+  });
+});

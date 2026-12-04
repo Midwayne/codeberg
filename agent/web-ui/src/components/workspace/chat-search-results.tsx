@@ -1,6 +1,7 @@
 import { MessageSquare } from 'lucide-react';
 
 import { cn } from '../../lib/utils';
+import { emptyScopeMessage } from './chat-search-scope';
 import type { ChatSearchView, ChatSearchResultButtonProps } from './chat-search';
 
 export type ChatSearchResultsProps = { state: Parameters<typeof ChatSearchView>[0] };
@@ -16,9 +17,8 @@ export function ChatSearchResults({ state }: ChatSearchResultsProps) {
       aria-label="Search results"
       className="min-h-24 overflow-y-auto p-2"
     >
-      <ChatSearchEmptyQuery state={state} />
-      {state.query.trim() && state.all.length === 0 && !state.loading && !state.error && (
-        <p className="px-3 py-6 text-center text-xs text-muted-foreground">No matches found.</p>
+      {state.all.length === 0 && !state.loading && !state.error && (
+        <p className="px-3 py-6 text-center text-xs text-muted-foreground">{emptyScopeMessage(state.scope, state.query)}</p>
       )}
       {state.error && (
         <p role="alert" className="px-3 py-3 text-xs text-destructive">
@@ -83,17 +83,5 @@ function ChatSearchResultButton({ hit, position, state }: ChatSearchResultButton
         </span>
       </span>
     </button>
-  );
-}
-
-type ChatSearchEmptyQueryProps = Pick<Parameters<typeof ChatSearchResults>[0], 'state'>;
-
-function ChatSearchEmptyQuery({ state }: ChatSearchEmptyQueryProps) {
-  return (
-    !state.query.trim() && (
-      <p className="px-3 py-6 text-center text-xs text-muted-foreground">
-        Search answers in this chat and all other chats, including archived.
-      </p>
-    )
   );
 }

@@ -1,6 +1,7 @@
 import { remove, removeOlder } from './deletion.js';
 import type { WebSessionMeta } from './meta.js';
 import { setMessagePin } from './message-pins.js';
+import type { ChatSearchScope } from './scoped-search.js';
 import { list, load, meta, search } from './reading.js';
 import type { WebSessionRecord, WebSessionSearchResult, WebSessionSummary } from './records.js';
 import { WebSessionStoreState } from './state.js';
@@ -76,9 +77,9 @@ export class WebSessionStore {
     return list(this.state, query);
   }
 
-  /** Message-level results across active and archived sessions, newest chats first. */
-  search(query: string): Promise<WebSessionSearchResult[]> {
-    return search(this.state, query);
+  /** Message-level results across active and archived sessions, newest chats first, within `scope`. */
+  search(query: string, scope?: ChatSearchScope): Promise<WebSessionSearchResult[]> {
+    return search(this.state, query, scope);
   }
 
   remove(id: string): Promise<void> {
@@ -95,3 +96,4 @@ export type { WebSessionMeta } from './meta.js';
 export type { WebSessionRecord, WebSessionSearchResult, WebSessionSummary } from './records.js';
 
 export { isValidSessionId, normalizeSessionTitle } from './records.js';
+export { readSearchScope, type ChatSearchScope } from './scoped-search.js';

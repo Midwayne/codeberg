@@ -2,11 +2,11 @@ import { useProjectApi } from '../../lib/project-api';
 import type { UIMessage } from 'ai';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { rankChatResults, searchChats, type ChatSearchResult } from '../../lib/chat-search';
+import { rankChatResults, searchChats, type ChatSearchResult, type ChatSearchScope } from '../../lib/chat-search';
 import { errorMessage } from '@agent/core/errors.js';
 
-/** Server hits, tagged with the query that produced them. */
-type RemoteHits = { query: string; hits: ChatSearchResult[] };
+/** Server hits, tagged with the query and scope that produced them. */
+type RemoteHits = { query: string; scope: ChatSearchScope; hits: ChatSearchResult[] };
 
 export type ChatSearchOptions = {
   open: boolean;
@@ -28,13 +28,14 @@ export function useChatSearch({
   currentFlags,
 }: ChatSearchOptions) {
   const { fetch: api } = useProjectApi();
-  const { query, setRemote, remote, resultsRef, active, dialogRef, setActive, inputRef, setQuery } = useSearchFocus({
-    open,
-  });
+  // Server hits stay inside the hook; the view gets the ranked results.
+  const { setRemote, remote, ...focus } = useSearchFocus({ open });
+  const { query, scope, resultsRef, active } = focus;
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  useRemoteSearch({ query, open, setLoading, setError, api, setRemote });
+  useRemoteSearch({ query, scope, open, setLoading, setError, api, setRemote });
+
   const { current, others } = useRankedChatResults({
     query,
     currentId,
@@ -42,44 +43,37 @@ export function useChatSearch({
     currentMessages,
     remote,
     currentFlags,
+    scope,
   });
 
   const all = [...current, ...others];
   useSearchResultScroll({ resultsRef, active, remote, query });
 
   if (!open) return null;
-  const choose = selectAndClose(onSelect, onClose);
 
-  return {
-    onClose,
-    dialogRef,
-    current,
-    setActive,
-    all,
-    inputRef,
-    active,
-    choose,
-    query,
-    setQuery,
-    resultsRef,
-    loading,
-    error,
-    others,
+  // A new scope starts the highlight at its first result.
+  const setScope = (next: ChatSearchScope) => {
+    focus.setScope(next);
+    focus.setActive(0);
   };
+
+  return { ...focus, onClose, current, all, choose: selectAndClose(onSelect, onClose), loading, error, others, setScope };
 }
 
 type RemoteSearchOptions = Pick<Parameters<typeof useChatSearch>[0], 'open'> & {
   query: string;
+  scope: ChatSearchScope;
   setLoading: React.Dispatch<React.SetStateAction<boolean>>;
   setError: React.Dispatch<React.SetStateAction<string>>;
   api: typeof fetch;
   setRemote: React.Dispatch<React.SetStateAction<RemoteHits>>;
 };
 
-function useRemoteSearch({ query, open, setLoading, setError, api, setRemote }: RemoteSearchOptions) {
+function useRemoteSearch({ query, scope, open, setLoading, setError, api, setRemote }: RemoteSearchOptions) {
   useEffect(() => {
     const term = query.trim();
-    if (!open || !term) {
+    // A pinned scope lists everything pinned before anything is typed.
+    if (!open || (!term && scope === 'all')) {
       setLoading(false);
       return;
     }
@@ -87,9 +81,9 @@ function useRemoteSearch({ query, open, setLoading, setError, api, setRemote }: 
     setLoading(true);
     setError('');
     const timer = window.setTimeout(() => {
-      void searchChats(term, controller.signal, api)
+      void searchChats(term, controller.signal, api, scope)
         .then((hits) => {
-          setRemote({ query: term, hits });
+          setRemote({ query: term, scope, hits });
           setLoading(false);
         })
         .catch((reason: unknown) => {
@@ -102,7 +96,7 @@ function useRemoteSearch({ query, open, setLoading, setError, api, setRemote }: 
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [open, query, api]);
+  }, [open, query, scope, api]);
 }
 
 type SearchFocusOptions = Pick<Parameters<typeof useChatSearch>[0], 'open'>;
@@ -110,7 +104,9 @@ type SearchFocusOptions = Pick<Parameters<typeof useChatSearch>[0], 'open'>;
 function useSearchFocus({ open }: SearchFocusOptions) {
   const [query, setQuery] = useState('');
 
-  const [remote, setRemote] = useState<RemoteHits>({ query: '', hits: [] });
+  const [scope, setScope] = useState<ChatSearchScope>('all');
+
+  const [remote, setRemote] = useState<RemoteHits>({ query: '', scope: 'all', hits: [] });
 
   const [active, setActive] = useState(0);
 
@@ -124,18 +120,19 @@ function useSearchFocus({ open }: SearchFocusOptions) {
     if (open) inputRef.current?.focus();
     else {
       setQuery('');
-      setRemote({ query: '', hits: [] });
+      setScope('all');
+      setRemote({ query: '', scope: 'all', hits: [] });
       setActive(0);
     }
   }, [open]);
 
-  return { query, setRemote, remote, resultsRef, active, dialogRef, setActive, inputRef, setQuery };
+  return { query, setRemote, remote, resultsRef, active, dialogRef, setActive, inputRef, setQuery, scope, setScope };
 }
 
 type RankedChatResultsOptions = Pick<
   Parameters<typeof useChatSearch>[0],
   'currentId' | 'currentTitle' | 'currentMessages' | 'currentFlags'
-> & { query: string; remote: RemoteHits };
+> & { query: string; remote: RemoteHits; scope: ChatSearchScope };
 
 function useRankedChatResults({
   query,
@@ -144,6 +141,7 @@ function useRankedChatResults({
   currentMessages,
   remote,
   currentFlags,
+  scope,
 }: RankedChatResultsOptions) {
   const { current, others } = useMemo(
     () =>
@@ -152,10 +150,11 @@ function useRankedChatResults({
         currentId,
         currentTitle,
         currentMessages,
-        remote.query === query.trim() ? remote.hits : [],
+        remote.query === query.trim() && remote.scope === scope ? remote.hits : [],
         currentFlags,
+        scope,
       ),
-    [query, currentId, currentTitle, currentMessages, remote, currentFlags],
+    [query, currentId, currentTitle, currentMessages, remote, currentFlags, scope],
   );
 
   return { current, others };

@@ -8,6 +8,7 @@ are in the git history.
 
 ### Added
 
+- Search only pinned chats or pinned messages, or browse every pin across chats, from the search window.
 - Pin any message in a chat and jump back to it from the pin button at the top of the chat; hide the chat's top buttons when they get in the way.
 - Download approved training data as JSONL from **Training**.
 - See automatic evaluation results, with scores and who judged them, in **Training**.

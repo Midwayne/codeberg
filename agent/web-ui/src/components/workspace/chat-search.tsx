@@ -1,4 +1,5 @@
 import { ChatSearchResults } from './chat-search-results';
+import { ChatSearchScopeToggle } from './chat-search-scope';
 import { useChatSearch, type ChatSearchOptions } from './use-chat-search';
 
 import { Search, X } from 'lucide-react';
@@ -113,6 +114,7 @@ function ChatSearchDialog({ state }: ChatSearchDialogProps) {
       }}
     >
       <ChatSearchInput state={state} />
+      <ChatSearchScopeToggle scope={state.scope} onChange={state.setScope} />
       <ChatSearchResults state={state} />
       <ChatSearchHelp />
     </section>

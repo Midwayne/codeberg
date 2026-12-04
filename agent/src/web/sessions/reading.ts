@@ -3,6 +3,7 @@ import { messageSearchHits } from '../../core/session-search.js';
 import { restore } from './blobs.js';
 import { chatPath, readMeta, summaryOf, type WebSessionMeta } from './meta.js';
 import type { WebSessionRecord, WebSessionSearchResult, WebSessionSummary } from './records.js';
+import { pinnedChatTitles, searchPinnedMessages, type ChatSearchScope } from './scoped-search.js';
 import type { WebSessionStoreState } from './state.js';
 
 const MAX_SEARCH_RESULTS = 100;
@@ -41,12 +42,18 @@ export async function list(state: WebSessionStoreState, query = ''): Promise<Web
 export async function search(
   state: WebSessionStoreState,
   query: string,
+  scope: ChatSearchScope = 'all',
 ): Promise<WebSessionSearchResult[]> {
   const needle = query.trim().toLocaleLowerCase();
-  if (!needle) return [];
+  if (scope === 'pinned-messages') {
+    return searchPinnedMessages(await allMetas(state), query, (id) => load(state, id), MAX_SEARCH_RESULTS);
+  }
+
+  const metas = scope === 'pinned-chats' ? (await allMetas(state)).filter((found) => found.pinned) : await allMetas(state);
+  if (!needle) return scope === 'pinned-chats' ? pinnedChatTitles(metas) : [];
 
   const results: WebSessionSearchResult[] = [];
-  await eachMatch(state, await allMetas(state), needle, (found, record) => {
+  await eachMatch(state, metas, needle, (found, record) => {
     const summary = summaryOf(found);
     if (found.title.toLocaleLowerCase().includes(needle)) {
       results.push({ ...summary, role: 'title', snippet: found.title });
