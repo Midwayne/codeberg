@@ -11,7 +11,7 @@
   --settings-surface: var(--popover);
   --settings-ease: cubic-bezier(0.22, 1, 0.36, 1);
 
-  letter-spacing: -0.01em;
+  letter-spacing: var(--tracking-body);
 }
 
 /* Layout */
@@ -53,7 +53,7 @@
   min-height: 2.75rem;
   margin-inline-start: -0.375rem;
   padding-inline: 0.375rem;
-  border-radius: 0.375rem;
+  border-radius: var(--radius-sm);
   font-size: 0.875rem;
   color: var(--settings-muted);
   transition: color 0.15s ease;
@@ -127,7 +127,7 @@
     min-height: 0;
     margin-inline-start: -0.375rem;
     padding: 0.3125rem 0.375rem;
-    border-radius: 0.375rem;
+    border-radius: var(--radius-sm);
     line-height: 1.2;
     text-align: start;
   }
@@ -156,7 +156,7 @@
   font-size: 1.5rem;
   font-weight: 400;
   line-height: 1.15;
-  letter-spacing: -0.02em;
+  letter-spacing: var(--tracking-heading);
   color: var(--settings-ink);
   outline: none;
 }
@@ -199,7 +199,7 @@
 
 .settings-panel h3 {
   font-size: 0.9375rem;
-  letter-spacing: -0.015em;
+  letter-spacing: var(--tracking-heading);
   color: var(--settings-ink);
 }
 
@@ -208,7 +208,7 @@
 .settings-page [data-setting-row] {
   padding: 0.125rem 1rem;
   border: 1px solid var(--settings-rule);
-  border-radius: 0.5rem;
+  border-radius: var(--radius-md);
   background-color: var(--settings-surface);
 }
 
@@ -229,7 +229,7 @@
    stays flat so cards never nest. */
 
 .settings-panel :is(div, section, ul, details).border:is(.rounded-xl, .rounded-2xl) {
-  border-radius: 0.5rem;
+  border-radius: var(--radius-md);
   background-color: var(--settings-surface);
 }
 

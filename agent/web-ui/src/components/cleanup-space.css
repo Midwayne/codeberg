@@ -8,7 +8,7 @@
 .cleanup-space-value {
   font-size: 1.5rem;
   line-height: 1.2;
-  letter-spacing: -0.02em;
+  letter-spacing: var(--tracking-heading);
   font-variant-numeric: tabular-nums;
 }
 

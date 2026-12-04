@@ -111,6 +111,8 @@ Open **Models**, choose models and efforts, and save. New turns and background j
 | Summaries | Starts as **Same as chat model**. A smaller one lowers the cost of [long chats](#how-chat-context-stays-bounded). |
 | Evaluation judge | On/off, model, effort. Starts as the chat model. Pick one at least as capable so it does not [grade itself](/docs/evaluations#choose-the-judge). |
 
+Menus group models under their provider. A model shows its provider beside its name only when two providers use the same name.
+
 Without a catalog, every role can choose only `CODEBERG_MODEL`.
 
 ## Use a decisions API

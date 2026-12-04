@@ -41,6 +41,7 @@ are in the git history.
 - Settings text is shorter; details and finer switches open on request.
 - The docs share the quieter Settings look, and reference tables show in full instead of scrolling.
 - Every screen, including chat, uses the same quieter type; themes keep their colors, fonts, and corners.
+- Letter spacing follows each theme's typeface, so monospaced and slab themes keep their natural spacing.
 - Model menus group models under their provider and show cleaner names.
 - Learning that failed during a model or network outage is retried later instead of being dropped.
 - `codeberg build` no longer installs web search; it installs the first time you turn web search on in **Settings → Tools**.
