@@ -59,9 +59,11 @@ function messageText(message: UIMessage): string {
 export function titleFromReply(reply: string): string | undefined {
   const firstLine = reply.trim().split('\n')[0] ?? '';
 
+  // Markdown first, then a `Title:` label, then whatever markup wrapped the label.
   const clean = firstLine
-    .replace(/^\s*title\s*:\s*/i, '')
-    .replace(/^[\s"'`*#]+|[\s"'`*.!?:;,]+$/g, '');
+    .replace(/^[\s"'`*#_]+/, '')
+    .replace(/^title\s*:\s*/i, '')
+    .replace(/^[\s"'`*#_]+|[\s"'`*_.!?:;,]+$/g, '');
 
   return clean ? titleFromText(clean, '') : undefined;
 }

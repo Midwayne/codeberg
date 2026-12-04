@@ -1,6 +1,7 @@
 import type { LanguageModel } from 'ai';
 
 import { fromAiSdk } from '../../core/generator.js';
+import { IncompleteSummaryError } from '../../core/context-errors.js';
 import { CHAT_TITLE_SYSTEM } from '../../core/prompts/chat-title.js';
 import { titleFromReply, titleTranscript } from '../../core/title.js';
 import type { ReasoningEffort } from '../../core/types.js';
@@ -35,17 +36,31 @@ export function createChatTitler(
     const model = resolveModel(chosen.model);
     const tracked = transformModel ? transformModel(model, chosen.key, chosen.model) : model;
 
-    const reply = await fromAiSdk(tracked, themeEffort(efforts), chosen.model).generate({
+    // The effort chosen for Summaries applies; the chat model runs at its lowest.
+    const effort = selection.summary ? selection.summary.effort : themeEffort(efforts);
+    const generator = fromAiSdk(tracked, effort, chosen.model);
+    const ask = (maxOutputTokens: number) => generator.generate({
       system: CHAT_TITLE_SYSTEM,
       prompt: titleTranscript(messages).slice(0, TITLE_TRANSCRIPT_CHARS),
-      maxOutputTokens: titleOutputTokens(efforts),
+      maxOutputTokens,
       requireComplete: true,
       completeWithinMs: TITLE_TIMEOUT_MS,
       abortSignal: signal,
     });
 
-    return titleFromReply(reply);
+    return titleFromReply(await withRoomToThink(ask, titleOutputTokens(efforts)));
   };
+}
+
+/* A model that reasons without listing effort levels can spend a small budget thinking; retry once with room. */
+async function withRoomToThink(ask: (tokens: number) => Promise<string>, budget: number): Promise<string> {
+  try {
+    return await ask(budget);
+  } catch (error) {
+    if (!(error instanceof IncompleteSummaryError) || budget >= REASONING_TITLE_OUTPUT_TOKENS) throw error;
+
+    return ask(REASONING_TITLE_OUTPUT_TOKENS);
+  }
 }
 
 function titleOutputTokens(efforts: readonly ReasoningEffort[] | undefined): number {

@@ -5,6 +5,7 @@ import type { ChatSearchScope } from './scoped-search.js';
 import { list, load, meta, search } from './reading.js';
 import type { WebSessionRecord, WebSessionSearchResult, WebSessionSummary } from './records.js';
 import { WebSessionStoreState } from './state.js';
+import { retitle } from './retitle.js';
 import { markRead, rename, save, setFlags, setModel, upsert } from './writing.js';
 import type { ModelSelection } from '../../core/model-types.js';
 
@@ -65,6 +66,11 @@ export class WebSessionStore {
   /** A renamed title survives later message saves. */
   rename(id: string, title: string): Promise<WebSessionRecord | null> {
     return rename(this.state, id, title);
+  }
+
+  /** A model-written title; unlike `rename`, a later rename still replaces it. */
+  retitle(id: string, title: string): Promise<WebSessionRecord | null> {
+    return retitle(this.state, id, title);
   }
 
   load(id: string): Promise<WebSessionRecord | null> {

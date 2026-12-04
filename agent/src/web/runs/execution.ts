@@ -7,7 +7,7 @@ import { settleInterruptedEvents } from './terminal.js';
 import { saveRunSession } from './persistence.js';
 import { notify, publish } from './stream.js';
 import type { ChatGenerator, SearchRun } from './types.js';
-import { startRunTitle, type ChatTitler } from './titling.js';
+import { applyLateTitle, settleTitle, startRunTitle, type ChatTitler } from './titling.js';
 
 export interface RunServices {
   learning?: LearningService;
@@ -51,7 +51,9 @@ export async function executeRun(run: SearchRun, generate: ChatGenerator, sessio
         run.record.finishedAt = Date.now();
         await run.journal.save(run.record);
         await run.journal.close();
-        await saveRunSession(sessions, run, services.learning, await title);
+        const settled = await settleTitle(title);
+        await saveRunSession(sessions, run, services.learning, settled.title);
+        applyLateTitle(sessions, run.record.chatId, settled);
       } finally {
         await generation?.close?.();
         notify(run);

@@ -14,7 +14,8 @@ export async function saveRunSession(sessions: WebSessionStore, run: SearchRun, 
 
   const record = await sessions.upsert({
     id: run.record.chatId,
-    title: title ?? existing?.title ?? titleFromMessages(messages),
+    // A chat created without a title is named by its first question until the model names it.
+    title: title ?? (existing.title === 'New chat' ? titleFromMessages(messages) : existing.title),
     messages,
     serverRunId: run.record.id,
     responded: true,

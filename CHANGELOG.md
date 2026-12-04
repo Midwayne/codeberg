@@ -8,7 +8,7 @@ are in the git history.
 
 ### Added
 
-- Chats name themselves with the Summaries model (or the chat model) after the first answer and update the title after the third question; short first questions stay as the title, and a chat you rename keeps your title.
+- Chats are named automatically after the first answer and renamed after the third question.
 - **Settings → Usage** shows cached input separately from input, by activity, model, and request, and the CSV export adds cache read and write columns at the end.
 - Dictate a message with the microphone button in the composer instead of typing; it runs on your device when the browser can, downloading the speech model in the background.
 - **Settings → Learning** shows last week's learning spend and which features are on.

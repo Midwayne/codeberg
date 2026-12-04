@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { UIMessage, UIMessageChunk } from 'ai';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { titleFromText } from '../../core/title.js';
 import { WebSessionStore } from '../sessions/store.js';
 import { SearchRuns } from './manager.js';
 import type { ChatTitler } from './titling.js';
@@ -77,14 +78,14 @@ it('keeps a title the user chose', async () => {
   expect((await sessions.meta('chat'))?.title).toBe('My name');
 });
 
-it('keeps the current title when naming fails', async () => {
+it('keeps the first question as the title when naming fails', async () => {
   const sessions = new WebSessionStore(directory);
   const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
   runs = new SearchRuns(sessions, async () => ({ stream: reply() }), { titler: async () => { throw new Error('offline'); } });
 
   await turn(sessions, [user('u1', LONG)]);
 
-  expect((await sessions.meta('chat'))?.title).toBe('New chat');
+  expect((await sessions.meta('chat'))?.title).toBe(titleFromText(LONG));
   expect((await sessions.load('chat'))?.messages).toHaveLength(2);
   error.mockRestore();
 });
@@ -97,4 +98,52 @@ it('keeps a short first question as the title without asking a model', async () 
   await turn(sessions, [user('u1', 'why does login fail?')]);
 
   expect(titler).not.toHaveBeenCalled();
+  expect((await sessions.meta('chat'))?.title).toBe('why does login fail?');
+});
+
+it('saves the reply without waiting for a slow title, then applies the title', async () => {
+  const sessions = new WebSessionStore(directory);
+  let finish: (title: string) => void = () => undefined;
+  const titler = vi.fn<ChatTitler>(() => new Promise((resolve) => { finish = resolve; }));
+  runs = new SearchRuns(sessions, async () => ({ stream: reply() }), { titler });
+
+  await turn(sessions, [user('u1', LONG)]);
+  expect((await sessions.meta('chat'))?.title).toBe(LONG);
+
+  finish('Login redirect failure');
+  await vi.waitFor(async () => expect((await sessions.meta('chat'))?.title).toBe('Login redirect failure'));
+});
+
+it('still names the chat when its first reply fails', async () => {
+  const sessions = new WebSessionStore(directory);
+  let signal: AbortSignal | undefined;
+  const titler = vi.fn<ChatTitler>(async (_messages, _selection, titleSignal) => {
+    signal = titleSignal;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    return 'Login redirect failure';
+  });
+  runs = new SearchRuns(sessions, async () => { throw new Error('provider down'); }, { titler });
+
+  const run = await runs.admit({ chatId: 'chat', requestId: 'r', messages: [user('u1', LONG)], selection });
+  await run.done;
+
+  expect(signal?.aborted).toBe(false);
+  expect((await sessions.meta('chat'))?.title).toBe('Login redirect failure');
+});
+
+it('leaves branches and attachment-only questions to their own titles', async () => {
+  const sessions = new WebSessionStore(directory);
+  const titler = vi.fn<ChatTitler>(async () => 'Model name');
+  runs = new SearchRuns(sessions, async () => ({ stream: reply() }), { titler });
+
+  await sessions.upsert({ id: 'chat', title: 'Source (branch)', parentId: 'source', messages: [] });
+  await turn(sessions, [user('u1', LONG)]);
+
+  const screenshot: UIMessage = { id: 'f', role: 'user',
+    parts: [{ type: 'file', mediaType: 'image/png', url: 'data:image/png;base64,AA==' }] };
+  await runs.admit({ chatId: 'other', requestId: 'r', messages: [screenshot], selection }).then((run) => run.done);
+
+  expect(titler).not.toHaveBeenCalled();
+  expect((await sessions.meta('chat'))?.title).toBe('Source (branch)');
 });

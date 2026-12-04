@@ -26,6 +26,10 @@ describe('titleFromReply', () => {
     expect(titleFromReply('Title: "Fix login redirect loop."\nextra')).toBe('Fix login redirect loop');
   });
 
+  it('strips a markdown-bold label', () => {
+    expect(titleFromReply('**Title:** Fix login redirect')).toBe('Fix login redirect');
+  });
+
   it('returns undefined when the reply has no title', () => {
     expect(titleFromReply('  "" \n')).toBeUndefined();
   });
