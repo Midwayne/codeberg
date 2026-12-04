@@ -1,10 +1,9 @@
 import { closeBrowserSessions } from '../../core/browser/sessions.js';
 import { hash } from '../../core/message-fingerprint.js';
 import { join } from 'node:path';
-import type { LearningService } from '../../core/learning/service.js';
 import type { WebSessionStore } from '../sessions/store.js';
 import { isValidSessionId } from '../sessions/records.js';
-import { executeRun } from './execution.js';
+import { executeRun, type RunServices } from './execution.js';
 import { RunJournal } from './journal.js';
 import { recoverInterruptedRun } from './recovery.js';
 import { saveRunSession } from './persistence.js';
@@ -29,7 +28,7 @@ export class SearchRuns {
   private closed = false;
 
   constructor(readonly sessions: WebSessionStore, private readonly generate: ChatGenerator,
-    private readonly options: { learning?: LearningService } = {}) {
+    private readonly options: RunServices = {}) {
     this.schedules = new RunScheduler(this);
     this.background = new BackgroundJobs(sessions.dir);
   }
@@ -133,7 +132,7 @@ export class SearchRuns {
       throw error;
     }
     run.done = withRunScope(this, run,
-      () => executeRun(run, this.generate, this.sessions, this.options.learning)).catch((error) => {
+      () => executeRun(run, this.generate, this.sessions, this.options)).catch((error) => {
       run.record.status = 'failed';
       run.record.error = String(error);
       console.error('search run persistence failed:', error);

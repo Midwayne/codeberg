@@ -4,16 +4,17 @@ import type { LearningService } from '../../core/learning/service.js';
 import type { WebSessionStore } from '../sessions/store.js';
 import type { SearchRun } from './types.js';
 
-export async function saveRunSession(sessions: WebSessionStore, run: SearchRun, learning?: LearningService) {
+/** A `title` named by the model replaces the saved one; a renamed chat keeps its own. */
+export async function saveRunSession(sessions: WebSessionStore, run: SearchRun, learning?: LearningService, title?: string) {
   const messages = await runMessages(run);
   const existing = await sessions.load(run.record.chatId);
   // An older recovered run cannot overwrite a newer turn or resurrect a deleted chat.
   if (!existing || existing.serverRunId !== run.record.id) return;
-  if (sameMessages(existing.messages, messages)) return;
+  if (sameMessages(existing.messages, messages) && (!title || title === existing.title)) return;
 
   const record = await sessions.upsert({
     id: run.record.chatId,
-    title: existing?.title ?? titleFromMessages(messages),
+    title: title ?? existing?.title ?? titleFromMessages(messages),
     messages,
     serverRunId: run.record.id,
     responded: true,

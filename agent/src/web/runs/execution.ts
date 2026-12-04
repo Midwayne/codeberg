@@ -7,8 +7,15 @@ import { settleInterruptedEvents } from './terminal.js';
 import { saveRunSession } from './persistence.js';
 import { notify, publish } from './stream.js';
 import type { ChatGenerator, SearchRun } from './types.js';
+import { startRunTitle, type ChatTitler } from './titling.js';
 
-export async function executeRun(run: SearchRun, generate: ChatGenerator, sessions: WebSessionStore, learning?: LearningService) {
+export interface RunServices {
+  learning?: LearningService;
+  /** Names the chat on its first and third turns; absent keeps the first prompt as title. */
+  titler?: ChatTitler;
+}
+
+export async function executeRun(run: SearchRun, generate: ChatGenerator, sessions: WebSessionStore, services: RunServices = {}) {
   const context: ToolJournalContext = { pending: new Set(), append: async (entry) => {
     try {
       await run.journal.append(entry);
@@ -20,8 +27,12 @@ export async function executeRun(run: SearchRun, generate: ChatGenerator, sessio
   } };
   await chatScope.run(join(sessions.dir, run.record.chatId), () => toolJournal.run(context, async () => {
     let generation: Awaited<ReturnType<ChatGenerator>> | undefined;
+    let title: Promise<string | undefined> = Promise.resolve(undefined);
     try {
-      generation = await generate({ messages: await run.journal.history(run.record), selection: run.record.selection,
+      const messages = await run.journal.history(run.record);
+      title = startRunTitle(run, messages, sessions, services.titler);
+
+      generation = await generate({ messages, selection: run.record.selection,
         signal: run.controller.signal, runId: run.record.id });
       await consumeRun(run, generation.stream);
       if (run.record.status === 'running') run.record.status = 'completed';
@@ -40,7 +51,7 @@ export async function executeRun(run: SearchRun, generate: ChatGenerator, sessio
         run.record.finishedAt = Date.now();
         await run.journal.save(run.record);
         await run.journal.close();
-        await saveRunSession(sessions, run, learning);
+        await saveRunSession(sessions, run, services.learning, await title);
       } finally {
         await generation?.close?.();
         notify(run);

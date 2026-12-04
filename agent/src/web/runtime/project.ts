@@ -1,4 +1,5 @@
 import { createThemeService } from '../themes/service.js';
+import { createChatTitler } from '../model-selection/chat-title.js';
 import { backgroundContext } from '../../core/background/context.js';
 import { canvasFromEnv } from '../../core/canvas/config.js';
 import { SearchRuns } from '../runs/manager.js';
@@ -81,7 +82,10 @@ export async function buildProjectHandler(project: Project, options: ProjectRunt
   const pool = new ReloadableAgentPool((webEnv) => createWebModelPool(daemonUrl, learning ?? false, { ...env, ...webEnv },
     (model, selection) => track(model, selection.key, selection.model, 'chat'), decisionUsageTracker(usage, project),
     browserUsageTracker(usage, modelSettings, project)));
-  const runs = new SearchRuns(sessions, projectGenerator(pool, extensions, learning, canvas, options.tools), { learning });
+  const runs = new SearchRuns(sessions, projectGenerator(pool, extensions, learning, canvas, options.tools), {
+    learning,
+    titler: createChatTitler(modelSettings, (spec) => providers.resolve(spec), (model, key, spec) => track(model, key, spec, 'chat')),
+  });
   const runtime = { projectId: project.id, learning, resources, pool, canvas, runs };
   owned.push(runtime);
   resources.start();
