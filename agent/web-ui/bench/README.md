@@ -60,3 +60,22 @@ inside the modal. Cancel, Escape, the close button, and the backdrop dismiss it
 and return focus to the link. The background input stays inactive while open.
 **Open link** opens only the fixture's local destination after confirmation.
 **Shared dialog** exercises the existing native dialog under the same containment.
+
+# Apple corner match
+
+From `agent/web-ui`, run `node bench/check-corners.mjs` with Playwright
+available (see `PLAYWRIGHT_MODULE` and `CHROMIUM_EXECUTABLE` above). It needs
+no server.
+
+The claim: the `--corner-shape` and supported `--corner-scale` values in
+`src/index.css` draw corners within 0.5% of the corner radius of Apple's
+continuous corner, the measured `UIBezierPath roundedRect` path. The check
+renders a 600px corner in Chromium, reads its anti-aliased edge per row and
+column, and reports the worst distance from Apple's curve. Set
+`CORNER_SWEEP=1` to also fit every `superellipse(1.20)`–`superellipse(1.50)`
+at its best scale.
+
+On Chromium, `superellipse(1.34)` at 1.21x measured 0.29% (0.04px at a 12px
+corner). The sweep's best was the same shape at 1.209x, 0.27%, which is within
+measurement noise; other shapes were worse, up to 0.48% at the ends of the
+range. The previous `squircle` at 1.5x measured 7.1% and fails the check.
