@@ -15,7 +15,7 @@
   justify-self: end;
   width: min(60%, 20rem);
   height: 2.75rem;
-  border-radius: 1.25rem;
+  border-radius: var(--radius-2xl);
   background: var(--muted);
 }
 

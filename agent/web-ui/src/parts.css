@@ -33,13 +33,13 @@
 }
 
 :root[data-part-radius~='composer'] .prompt-card {
-  border-radius: var(--composer-radius);
+  border-radius: calc(var(--composer-radius) * var(--corner-scale));
 }
 
 :root[data-part-radius~='bubble'] .user-bubble {
-  border-radius: var(--bubble-radius);
+  border-radius: calc(var(--bubble-radius) * var(--corner-scale));
 }
 
 :root[data-part-radius~='code'] [data-streamdown='code-block'] {
-  border-radius: var(--code-radius);
+  border-radius: calc(var(--code-radius) * var(--corner-scale));
 }

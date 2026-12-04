@@ -62,7 +62,7 @@ function ChatSearchInput({ state }: ChatSearchInputProps) {
         type="button"
         onClick={state.onClose}
         aria-label="Close search"
-        className="rounded p-1 text-muted-foreground hover:bg-accent"
+        className="rounded-xs p-1 text-muted-foreground hover:bg-accent"
       >
         <X className="size-4" />
       </button>

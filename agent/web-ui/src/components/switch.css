@@ -7,6 +7,7 @@
   width: 2.125rem;
   height: 1.25rem;
   border-radius: 9999px;
+  corner-shape: round;
   background-color: color-mix(in srgb, var(--foreground) 18%, transparent);
   cursor: pointer;
   transition: background-color 0.2s var(--ui-ease-feedback, ease);
@@ -20,6 +21,7 @@
   width: 1rem;
   height: 1rem;
   border-radius: 9999px;
+  corner-shape: round;
   background-color: #fff;
   box-shadow: 0 1px 2px rgb(0 0 0 / 22%);
   transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease;
@@ -55,6 +57,7 @@
   padding: 0.125rem 0.5rem;
   border: 1px solid var(--border);
   border-radius: 9999px;
+  corner-shape: round;
   font-size: 0.75rem;
   line-height: 1.25rem;
   color: color-mix(in srgb, var(--foreground) 62%, transparent);
@@ -66,5 +69,6 @@
   height: 0.375rem;
   flex-shrink: 0;
   border-radius: 9999px;
+  corner-shape: round;
   background-color: color-mix(in srgb, var(--foreground) 40%, transparent);
 }

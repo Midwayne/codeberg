@@ -42,6 +42,7 @@
   height: 0.4375rem;
   flex-shrink: 0;
   border-radius: 9999px;
+  corner-shape: round;
   background-color: color-mix(in srgb, var(--foreground) 30%, transparent);
 }
 
@@ -107,6 +108,7 @@
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 9999px;
+  corner-shape: round;
   background-color: color-mix(in srgb, var(--foreground) 45%, transparent);
 }
 

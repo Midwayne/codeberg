@@ -10,7 +10,7 @@
   gap: 0;
   padding: 0;
   overflow: hidden;
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   background-color: var(--card);
 }
 
