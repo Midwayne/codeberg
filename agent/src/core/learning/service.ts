@@ -70,7 +70,7 @@ export class LearningService {
 
   /**
    * Changes when settings, knowledge, remembered notes or a consolidation
-   * decision (also one made from the CLI) change, so chats rebuild their prompt.
+   * decision (also one made by another process sharing this data) change, so chats rebuild their prompt.
    */
   get settingsRevision() {
     return (

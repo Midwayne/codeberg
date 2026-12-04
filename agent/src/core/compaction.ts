@@ -8,8 +8,8 @@ export type HistoryCompactor = (messages: ModelMessage[], abortSignal?: AbortSig
 
 /**
  * Wrap a `ToolLoopAgent` so each call's transcript is compacted to the model's
- * history budget before it is sent — the policy `Agent.ask` applies on the CLI,
- * made available to callers that drive the loop directly (the web server). The
+ * history budget before it is sent — the policy `Agent.ask` applies for library
+ * callers, made available to callers that drive the loop directly (the web server). The
  * browser holds the full conversation and re-sends it every turn, so without
  * this a long chat on a small-window model silently overflows the context.
  *
