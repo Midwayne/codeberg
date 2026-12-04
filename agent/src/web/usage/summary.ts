@@ -27,7 +27,7 @@ function addUnpriced(total: UsageTotals, row: UsageRecord) {
 
 export function summarizeUsage(rows: UsageRecord[]): UsageSummary {
   const totals = empty();
-  const kinds = { chat: empty(), learning: empty(), decisions: empty() };
+  const kinds = { chat: empty(), learning: empty(), decisions: empty(), browser: empty() };
   const daily = new Map<string, UsageTotals>();
   const models = new Map<string, UsageTotals>();
 

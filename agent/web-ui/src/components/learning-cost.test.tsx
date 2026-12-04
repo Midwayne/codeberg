@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_LEARNING_SETTINGS } from '@agent/core/learning/preferences';
 import type { UsageTotals } from '@agent/core/usage';
 
-import { LearningCostView, paceDays } from './learning-cost';
+import { paceDays } from '../lib/activity-spend';
+import { LearningCostView } from './learning-cost';
 
 /** A week of learning usage, as the card receives it. */
 const totals = (overrides: Partial<UsageTotals>) => {

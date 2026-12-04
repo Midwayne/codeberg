@@ -1,6 +1,7 @@
 import type { ToolSettings } from '@agent/core/web/types.js';
 import type { useToolSettings } from '../lib/use-tool-settings';
 import { Toggle } from './learning-controls';
+import { BrowserUseSpend } from './browser-use-spend';
 
 export function BrowserUseSettings({ settings, busy, change }: {
   settings: ToolSettings;
@@ -18,6 +19,7 @@ export function BrowserUseSettings({ settings, busy, change }: {
           <p>Off cancels active browser tasks and closes retained browsers. Finished actions stay done.</p>
           <p>Requires uv and Chrome or Chromium. First use downloads Python and Browser Use. Uses your chat model unless a browser model is set. <a href="/docs/browser-use" className="underline underline-offset-4">Setup guide</a></p>
         </>} />
+      <BrowserUseSpend enabled={settings.browserUse} />
       <Toggle label="Browser vision" description="Let the browser agent use screenshots."
         checked={settings.browserVision} disabled={busy || !settings.allowed}
         onChange={(value) => void change({ browserVision: value })}

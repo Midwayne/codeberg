@@ -9,6 +9,8 @@ are in the git history.
 ### Added
 
 - **Settings → Learning** shows last week's learning spend and which features are on.
+- **Settings → Usage** shows spend by activity, estimated at GPT-6 Luna rates for models without prices.
+- Browser Use tasks are counted in **Settings → Usage**, and **Settings → Tools** shows last week's Browser Use spend.
 - **Settings → Free up resources** shows how much space your selection frees.
 - Search only pinned chats or pinned messages, or browse every pin across chats, from the search window.
 - Pin any message in a chat and jump back to it from the pin button at the top of the chat; hide the chat's top buttons when they get in the way.

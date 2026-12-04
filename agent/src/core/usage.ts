@@ -13,7 +13,7 @@ export interface UsageTokens {
   cacheWriteTokens: number | null;
 }
 
-export const USAGE_KINDS = ['chat', 'learning', 'decisions'] as const;
+export const USAGE_KINDS = ['chat', 'learning', 'decisions', 'browser'] as const;
 
 export type UsageKind = (typeof USAGE_KINDS)[number];
 export type UsageFilter = UsageKind | 'all';

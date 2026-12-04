@@ -6,6 +6,7 @@ const demoTokens = {
   chat: { inputTokens: 12000, outputTokens: 2400 },
   learning: { inputTokens: 6000, outputTokens: 800 },
   decisions: { inputTokens: 1500, outputTokens: 0 },
+  browser: { inputTokens: 9000, outputTokens: 1100 },
 };
 
 export function usageReport(url: URL): UsageReport {

@@ -35,10 +35,25 @@ async def command():
 
 
 def report(history, keep_open):
-    return {'status': 'completed' if history.is_successful() is True else 'incomplete',
-            'result': (history.final_result() or '')[:20000],
-            'urls': list(dict.fromkeys(url for url in history.urls() if url))[:50],
-            'keepOpen': keep_open}
+    result = {'status': 'completed' if history.is_successful() is True else 'incomplete',
+              'result': (history.final_result() or '')[:20000],
+              'urls': list(dict.fromkeys(url for url in history.urls() if url))[:50],
+              'keepOpen': keep_open}
+    usage = token_usage(getattr(history, 'usage', None))
+    if usage:
+        result['usage'] = usage
+
+    return result
+
+
+def token_usage(summary):
+    # Prompt tokens include cached ones; counts are kept even without prices.
+    if summary is None:
+        return None
+
+    return {'inputTokens': summary.total_prompt_tokens, 'outputTokens': summary.total_completion_tokens,
+            'cacheReadTokens': summary.total_prompt_cached_tokens,
+            'cacheWriteTokens': summary.total_prompt_cache_creation_tokens}
 
 
 def task_agent(config, browser):

@@ -1,0 +1,112 @@
+/* Spend across activities: one total, a share bar, and a row per activity. */
+
+.usage-spend {
+  --spend-chat: oklch(64% 0.16 255);
+  --spend-learning: oklch(72% 0.15 65);
+  --spend-decisions: oklch(66% 0.14 305);
+  --spend-browser: oklch(68% 0.14 160);
+
+  display: grid;
+  gap: 0.875rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.usage-spend [data-kind='chat'] {
+  --spend-color: var(--spend-chat);
+}
+
+.usage-spend [data-kind='learning'] {
+  --spend-color: var(--spend-learning);
+}
+
+.usage-spend [data-kind='decisions'] {
+  --spend-color: var(--spend-decisions);
+}
+
+.usage-spend [data-kind='browser'] {
+  --spend-color: var(--spend-browser);
+}
+
+.usage-spend-caption,
+.usage-spend-note {
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+
+.usage-spend-note {
+  font-size: 0.75rem;
+}
+
+.usage-spend-value {
+  margin-top: 0.75rem;
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: var(--tracking-heading);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Share bar */
+
+.usage-spend-bar {
+  display: flex;
+  gap: 2px;
+  height: 0.5rem;
+  overflow: hidden;
+  border-radius: 9999px;
+  background-color: color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+
+.usage-spend-bar > span {
+  min-width: 2px;
+  background-color: var(--spend-color);
+  transform-origin: left;
+}
+
+@keyframes usage-spend-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .usage-spend-bar > span {
+    animation: usage-spend-grow 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .usage-spend-bar > span:nth-child(2) { animation-delay: 0.08s; }
+  .usage-spend-bar > span:nth-child(3) { animation-delay: 0.16s; }
+  .usage-spend-bar > span:nth-child(4) { animation-delay: 0.24s; }
+}
+
+/* Rows */
+
+.usage-spend-rows {
+  display: grid;
+  gap: 0.25rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-spend-rows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.usage-spend-rows dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--muted-foreground);
+}
+
+.usage-spend-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 9999px;
+  background-color: var(--spend-color);
+}

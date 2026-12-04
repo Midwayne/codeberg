@@ -10,6 +10,7 @@ import type { Generator } from '../../core/types.js';
 import type { ResolvedModelSelection } from '../chat-routes.js';
 import type { ModelSettingsStore } from './settings.js';
 import type { DecisionUsageSink } from '../../core/decisions/types.js';
+import type { BrowserUsageSink } from '../../core/browser/protocol.js';
 import { budgetWindow, profileFor } from '../../providers/profiles.js';
 import { summaryConfig } from './summary.js';
 import { subagentConfig } from './subagents.js';
@@ -23,8 +24,9 @@ export function createWebModelPool(
   env?: NodeJS.ProcessEnv,
   transformModel?: (model: LanguageModel, selection: ResolvedModelSelection) => LanguageModel,
   onDecisionUsage?: DecisionUsageSink,
+  onBrowserUsage?: BrowserUsageSink,
 ): ModelAgentPool {
-  const deps: AgentDeps = { daemonUrl, learning, env, transformModel, onDecisionUsage };
+  const deps: AgentDeps = { daemonUrl, learning, env, transformModel, onDecisionUsage, onBrowserUsage };
   const agents = new Set<Closeable>();
   const owners = new Map<ToolLoopAgent, Closeable>();
 
@@ -66,6 +68,7 @@ interface AgentDeps {
   env?: NodeJS.ProcessEnv;
   transformModel?: (model: LanguageModel, selection: ResolvedModelSelection) => LanguageModel;
   onDecisionUsage?: DecisionUsageSink;
+  onBrowserUsage?: BrowserUsageSink;
 }
 
 /** One agent for a chat selection: its models, effort, window, summarizer, and subagents. */
@@ -83,6 +86,7 @@ export function selectionAgentConfig(selection: ResolvedModelSelection, deps: Ag
     modelSpec: selection.model,
     decisionModel: selection.decisionModel,
     onDecisionUsage: deps.onDecisionUsage,
+    onBrowserUsage: deps.onBrowserUsage,
     modelInputs: selection.inputs,
     reasoning: selection.effort === 'provider-default' ? undefined : selection.effort,
     contextWindow: selection.contextWindow,

@@ -6,9 +6,11 @@ import type { ToolSource } from '../tools/source.js';
 import { browserConfig, browserEnabled } from './config.js';
 import { runBrowserTask } from './runner.js';
 import type { ModelInput } from '../model-types.js';
+import type { BrowserUsageSink } from './protocol.js';
 
-export function browserToolSource(env: NodeJS.ProcessEnv, fallback = '', run = runBrowserTask, owner: string = randomUUID(), inputs?: readonly ModelInput[]): ToolSource {
-  const config = (validateModel = true) => ({ ...browserConfig(env, fallback, validateModel, inputs), owner });
+export function browserToolSource(env: NodeJS.ProcessEnv, fallback = '', run = runBrowserTask, owner: string = randomUUID(),
+  inputs?: readonly ModelInput[], onUsage?: BrowserUsageSink): ToolSource {
+  const config = (validateModel = true) => ({ ...browserConfig(env, fallback, validateModel, inputs), owner, onUsage });
 
   return {
     name: 'browser-use',

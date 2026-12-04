@@ -25,6 +25,7 @@ import type { OwnedRuntime, ProjectRuntimeOptions } from './types.js';
 import { sharedUsageStore } from '../usage/shared.js';
 import { projectUsageTracker } from '../usage/project.js';
 import { decisionUsageTracker } from '../usage/decisions.js';
+import { browserUsageTracker } from '../usage/browser.js';
 import type { ToolSettingsStore } from '../tools/settings.js';
 import { projectEvaluationRuntime } from './evaluations.js';
 import { projectCodebaseStudy } from './codebase-study.js';
@@ -78,7 +79,8 @@ export async function buildProjectHandler(project: Project, options: ProjectRunt
   });
 
   const pool = new ReloadableAgentPool((webEnv) => createWebModelPool(daemonUrl, learning ?? false, { ...env, ...webEnv },
-    (model, selection) => track(model, selection.key, selection.model, 'chat'), decisionUsageTracker(usage, project)));
+    (model, selection) => track(model, selection.key, selection.model, 'chat'), decisionUsageTracker(usage, project),
+    browserUsageTracker(usage, modelSettings, project)));
   const runs = new SearchRuns(sessions, projectGenerator(pool, extensions, learning, canvas, options.tools), { learning });
   const runtime = { projectId: project.id, learning, resources, pool, canvas, runs };
   owned.push(runtime);

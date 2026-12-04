@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import type { BrowserConfig } from './config.js';
-import type { BrowserTaskOptions } from './protocol.js';
+import type { BrowserTaskOptions, BrowserUsage } from './protocol.js';
+import { writeModuleLog } from '../module-log.js';
 import { closeBrowserSessions, createBrowserSession, disposeBrowserSession, findBrowserSession } from './sessions.js';
 import { ifMissing } from '../fs.js';
 
@@ -42,7 +43,8 @@ async function execute(config: BrowserConfig, task: string, signal: AbortSignal,
 
   const keepOpen = options.keep_open ?? Boolean(options.session_id);
   try {
-    const { keepOpen: retained, ...result } = await entry.worker.task(task, keepOpen, signal, vision);
+    const { keepOpen: retained, usage, ...result } = await entry.worker.task(task, keepOpen, signal, vision);
+    if (usage) await recordUsage(config, usage);
     signal.throwIfAborted();
     entry.retained = keepOpen && retained && result.status !== 'error';
     if (!entry.retained) await disposeBrowserSession(entry);
@@ -52,6 +54,15 @@ async function execute(config: BrowserConfig, task: string, signal: AbortSignal,
   } catch (error) {
     await disposeBrowserSession(entry);
     throw error;
+  }
+}
+
+/** Spend tracking must never fail the browser task it describes. */
+async function recordUsage(config: BrowserConfig, usage: BrowserUsage) {
+  try {
+    await config.onUsage?.(`${config.provider}:${config.model}`, usage);
+  } catch (error) {
+    writeModuleLog('agent', 'browser_usage_failed', { error: String(error) });
   }
 }
 

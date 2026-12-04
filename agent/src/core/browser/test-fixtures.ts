@@ -40,6 +40,9 @@ class Agent:
         state['max_steps'] = max_steps
         state['tasks'].append(self.task)
         store(state)
+        self.usage = None if self.task == 'unmetered' else types.SimpleNamespace(
+            total_prompt_tokens=1200, total_prompt_cached_tokens=200,
+            total_prompt_cache_creation_tokens=50, total_completion_tokens=300)
         if self.task == 'wait-for-release':
             loop = asyncio.get_running_loop()
             clock = loop.time

@@ -5,7 +5,7 @@ import type { UsageReport } from '@agent/core/usage';
 
 const totals = { requests: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0,
   costUsd: 0, unpricedRequests: 0, unreportedRequests: 0 };
-const report: UsageReport = { totals, kinds: { chat: totals, learning: totals, decisions: totals }, records: [], daily: [], models: [], start: '2026-10-01',
+const report: UsageReport = { totals, kinds: { chat: totals, learning: totals, decisions: totals, browser: totals }, records: [], daily: [], models: [], start: '2026-10-01',
   end: '2026-10-08', page: 1, pageSize: 25 };
 const props = { range: { start: report.start, end: report.end }, preset: 'mtd', onRange: () => undefined,
   onPreset: () => undefined, onPage: () => undefined, onExport: () => undefined, exporting: false,
@@ -19,7 +19,7 @@ describe('Usage view', () => {
     expect(html).toContain('Input tokens');
     expect(html).toContain('Output tokens');
     expect(html).not.toContain('Total tokens');
-    expect(html).not.toContain('Estimated spend');
+    expect(html).toMatch(/Spend<\/p><p[^>]*>\$0\.00</);
     expect(html).toContain('Export CSV');
     expect(html).toContain('Last month');
     expect(html).toContain('No usage recorded');
@@ -44,6 +44,7 @@ describe('Usage view', () => {
         chat: { ...totals, requests: 1, inputTokens: 100, outputTokens: 20 },
         learning: { ...totals, requests: 1, inputTokens: 200, outputTokens: 30 },
         decisions: { ...totals, requests: 1, inputTokens: 50, outputTokens: 0 },
+        browser: totals,
       },
     }} />);
 
@@ -83,7 +84,7 @@ describe('Usage view', () => {
     expect(html).toContain('Learning');
   });
 
-  it('shows reported input and output across charts and desktop/mobile history without cache or spend', () => {
+  it('shows reported input and output across charts and desktop/mobile history without cache columns', () => {
     const activity = { ...totals, requests: 1, inputTokens: 1234, outputTokens: 567,
       cacheReadTokens: 900, cacheWriteTokens: 100, costUsd: 0.5 };
     const html = renderToStaticMarkup(<UsageView {...props} report={{ ...report,
@@ -100,7 +101,7 @@ describe('Usage view', () => {
     expect(html).toContain('Daily input tokens chart');
     expect(html).toContain('>Input tokens</th>');
     expect(html).toContain('>Output tokens</th>');
-    expect(html).not.toMatch(/cache|estimated|unpriced|spend|USD|\$/i);
+    expect(html).not.toMatch(/cache/i);
   });
 
   it('labels decisions in activity controls and both desktop and mobile request history', () => {
@@ -114,5 +115,29 @@ describe('Usage view', () => {
     expect(html).toMatch(/>Decisions<\/span><div/);
     expect(html).toContain('Unassigned · Decisions');
     expect(html).not.toContain('tokens by activity');
+  });
+
+  it('adds real spend to unpriced calls estimated at default rates, split by activity', () => {
+    const chat = { ...totals, requests: 1, inputTokens: 1000, costUsd: 1 };
+    const browser = { ...totals, requests: 2, inputTokens: 1_000_000, unpricedRequests: 2,
+      unpricedInputTokens: 1_000_000, unpricedOutputTokens: 0, unpricedCacheReadTokens: 0 };
+    const all = { ...totals, requests: 3, inputTokens: 1_001_000, costUsd: 1, unpricedRequests: 2,
+      unpricedInputTokens: 1_000_000, unpricedOutputTokens: 0, unpricedCacheReadTokens: 0 };
+    const html = renderToStaticMarkup(<UsageView {...props} report={{ ...report, totals: all,
+      kinds: { chat, learning: totals, decisions: totals, browser } }} />);
+
+    expect(html).toMatch(/Spend<\/p><p[^>]*>≈\$1\.10</);
+    expect(html).toMatch(/Browser Use<\/dt><dd[^>]*>≈\$0\.10<\/dd>/);
+    expect(html).toMatch(/Chat<\/dt><dd[^>]*>\$1\.00<\/dd>/);
+    expect(html).toContain('aria-label="Spend by activity: Chat $1.00, Browser Use ≈$0.10"');
+  });
+
+  it('shows exact spend for one activity without the split or the estimate note', () => {
+    const chat = { ...totals, requests: 1, inputTokens: 1000, costUsd: 2 };
+    const html = renderToStaticMarkup(<UsageView {...props} kind="chat" report={{ ...report, totals: chat }} />);
+
+    expect(html).toMatch(/Spend<\/p><p[^>]*>\$2\.00</);
+    expect(html).not.toContain('Spend by activity');
+    expect(html).not.toContain('≈');
   });
 });

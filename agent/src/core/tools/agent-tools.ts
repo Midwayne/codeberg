@@ -16,6 +16,7 @@ import type { SearchResult } from '../types.js';
 import type { WebConfig } from '../web/types.js';
 import { collectTools, daemonToolSource, searchCodeSource, webToolSource } from './index.js';
 import type { ModelInput } from '../model-types.js';
+import type { BrowserUsageSink } from '../browser/protocol.js';
 import { scheduleToolSource } from '../schedules/tools.js';
 import { worklistToolSource } from '../worklist/tools.js';
 import { contextControlToolSource } from '../request-budget/tools.js';
@@ -25,6 +26,7 @@ interface AgentToolOptions {
   browserModel?: string;
   browserOwner?: string;
   browserInputs?: readonly ModelInput[];
+  onBrowserUsage?: BrowserUsageSink;
   daemon: DaemonClient;
   canvas?: CanvasStore;
   context: ContextStore;
@@ -56,7 +58,7 @@ export async function createAgentTools(opts: AgentToolOptions): Promise<ToolSet>
     ...(opts.learning ? [learningToolSource(opts.learning, opts.learningSettings)] : []),
     contextToolSource(opts.context),
     ...(opts.canvas ? [canvasToolSource(opts.canvas)] : []),
-    browserToolSource({ ...opts.env, CODEBERG_WEB_USE: String(opts.web.enabled) }, opts.browserModel, undefined, opts.browserOwner, opts.browserInputs),
+    browserToolSource({ ...opts.env, CODEBERG_WEB_USE: String(opts.web.enabled) }, opts.browserModel, undefined, opts.browserOwner, opts.browserInputs, opts.onBrowserUsage),
     daemonToolSource({
       daemon: opts.daemon,
       specs,
