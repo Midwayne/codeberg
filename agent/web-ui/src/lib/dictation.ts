@@ -1,7 +1,8 @@
 /**
  * Speech-to-text for the composer through the browser's Web Speech API.
- * Recognition runs in the browser (Chrome and Edge send audio to their speech
- * service); Codeberg itself never receives audio, only the transcribed text.
+ * Recognition runs in the browser: on this device when its model is installed
+ * (`processLocally`), otherwise through the browser's speech service. Codeberg
+ * itself never receives audio, only the transcribed text.
  */
 
 type SpeechAlternative = { transcript: string };
@@ -16,6 +17,7 @@ export type SpeechRecognitionLike = {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
+  processLocally?: boolean;
   onresult: ((event: SpeechResultEvent) => void) | null;
   onerror: ((event: SpeechErrorEvent) => void) | null;
   onend: (() => void) | null;
@@ -62,12 +64,19 @@ export function dictationError(code: string): string {
   return ERROR_MESSAGES[code] ?? `Speech recognition stopped: ${code}.`;
 }
 
+/** Errors meaning the on-device model cannot serve this session, while the speech service still might. */
+const LOCAL_FAILURES = new Set(['language-not-supported', 'service-not-allowed']);
+
 export type DictationOptions = {
   Recognition: SpeechRecognitionConstructor;
   lang: string;
   draft: string;
+  /** Keep audio on this device; only set when the local model is available. */
+  processLocally?: boolean;
   setValue: (value: string) => void;
   onError: (message: string) => void;
+  /** A local session failed in a way the speech service may not; no error is shown. */
+  onLocalFailure?: () => void;
   onEnd: () => void;
 };
 
@@ -76,13 +85,15 @@ export type DictationOptions = {
  * the recognizer settles. `abort` discards anything still pending, so a sent
  * draft is never refilled by late results.
  */
-export function startDictation({ Recognition, lang, draft, setValue, onError, onEnd }: DictationOptions) {
+export function startDictation(options: DictationOptions) {
+  const { Recognition, lang, draft, processLocally = false, setValue, onEnd } = options;
   const recognition = new Recognition();
   let active = true;
 
   recognition.lang = lang;
   recognition.continuous = true;
   recognition.interimResults = true;
+  if (processLocally) recognition.processLocally = true;
 
   recognition.onresult = (event) => {
     if (!active) return;
@@ -91,10 +102,7 @@ export function startDictation({ Recognition, lang, draft, setValue, onError, on
     setValue(joinDictation(draft, spoken));
   };
 
-  recognition.onerror = (event) => {
-    const message = dictationError(event.error);
-    if (message) onError(message);
-  };
+  recognition.onerror = (event) => reportError(options, event.error);
 
   recognition.onend = () => {
     active = false;
@@ -110,6 +118,16 @@ export function startDictation({ Recognition, lang, draft, setValue, onError, on
       recognition.abort();
     },
   };
+}
+
+function reportError({ processLocally, onError, onLocalFailure }: DictationOptions, code: string) {
+  if (processLocally && onLocalFailure && LOCAL_FAILURES.has(code)) {
+    onLocalFailure();
+    return;
+  }
+
+  const message = dictationError(code);
+  if (message) onError(message);
 }
 
 export type DictationSession = ReturnType<typeof startDictation>;

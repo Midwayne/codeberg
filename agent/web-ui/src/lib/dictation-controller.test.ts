@@ -1,0 +1,148 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { createDictationController, type DictationSnapshot } from './dictation-controller';
+import type { SpeechRecognitionLike } from './dictation';
+import { canAskOnDevice, type LocalSpeechStatus } from './local-speech';
+
+type Install = { resolve: (installed: boolean) => void };
+
+/** A recognizer with on-device support whose model starts in `status`. */
+function fakeBrowser(status: LocalSpeechStatus | null) {
+  const sessions: FakeRecognition[] = [];
+  const installs: Install[] = [];
+
+  class FakeRecognition implements SpeechRecognitionLike {
+    lang = '';
+    continuous = false;
+    interimResults = false;
+    processLocally?: boolean;
+    onresult: SpeechRecognitionLike['onresult'] = null;
+    onerror: SpeechRecognitionLike['onerror'] = null;
+    onend: SpeechRecognitionLike['onend'] = null;
+    start = vi.fn();
+    stop = vi.fn(() => this.onend?.());
+    abort = vi.fn(() => this.onend?.());
+
+    constructor() {
+      sessions.push(this);
+    }
+  }
+
+  const available = vi.fn(async () => status as LocalSpeechStatus);
+  const install = vi.fn(() => new Promise<boolean>((resolve) => installs.push({ resolve })));
+  if (status) Object.assign(FakeRecognition, { available, install });
+
+  function session(index: number) {
+    const found = sessions[index];
+    if (!found) throw new Error(`No dictation session ${index}`);
+
+    return found;
+  }
+
+  return { FakeRecognition, sessions, session, installs, available, install };
+}
+
+async function controllerFor(status: LocalSpeechStatus | null, askOnDevice = true) {
+  const browser = fakeBrowser(status);
+  const snapshots: DictationSnapshot[] = [];
+  const setValue = vi.fn();
+  const controller = createDictationController({
+    Recognition: browser.FakeRecognition,
+    lang: 'en-US',
+    getDraft: () => 'Explain',
+    setValue,
+    onChange: (snapshot) => snapshots.push(snapshot),
+    askOnDevice,
+  });
+
+  await controller.refresh();
+
+  return { ...browser, controller, setValue, latest: () => snapshots.at(-1) };
+}
+
+describe('dictation controller', () => {
+  it('keeps audio on the device when the local model is installed', async () => {
+    const { controller, session, install, available, latest } = await controllerFor('available');
+
+    expect(available).toHaveBeenCalledWith({ langs: ['en-US'], processLocally: true });
+    expect(latest()?.onDevice).toBe(true);
+
+    controller.toggle();
+
+    expect(session(0).processLocally).toBe(true);
+    expect(install).not.toHaveBeenCalled();
+    expect(latest()).toMatchObject({ listening: true, onDevice: true });
+  });
+
+  it('dictates through the speech service while the model downloads, then switches to local', async () => {
+    const { controller, session, installs, install, latest } = await controllerFor('downloadable');
+
+    controller.toggle();
+
+    expect(session(0).processLocally).toBeUndefined();
+    expect(session(0).start).toHaveBeenCalled();
+    expect(install).toHaveBeenCalledWith({ langs: ['en-US'], processLocally: true });
+    expect(latest()).toMatchObject({ listening: true, onDevice: false, localStatus: 'downloading' });
+
+    // A second click stops this session; it does not start another download.
+    controller.toggle();
+    expect(install).toHaveBeenCalledTimes(1);
+
+    installs[0]?.resolve(true);
+    await Promise.resolve();
+    expect(latest()).toMatchObject({ listening: false, onDevice: true, localStatus: 'available' });
+
+    controller.toggle();
+    expect(session(1).processLocally).toBe(true);
+  });
+
+  it('retries in the speech service without an error when the local model refuses the session', async () => {
+    const { controller, sessions, session, latest } = await controllerFor('available');
+
+    controller.toggle();
+    session(0).onerror?.({ error: 'language-not-supported' });
+    session(0).onend?.();
+
+    expect(sessions).toHaveLength(2);
+    expect(session(1).processLocally).toBeUndefined();
+    expect(latest()).toMatchObject({ listening: true, onDevice: false, error: '' });
+  });
+
+  it('uses the speech service in browsers without on-device support', async () => {
+    const { controller, session, latest } = await controllerFor(null);
+
+    controller.toggle();
+
+    expect(session(0).processLocally).toBeUndefined();
+    expect(latest()).toMatchObject({ listening: true, onDevice: false, localStatus: 'unavailable' });
+  });
+
+  it('cancels without retrying, so a sent draft is not refilled', async () => {
+    const { controller, sessions, session, setValue, latest } = await controllerFor('available');
+
+    controller.toggle();
+    controller.cancel();
+    session(0).onresult?.({ results: [Object.assign([{ transcript: 'late' }], { isFinal: true })] });
+
+    expect(session(0).abort).toHaveBeenCalled();
+    expect(sessions).toHaveLength(1);
+    expect(setValue).not.toHaveBeenCalled();
+    expect(latest()?.listening).toBe(false);
+  });
+
+  it('only asks official Chrome and Edge about on-device speech, since unbranded Chromium crashes on it', async () => {
+    const brands = (...names: string[]) => ({ navigator: { userAgentData: { brands: names.map((brand) => ({ brand })) } } });
+
+    expect(canAskOnDevice(brands('Chromium', 'Google Chrome'))).toBe(true);
+    expect(canAskOnDevice(brands('Chromium', 'Microsoft Edge'))).toBe(true);
+    expect(canAskOnDevice(brands('Chromium', 'Not=A?Brand'))).toBe(false);
+    expect(canAskOnDevice({ navigator: {} })).toBe(false);
+
+    const { controller, session, available, install } = await controllerFor('downloadable', false);
+    controller.toggle();
+
+    expect(available).not.toHaveBeenCalled();
+    expect(install).not.toHaveBeenCalled();
+    expect(session(0).processLocally).toBeUndefined();
+  });
+});

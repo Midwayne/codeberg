@@ -123,10 +123,20 @@ Restarting Codeberg interrupts running searches; partial output stays but does n
 
 Choose the microphone button in the composer and speak; words appear in the message box as you talk and join any text you already typed. Choose it again to stop, then edit and send as usual. Sending stops dictation.
 
-::: details Browser support and privacy
-Dictation uses the browser's built-in speech recognition, so the button appears only in browsers that offer it, such as Chrome, Edge, and Safari; Firefox does not. The first time, allow microphone access when the browser asks. If you blocked it, allow the microphone in the browser's site settings and reload.
+Dictation stays on your device when the browser can do that. Hover the microphone to see where your audio goes:
 
-Codeberg receives only the text. Chrome and Edge send the audio to their own speech service, so dictation there needs a network connection. Recognition follows the browser's language setting.
+| Tooltip says | Audio is processed |
+| --- | --- |
+| **on this device** | Locally by the browser; it never leaves your computer |
+| **until the on-device model downloads** | By the browser's speech service for now; later sessions stay local |
+| **browser speech service** | By the browser maker's speech service (for example Google for Chrome, Microsoft for Edge) |
+
+::: details Browser support, downloads, and privacy
+The button appears only in browsers with speech recognition, such as Chrome, Edge, and Safari; Firefox does not offer it. The first time, allow microphone access when the browser asks. If you blocked it, allow the microphone in the browser's site settings and reload.
+
+In browsers that support on-device recognition, the first dictation starts the language model download in the background. You never wait for it: that session uses the speech service, and the next one after the download finishes runs locally. If the local model cannot handle a session, dictation continues through the speech service without an error.
+
+Recognition follows the browser's language setting. Codeberg receives only the text, never the audio. The speech service needs a network connection; on-device dictation does not.
 :::
 
 ## Use slash commands

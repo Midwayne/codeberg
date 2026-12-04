@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { speechRecognition, startDictation, type DictationSession } from '../../lib/dictation';
+import { speechRecognition } from '../../lib/dictation';
+import {
+  createDictationController,
+  type DictationController,
+  type DictationSnapshot,
+} from '../../lib/dictation-controller';
 
 type DictationOptions = {
   value: string;
@@ -8,49 +13,54 @@ type DictationOptions = {
   disabled: boolean;
 };
 
-/** Microphone dictation into the composer draft; `supported` is false where the browser lacks speech recognition. */
-export function useDictation({ value, setValue, disabled }: DictationOptions) {
-  const [supported] = useState(() => Boolean(speechRecognition()));
-  const [listening, setListening] = useState(false);
-  const [dictationError, setDictationError] = useState('');
-  const session = useRef<DictationSession | null>(null);
+const IDLE: DictationSnapshot = { listening: false, onDevice: false, localStatus: 'unavailable', error: '' };
 
-  // Abort on unmount or when the composer is disabled so the mic never stays on unseen.
-  useEffect(() => () => session.current?.abort(), []);
+/**
+ * Microphone dictation into the composer draft, on this device when the browser
+ * can. `dictationSupported` is false where the browser lacks speech recognition.
+ */
+export function useDictation({ value, setValue, disabled }: DictationOptions) {
+  const [snapshot, setSnapshot] = useState(IDLE);
+  const draft = useRef(value);
+  const setter = useRef(setValue);
+  const controller = useRef<DictationController | null>(null);
+  const [supported] = useState(() => Boolean(speechRecognition()));
 
   useEffect(() => {
-    if (disabled) session.current?.abort();
-  }, [disabled]);
+    draft.current = value;
+    setter.current = setValue;
+  });
 
-  function start() {
+  useEffect(() => {
     const Recognition = speechRecognition();
     if (!Recognition) return;
 
-    setDictationError('');
-    setListening(true);
-
-    session.current = startDictation({
+    const created = createDictationController({
       Recognition,
       lang: navigator.language,
-      draft: value,
-      setValue,
-      onError: setDictationError,
-      onEnd: () => {
-        session.current = null;
-        setListening(false);
-      },
+      getDraft: () => draft.current,
+      setValue: (next) => setter.current(next),
+      onChange: setSnapshot,
     });
-  }
 
-  function toggleDictation() {
-    if (session.current) session.current.stop();
-    else start();
-  }
+    controller.current = created;
+    void created.refresh();
 
-  /** Discards pending speech, e.g. right before the draft is sent. */
-  function cancelDictation() {
-    session.current?.abort();
-  }
+    // Abort on unmount so the microphone never stays on unseen.
+    return () => created.cancel();
+  }, []);
 
-  return { dictationSupported: supported, listening, dictationError, toggleDictation, cancelDictation };
+  useEffect(() => {
+    if (disabled) controller.current?.cancel();
+  }, [disabled]);
+
+  return {
+    dictationSupported: supported,
+    listening: snapshot.listening,
+    dictationOnDevice: snapshot.onDevice,
+    dictationDownloading: snapshot.localStatus === 'downloading',
+    dictationError: snapshot.error,
+    toggleDictation: () => controller.current?.toggle(),
+    cancelDictation: () => controller.current?.cancel(),
+  };
 }
