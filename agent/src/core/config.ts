@@ -10,12 +10,14 @@ import type { ReasoningEffort } from './types.js';
 import { agentProfiles } from './model-profiles.js';
 import type { ModelInput } from './model-types.js';
 import type { DecisionModel, DecisionUsageSink } from './decisions/types.js';
+import type { BrowserUsageSink } from './browser/protocol.js';
 import { summaryGenerator, summaryLanguageModel, type SummaryConfig } from './summary-model.js';
 import type { SubagentConfig } from './subagents/config.js';
 import { profileFor, type ModelOverrides } from '../providers/profiles.js';
 
 interface AgentConfig {
   onDecisionUsage?: DecisionUsageSink;
+  onBrowserUsage?: BrowserUsageSink;
   decisionModel?: DecisionModel | null;
   transformModel?: (model: LanguageModel) => LanguageModel;
   env?: NodeJS.ProcessEnv;
@@ -61,6 +63,7 @@ export function createAgent(config: AgentConfig): Agent {
     subagents: subagentOptions(config.subagents, (spec) => registry.resolve(spec), env),
     decisionModel: config.decisionModel,
     onDecisionUsage: config.onDecisionUsage,
+    onBrowserUsage: config.onBrowserUsage,
     modelInputs: config.modelInputs,
     env,
     context: ContextStore.open(defaultContextRoot(env)),

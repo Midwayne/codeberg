@@ -59,7 +59,7 @@ function JsonBlock({ label, value }: JsonBlockProps) {
   return (
     <div>
       <div className="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground">{label}</div>
-      <pre className="overflow-x-auto rounded-md bg-background p-2 font-mono text-xs text-foreground/80">{text}</pre>
+      <pre className="max-h-96 overflow-auto rounded-md bg-background p-2 font-mono text-xs text-foreground/80">{text}</pre>
     </div>
   );
 }

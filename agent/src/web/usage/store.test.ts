@@ -69,6 +69,19 @@ describe('model usage', () => {
     expect(summary.kinds.learning).toMatchObject({ requests: 1, inputTokens: 1000, outputTokens: 200, unreportedRequests: 0 });
   });
 
+  it('totals the tokens of unpriced calls on their own, so spend can be estimated for exactly those', () => {
+    const at = Date.UTC(2026, 9, 1);
+    const row = { id: 'r', key: 'k', kind: 'learning' as const, timestamp: at, cacheWriteTokens: 0 };
+
+    const summary = summarizeUsage([
+      { ...row, model: 'priced', inputTokens: 1000, outputTokens: 100, cacheReadTokens: 400, costUsd: 0.5 },
+      { ...row, model: 'priced', inputTokens: 1000, outputTokens: null, cacheReadTokens: 0, costUsd: 0.25 },
+      { ...row, model: 'free', inputTokens: 3000, outputTokens: 300, cacheReadTokens: 1000, costUsd: null },
+    ]);
+
+    expect(summary.totals).toMatchObject({ unpricedInputTokens: 3000, unpricedOutputTokens: 300, unpricedCacheReadTokens: 1000 });
+  });
+
   it('returns an empty history on first use and reports corrupt records', async () => {
     const directory = await fixture();
     const store = new UsageStore(directory);

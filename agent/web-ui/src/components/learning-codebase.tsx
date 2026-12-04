@@ -23,8 +23,12 @@ export function CodebaseLearningsSettings({ settings, busy, locked, set }: Codeb
     <div className="py-5">
       <Toggle
         label="Codebase learnings"
-        description="Study this project's code in the background before you ask, and give chats the notes: architecture, where things live, flows, and conventions. Restudied at most daily when the code changes. Off until you turn it on."
-        impact="Each study: about 24k learning-model output tokens by default (16k exploring, set with CODEBERG_CODEBASE_STUDY_TOKENS, plus up to 8k of notes) and the files it reads as input · notes add chat context"
+        description="Study the code before you ask, and give chats the notes."
+        impact="About 24k output tokens per study · adds chat context"
+        details={<>
+          <p>Notes cover architecture, where things live, flows, and conventions. Restudied at most daily when the code changes.</p>
+          <p>A study explores with up to 16k tokens (CODEBERG_CODEBASE_STUDY_TOKENS), writes up to 8k of notes, and reads files as input.</p>
+        </>}
         checked={settings.codebaseLearnings}
         disabled={locked}
         onChange={(value) => set('codebaseLearnings', value)}

@@ -62,3 +62,18 @@ it('quotes the question the user asked, not a scheduled follow-up stored as a us
   expect(html).toContain('“Where is chunking?”');
   expect(html).not.toContain('Inspect the background scan.');
 });
+
+it('marks each step on the timeline as reasoning, running, failed, or done', () => {
+  const reply = {
+    id: 'r', role: 'assistant', parts: [
+      { type: 'reasoning', text: 'Plan' },
+      { type: 'dynamic-tool', toolCallId: 'run', toolName: 'grep', state: 'input-available', input: { pattern: 'x' } },
+      { type: 'dynamic-tool', toolCallId: 'bad', toolName: 'glob', state: 'output-error', input: {}, errorText: 'boom' },
+      { type: 'dynamic-tool', toolCallId: 'ok', toolName: 'glob', state: 'output-available', input: {}, output: [] },
+    ],
+  } as UIMessage;
+
+  const statuses = [...renderPanel('r', [question, reply]).matchAll(/<li[^>]*data-status="(\w+)"/g)].map((match) => match[1]);
+
+  expect(statuses).toEqual(['thought', 'running', 'error', 'done']);
+});

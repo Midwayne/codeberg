@@ -41,8 +41,8 @@ it('keeps the real agent loop working on a running job until the turn spends the
     await scheduleContext.run({ ...owner, scheduler }, () =>
       backgroundContext.run({ ...owner, jobs, sleeping: false }, () => agent.ask('Scan and explain')));
 
-    // Steps 1 and 2 are declined; by step 3 the turn has generated 310 tokens, past the 256 budget.
-    expect(model.doGenerateCalls).toHaveLength(3);
+    // Step 1 is declined; step 2 brings the wait to 300 tokens, past the 256 budget, so its own sleep is allowed.
+    expect(model.doGenerateCalls).toHaveLength(2);
     expect(scheduler.create).toHaveBeenCalledOnce();
   } finally {
     await agent.close();

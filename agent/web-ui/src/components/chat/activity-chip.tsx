@@ -33,7 +33,7 @@ export function activitySummary(parts: AnyPart[]): ActivitySummary {
 }
 
 /* Subagent progress streams as preliminary output, so "output-available" alone is not done. */
-function isRunning(part: ToolView): boolean {
+export function isRunning(part: ToolView): boolean {
   if (part.state === 'output-error') return false;
 
   return part.state !== 'output-available' || (part as { preliminary?: boolean }).preliminary === true;

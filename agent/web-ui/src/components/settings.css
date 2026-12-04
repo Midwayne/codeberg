@@ -1,0 +1,273 @@
+/* Settings reads like quiet documentation: a text-only sidebar under faint
+   group captions, a breadcrumb title, regular weights with ink for emphasis
+   and muted ink for prose, and setting rows in hairline cards. Every color is
+   derived from the active theme. */
+
+.settings-page {
+  --settings-ink: var(--foreground);
+  --settings-muted: color-mix(in srgb, var(--foreground) 62%, transparent);
+  --settings-faint: color-mix(in srgb, var(--foreground) 36%, transparent);
+  --settings-rule: var(--border);
+  --settings-surface: var(--popover);
+  --settings-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  letter-spacing: var(--tracking-body);
+}
+
+/* Layout */
+
+.settings-shell {
+  display: grid;
+  gap: 1.5rem;
+  max-width: 72rem;
+  margin-inline: auto;
+  padding: 1.25rem 1rem 4rem;
+}
+
+.settings-aside,
+.settings-content {
+  min-width: 0;
+}
+
+@media (min-width: 48rem) {
+  .settings-shell {
+    grid-template-columns: 12.5rem minmax(0, 46rem);
+    justify-content: center;
+    gap: 4rem;
+    padding: 3.5rem 2.5rem 6rem;
+  }
+
+  .settings-aside {
+    position: sticky;
+    top: 3.5rem;
+    align-self: start;
+  }
+}
+
+/* Sidebar */
+
+.settings-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  margin-inline-start: -0.375rem;
+  padding-inline: 0.375rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.875rem;
+  color: var(--settings-muted);
+  transition: color 0.15s ease;
+}
+
+.settings-back:hover {
+  color: var(--settings-ink);
+}
+
+.settings-nav {
+  display: flex;
+  gap: 0.25rem;
+  margin-inline: -1rem;
+  padding: 0.25rem 1rem 0.75rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--settings-rule);
+}
+
+.settings-nav-caption {
+  display: none;
+}
+
+.settings-nav-tab {
+  flex-shrink: 0;
+  min-height: 2.75rem;
+  padding: 0.25rem 0.875rem;
+  border-radius: 9999px;
+  font-size: 0.875rem;
+  white-space: nowrap;
+  color: var(--settings-muted);
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.settings-nav-tab:hover,
+.settings-nav-tab[aria-selected='true'] {
+  color: var(--settings-ink);
+}
+
+.settings-nav-tab[aria-selected='true'] {
+  background-color: color-mix(in srgb, var(--foreground) 7%, transparent);
+}
+
+@media (min-width: 48rem) {
+  .settings-back {
+    min-height: 2rem;
+    margin-bottom: 2rem;
+  }
+
+  .settings-nav {
+    flex-direction: column;
+    gap: 0;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    border-bottom: 0;
+  }
+
+  .settings-nav-caption {
+    display: block;
+    padding: 1.75rem 0 0.5rem;
+    font-size: 0.8125rem;
+    color: var(--settings-faint);
+  }
+
+  .settings-nav-caption:first-child {
+    padding-top: 0;
+  }
+
+  .settings-nav-tab {
+    min-height: 0;
+    margin-inline-start: -0.375rem;
+    padding: 0.3125rem 0.375rem;
+    border-radius: var(--radius-sm);
+    line-height: 1.2;
+    text-align: start;
+  }
+
+  .settings-nav-tab[aria-selected='true'] {
+    background-color: transparent;
+  }
+}
+
+/* Title */
+
+.settings-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  margin-bottom: 1.75rem;
+}
+
+.settings-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 1.5rem;
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: var(--tracking-heading);
+  color: var(--settings-ink);
+  outline: none;
+}
+
+.settings-title-parent,
+.settings-title-chevron {
+  color: var(--settings-faint);
+}
+
+.settings-title-chevron {
+  width: 1.25rem;
+  height: 1.25rem;
+  stroke-width: 1.5;
+}
+
+@media (min-width: 48rem) {
+  .settings-title {
+    font-size: 1.75rem;
+  }
+}
+
+/* Panels: the breadcrumb names the section, so each panel's own top heading
+   stays for screen readers only. */
+
+.settings-page .settings-panel-heading {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.settings-panel :is(h3, .font-medium, .font-semibold) {
+  font-weight: 400;
+}
+
+.settings-panel h3 {
+  font-size: 0.9375rem;
+  letter-spacing: var(--tracking-heading);
+  color: var(--settings-ink);
+}
+
+/* Setting rows sit in hairline cards; adjacent rows join into one card. */
+
+.settings-page [data-setting-row] {
+  padding: 0.125rem 1rem;
+  border: 1px solid var(--settings-rule);
+  border-radius: var(--radius-md);
+  background-color: var(--settings-surface);
+}
+
+.settings-page [data-setting-row]:has(+ [data-setting-row]) {
+  margin-block-end: 0;
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.settings-page [data-setting-row] + [data-setting-row] {
+  margin-block-start: 0;
+  border-top-width: 0;
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+
+/* Panels' own bordered cards share the row surface, and a row inside one
+   stays flat so cards never nest. */
+
+.settings-panel :is(div, section, ul, details).border:is(.rounded-xl, .rounded-2xl) {
+  border-radius: var(--radius-md);
+  background-color: var(--settings-surface);
+}
+
+.settings-page .border > [data-setting-row] {
+  padding-inline: 0;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+}
+
+/* Entrance: each panel's blocks rise into place when a section opens. */
+
+@keyframes settings-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+    filter: blur(3px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .settings-panel:not([hidden]) > * > * {
+    animation: settings-rise 0.6s var(--settings-ease) both;
+  }
+
+  .settings-panel:not([hidden]) > * > :nth-child(2) {
+    animation-delay: 40ms;
+  }
+
+  .settings-panel:not([hidden]) > * > :nth-child(3) {
+    animation-delay: 80ms;
+  }
+
+  .settings-panel:not([hidden]) > * > :nth-child(4) {
+    animation-delay: 120ms;
+  }
+
+  .settings-panel:not([hidden]) > * > :nth-child(n + 5) {
+    animation-delay: 160ms;
+  }
+}

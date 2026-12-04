@@ -1,4 +1,5 @@
 import type { ModelInput } from '../model-types.js';
+import type { BrowserUsageSink } from './protocol.js';
 import { browserModelSupportsVision } from './model-capabilities.js';
 import { parseModelSpec } from '../../providers/spec.js';
 import { envEnabled, envToggle } from '../env-flag.js';
@@ -14,6 +15,8 @@ export interface BrowserConfig {
   supportsVision: boolean;
   env: NodeJS.ProcessEnv;
   settingsPath?: string;
+  /** Records each task's token usage; unset records nothing. */
+  onUsage?: BrowserUsageSink;
 }
 
 export function browserEnabled(env: NodeJS.ProcessEnv): boolean {

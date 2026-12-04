@@ -3,6 +3,7 @@ import type { UsageFilter, UsageReport } from '@agent/core/usage';
 import { useModelUsage } from '../lib/use-model-usage';
 import { UsageControls, type UsageControlsProps } from './usage-controls';
 import { UsageCoverage, UsageMetrics } from './usage-summary';
+import { UsageSpend } from './usage-spend';
 import { UsageChart } from './usage-chart';
 import { UsageHistory, UsageModels } from './usage-history';
 import { ErrorNotice } from './ui';
@@ -26,7 +27,7 @@ export function UsageView({ report, error, loading = !report, onPage, onRetry, .
   return (
     <section className="space-y-5" aria-label="Model usage" aria-busy={loading}>
       <div className="flex items-start justify-between gap-3">
-        <div><h2 className="text-lg font-semibold">Usage</h2><p className="mt-1 text-sm text-muted-foreground">All projects · input and output tokens</p></div>
+        <div><h2 className="settings-panel-heading text-lg font-semibold">Usage</h2><p className="mt-1 text-sm text-muted-foreground">All projects · tokens and spend</p></div>
         {onRetry && <button type="button" className={buttonClass} onClick={onRetry}>Refresh</button>}
       </div>
       <UsageControls {...controls} />
@@ -43,6 +44,7 @@ function UsageContent({ report, onPage, kind }: { report: UsageReport; onPage: (
   return (
     <div className="space-y-5">
       <UsageMetrics totals={report.totals} kinds={report.kinds} kind={kind} />
+      <UsageSpend totals={report.totals} kinds={report.kinds} kind={kind} />
       {Boolean(report.failedWrites) && <p role="alert" className="text-sm text-destructive">{report.failedWrites} requests could not be saved since the server started. Usage totals are incomplete. Check the server’s storage and logs.</p>}
       <UsageCoverage totals={report.totals} />
       {report.totals.requests > 0 ? <>

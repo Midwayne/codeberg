@@ -60,4 +60,4 @@ There is no Codeberg time or step limit on a task; Browser Use and provider time
 
 ## Privacy and costs
 
-The worker and browser run locally and never use your personal profile. Your model provider receives the task, page content, and screenshots if enabled. Browser Use calls cost provider tokens and are **not counted in Usage**. Browser Use Cloud, telemetry, and sync are off. Temporary files last until the session closes. See [Data and maintenance](/docs/storage).
+The worker and browser run locally and never use your personal profile. Your model provider receives the task, page content, and screenshots if enabled. Browser Use calls cost provider tokens. Each finished task is recorded under **Browser Use** in **Settings → Usage**, and **Settings → Tools** shows the last 7 days' spend under the switch. Tasks on a model without catalog prices are estimated at GPT-6 Luna rates and marked **≈**; failed or stopped tasks are not counted. Browser Use Cloud, telemetry, and sync are off. Temporary files last until the session closes. See [Data and maintenance](/docs/storage).

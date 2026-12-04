@@ -13,7 +13,7 @@ export interface UsageTokens {
   cacheWriteTokens: number | null;
 }
 
-export const USAGE_KINDS = ['chat', 'learning', 'decisions'] as const;
+export const USAGE_KINDS = ['chat', 'learning', 'decisions', 'browser'] as const;
 
 export type UsageKind = (typeof USAGE_KINDS)[number];
 export type UsageFilter = UsageKind | 'all';
@@ -38,6 +38,10 @@ export interface UsageTotals {
   costUsd: number;
   unpricedRequests: number;
   unreportedRequests: number;
+  /** Tokens of calls without a price, so spend can be estimated for exactly those calls. */
+  unpricedInputTokens?: number;
+  unpricedOutputTokens?: number;
+  unpricedCacheReadTokens?: number;
 }
 
 export interface UsageSummary {

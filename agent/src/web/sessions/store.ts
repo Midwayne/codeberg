@@ -43,7 +43,11 @@ export class WebSessionStore {
     return setFlags(this.state, id, flags);
   }
 
-  /** Pins or unpins one message; the chat's pinned ids, or null when the chat or message is missing. */
+  /**
+   * Pins or unpins one message; the chat's pinned ids, or null when the chat is missing.
+   * An id not in the saved messages is accepted, since a just-finished reply may not be
+   * saved yet; the next message save drops it if that message never arrives.
+   */
   setMessagePin(id: string, messageId: string, pinned: boolean): Promise<string[] | null> {
     return setMessagePin(this.state, id, messageId, pinned);
   }

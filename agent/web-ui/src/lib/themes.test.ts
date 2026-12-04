@@ -95,6 +95,23 @@ describe('themes', () => {
     expect(properties.get('--radius')).toBe('0.75rem');
   });
 
+  it('keeps natural spacing for mono and slab faces and tightens sans and serif', () => {
+    applyTheme('graphite');
+
+    expect(properties.get('--tracking-body')).toBe('-0.01em');
+    expect(properties.get('--tracking-heading')).toBe('-0.02em');
+
+    applyTheme('phosphor');
+
+    expect(properties.get('--tracking-body')).toBe('normal');
+    expect(properties.get('--tracking-heading')).toBe('normal');
+
+    applyTheme('parchment');
+
+    expect(properties.get('--tracking-body')).toBe('-0.01em');
+    expect(properties.get('--tracking-heading')).toBe('-0.005em');
+  });
+
   it('still applies selections when browser storage is blocked', () => {
     vi.stubGlobal('localStorage', {
       getItem: () => { throw new Error('storage blocked'); },
@@ -116,9 +133,9 @@ describe('themes', () => {
     for (const theme of THEMES) {
       properties.clear();
       applyTheme(theme.id);
-      // 20 palette, 5 style, and 4 per part; a part radius adds one more each.
+      // 20 palette, 7 style, and 4 per part; a part radius adds one more each.
       const radii = [...properties.keys()].filter((key) => key.endsWith('-radius') && key !== '--radius');
-      expect(properties.size - radii.length).toBe(45);
+      expect(properties.size - radii.length).toBe(47);
       expect([...properties.values()].every(Boolean)).toBe(true);
       expect(root.style.colorScheme).toBe(theme.colorScheme);
     }

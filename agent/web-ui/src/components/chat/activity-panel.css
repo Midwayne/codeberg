@@ -1,0 +1,258 @@
+/* The tool call sidebar: a quiet header and a timeline of the reply's steps.
+   Colors, radii, and type all come from the theme. */
+
+.activity-panel {
+  --step-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --step-quiet: color-mix(in srgb, var(--foreground) 55%, transparent);
+
+  interpolate-size: allow-keywords;
+}
+
+/* Header */
+
+.activity-header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 1rem 1rem 0.875rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.activity-title {
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: var(--tracking-heading);
+  color: var(--foreground);
+}
+
+.activity-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  margin-top: 0.125rem;
+  font-size: 0.8125rem;
+  color: var(--step-quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+.activity-live {
+  width: 0.4375rem;
+  height: 0.4375rem;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background-color: color-mix(in srgb, var(--foreground) 30%, transparent);
+}
+
+.activity-header[data-running] .activity-live {
+  background-color: var(--ring);
+}
+
+.activity-prompt {
+  display: -webkit-box;
+  margin-top: 0.625rem;
+  padding-inline-start: 0.625rem;
+  overflow: hidden;
+  border-inline-start: 2px solid var(--border);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--step-quiet);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* Timeline */
+
+.activity-steps {
+  position: relative;
+  padding: 0.75rem 0.75rem 1rem 0.375rem;
+}
+
+.activity-step {
+  position: relative;
+  display: flex;
+  gap: 0.125rem;
+  min-width: 0;
+  padding-block: 0.125rem;
+}
+
+/* The rail joins each dot to the next. */
+.activity-step::before {
+  content: '';
+  position: absolute;
+  top: 1.375rem;
+  bottom: -0.5rem;
+  left: calc(0.5625rem - 0.5px);
+  width: 1px;
+  background-color: var(--border);
+}
+
+.activity-step:last-child::before {
+  display: none;
+}
+
+.activity-step-dot {
+  position: relative;
+  flex-shrink: 0;
+  width: 1.125rem;
+  height: 2.125rem;
+}
+
+.activity-step-dot::after {
+  content: '';
+  position: absolute;
+  top: 0.8125rem;
+  left: 0.3125rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 9999px;
+  background-color: color-mix(in srgb, var(--foreground) 45%, transparent);
+}
+
+.activity-step[data-status='thought'] > .activity-step-dot::after {
+  background-color: var(--background);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--foreground) 40%, transparent);
+}
+
+.activity-step[data-status='running'] > .activity-step-dot::after {
+  background-color: var(--ring);
+}
+
+.activity-step[data-status='error'] > .activity-step-dot::after {
+  background-color: var(--destructive);
+}
+
+/* Steps are flat rows. Nothing inside a step draws a frame: content hangs
+   under its row, hits are split by hairlines, and code keeps only its tint. */
+
+.activity-step details,
+.activity-step section {
+  margin-block: 0;
+  border-color: transparent;
+  background-color: transparent;
+}
+
+.activity-step details > summary {
+  min-height: 2.125rem;
+  padding-inline: 0.5rem;
+  border-radius: var(--radius-md);
+  color: var(--foreground);
+  transition: background-color 0.15s ease;
+}
+
+.activity-step details > summary:hover {
+  background-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+.activity-step details > summary > svg:first-child {
+  color: var(--step-quiet);
+  transition: transform 0.3s var(--step-ease);
+}
+
+/* An open step's body lines up with its title, under the chevron's column. */
+.activity-step details > div {
+  padding: 0.125rem 0.25rem 0.5rem 1.75rem;
+  border-top-width: 0;
+}
+
+/* The subagent group: a header row and its runs, without a frame or rules. */
+.activity-step section > header {
+  min-height: 2.125rem;
+  padding-inline: 0.5rem;
+}
+
+.activity-step section > ul {
+  border-top-width: 0;
+}
+
+.activity-step section > ul > li {
+  border-width: 0;
+}
+
+/* Runs sit under the group's title rather than in a list box. */
+.activity-step section > ul > li > details > summary {
+  padding-inline-start: 1.25rem;
+}
+
+/* Search hits */
+
+.activity-step .source-card {
+  overflow: visible;
+  border-width: 0;
+  border-radius: 0;
+  background-color: transparent;
+}
+
+.activity-step .source-card + .source-card {
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+}
+
+.activity-step .source-card-head {
+  padding-inline: 0;
+  border-bottom-width: 0;
+}
+
+.activity-step .source-card > div:not(.source-card-head) {
+  padding-inline: 0;
+}
+
+/* Code inside a step is one tinted surface, without a border. */
+.activity-step [data-streamdown='code-block'] {
+  margin-block: 0.25rem 0.5rem;
+  border-color: transparent;
+}
+
+/* Streamdown sizes off-screen code blocks with a 200px guess; in a long list
+   of short snippets the list shrinks while scrolling and the end keeps moving. */
+.activity-step [data-streamdown='code-block'] {
+  content-visibility: visible !important;
+}
+
+.activity-step [data-streamdown='code-block-body'] {
+  border-top-width: 0;
+}
+
+/* Opening a step grows it to its height where the browser supports it. */
+.activity-step details::details-content {
+  block-size: 0;
+  overflow: hidden;
+  transition: block-size 0.35s var(--step-ease), content-visibility 0.35s allow-discrete;
+}
+
+.activity-step details[open]::details-content {
+  block-size: auto;
+}
+
+@keyframes activity-step-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.25rem);
+  }
+}
+
+@keyframes activity-live-pulse {
+  50% {
+    box-shadow: 0 0 0 0.25rem color-mix(in srgb, var(--ring) 25%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .activity-step {
+    animation: activity-step-in 0.35s var(--step-ease) both;
+    animation-delay: calc(var(--step, 0) * 30ms);
+  }
+
+  .activity-header[data-running] .activity-live,
+  .activity-step[data-status='running'] > .activity-step-dot::after {
+    animation: activity-live-pulse 1.6s ease-in-out infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .activity-step details::details-content,
+  .activity-step details > summary > svg:first-child {
+    transition: none;
+  }
+}

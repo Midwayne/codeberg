@@ -63,4 +63,30 @@ describe('PinSync', () => {
     sync.failed(unpin);
     expect(sync.ids).toEqual(['a']);
   });
+
+  it('sends one save at a time, so the server applies pins in the order they were clicked', async () => {
+    const sync = new PinSync();
+    const order: string[] = [];
+    let releaseFirst = () => undefined as void;
+
+    const first = sync.enqueue(() => new Promise<void>((resolve) => {
+      order.push('pin start');
+      releaseFirst = () => { order.push('pin end'); resolve(); };
+    }));
+    const second = sync.enqueue(async () => { order.push('unpin start'); });
+
+    await Promise.resolve();
+    expect(order).toEqual(['pin start']);
+
+    releaseFirst();
+    await Promise.all([first, second]);
+    expect(order).toEqual(['pin start', 'pin end', 'unpin start']);
+  });
+
+  it('keeps the queue going after a save fails', async () => {
+    const sync = new PinSync();
+
+    await expect(sync.enqueue(async () => { throw new Error('offline'); })).rejects.toThrow('offline');
+    await expect(sync.enqueue(async () => 'saved')).resolves.toBe('saved');
+  });
 });

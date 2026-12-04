@@ -114,6 +114,7 @@ export async function buildTools(state: AgentState) {
     env: state.env,
     browserOwner: state.browserOwner,
     browserInputs: state.modelInputs,
+    onBrowserUsage: state.onBrowserUsage,
     browserModel: state.profile.provider && state.profile.modelId
       ? `${state.profile.provider}:${state.profile.modelId}` : undefined,
     daemon: state.daemon,

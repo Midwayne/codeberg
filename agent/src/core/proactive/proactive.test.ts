@@ -6,7 +6,7 @@ import type { SleepInput } from '../background/sleep.js';
 import type { BackgroundJob } from '../background/types.js';
 import { DEFAULT_PROACTIVE_TOKENS, proactiveConfig } from './config.js';
 import { MAX_NUDGES, withProactiveSleep } from './sleep.js';
-import { noteTurnUsage } from './usage.js';
+import { noteStepOutput, noteTurnUsage } from './usage.js';
 
 const options = { toolCallId: 'sleep', messages: [] };
 
@@ -23,8 +23,9 @@ function fixture(status: BackgroundJob['status'] = 'running', maxOutputTokens = 
   const call = (job_ids?: string[]) => backgroundContext.run(context, () =>
     execute({ prompt: 'Read the scan results', ...(job_ids ? { job_ids } : {}) }, options));
   const spend = (outputTokens: number) => backgroundContext.run(context, () => noteTurnUsage([{ usage: { outputTokens } }]));
+  const streaming = (tokens: number) => backgroundContext.run(context, () => noteStepOutput(tokens));
 
-  return { base, tools, sleep, call, spend };
+  return { base, tools, sleep, call, spend, streaming };
 }
 
 describe('proactiveConfig', () => {
@@ -52,23 +53,59 @@ describe('withProactiveSleep', () => {
     expect(declined.proactive_tokens_left).toBe(1000);
     expect(f.sleep).not.toHaveBeenCalled();
 
-    f.spend(700);
+    // The step that opened the wait ends; the wait counts from its final usage.
+    f.spend(300);
+    f.spend(800);
     expect(await f.call(['job-1'])).toMatchObject({ sleeping: false, proactive_tokens_left: 500 });
 
-    f.spend(1200);
+    f.spend(1400);
     expect(await f.call(['job-1'])).toMatchObject({ sleeping: true });
     expect(f.sleep).toHaveBeenCalledOnce();
+  });
+
+  it('does not charge the wait for the step that opened it, even when its reasoning was hidden', async () => {
+    const f = fixture();
+
+    // Hidden reasoning streams almost nothing, then the step reports its real usage.
+    f.streaming(10);
+    expect(await f.call(['job-1'])).toMatchObject({ proactive_tokens_left: 1000 });
+    f.spend(3000);
+
+    expect(await f.call(['job-1'])).toMatchObject({ sleeping: false, proactive_tokens_left: 1000 });
   });
 
   it('keeps counting the wait across a restarted model loop, so the budget is never exceeded', async () => {
     const f = fixture();
     f.spend(3000);
     expect(await f.call(['job-1'])).toMatchObject({ proactive_tokens_left: 1000 });
+    f.spend(3100);
 
     // A restarted loop reports only its own steps.
     f.spend(200);
 
     expect(await f.call(['job-1'])).toMatchObject({ sleeping: false, proactive_tokens_left: 800 });
+  });
+
+  it('counts a later step that asks to sleep, before its usage is final', async () => {
+    const f = fixture();
+    expect(await f.call(['job-1'])).toMatchObject({ sleeping: false, proactive_tokens_left: 1000 });
+    f.spend(0);
+
+    // The step now calling sleep has streamed past the budget; its usage arrives only after the call.
+    f.streaming(3000);
+
+    expect(await f.call(['job-1'])).toMatchObject({ sleeping: true });
+  });
+
+  it('replaces the in-flight estimate with the step usage once it is final', async () => {
+    const f = fixture();
+    expect(await f.call(['job-1'])).toMatchObject({ proactive_tokens_left: 1000 });
+    f.spend(0);
+
+    f.streaming(400);
+    f.spend(300);
+
+    expect(await f.call(['job-1'])).toMatchObject({ sleeping: false, proactive_tokens_left: 700 });
   });
 
   it('lets the agent sleep after a few nudges even with budget left', async () => {

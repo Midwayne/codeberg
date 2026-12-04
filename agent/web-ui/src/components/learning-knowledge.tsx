@@ -1,4 +1,4 @@
-import { Components, Toggle } from './learning-controls';
+import { Components, SubSettings, Toggle } from './learning-controls';
 
 import { KNOWLEDGE_CATEGORIES } from '@agent/core/learning/preferences';
 import type { LearningSettings } from '../lib/learning-settings';
@@ -23,17 +23,26 @@ export function KnowledgeSettings({ settings, locked, set, onChange }: Knowledge
     <div className="pb-5">
       <Toggle
         label="Codebase knowledge"
-        description="Save and reuse source-backed findings from confirmed investigations."
+        description="Save findings from confirmed answers and reuse them."
         impact="Background model calls"
         checked={settings.knowledge}
         disabled={locked}
         onChange={(value) => set('knowledge', value)}
       />
-      <fieldset disabled={locked || !settings.knowledge} className="min-w-0 pl-4 sm:pl-5">
+      <KnowledgeComponents settings={settings} locked={locked} set={set} onChange={onChange} />
+    </div>
+  );
+}
+
+/* The finer knowledge switches, folded under the parent component. */
+function KnowledgeComponents({ settings, locked, set, onChange }: KnowledgeSettingsProps) {
+  return (
+    <SubSettings count={5}>
+      <fieldset disabled={locked || !settings.knowledge} className="min-w-0">
         <legend className="sr-only">Knowledge components</legend>
         <Toggle
           label="Learn from confirmed answers"
-          description="Call the learning model to create knowledge when you rate an answer Solved or Mostly correct."
+          description="Learn when you rate an answer Solved or Mostly correct."
           checked={settings.knowledgeCapture}
           disabled={locked || !settings.knowledge}
           onChange={(value) => set('knowledgeCapture', value)}
@@ -41,7 +50,7 @@ export function KnowledgeSettings({ settings, locked, set, onChange }: Knowledge
         />
         <Toggle
           label="Use knowledge in chats"
-          description="Let the agent search saved findings. Results add context tokens when used."
+          description="Search saved findings. Adds context tokens."
           checked={settings.knowledgeRecall}
           disabled={locked || !settings.knowledge}
           onChange={(value) => set('knowledgeRecall', value)}
@@ -49,7 +58,7 @@ export function KnowledgeSettings({ settings, locked, set, onChange }: Knowledge
         />
         <Toggle
           label="Automatic source refresh"
-          description="Recheck saved findings when their source changes. Refreshes can call the learning model."
+          description="Recheck findings when their source changes."
           checked={settings.knowledgeRefresh}
           disabled={locked || !settings.knowledge}
           onChange={(value) => set('knowledgeRefresh', value)}
@@ -57,7 +66,7 @@ export function KnowledgeSettings({ settings, locked, set, onChange }: Knowledge
         />
         <Toggle
           label="Daily knowledge consolidation"
-          description="Generate one reviewable report each day while Codeberg is running. Reports are applied only when you choose Apply report."
+          description="One reviewable report a day. Nothing applies until you choose Apply report."
           checked={settings.dreaming}
           disabled={locked || !settings.knowledge}
           onChange={(value) => set('dreaming', value)}
@@ -65,7 +74,7 @@ export function KnowledgeSettings({ settings, locked, set, onChange }: Knowledge
         />
         <KnowledgeCategories locked={locked} settings={settings} onChange={onChange} />
       </fieldset>
-    </div>
+    </SubSettings>
   );
 }
 

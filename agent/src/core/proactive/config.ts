@@ -19,11 +19,12 @@ export interface ProactiveConfig {
 export function proactiveConfig(env: NodeJS.ProcessEnv): ProactiveConfig | undefined {
   if (!envEnabled(env.CODEBERG_PROACTIVE_USE)) return undefined;
 
-  return { maxOutputTokens: proactiveTokens(env.CODEBERG_PROACTIVE_TOKENS) };
+  return { maxOutputTokens: proactiveBudget(env) };
 }
 
-function proactiveTokens(value: string | undefined): number {
-  const parsed = Number.parseInt(value ?? '', 10);
+/** Output tokens per wait from `CODEBERG_PROACTIVE_TOKENS`, clamped to the supported range. */
+export function proactiveBudget(env: NodeJS.ProcessEnv): number {
+  const parsed = Number.parseInt(env.CODEBERG_PROACTIVE_TOKENS ?? '', 10);
   if (!Number.isFinite(parsed)) return DEFAULT_PROACTIVE_TOKENS;
 
   return Math.min(MAX_TOKENS, Math.max(MIN_TOKENS, parsed));

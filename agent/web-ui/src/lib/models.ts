@@ -10,13 +10,6 @@ export function selectModel(current: ModelSelection, key: string, models: readon
   return effort ? { key, effort } : current;
 }
 
-/** `provider · Label`, plus the catalog key's suffix when it differs from the wire name. */
-export function modelOptionLabel(model: CatalogModel): string {
-  const suffix = model.key !== model.model ? ` (${model.key.slice(model.provider.length + 1)})` : '';
-
-  return `${model.provider} · ${model.label}${suffix}`;
-}
-
 /** The catalog and the default chat choice that chats without their own model follow. */
 export type ChatModels = Pick<ModelSettings, 'models' | 'chat'>;
 

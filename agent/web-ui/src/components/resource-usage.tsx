@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { loadResourceUsage, mergeResourceUsage, type ResourceSample, type ResourceUsage } from '../lib/resources';
 
 import { ErrorNotice, Select } from './ui';
+import { Reveal } from './reveal';
 import { ResourceMetrics, MeasuredProcesses, ResourceHistory } from './resource-metrics';
 
 export function ResourceUsagePanel() {
@@ -115,25 +116,27 @@ export function ResourceUsageView({ usage, range, onRange }: ResourceUsageViewPr
   return (
     <section className="space-y-5" aria-label="Resource usage">
       <div>
-        <h2 className="text-lg font-semibold">Resource usage</h2>
+        <h2 className="settings-panel-heading text-lg font-semibold">Resource usage</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Codeberg’s resource footprint. Samples every 10 seconds; one hour of history is kept by the background
-          collector.
+          What Codeberg uses right now, and over the last hour.
         </p>
       </div>
       <ResourceMetrics current={current} percentage={percentage} percent={percent} />
       <MeasuredProcesses current={current} scopes={scopes} usage={usage} />
       <ResourceTimeRange range={range} onRange={onRange} />
       <ResourceHistory rows={rows} percentage={percentage} range={range} end={end} />
-      <p className="text-xs text-muted-foreground">
-        Hover or tap a chart to inspect the exact sample value and time. Keyboard: focus a chart, then use ← / →.
-      </p>
-      {current && (
-        <p className="text-xs text-muted-foreground">
-          Last sampled {new Date(current.timestamp).toLocaleTimeString()}. History resets when the collector restarts.
-          {current.disk?.sampledAt ? ` Disk measured ${new Date(current.disk.sampledAt).toLocaleTimeString()}.` : ''}
-        </p>
-      )}
+      <Reveal label="About these numbers">
+        <div className="space-y-1 pb-1 text-xs leading-5 text-muted-foreground">
+          <p>Sampled every 10 seconds; one hour of history is kept until the collector restarts.</p>
+          <p>Hover or tap a chart for exact values. Keyboard: focus a chart, then use ← / →.</p>
+          {current && (
+            <p>
+              Last sampled {new Date(current.timestamp).toLocaleTimeString()}.
+              {current.disk?.sampledAt ? ` Disk measured ${new Date(current.disk.sampledAt).toLocaleTimeString()}.` : ''}
+            </p>
+          )}
+        </div>
+      </Reveal>
     </section>
   );
 }

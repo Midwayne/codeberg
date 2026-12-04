@@ -108,6 +108,22 @@ Secrets that look like keys, tokens, and passwords are redacted, but review the 
 
 All switches are in **Settings → Learning** for the selected project. Choose the learning model in **Models**; without one, saved memory is still used but nothing new is learned.
 
+The card at the top shows learning spend across all projects for the last 7 days, a gauge of how much the current switches can spend, and which features are running. Finer switches are folded under each component's **options**; **How it works** opens the details.
+
+::: details How spend is estimated
+Calls with prices from your provider catalog use those prices. Calls without prices are estimated at standard GPT-6 Luna rates and marked **≈**:
+
+| Tokens | USD per million |
+| --- | --- |
+| Input | $0.10 |
+| Output | $0.50 |
+| Cached input | $0.01 |
+
+Calls whose provider reported no usage cannot be priced; the card counts them and still marks the total **≈**.
+
+The monthly figure is the daily pace since the first learning call in the last 7 days, times 30. **Settings → Usage** still shows tokens only.
+:::
+
 | Switch | Does | Cost |
 | --- | --- | --- |
 | **Enable learning** | Master switch; off pauses everything and keeps data. | — |

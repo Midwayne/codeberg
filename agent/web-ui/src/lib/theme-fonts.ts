@@ -14,3 +14,18 @@ export const CODE_STACKS: Record<CodeFont, string> = {
   typewriter: '"Courier Prime", "American Typewriter", "Courier New", Courier, ui-monospace, monospace',
   narrow: 'Iosevka, "Iosevka Term", "PragmataPro", "Roboto Mono", "Ubuntu Mono", ui-monospace, monospace',
 };
+
+/* Letter spacing per face: sans faces read better slightly tightened at UI
+   sizes, serifs barely, and monospaced or slab faces keep their own fit. */
+const TRACKING: Record<ThemeFont, { body: string; heading: string }> = {
+  sans: { body: '-0.01em', heading: '-0.02em' },
+  rounded: { body: '-0.01em', heading: '-0.02em' },
+  serif: { body: '0em', heading: '-0.005em' },
+  mono: { body: 'normal', heading: 'normal' },
+  slab: { body: 'normal', heading: 'normal' },
+};
+
+/** Letter spacing for body text and headings in the given faces. */
+export function fontTracking(body: ThemeFont, heading: ThemeFont) {
+  return { body: TRACKING[body].body, heading: TRACKING[heading].heading };
+}

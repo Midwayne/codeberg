@@ -22,9 +22,9 @@ describe('ModelSettingsForm', () => {
     expect(html).toContain('id="decisions-model"');
     expect(html).toContain('>Off</option>');
     expect(html).toContain('Add decision_models in models.yml');
-    expect(html).toContain('Context window: 50,000 tokens');
-    expect(html).toContain('Context window: 90,000 tokens');
-    expect(html).toContain('<option value="openai:beta">openai · Beta (beta)</option>');
+    expect(html).toContain('50K context');
+    expect(html).toContain('90K context');
+    expect(html).toContain('<option value="openai:beta">Beta (beta)</option>');
   });
 
   it('defaults summaries to the chat model and shows an effort once a model is chosen', () => {
@@ -40,7 +40,7 @@ describe('ModelSettingsForm', () => {
 
     const unset = render(null);
 
-    expect(unset).toContain('<option value="" selected="">Same as chat model</option>');
+    expect(unset).toContain('<option value="" selected="">Same as chat · Alpha</option>');
     expect(unset).toMatch(/id="summary-effort"[^>]*disabled=""|disabled=""[^>]*id="summary-effort"/);
     expect(unset).toContain('Pick a model above to choose its effort.');
 
@@ -51,6 +51,22 @@ describe('ModelSettingsForm', () => {
     expect(chosen).toContain('<option value="high" selected="">high</option>');
     // Only the still-unset Judge and Subagents sections keep their hints.
     expect(chosen.match(/Pick a model above/g)).toHaveLength(2);
+  });
+
+  it('names the model a following role actually uses, through the chain it follows', () => {
+    const models: CatalogModel[] = [
+      { key: 'openai:alpha', model: 'openai:alpha', provider: 'openai', label: 'Alpha', contextWindow: 50000, efforts: ['low'], inputs: ['text'] },
+      { key: 'openai:beta', model: 'openai:beta', provider: 'openai', label: 'Beta', contextWindow: 50000, efforts: ['low'], inputs: ['text'] },
+    ];
+    const chat = { key: 'openai:alpha', effort: 'low' as const };
+    const html = renderToStaticMarkup(<ModelSettingsForm
+      models={models}
+      value={{ chat, learning: chat, summary: { key: 'openai:beta', effort: 'low' }, judge: { enabled: true, model: null }, subagents: { enabled: true, model: null } }}
+      onChange={() => undefined}
+    />);
+
+    expect(html).toContain('<option value="" selected="">Same as summary · Beta</option>');
+    expect(html).toContain('<option value="" selected="">Same as chat · Alpha</option>');
   });
 
   it('marks the judge as self-grading while it is the chat model under any catalog key, unless it is off', () => {
@@ -88,7 +104,7 @@ describe('ModelSettingsForm', () => {
     const unset = render();
 
     expect(unset).toMatch(/role="switch"[^>]*checked=""/);
-    expect(unset).toContain('<option value="" selected="">Same as summary model</option>');
+    expect(unset).toContain('<option value="" selected="">Same as summary · Alpha</option>');
     expect(unset).toMatch(/id="subagent-effort"[^>]*disabled=""|disabled=""[^>]*id="subagent-effort"/);
 
     const off = render({ enabled: false, model: choice });
@@ -106,8 +122,8 @@ describe('ModelSettingsForm', () => {
       onChange={() => undefined}
     />);
 
-    expect(html).toContain('<option value="typesafe:fast" selected="">typesafe · Jev</option>');
-    expect(html.match(/typesafe · Jev/g)).toHaveLength(1);
+    expect(html).toContain('<optgroup label="typesafe"><option value="typesafe:fast" selected="">Jev</option>');
+    expect(html.match(/>Jev</g)).toHaveLength(1);
     expect(html).toContain('Decision calls have separate provider costs.');
     expect(html).not.toContain('Add decision_models');
   });

@@ -32,7 +32,7 @@ export function ExtensionsView(state: ExtensionsViewProps) {
   return (
     <section aria-label={state.title} className="space-y-6">
       <div>
-        <h2 className="text-lg font-semibold">{state.title}</h2>
+        <h2 className="settings-panel-heading text-lg font-semibold">{state.title}</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           {state.project.name} inherits global tools and skills. Project entries take precedence.
         </p>

@@ -32,7 +32,7 @@ export function UsageMetrics({ totals, kinds, kind }: Pick<UsageSummary, 'totals
 export function UsageCoverage({ totals }: { totals: UsageTotals }) {
   return (
     <div className="space-y-1 text-xs leading-5 text-muted-foreground">
-      <p>Provider-reported tokens. Chat includes conversation summarization; Learning includes background learning model calls; Decisions includes decisions API calls.</p>
+      <p>Provider-reported tokens. Chat includes conversation summarization; Learning includes background learning model calls; Decisions includes decisions API calls; Browser Use includes the browser agent’s model calls.</p>
       {totals.unreportedRequests > 0 && <p>{totals.unreportedRequests.toLocaleString()} requests have incomplete token reporting. Token totals include only reported counts.</p>}
     </div>
   );

@@ -41,6 +41,21 @@ it('runs the embedded worker with its own browser loop and cleans its temporary 
   await expect(import('node:fs/promises').then(({ stat }) => stat(state.cwd))).rejects.toThrow();
 });
 
+it('reports the worker token usage for the browser model and keeps it out of the tool result', async () => {
+  const onUsage = vi.fn();
+  const config = { ...browserConfig(env, 'openai:test-model'), onUsage };
+
+  const result = await runBrowserTask(config, 'Read a page');
+  expect(result).not.toHaveProperty('usage');
+  expect(onUsage).toHaveBeenCalledWith('openai:test-model',
+    { inputTokens: 1200, outputTokens: 300, cacheReadTokens: 200, cacheWriteTokens: 50 });
+
+  // A run whose history carries no usage records nothing rather than zeros.
+  onUsage.mockClear();
+  await runBrowserTask(config, 'unmetered');
+  expect(onUsage).not.toHaveBeenCalled();
+});
+
 it('preserves incomplete outcomes and closes the browser on worker exceptions without leaking errors', async () => {
   expect(await runBrowserTask(browserConfig(env, 'openai:test-model'), 'incomplete')).toMatchObject({ status: 'incomplete' });
   const failure = await runBrowserTask(browserConfig(env, 'openai:test-model'), 'fail');
@@ -108,8 +123,9 @@ it.each(['{invalid', '{"webSearch":false,"browserUse":"true"}', '{"browserUse":t
   },
 );
 
-it.each([false, true])('lets Codeberg delegate, answer, and close its owned browser on Agent.close (retained: %s)', async (keepOpen) => {
+it.each([false, true])('lets Codeberg delegate, answer, record browser usage, and close its owned browser on Agent.close (retained: %s)', async (keepOpen) => {
   let steps = 0;
+  const onBrowserUsage = vi.fn();
   const model = new MockLanguageModelV4({ doGenerate: async ({ prompt, tools }) => {
     expect(tools?.some((definition) => definition.type === 'function' && definition.name === 'browser_task')).toBe(true);
     const delegated = steps++ === 0;
@@ -126,13 +142,14 @@ it.each([false, true])('lets Codeberg delegate, answer, and close its owned brow
   } });
   const daemon = new DaemonClient('http://unused');
   vi.spyOn(daemon, 'listTools').mockResolvedValue([]);
-  const agent = new Agent({ model, daemon, env, learning: false, promptHooks: [],
+  const agent = new Agent({ model, daemon, env, learning: false, promptHooks: [], onBrowserUsage,
     profile: profileFor('openai:test-model', {}), context: ContextStore.open(join(home, 'context')),
     mcp: { enabled: false, servers: [], files: [], warnings: [] } });
 
   try {
     expect((await agent.ask('Open a browser and read the page')).answer).toBe('The browser task finished.');
     expect(steps).toBe(2);
+    expect(onBrowserUsage).toHaveBeenCalledWith('openai:test-model', expect.objectContaining({ outputTokens: 300 }));
     expect(JSON.parse(await readFile(marker, 'utf8')).state).toBe(keepOpen ? 'created' : 'closed');
   } finally {
     await agent.close();

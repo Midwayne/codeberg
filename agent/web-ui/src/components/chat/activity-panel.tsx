@@ -1,8 +1,8 @@
 import type { UIMessage } from 'ai';
 import { X } from 'lucide-react';
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useRef, type CSSProperties, type RefObject } from 'react';
 
-import { activitySummary, isToolPart } from './activity-chip';
+import { activitySummary, isRunning, isToolPart } from './activity-chip';
 import { useActivitySelection } from './activity-selection';
 import { Part, isActivityPart } from './message-body';
 import { ToolViewRouter } from './tool-views';
@@ -10,6 +10,8 @@ import { useRetainedScroll } from './use-retained-scroll';
 import { markerId, userPromptText } from '../../lib/message-rail';
 import { isScheduledFollowUp } from '@agent/core/schedules/messages';
 import type { AnyPart, ToolView } from './message';
+
+import './activity-panel.css';
 
 /** `hidden` keeps the panel mounted under a source opened from it, so expanded rows and scroll survive. */
 type ActivityPanelProps = { messages: UIMessage[]; hidden?: boolean };
@@ -48,13 +50,7 @@ export function ActivityPanel({ messages, hidden = false }: ActivityPanelProps) 
     >
       <ActivityPanelHeader title={title} running={running} prompt={selected.prompt} closeRef={closeRef} onClose={close} />
 
-      <ol ref={listRef} className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-2">
-        {parts.map((part, index) => (
-          <li key={partKey(part, index)} className="min-w-0">
-            <ActivityStep part={part} />
-          </li>
-        ))}
-      </ol>
+      <ActivitySteps parts={parts} listRef={listRef} />
     </aside>
   );
 }
@@ -69,14 +65,14 @@ type HeaderProps = {
 
 function ActivityPanelHeader({ title, running, prompt, closeRef, onClose }: HeaderProps) {
   return (
-    <header className="flex shrink-0 items-start gap-2 border-b border-border px-4 py-3">
+    <header className="activity-header" data-running={running || undefined}>
       <div className="min-w-0 flex-1">
-        <h2 className="text-sm font-medium text-foreground">Activity</h2>
-        <p className="truncate text-xs text-muted-foreground">
-          {title}
-          {running ? ' · Running…' : ''}
+        <h2 className="activity-title">Activity</h2>
+        <p className="activity-summary">
+          <span className="activity-live" aria-hidden="true" />
+          <span className="truncate">{title}{running ? ' · Running…' : ''}</span>
         </p>
-        {prompt && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground/80">“{prompt}”</p>}
+        {prompt && <p className="activity-prompt">“{prompt}”</p>}
       </div>
 
       <button
@@ -108,8 +104,39 @@ function useOpenFocus(openKey: string | null, closeRef: RefObject<HTMLButtonElem
   }, [openKey, closeRef]);
 }
 
+/** The steps on a rail, each with a dot for its status; they stagger in as the panel opens. */
+function ActivitySteps({ parts, listRef }: { parts: AnyPart[]; listRef: RefObject<HTMLOListElement | null> }) {
+  return (
+    <ol ref={listRef} className="activity-steps min-h-0 flex-1 overflow-y-auto">
+      {parts.map((part, index) => (
+        <li
+          key={partKey(part, index)}
+          className="activity-step"
+          data-status={stepStatus(part)}
+          style={{ '--step': Math.min(index, 12) } as CSSProperties}
+        >
+          <span className="activity-step-dot" aria-hidden="true" />
+          <div className="min-w-0 flex-1">
+            <ActivityStep part={part} />
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 function ActivityStep({ part }: { part: AnyPart }) {
   return isToolPart(part) ? <ToolViewRouter part={part as ToolView} /> : <Part part={part} />;
+}
+
+/** Drives the step's dot on the timeline. */
+function stepStatus(part: AnyPart): 'thought' | 'running' | 'error' | 'done' {
+  if (!isToolPart(part)) return 'thought';
+
+  const tool = part as ToolView;
+  if (tool.state === 'output-error') return 'error';
+
+  return isRunning(tool) ? 'running' : 'done';
 }
 
 function partKey(part: AnyPart, index: number): string {

@@ -18,13 +18,17 @@ export interface BackgroundContext extends BackgroundOwner {
   outputTokens?: number;
   /** Output tokens of the current model loop's steps, so a restarted loop adds to `outputTokens`. */
   loopTokens?: number;
+  /** Output of the step being generated, not yet in `outputTokens`: estimated while streaming. */
+  stepTokens?: number;
   /** Proactive waits this turn, by their sorted job IDs (CODEBERG_PROACTIVE_USE). */
   proactiveWaits?: Map<string, ProactiveWait>;
 }
 
 export interface ProactiveWait {
-  /** `outputTokens` when the agent first asked to sleep on these jobs. */
+  /** `outputTokens` once the step that first asked to sleep on these jobs was counted. */
   startTokens: number;
+  /** The step that opened the wait is still running; its own output is not charged to the wait. */
+  opening?: boolean;
   /** Sleeps declined so far with a keep-working nudge. */
   nudges: number;
 }

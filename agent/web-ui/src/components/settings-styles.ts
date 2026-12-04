@@ -1,20 +1,20 @@
-import { Activity, BarChart3, BookOpen, Brain, Clock, FolderOpen, Palette, PencilRuler, Puzzle, Trash2, Wrench } from 'lucide-react';
-
 import type { CleanupCategory } from '../lib/resources';
 
+export const sectionGroups = ['General', 'Agent', 'Learning', 'System'] as const;
+
 export const sections = [
-  { id: 'appearance', label: 'Appearance', shortLabel: 'Appearance', icon: Palette },
-  { id: 'projects', label: 'Projects', shortLabel: 'Projects', icon: FolderOpen },
-  { id: 'tools', label: 'Tools', shortLabel: 'Tools', icon: Wrench },
-  { id: 'schedules', label: 'Scheduled runs', shortLabel: 'Schedules', icon: Clock },
-  { id: 'mcps', label: 'MCP servers', shortLabel: 'MCPs', icon: Puzzle },
-  { id: 'skills', label: 'Skills', shortLabel: 'Skills', icon: BookOpen },
-  { id: 'canvas', label: 'Canvas', shortLabel: 'Canvas', icon: PencilRuler },
-  { id: 'learning', label: 'Learning', shortLabel: 'Learning', icon: Brain },
-  { id: 'usage', label: 'Usage', shortLabel: 'Usage', icon: BarChart3 },
-  { id: 'resources', label: 'Resource usage', shortLabel: 'Resources', icon: Activity },
-  { id: 'cleanup', label: 'Free up resources', shortLabel: 'Cleanup', icon: Trash2 },
-] as const;
+  { id: 'appearance', label: 'Appearance', shortLabel: 'Appearance', group: 'General' },
+  { id: 'projects', label: 'Projects', shortLabel: 'Projects', group: 'General' },
+  { id: 'tools', label: 'Tools', shortLabel: 'Tools', group: 'Agent' },
+  { id: 'schedules', label: 'Scheduled runs', shortLabel: 'Schedules', group: 'Agent' },
+  { id: 'mcps', label: 'MCP servers', shortLabel: 'MCPs', group: 'Agent' },
+  { id: 'skills', label: 'Skills', shortLabel: 'Skills', group: 'Agent' },
+  { id: 'canvas', label: 'Canvas', shortLabel: 'Canvas', group: 'Agent' },
+  { id: 'learning', label: 'Learning', shortLabel: 'Learning', group: 'Learning' },
+  { id: 'usage', label: 'Usage', shortLabel: 'Usage', group: 'System' },
+  { id: 'resources', label: 'Resource usage', shortLabel: 'Resources', group: 'System' },
+  { id: 'cleanup', label: 'Free up resources', shortLabel: 'Cleanup', group: 'System' },
+] as const satisfies readonly { id: string; label: string; shortLabel: string; group: (typeof sectionGroups)[number] }[];
 
 export const labels: Record<CleanupCategory, string> = {
   chats: 'Saved chats',
@@ -23,11 +23,9 @@ export const labels: Record<CleanupCategory, string> = {
 };
 
 export const descriptions: Record<CleanupCategory, string> = {
-  chats: 'Saved conversations, including archived chats. Pinned chats are kept.',
-  training:
-    'Candidates and their training, evaluation, and dismissed copies. Recently reviewed examples are kept together.',
-  knowledge:
-    'Generated service, flow, concept, and debugging documents, plus consolidation reports and revisions. Original repository files are kept.',
+  chats: 'Saved and archived chats. Pinned chats are kept.',
+  training: 'Training candidates with their evaluation and dismissed copies.',
+  knowledge: 'Generated knowledge documents, reports, and revisions. Repository files are untouched.',
 };
 
 export { buttonClass } from './button-styles';

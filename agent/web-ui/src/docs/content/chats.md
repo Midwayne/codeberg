@@ -74,7 +74,7 @@ The branch opens at once, marked **(branch)** with a **Branched from** line. Bot
 Each chat starts on **Default**, the model saved in **Models**.
 
 1. Open the model menu beside **Send**.
-2. Pick a model, and an effort if offered.
+2. Pick a model, and an effort if offered. Models are grouped by provider.
 3. Send. Choose **Default** to follow the global model again.
 
 The choice applies from the next message, is saved with the chat, and is copied to branches. Other chats are unaffected.

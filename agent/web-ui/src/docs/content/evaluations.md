@@ -2,7 +2,7 @@ Start in [Learning](/docs/learning): approve examples with **Test the agent** an
 
 ## Automatic evaluations
 
-1. In **Settings → Learning**, turn on **Enable learning**, **Dataset capture**, and **Evaluations**.
+1. In **Settings → Learning**, turn on **Enable learning** and **Dataset capture**, then open its **options** and turn on **Evaluations**.
 2. In **Models**, set the chat model and, optionally, the **Evaluation judge**.
 3. Approve a test example. Codeberg evaluates it, and rescans at startup and every two minutes.
 

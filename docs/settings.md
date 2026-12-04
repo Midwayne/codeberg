@@ -68,14 +68,16 @@ The chart switches between input and output tokens and supports pointer and
 keyboard inspection. On phones, models and requests become lists.
 **Export CSV** downloads every matching call in the chosen activity and period,
 including project, type, model, model key, input and output tokens, across all
-history pages. Cache breakdowns and spend estimates are omitted from the view
-and CSV. No model pricing configuration is required. Providers that omit token
+history pages. A spend card adds catalog-priced cost and estimates calls
+without prices at standard GPT-6 Luna rates, marked ≈, split by activity
+(Chat, Learning, Decisions, Browser Use). Cache breakdowns and spend are
+omitted from the CSV. No model pricing configuration is required. Providers that omit token
 usage remain visible as **Not reported** in history; only reported counts
 contribute to token totals.
 
 Accounting starts with new calls after this update. It records each completed
 provider call in browser chat, including tool-loop steps and history summaries,
-and background learning calls. It does not reconstruct unrecorded usage or include CLI
+and background learning calls, and each finished Browser Use task. It does not reconstruct unrecorded usage or include CLI
 calls, external API usage, embeddings, subscriptions, taxes, or failed/aborted
 calls for which the provider returned no final usage. Recorded usage is local accounting; the provider's invoice remains authoritative.
 

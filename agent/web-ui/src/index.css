@@ -12,6 +12,8 @@
   --font-heading: var(--font-body);
   --font-code: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
   --text-scale: 1;
+  --tracking-body: -0.01em;
+  --tracking-heading: -0.02em;
   --link: #1d5fd1;
   /* Per-part defaults before a theme applies; see lib/theme-tokens.ts. */
   --header-bg: var(--background);
@@ -77,6 +79,19 @@
   --link: #7cb7ff;
 }
 
+/* Quiet type on every screen: hierarchy comes from size and ink, not weight.
+   Tailwind's weight and shadow utilities read these, so the whole app follows.
+   Themes keep their own fonts, colors, and corner radius. */
+@theme {
+  --font-weight-medium: 450;
+  --font-weight-semibold: 500;
+  --font-weight-bold: 600;
+
+  /* Menus and popovers lift just enough to read above the page. */
+  --shadow-lg: 0 8px 24px -12px rgb(0 0 0 / 0.24), 0 1px 3px rgb(0 0 0 / 0.06);
+  --shadow-xl: 0 12px 32px -14px rgb(0 0 0 / 0.3), 0 1px 3px rgb(0 0 0 / 0.06);
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -117,10 +132,15 @@
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-body);
+    letter-spacing: var(--tracking-body);
     -webkit-font-smoothing: antialiased;
   }
   h1, h2, h3 {
     font-family: var(--font-heading);
+    letter-spacing: var(--tracking-heading);
+  }
+  b, strong {
+    font-weight: 500;
   }
   :where(button, a, input, select, summary):focus-visible {
     outline: 2px solid var(--ring);

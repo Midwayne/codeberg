@@ -102,14 +102,18 @@ These apply to the chat model only. For models without catalog entries, use `COD
 
 ## Select models in the app
 
-Open **Models**, choose models and efforts, and save. New turns and background jobs use the change; running work keeps its choice.
+Open **Models** in the header, choose models and efforts, and save. New turns and background jobs use the change; running work keeps its choice.
+
+**Defaults** holds Chat and Learning, each with its context size. **Helpers** holds Summaries, Subagents, Evaluation judge, and Decisions API. A role that follows another model names the model it resolves to, such as **Same as chat · GPT-6 Luna**. **How it works** under a role opens the details.
 
 | Setting | Notes |
 | --- | --- |
 | Chat | The default. Chats left on **Default** follow it. |
-| Subagents | On/off, model, effort. Starts as **Same as summary model**. A small, fast model keeps checks cheap; the chat model still reviews reports. |
-| Summaries | Starts as **Same as chat model**. A smaller one lowers the cost of [long chats](#how-chat-context-stays-bounded). |
+| Summaries | Starts as **Same as chat**. A smaller one lowers the cost of [long chats](#how-chat-context-stays-bounded). |
+| Subagents | On/off, model, effort. Starts as **Same as summary**. A small, fast model keeps checks cheap; the chat model still reviews reports. |
 | Evaluation judge | On/off, model, effort. Starts as the chat model. Pick one at least as capable so it does not [grade itself](/docs/evaluations#choose-the-judge). |
+
+Menus group models under their provider. A model shows its provider beside its name only when two providers use the same name.
 
 Without a catalog, every role can choose only `CODEBERG_MODEL`.
 
@@ -255,18 +259,26 @@ The agent knows which results it still needs, so it can steer clearing itself:
 
 The agent gets one short notice when clearing starts or usage passes 90%; it is not saved in the chat. Choices are saved per chat. Subagents and `light` models do not get these tools; automatic clearing still covers them.
 
-## Track token usage
+## Track token usage and spend
 
-Open **Settings → Usage** to see totals, a daily chart, per-model counts, request history, and **Export CSV**, filtered by activity and UTC date range.
+Open **Settings → Usage** to see tokens, spend, a daily chart, per-model counts, request history, and **Export CSV**, filtered by activity and UTC date range.
 
 | Category | Includes |
 | --- | --- |
 | Chat | Browser chat, summaries, subagents |
 | Learning | Knowledge jobs and automatic evaluations |
 | Decisions | Browser `decide` calls (cache hits add nothing) |
+| Browser Use | One row per finished [browser task](/docs/browser-use) |
 | Not reported | Requests whose provider sent no counts |
 
-Embeddings, CLI calls, Browser Use, and external usage are not counted. No prices or spend estimates are shown. Decision calls recorded before the Decisions category existed stay under Chat.
+**Spend** adds up the period by activity. Calls priced in your provider catalog use those prices; others are estimated at standard GPT-6 Luna rates ($0.10 input, $0.01 cached input, $0.50 output per million tokens) and marked **≈**.
+
+::: details What is not counted
+- Embeddings, CLI calls, and external usage.
+- Browser tasks that fail or are stopped before they finish.
+- Requests whose provider sent no counts add no spend, so a figure with **Not reported** rows is low.
+- Decision calls recorded before the Decisions category existed stay under Chat; Browser Use before this update is not recorded.
+:::
 
 ## Embed the TypeScript agent
 

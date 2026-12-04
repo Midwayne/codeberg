@@ -3,9 +3,9 @@ import type { ReactNode } from 'react';
 
 export function DocsHeader({ search, appLink = true }: { search?: ReactNode; appLink?: boolean }) {
   return (
-    <header className="sticky top-0 z-20 border-b border-border bg-background">
+    <header className="docs-header sticky top-0 z-20 border-b border-border">
       <div className="mx-auto flex min-h-16 max-w-[1440px] items-center gap-2 px-5 sm:gap-3 sm:px-8">
-        <a href="/" className="py-3 text-sm font-semibold">Codeberg</a>
+        <a href="/" className="py-3 text-sm">Codeberg</a>
         <span className="flex items-center gap-2 border-l border-border pl-3 text-sm text-muted-foreground"><BookOpen aria-hidden="true" className="hidden size-4 sm:block" />Docs</span>
         <div className="ml-auto">{search}</div>
         {appLink && (

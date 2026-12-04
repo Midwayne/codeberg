@@ -52,7 +52,7 @@ Stop Codeberg, then copy its home, including `projects/`, to keep chats and know
 
 ## Free up space
 
-Open **Settings → Free up resources**, review the preview, and choose what to remove. **Settings → Resource usage** shows memory and disk.
+Open **Settings → Free up resources**, choose what to remove, and check the bar for how much space it frees. **Settings → Resource usage** shows memory and disk.
 
 | Action | Removes | Keeps |
 | --- | --- | --- |

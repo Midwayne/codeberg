@@ -49,6 +49,8 @@ export interface ToolSettings {
   browserVision: boolean;
   /** Keep working while background jobs run (proactive compute); off by default. */
   proactive: boolean;
+  /** Output tokens each proactive wait may spend; absent from older servers. */
+  proactiveTokens?: number;
   webSearch: boolean;
   allowed: boolean;
   provider: 'managed' | 'external' | 'unavailable';
@@ -66,5 +68,6 @@ export function isToolSettings(value: unknown): value is ToolSettings {
     typeof input.webSearch === 'boolean' && typeof input.allowed === 'boolean' &&
     typeof input.provider === 'string' && ['managed', 'external', 'unavailable'].includes(input.provider) &&
     typeof input.status === 'string' && ['disabled', 'starting', 'ready', 'error', 'unavailable'].includes(input.status) &&
+    (input.proactiveTokens === undefined || typeof input.proactiveTokens === 'number') &&
     (input.message === undefined || typeof input.message === 'string');
 }

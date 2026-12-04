@@ -23,7 +23,7 @@ A **hard negative** is a plausible search result reviewed as irrelevant; an unci
 
 ## Enable collection
 
-In **Settings → Learning** for the project:
+In **Settings → Learning** for the project. **Record chats and feedback** is under **Learning history** options; **Training review** and **Evaluations** are under **Dataset capture** options.
 
 | Switch | Does |
 | --- | --- |

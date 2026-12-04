@@ -1,4 +1,4 @@
-import { CODE_STACKS, FONT_STACKS } from './theme-fonts';
+import { CODE_STACKS, FONT_STACKS, fontTracking } from './theme-fonts';
 import type { Palette, PartStyle, Theme, ThemePart } from './theme-types';
 
 const DEFAULT_RADIUS = '0.625rem';
@@ -29,14 +29,18 @@ export function paletteTokens(palette: Palette): Record<string, string> {
   };
 }
 
-/** Typefaces, corner radius, and text size. */
+/** Typefaces and their letter spacing, corner radius, and text size. */
 export function styleTokens(theme: Theme): Record<string, string> {
+  const tracking = fontTracking(theme.body ?? 'sans', theme.heading ?? 'sans');
+
   return {
     radius: theme.radius ?? DEFAULT_RADIUS,
     'font-body': FONT_STACKS[theme.body ?? 'sans'],
     'font-heading': FONT_STACKS[theme.heading ?? 'sans'],
     'font-code': CODE_STACKS[theme.code ?? 'mono'],
     'text-scale': String(theme.textScale ?? 1),
+    'tracking-body': tracking.body,
+    'tracking-heading': tracking.heading,
   };
 }
 

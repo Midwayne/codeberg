@@ -9,6 +9,11 @@ are in the git history.
 ### Added
 
 - Dictate a message with the microphone button in the composer instead of typing; it runs on your device when the browser can, downloading the speech model in the background.
+- **Settings → Learning** shows last week's learning spend and which features are on.
+- **Settings → Usage** shows spend by activity, estimated at GPT-6 Luna rates for models without prices.
+- Browser Use tasks are counted in **Settings → Usage**, and **Settings → Tools** shows last week's Browser Use spend.
+- The activity panel beside a reply shows its tool calls as a timeline, with live, failed, and reasoning steps marked.
+- **Settings → Free up resources** shows how much space your selection frees.
 - Search only pinned chats or pinned messages, or browse every pin across chats, from the search window.
 - Pin any message in a chat and jump back to it from the pin button at the top of the chat; hide the chat's top buttons when they get in the way.
 - Turn on **Keep working while jobs run** in **Settings → Tools**: the agent reads code and prepares next steps while a background job runs instead of sleeping at once.
@@ -36,6 +41,13 @@ are in the git history.
 
 ### Changed
 
+- **Settings** has a calmer layout: sections are grouped in a text sidebar, the title shows where you are, and switches sit in tidy cards.
+- Settings text is shorter; details and finer switches open on request.
+- The docs share the quieter Settings look, and reference tables show in full instead of scrolling.
+- Every screen, including chat, uses the same quieter type; themes keep their colors, fonts, and corners.
+- Letter spacing follows each theme's typeface, so monospaced and slab themes keep their natural spacing.
+- Model menus group models under their provider and show cleaner names.
+- The Models panel is shorter: one row per role, details folded away, and following roles name the model they use.
 - Learning that failed during a model or network outage is retried later instead of being dropped.
 - `codeberg build` no longer installs web search; it installs the first time you turn web search on in **Settings → Tools**.
 - An unreadable learning settings file pauses learning and says so, instead of turning switches back on.
@@ -64,6 +76,7 @@ are in the git history.
 
 ### Fixed
 
+- A large tool result opened in the activity panel no longer makes the panel scroll endlessly; long result lists show 25 at a time.
 - Clicking generate again while a consolidation report is being made no longer starts a second one.
 - An unreadable notes or consolidation file no longer stops chats from starting.
 - Scheduled and repeating runs no longer draw diagrams because the message that scheduled them had **Diagram** on.
