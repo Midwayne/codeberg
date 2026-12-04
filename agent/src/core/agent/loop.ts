@@ -20,6 +20,7 @@ import { backgroundTools } from '../background/tools.js';
 import { proactiveConfig } from '../proactive/config.js';
 import { withProactiveSleep } from '../proactive/sleep.js';
 import { noteTurnUsage } from '../proactive/usage.js';
+import { stepUsageModel } from '../proactive/step-model.js';
 import { beginAgentStep } from '../background/context.js';
 import { sleepEndsTurn, withSleepNote } from '../background/sleep.js';
 import { presentToolOutput, SPILL_CHARS } from '../context/spill.js';
@@ -52,13 +53,14 @@ async function createLoop(state: AgentState): Promise<ToolLoopAgent> {
   const toolNames = Object.keys(tools);
   const providerOptions = await prepareSystem(state, tools);
   // Only a silent provider request fails; a turn may run as long as it keeps working.
-  const model = liveContextModel(state.model, {
+  // Outermost, so a sleep in the step being generated sees that step's output.
+  const model = stepUsageModel(liveContextModel(state.model, {
     profile: state.profile,
     context: state.context,
     summarize: (transcript, limit, signal) => summarize(state, transcript, limit, signal),
     checkpointPolicy: JSON.stringify([state.summaryProfile, HISTORY_SUMMARY_SYSTEM]),
     describeSystem: () => ({ stable: state.system, context: state.systemContext }),
-  }, modelLiveness(state.env));
+  }, modelLiveness(state.env)));
   const maxSteps = turnMaxSteps(state.env);
   const loop = new ToolLoopAgent({
     model,

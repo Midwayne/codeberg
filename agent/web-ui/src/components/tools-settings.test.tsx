@@ -56,3 +56,10 @@ it('keeps the proactive switch usable when web access is turned off, since it ne
   expect(html).toMatch(/aria-label="Keep working while jobs run" aria-checked="true"/);
   expect(html).not.toMatch(/disabled=""[^>]*aria-label="Keep working while jobs run"/);
 });
+
+it('shows the configured proactive budget per wait', () => {
+  const html = render({ settings: { browserUse: false, browserVision: false, proactive: true, proactiveTokens: 32768,
+    webSearch: false, allowed: true, provider: 'managed', status: 'disabled' } });
+
+  expect(html).toContain('Up to 32,768 extra tokens per wait');
+});

@@ -6,7 +6,7 @@ import type { SleepInput } from '../background/sleep.js';
 import type { BackgroundJob } from '../background/types.js';
 import { DEFAULT_PROACTIVE_TOKENS, proactiveConfig } from './config.js';
 import { MAX_NUDGES, withProactiveSleep } from './sleep.js';
-import { noteTurnUsage } from './usage.js';
+import { noteStepOutput, noteTurnUsage } from './usage.js';
 
 const options = { toolCallId: 'sleep', messages: [] };
 
@@ -23,8 +23,9 @@ function fixture(status: BackgroundJob['status'] = 'running', maxOutputTokens = 
   const call = (job_ids?: string[]) => backgroundContext.run(context, () =>
     execute({ prompt: 'Read the scan results', ...(job_ids ? { job_ids } : {}) }, options));
   const spend = (outputTokens: number) => backgroundContext.run(context, () => noteTurnUsage([{ usage: { outputTokens } }]));
+  const streaming = (tokens: number) => backgroundContext.run(context, () => noteStepOutput(tokens));
 
-  return { base, tools, sleep, call, spend };
+  return { base, tools, sleep, call, spend, streaming };
 }
 
 describe('proactiveConfig', () => {
@@ -69,6 +70,26 @@ describe('withProactiveSleep', () => {
     f.spend(200);
 
     expect(await f.call(['job-1'])).toMatchObject({ sleeping: false, proactive_tokens_left: 800 });
+  });
+
+  it('counts the step that asks to sleep, before its usage is final', async () => {
+    const f = fixture();
+    expect(await f.call(['job-1'])).toMatchObject({ sleeping: false, proactive_tokens_left: 1000 });
+
+    // The step now calling sleep has streamed past the budget; its usage arrives only after the call.
+    f.streaming(3000);
+
+    expect(await f.call(['job-1'])).toMatchObject({ sleeping: true });
+  });
+
+  it('replaces the in-flight estimate with the step usage once it is final', async () => {
+    const f = fixture();
+    expect(await f.call(['job-1'])).toMatchObject({ proactive_tokens_left: 1000 });
+
+    f.streaming(400);
+    f.spend(300);
+
+    expect(await f.call(['job-1'])).toMatchObject({ sleeping: false, proactive_tokens_left: 700 });
   });
 
   it('lets the agent sleep after a few nudges even with budget left', async () => {

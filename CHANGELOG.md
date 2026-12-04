@@ -8,7 +8,7 @@ are in the git history.
 
 ### Added
 
-- **Settings → Learning** shows learning spend for the last week and which features your switches turn on; calls without prices are estimated at standard GPT-6 Luna rates.
+- **Settings → Learning** shows learning spend across all projects for the last week and which features your switches turn on; calls without prices are estimated at standard GPT-6 Luna rates.
 - **Settings → Free up resources** shows how much space your selection frees.
 - Search only pinned chats or pinned messages, or browse every pin across chats, from the search window.
 - Pin any message in a chat and jump back to it from the pin button at the top of the chat; hide the chat's top buttons when they get in the way.

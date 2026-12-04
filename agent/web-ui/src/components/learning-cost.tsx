@@ -16,8 +16,8 @@ const COST_LABELS: Record<FeatureCost, string> = {
   free: 'Free',
 };
 
-/** Learning usage across all projects over the last week, per model, and how many days of it have passed. */
-type LearningSpend = Pick<UsageSummary, 'totals' | 'models'> & { days: number };
+/** Learning usage across all projects over the last week, and how many days of it have passed. */
+type LearningSpend = Pick<UsageSummary, 'totals'> & { days: number };
 
 /** Days elapsed since the range began; today is usually only partly over. */
 function elapsedDays(start: string, now = Date.now()) {
@@ -38,7 +38,7 @@ function useLearningSpend() {
       .then((report) => {
         if (controller.signal.aborted) return;
 
-        setSpend({ totals: report.totals, models: report.models, days: elapsedDays(range.start) });
+        setSpend({ totals: report.totals, days: elapsedDays(range.start) });
       })
       .catch(() => !controller.signal.aborted && setSpend(null));
 
@@ -101,7 +101,7 @@ function Spend({ spend }: { spend: LearningCostViewProps['spend'] }) {
   if (requests === 0) return <SpendLines value={formatUsd(0)} detail="No learning calls in the last 7 days" />;
 
   const calls = `${requests} ${requests === 1 ? 'call' : 'calls'}`;
-  const spent = estimateSpend(spend.models);
+  const spent = estimateSpend(spend.totals);
   const month = formatSpend({ ...spent, usd: (spent.usd / spend.days) * 30 });
   const basis = spent.estimated ? ` · estimated at ${DEFAULT_PRICING.model} rates` : '';
 

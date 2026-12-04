@@ -7,8 +7,9 @@ const OMITTED = '[omitted to fit the context window; read it again if you still 
 /**
  * The messages with the oldest tool results replaced by a short marker until
  * their estimated size is at most `limit` tokens. Calls and the agent's own
- * reasoning stay, so it knows what it already read. The newest result is
- * kept whenever it alone fits.
+ * reasoning stay, so it knows what it already read. Results go oldest
+ * first, so the newest is kept unless the study is still over the limit
+ * without every older one; then it goes too, so the request stays in budget.
  */
 export function fitStudyContext(messages: readonly ModelMessage[], limit: number): ModelMessage[] {
   const fitted = [...messages];

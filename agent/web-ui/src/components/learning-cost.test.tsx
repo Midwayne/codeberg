@@ -5,14 +5,14 @@ import type { UsageTotals } from '@agent/core/usage';
 
 import { LearningCostView } from './learning-cost';
 
-/** One model's week of learning usage, as the card receives it. */
+/** A week of learning usage, as the card receives it. */
 const totals = (overrides: Partial<UsageTotals>) => {
   const row: UsageTotals = {
     requests: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0,
     costUsd: 0, unpricedRequests: 0, unreportedRequests: 0, ...overrides,
   };
 
-  return { totals: row, models: [{ ...row, model: 'm' }], days: 7 };
+  return { totals: row, days: 7 };
 };
 
 describe('LearningCostView', () => {
@@ -38,7 +38,8 @@ describe('LearningCostView', () => {
     const html = renderToStaticMarkup(
       <LearningCostView
         settings={DEFAULT_LEARNING_SETTINGS}
-        spend={totals({ requests: 3, inputTokens: 2_000_000, outputTokens: 1_000_000, unpricedRequests: 3 })}
+        spend={totals({ requests: 3, inputTokens: 2_000_000, outputTokens: 1_000_000, unpricedRequests: 3,
+          unpricedInputTokens: 2_000_000, unpricedOutputTokens: 1_000_000 })}
       />,
     );
 
@@ -57,7 +58,8 @@ describe('LearningCostView', () => {
     const html = renderToStaticMarkup(
       <LearningCostView
         settings={DEFAULT_LEARNING_SETTINGS}
-        spend={totals({ requests: 1, inputTokens: 9000, outputTokens: 3000, unpricedRequests: 1 })}
+        spend={totals({ requests: 1, inputTokens: 9000, outputTokens: 3000, unpricedRequests: 1,
+          unpricedInputTokens: 9000, unpricedOutputTokens: 3000 })}
       />,
     );
 

@@ -33,7 +33,7 @@ it('persists the global preference and applies it to subsequent request environm
 
   await store.update({ webSearch: false });
 
-  expect(JSON.parse(await readFile(join(home, 'tool-settings.json'), 'utf8'))).toEqual({ webSearch: false, browserUse: false, browserVision: false, proactive: false });
+  expect(JSON.parse(await readFile(join(home, 'tool-settings.json'), 'utf8'))).toEqual({ webSearch: false, browserUse: false, browserVision: false });
   expect((await store.environment()).CODEBERG_WEB_SEARCH_USE).toBe('false');
 });
 
@@ -47,6 +47,32 @@ it('follows CODEBERG_PROACTIVE_USE until saved, works without web access, and re
   expect(await store.update({ proactive: false })).toMatchObject({ proactive: false });
   expect(await new ToolSettingsStore({ home, env }).environment()).toMatchObject({ CODEBERG_PROACTIVE_USE: 'false' });
   await expect(store.update({ proactive: 'yes' })).rejects.toThrow('proactive must be a boolean');
+});
+
+it('keeps following CODEBERG_PROACTIVE_USE when only another switch is saved', async () => {
+  const env = { CODEBERG_SEARXNG_URL: 'https://search.example.com', CODEBERG_PROACTIVE_USE: 'true' };
+
+  await new ToolSettingsStore({ home, env }).update({ webSearch: true });
+
+  expect(JSON.parse(await readFile(join(home, 'tool-settings.json'), 'utf8'))).not.toHaveProperty('proactive');
+  expect(await new ToolSettingsStore({ home, env: { ...env, CODEBERG_PROACTIVE_USE: undefined } }).current())
+    .toMatchObject({ proactive: false });
+});
+
+it('reports the proactive budget per wait from CODEBERG_PROACTIVE_TOKENS, clamped like the agent', async () => {
+  expect(await new ToolSettingsStore({ home, env: {} }).current()).toMatchObject({ proactiveTokens: 4096 });
+  expect(await new ToolSettingsStore({ home, env: { CODEBERG_PROACTIVE_TOKENS: '999999' } }).current())
+    .toMatchObject({ proactiveTokens: 32768 });
+});
+
+it('keeps a saved proactive choice when another switch changes', async () => {
+  const env = { CODEBERG_SEARXNG_URL: 'https://search.example.com' };
+  const store = new ToolSettingsStore({ home, env });
+
+  await store.update({ proactive: true });
+  await store.update({ webSearch: true });
+
+  expect(JSON.parse(await readFile(join(home, 'tool-settings.json'), 'utf8'))).toMatchObject({ proactive: true });
 });
 
 it('starts and stops the managed worker through its private control endpoint', async () => {
@@ -132,7 +158,7 @@ it('serializes conflicting changes and keeps the queue usable after invalid inpu
 
   expect(changes.map((value) => value.status)).toEqual(['fulfilled', 'rejected', 'fulfilled']);
   expect(await store.current()).toMatchObject({ webSearch: false });
-  expect(JSON.parse(await readFile(join(home, 'tool-settings.json'), 'utf8'))).toEqual({ webSearch: false, browserUse: false, browserVision: false, proactive: false });
+  expect(JSON.parse(await readFile(join(home, 'tool-settings.json'), 'utf8'))).toEqual({ webSearch: false, browserUse: false, browserVision: false });
 });
 
 it('recovers from a failed disk write without poisoning future changes', async () => {
@@ -180,7 +206,7 @@ it.each([false, true])('allows reading and changing browser preferences when sea
   expect(await store.update({ browserUse: true })).toMatchObject({ browserUse: true, webSearch, status: 'error' });
   expect(await store.environment()).toMatchObject({ CODEBERG_BROWSER_USE: 'true', CODEBERG_WEB_SEARCH_USE: 'false', CODEBERG_SEARXNG_URL: '' });
   expect(await store.update({ browserUse: false })).toMatchObject({ browserUse: false, webSearch });
-  expect(JSON.parse(await readFile(join(home, 'tool-settings.json'), 'utf8'))).toEqual({ browserUse: false, browserVision: false, webSearch, proactive: false });
+  expect(JSON.parse(await readFile(join(home, 'tool-settings.json'), 'utf8'))).toEqual({ browserUse: false, browserVision: false, webSearch });
 });
 
 it('keeps external search available when stopping the unrelated managed worker fails', async () => {

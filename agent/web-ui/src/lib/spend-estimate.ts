@@ -10,39 +10,21 @@ export const DEFAULT_PRICING: ModelPricing & { model: string } = {
 
 export type SpendEstimate = { usd: number; estimated: boolean };
 
-/** Real cost plus, per model, the tokens of its unpriced calls at the default rates. */
-export function estimateSpend(models: readonly UsageTotals[]): SpendEstimate {
-  let usd = 0;
-  let estimated = false;
+/** Real cost plus the tokens of unpriced calls at the default rates. */
+export function estimateSpend(totals: UsageTotals): SpendEstimate {
+  const input = totals.unpricedInputTokens ?? 0;
+  const output = totals.unpricedOutputTokens ?? 0;
+  const cached = totals.unpricedCacheReadTokens ?? 0;
 
-  for (const model of models) {
-    usd += model.costUsd;
+  if (input + output === 0) return { usd: totals.costUsd, estimated: false };
 
-    // Unreported calls carry no tokens, so only reported unpriced calls can be estimated.
-    const unpriced = model.unpricedRequests - model.unreportedRequests;
-    const reported = model.requests - model.unreportedRequests;
-
-    if (unpriced <= 0 || reported <= 0) continue;
-
-    // Totals do not split one model's tokens by call, so take the unpriced calls' share.
-    usd += (unpriced / reported) * defaultCost(model);
-    estimated = true;
-  }
-
-  return { usd, estimated };
-}
-
-/** A model's tokens at the default rates; input totals already include cached input. */
-function defaultCost(tokens: UsageTotals): number {
-  const cached = tokens.cacheReadTokens;
-  const uncached = Math.max(0, tokens.inputTokens - cached);
-
+  // Input totals already include cached input, so price that part once, at the cached rate.
   const perMillion =
-    uncached * DEFAULT_PRICING.input +
+    Math.max(0, input - cached) * DEFAULT_PRICING.input +
     cached * (DEFAULT_PRICING.cacheRead ?? DEFAULT_PRICING.input) +
-    tokens.outputTokens * DEFAULT_PRICING.output;
+    output * DEFAULT_PRICING.output;
 
-  return perMillion / 1_000_000;
+  return { usd: totals.costUsd + perMillion / 1_000_000, estimated: true };
 }
 
 const usd = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' });

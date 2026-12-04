@@ -38,7 +38,9 @@ export function useMessagePins(sessionId: string, messages: UIMessage[]) {
       setIds(current.ids);
 
       try {
-        current.succeeded(await saveMessagePin(api, sessionId, messageId, change.pinned));
+        const saved = await current.enqueue(() => saveMessagePin(api, sessionId, messageId, change.pinned));
+
+        current.succeeded(saved);
       } catch (cause) {
         current.failed(change);
         report(cause instanceof Error ? cause.message : 'Could not update the pin');

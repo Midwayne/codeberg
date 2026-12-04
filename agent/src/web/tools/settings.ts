@@ -8,6 +8,7 @@ import type { ToolSettings } from '../../core/web/types.js';
 import { errorMessage } from '../../core/errors.js';
 import { HttpError } from '../../core/http-error.js';
 import { envEnabled } from '../../core/env-flag.js';
+import { proactiveBudget } from '../../core/proactive/config.js';
 
 const KEYS = ['webSearch', 'browserUse', 'browserVision', 'proactive'] as const;
 
@@ -15,6 +16,9 @@ const KEYS = ['webSearch', 'browserUse', 'browserVision', 'proactive'] as const;
 const WEB_KEYS = ['webSearch', 'browserUse', 'browserVision'] as const;
 
 type Preference = Record<(typeof KEYS)[number], boolean>;
+
+/** The preference, and whether proactive came from the file rather than CODEBERG_PROACTIVE_USE. */
+type Stored = Preference & { proactiveSaved: boolean };
 
 type SearchStatus = { status: 'disabled' | 'starting' | 'ready' | 'error'; url?: string; message?: string };
 
@@ -63,9 +67,12 @@ export class ToolSettingsStore {
       const previous = await this.preference().catch((error) => {
         if (!KEYS.some((key) => values[key] === false)) throw error;
 
-        return { webSearch: false, browserUse: false, browserVision: false, proactive: false };
+        return { webSearch: false, browserUse: false, browserVision: false, proactive: false, proactiveSaved: false };
       });
-      const next = Object.fromEntries(KEYS.map((key) => [key, values[key] ?? previous[key]])) as Preference;
+
+      // An unsaved proactive choice keeps following CODEBERG_PROACTIVE_USE.
+      const keys = KEYS.filter((key) => key !== 'proactive' || values.proactive !== undefined || previous.proactiveSaved);
+      const next = Object.fromEntries(keys.map((key) => [key, values[key] ?? previous[key]])) as Partial<Preference>;
 
       await writeJsonAtomic(this.path, next);
       if (!next.browserUse) await cancelBrowserTasks(this.path);
@@ -81,7 +88,7 @@ export class ToolSettingsStore {
     return pending;
   }
 
-  private async preference(): Promise<Preference> {
+  private async preference(): Promise<Stored> {
     // Before it is saved here, proactive waits follow CODEBERG_PROACTIVE_USE.
     const proactive = envEnabled(this.env.CODEBERG_PROACTIVE_USE);
 
@@ -91,14 +98,15 @@ export class ToolSettingsStore {
         KEYS.some((key) => stored[key] !== undefined && typeof stored[key] !== 'boolean')) throw new SyntaxError('Invalid tool settings.');
 
       return { webSearch: stored.webSearch, browserUse: stored.browserUse ?? false,
-        browserVision: stored.browserVision ?? false, proactive: stored.proactive ?? proactive };
+        browserVision: stored.browserVision ?? false, proactive: stored.proactive ?? proactive,
+        proactiveSaved: stored.proactive !== undefined };
     } catch (error) {
       if (error instanceof SyntaxError)
         throw new Error('Saved tool settings are invalid. Open the config directory, repair or remove tool-settings.json, and retry.');
       if (!isMissing(error)) throw error;
 
       // Nothing saved yet: every switch starts off until it is turned on in Settings → Tools.
-      return { webSearch: false, browserUse: false, browserVision: false, proactive };
+      return { webSearch: false, browserUse: false, browserVision: false, proactive, proactiveSaved: false };
     }
   }
 
@@ -116,7 +124,7 @@ export class ToolSettingsStore {
     const url = status === 'ready' ? config.searxngUrl || worker?.url || '' : '';
 
     return { settings: { webSearch, browserUse, browserVision: preferences.browserVision, proactive: preferences.proactive,
-      allowed: config.enabled, provider, status,
+      proactiveTokens: proactiveBudget(this.env), allowed: config.enabled, provider, status,
       message: !config.enabled ? 'Web access is disabled by CODEBERG_WEB_USE=false.' : worker?.message }, url };
   }
 

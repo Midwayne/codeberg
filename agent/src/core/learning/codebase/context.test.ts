@@ -24,3 +24,19 @@ it('drops the oldest tool results first until the study fits, keeping every call
   expect(text).toContain('a.ts');
   expect(fitStudyContext(messages, totalTokens(messages))).toEqual(messages);
 });
+
+it('omits the newest result too while the study is still over the limit without older ones', () => {
+  const messages: ModelMessage[] = [
+    { role: 'user', content: 'Study' },
+    { role: 'assistant', content: 'R'.repeat(8000) },
+    ...read('a', 'A'.repeat(4000)),
+    ...read('b', 'B'.repeat(4000)),
+  ];
+  const newest = totalTokens([messages.at(-1)!]);
+
+  const text = JSON.stringify(fitStudyContext(messages, newest + 10));
+
+  expect(text).not.toContain('AAAA');
+  expect(text).not.toContain('BBBB');
+  expect(text).toContain('b.ts');
+});
