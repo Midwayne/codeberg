@@ -29,11 +29,30 @@ describe('PinnedMessages', () => {
     expect(open).toContain('Unpin: In auth.ts');
   });
 
-  it('shows a save error even after the last pin is gone', () => {
-    const html = renderToStaticMarkup(<PinnedMessages messages={[]} onJump={noop} onUnpin={noop} error="Could not update the pin" />);
+  it('shows a dismissible save error even after the last pin is gone', () => {
+    const html = renderToStaticMarkup(
+      <PinnedMessages messages={[]} onJump={noop} onUnpin={noop} error="Could not update the pin" onDismissError={noop} />,
+    );
 
     expect(html).toContain('role="alert"');
+    expect(html).toContain('aria-label="Dismiss"');
     expect(html).not.toContain('Pinned messages (');
+  });
+
+  it('stacks an error under the open list instead of over it', () => {
+    const html = renderToStaticMarkup(
+      <PinnedMessages messages={[message('u1', 'user', 'Where is auth?')]} onJump={noop} onUnpin={noop} error="Could not update the pin" defaultOpen />,
+    );
+
+    const column = /<div class="absolute right-0 top-full[^"]*flex-col[^"]*">([\s\S]*)<\/div><\/div>$/.exec(html)?.[1] ?? '';
+    expect(column.indexOf('Jump to pinned message')).toBeGreaterThan(-1);
+    expect(column.indexOf('Jump to pinned message')).toBeLessThan(column.indexOf('role="alert"'));
+  });
+
+  it('disables unpinning from the list while a response runs', () => {
+    const html = renderToStaticMarkup(<PinnedMessages messages={[message('u1', 'user', 'Pinned')]} onJump={noop} defaultOpen />);
+
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Unpin: Pinned"/);
   });
 });
 

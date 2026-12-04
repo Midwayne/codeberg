@@ -60,5 +60,5 @@ async function routeMessagePins(req: IncomingMessage, res: ServerResponse, store
 
   const messageIds = await store.setMessagePin(id, body.messageId, body.pinned);
 
-  return messageIds ? sendJson(res, 200, { messageIds }) : sendText(res, 404, 'message not found');
+  return messageIds ? sendJson(res, 200, { messageIds }) : sendText(res, 404, 'chat not found');
 }

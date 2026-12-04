@@ -13,7 +13,7 @@ import { ChatActivityLayout } from './chat-activity-layout';
 import { MessageList } from './message-list';
 import { MessageRail } from './message-rail';
 import { ChatComposer } from './chat-composer';
-import { ChatActions, hasChatActions } from './chat-actions';
+import { ChatActions, useChatActionsVisibility } from './chat-actions';
 import { useMessagePins } from './use-message-pins';
 import { ChatEmptyState } from './chat-empty';
 
@@ -105,6 +105,7 @@ type ChatViewProps = ReturnType<typeof useChatView>;
 export function ChatView(state: ChatViewProps) {
   const { ready, regenerate } = state;
   const empty = state.messages.length === 0;
+  const actions = useChatActionsVisibility(state);
   const onRegenerate = useCallback(() => {
     if (ready) void regenerate();
   }, [ready, regenerate]);
@@ -112,9 +113,9 @@ export function ChatView(state: ChatViewProps) {
   return (
     <ChatActivityLayout messages={state.messages}>
       <div className="relative flex min-h-0 flex-1 flex-col">
-        <ChatActions state={state} />
+        <ChatActions state={state} visibility={actions} />
         <div ref={state.scrollRef} className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
-          <div className={`mx-auto flex max-w-4xl flex-col gap-6 px-4 sm:px-8 ${contentSpacing(hasChatActions(state), empty)}`}>
+          <div className={`mx-auto flex max-w-4xl flex-col gap-6 px-4 sm:px-8 ${contentSpacing(actions.visible, empty)}`}>
             {empty && <ChatEmptyState />}
 
             <MessageList

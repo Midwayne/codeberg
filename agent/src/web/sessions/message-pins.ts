@@ -12,7 +12,9 @@ export function isValidMessageId(value: unknown): value is string {
 
 /**
  * Pins or unpins one message, leaving `updatedAt` alone so the sidebar keeps its order.
- * Null when the chat is missing, or when pinning a message the chat does not have.
+ * A reply can be pinned as soon as it finishes, before its save lands: the next save keeps
+ * the pin once the message is in the chat and drops it otherwise (see `keptPins`).
+ * Null when the chat is missing.
  */
 export async function setMessagePin(
   state: WebSessionStoreState,
@@ -23,8 +25,6 @@ export async function setMessagePin(
   return serial(state, id, async () => {
     const record = await load(state, id);
     if (!record) return null;
-
-    if (pinned && !record.messages.some((message) => message.id === messageId)) return null;
 
     const updated = withPin(record, messageId, pinned);
     await write(state, updated);

@@ -60,12 +60,17 @@ describe('message pins in the session store', () => {
     expect(meta?.updatedAt).toBe(saved.updatedAt);
   });
 
-  it('refuses to pin a message the chat does not have, but unpinning one is a no-op', async () => {
+  it('accepts a pin for a reply not saved yet, keeping it when the reply lands and dropping it otherwise', async () => {
     const store = await tempStore();
-    await store.upsert({ id: 'chat', messages: transcript });
+    await store.upsert({ id: 'chat', messages: [transcript[0]] });
 
-    expect(await store.setMessagePin('chat', 'gone', true)).toBeNull();
-    expect(await store.setMessagePin('chat', 'gone', false)).toEqual([]);
+    // The reply finished in the browser, but its save has not reached the server yet.
+    expect(await store.setMessagePin('chat', 'a1', true)).toEqual(['a1']);
+    expect((await store.upsert({ id: 'chat', messages: transcript })).pinnedMessageIds).toEqual(['a1']);
+
+    await store.setMessagePin('chat', 'never-saved', true);
+    expect((await store.upsert({ id: 'chat', messages: transcript })).pinnedMessageIds).toEqual(['a1']);
+
     expect(await store.setMessagePin('missing', 'u1', true)).toBeNull();
   });
 

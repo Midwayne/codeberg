@@ -23,9 +23,9 @@ describe('message pin requests', () => {
   });
 
   it('throws when the server refuses a pin, so the toggle can roll back', async () => {
-    const api = vi.fn(async () => new Response('message not found', { status: 404 }));
+    const api = vi.fn(async () => new Response('chat not found', { status: 404 }));
 
-    await expect(saveMessagePin(api as typeof fetch, 'chat', 'gone', true)).rejects.toThrow('message not found');
+    await expect(saveMessagePin(api as typeof fetch, 'chat', 'gone', true)).rejects.toThrow('chat not found');
   });
 });
 

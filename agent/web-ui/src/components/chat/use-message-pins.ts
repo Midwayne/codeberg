@@ -2,25 +2,30 @@ import type { UIMessage } from 'ai';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { loadMessagePins, pinnedInOrder, saveMessagePin } from '../../lib/message-pins';
+import { PinSync } from '../../lib/pin-sync';
 import { useProjectApi } from '../../lib/project-api';
 
-/** The chat's pinned messages, with an optimistic toggle that rolls back when saving fails. */
+/** A failed pin's note clears itself after this long. */
+const ERROR_VISIBLE_MS = 6_000;
+
+export type PinError = { message: string; /** Counts failures, so each one is revealed once. */ id: number };
+
+/** The chat's pinned messages, with an optimistic toggle that rolls back only what failed to save. */
 export function useMessagePins(sessionId: string, messages: UIMessage[]) {
   const { fetch: api } = useProjectApi();
+  const sync = useRef(new PinSync());
   const [ids, setIds] = useState<string[]>([]);
-  const [error, setError] = useState<string>();
-
-  // The toggle reads the latest ids without becoming a new callback, so message rows stay memoized.
-  const idsRef = useRef(ids);
-  idsRef.current = ids;
+  const { error, report, dismissError } = usePinError(sessionId);
 
   useEffect(() => {
     const controller = new AbortController();
+    sync.current = new PinSync();
     setIds([]);
-    setError(undefined);
 
     loadMessagePins(api, sessionId, controller.signal)
-      .then(setIds)
+      .then((loaded) => {
+        if (sync.current.loaded(loaded)) setIds(loaded);
+      })
       .catch(() => undefined);
 
     return () => controller.abort();
@@ -28,24 +33,48 @@ export function useMessagePins(sessionId: string, messages: UIMessage[]) {
 
   const togglePin = useCallback(
     async (messageId: string) => {
-      const previous = idsRef.current;
-      const pinned = !previous.includes(messageId);
-
-      setError(undefined);
-      setIds(pinned ? [...previous, messageId] : previous.filter((id) => id !== messageId));
+      const current = sync.current;
+      const change = current.begin(messageId);
+      setIds(current.ids);
 
       try {
-        setIds(await saveMessagePin(api, sessionId, messageId, pinned));
+        current.succeeded(await saveMessagePin(api, sessionId, messageId, change.pinned));
       } catch (cause) {
-        setIds(previous);
-        setError(cause instanceof Error ? cause.message : 'Could not update the pin');
+        current.failed(change);
+        report(cause instanceof Error ? cause.message : 'Could not update the pin');
       }
+
+      // A save that answers after switching chats must not touch the new chat's pins.
+      if (sync.current === current) setIds(current.ids);
     },
-    [api, sessionId],
+    [api, sessionId, report],
   );
 
   const pinnedIds = useMemo(() => new Set(ids), [ids]);
   const pinnedMessages = useMemo(() => pinnedInOrder(messages, ids), [messages, ids]);
 
-  return { pinnedIds, pinnedMessages, togglePin, error };
+  return { pinnedIds, pinnedMessages, togglePin, error, dismissError };
+}
+
+/** The latest failure, cleared after a while, on dismissal, or when the chat changes. */
+function usePinError(sessionId: string) {
+  const [error, setError] = useState<PinError>();
+
+  useEffect(() => setError(undefined), [sessionId]);
+
+  useEffect(() => {
+    if (!error) return;
+
+    const timer = setTimeout(() => setError(undefined), ERROR_VISIBLE_MS);
+
+    return () => clearTimeout(timer);
+  }, [error]);
+
+  const report = useCallback((message: string) => {
+    setError((previous) => ({ message, id: (previous?.id ?? 0) + 1 }));
+  }, []);
+
+  const dismissError = useCallback(() => setError(undefined), []);
+
+  return { error, report, dismissError };
 }
