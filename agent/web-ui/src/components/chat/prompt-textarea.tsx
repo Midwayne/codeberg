@@ -17,6 +17,9 @@ export function PromptTextarea({ state }: PromptTextareaProps) {
       rows={1}
       value={state.value}
       onChange={(e) => {
+        // Typing takes over from dictation, so late speech cannot overwrite the edit.
+        if (state.listening) state.cancelDictation();
+
         state.setValue(e.target.value);
         state.setDismissed(false);
       }}

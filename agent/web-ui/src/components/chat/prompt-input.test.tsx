@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { clipboardImages, PromptInput } from './prompt-input';
 import { createPromptSubmit } from './use-prompt-input';
 import { PromptFiles } from './prompt-files';
-import { dictationTitle, PromptDictation } from './prompt-dictation';
+import { dictationTitle, PromptDictation, PromptDictationStatus } from './prompt-dictation';
+import { PromptTextarea } from './prompt-textarea';
 import type { PromptInputViewProps } from './prompt-input';
 
 describe('PromptInput attachments', () => {
@@ -120,5 +121,35 @@ describe('PromptInput attachments', () => {
     expect(title(false, true)).toContain('until the on-device model downloads');
     expect(title(false, false)).toContain('browser speech service');
     expect(title(false, false)).not.toContain('on-device');
+  });
+
+  it('stops dictation when the user types, so late speech cannot overwrite the edit', () => {
+    const typing = (listening: boolean) => {
+      const state = { listening, cancelDictation: vi.fn(), setValue: vi.fn(), setDismissed: vi.fn() };
+      const textarea = PromptTextarea({ state: state as unknown as PromptInputViewProps });
+
+      textarea.props.onChange({ target: { value: 'Fix the bug in parser' } });
+
+      return state;
+    };
+
+    const dictating = typing(true);
+    expect(dictating.cancelDictation).toHaveBeenCalled();
+    expect(dictating.setValue).toHaveBeenCalledWith('Fix the bug in parser');
+
+    expect(typing(false).cancelDictation).not.toHaveBeenCalled();
+  });
+
+  it('shows touch users where the audio goes while listening', () => {
+    const render = (listening: boolean, dictationOnDevice: boolean) => renderToStaticMarkup(
+      <PromptDictationStatus
+        state={{ dictationSupported: true, listening, dictationOnDevice } as PromptInputViewProps}
+        placement="inline"
+      />,
+    );
+
+    expect(render(true, true)).toContain('Listening · on this device');
+    expect(render(true, false)).toContain('Listening · browser speech service');
+    expect(render(false, true)).toBe('');
   });
 });

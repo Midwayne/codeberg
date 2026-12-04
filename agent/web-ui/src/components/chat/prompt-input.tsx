@@ -3,7 +3,7 @@ import { PromptTextarea } from './prompt-textarea';
 import { PromptAttachments, PromptFiles, PromptAction } from './prompt-files';
 import { PromptSteer } from './prompt-actions';
 import { PromptDiagram } from './prompt-diagram';
-import { PromptDictation } from './prompt-dictation';
+import { PromptDictation, PromptDictationStatus } from './prompt-dictation';
 import { PromptFilePreviews } from './prompt-file-previews';
 
 import { CommandMenu } from './command-menu';
@@ -61,10 +61,12 @@ export function PromptInputView(state: PromptInputViewProps) {
           <PromptFiles state={state} />
           <PromptTextarea state={state} />
         </div>
+        <PromptDictationStatus state={state} placement="stacked" />
         <div className="mt-1 flex items-center justify-between gap-2">
-          <div className="flex items-center">
+          <div className="flex min-w-0 items-center">
             <PromptAttachments state={state} />
             <PromptDiagram state={state} />
+            <PromptDictationStatus state={state} placement="inline" />
           </div>
           <div className="flex items-center gap-2">
             {state.accessory}

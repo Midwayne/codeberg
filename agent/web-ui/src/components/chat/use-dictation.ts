@@ -46,8 +46,9 @@ export function useDictation({ value, setValue, disabled }: DictationOptions) {
     controller.current = created;
     void created.refresh();
 
-    // Abort on unmount so the microphone never stays on unseen.
-    return () => created.cancel();
+    // Abort on unmount so the microphone never stays on unseen, and so a discarded
+    // controller (StrictMode mounts twice) cannot write to this composer's state.
+    return () => created.dispose();
   }, []);
 
   useEffect(() => {
@@ -66,7 +67,11 @@ export function useDictation({ value, setValue, disabled }: DictationOptions) {
   };
 }
 
-/** While dictating, keeps the newest words and the caret in view as the draft grows past its maximum height. */
+/**
+ * While dictating, keeps the newest words and the caret in view as the draft
+ * grows past its maximum height. Only speech changes the draft while listening:
+ * typing stops dictation first, so the caret never jumps away from an edit.
+ */
 export function useFollowDictation(ref: RefObject<HTMLTextAreaElement | null>, value: string, listening: boolean) {
   useEffect(() => {
     const element = ref.current;

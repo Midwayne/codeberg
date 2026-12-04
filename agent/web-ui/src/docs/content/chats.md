@@ -121,20 +121,21 @@ Restarting Codeberg interrupts running searches; partial output stays but does n
 
 ## Dictate a message
 
-Choose the microphone button beside **Send** and speak; words appear in the message box as you talk and join any text you already typed. Choose it again to stop, then edit and send as usual. Sending stops dictation.
+Choose the microphone button beside **Send** and speak; words appear in the message box as you talk and join any text you already typed. Choose it again to stop, then edit and send as usual. Typing or sending also stops dictation, and keeps the text as it is.
 
-Dictation stays on your device when the browser can do that. Hover the microphone to see where your audio goes:
+Dictation stays on your device when the browser can do that. While you speak, the composer shows where your audio goes:
 
-| Tooltip says | Audio is processed |
+| Composer shows | Audio is processed |
 | --- | --- |
-| **on this device** | Locally by the browser; it never leaves your computer |
-| **until the on-device model downloads** | By the browser's speech service for now; later sessions stay local |
-| **browser speech service** | By the browser maker's speech service (for example Google for Chrome, Microsoft for Edge) |
+| **Listening · on this device** | Locally by the browser; it never leaves your computer |
+| **Listening · browser speech service** | By the browser maker's speech service (for example Google for Chrome, Microsoft for Edge) |
+
+With a mouse, hovering the microphone also tells you before you start, including while the on-device model is still downloading.
 
 ::: details Browser support, downloads, and privacy
 The button appears only in browsers with speech recognition, such as Chrome, Edge, and Safari; Firefox does not offer it. The first time, allow microphone access when the browser asks. If you blocked it, allow the microphone in the browser's site settings and reload.
 
-In browsers that support on-device recognition, the first dictation starts the language model download in the background. You never wait for it: that session uses the speech service, and the next one after the download finishes runs locally. If the local model cannot handle a session, dictation continues through the speech service without an error.
+In Chrome and Edge, the first dictation starts the language model download in the background if your language has one. You never wait for it: that session uses the speech service, and the next one after the download finishes runs locally. If the local model cannot handle a session, dictation continues through the speech service without an error.
 
 Recognition follows the browser's language setting. Codeberg receives only the text, never the audio. The speech service needs a network connection; on-device dictation does not.
 :::

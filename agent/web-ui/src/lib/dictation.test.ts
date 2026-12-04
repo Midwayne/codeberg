@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   dictationError,
   joinDictation,
+  joinResults,
   speechRecognition,
   startDictation,
   type SpeechRecognitionLike,
@@ -53,6 +54,13 @@ describe('dictation', () => {
     expect(joinDictation('Explain', 'the watcher')).toBe('Explain the watcher');
     expect(joinDictation('Explain\n', 'the watcher')).toBe('Explain\nthe watcher');
     expect(joinDictation('Explain', '   ')).toBe('Explain');
+  });
+
+  it('joins phrases the way each browser reports them', () => {
+    expect(joinResults(['hello', ' world'])).toBe('hello world');
+    expect(joinResults(['hello', 'world'])).toBe('hello world');
+    expect(joinResults(['hello', 'hello world', 'hello world again'])).toBe('hello world again');
+    expect(joinResults(['', '  ', 'hi'])).toBe('hi');
   });
 
   it('streams interim words live, replacing them as the recognizer settles', () => {

@@ -19,6 +19,28 @@ export function dictationTitle({ listening, dictationOnDevice, dictationDownload
   return `${action} (browser speech service)`;
 }
 
+type StatusProps = { state: PromptInputViewProps; placement: 'inline' | 'stacked' };
+
+const PLACEMENT = {
+  // Beside the composer tools on wider screens; its own line on phones, where that row is full.
+  inline: 'hidden min-w-0 truncate px-2 sm:block',
+  stacked: 'block px-2 pb-1 sm:hidden',
+};
+
+/**
+ * Visible while listening, so touch users (who get no tooltip) can see where the audio goes.
+ * Announced politely to screen readers; only the placement on screen is ever announced.
+ */
+export function PromptDictationStatus({ state, placement }: StatusProps) {
+  if (!state.dictationSupported || !state.listening) return null;
+
+  return (
+    <span aria-live="polite" className={`dictation-status text-xs text-muted-foreground ${PLACEMENT[placement]}`}>
+      {state.dictationOnDevice ? 'Listening · on this device' : 'Listening · browser speech service'}
+    </span>
+  );
+}
+
 /**
  * Speak instead of typing. Hidden in browsers without speech recognition.
  * Starting blooms the button and turns the mic into sound bars that dance

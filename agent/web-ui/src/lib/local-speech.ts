@@ -41,6 +41,7 @@ export function createLocalSpeech(
   const options = { langs: [lang], processLocally: true };
   let status: LocalSpeechStatus = 'unavailable';
   let failed = false;
+  let installing = false;
 
   function update(next: LocalSpeechStatus) {
     status = failed ? 'unavailable' : next;
@@ -51,25 +52,24 @@ export function createLocalSpeech(
   async function refresh() {
     if (!askOnDevice || !recognizer.available || failed) return status;
 
-    try {
-      update(await recognizer.available(options));
-    } catch {
-      update('unavailable');
-    }
+    update(await settle(recognizer.available(options)));
 
     return status;
   }
 
   /** Starts the model download without waiting for it; call it from a click, which browsers may require. */
   function installInBackground() {
-    if (!askOnDevice || !recognizer.install || status !== 'downloadable') return;
+    if (!askOnDevice || !recognizer.install || installing || status !== 'downloadable') return;
 
+    installing = true;
     update('downloading');
 
-    recognizer.install(options).then(
-      (installed) => update(installed ? 'available' : 'unavailable'),
-      () => update('unavailable'),
-    );
+    const download = recognizer.install(options).then((installed) => (installed ? 'available' : 'unavailable'));
+
+    void settle(download).then((next) => {
+      installing = false;
+      update(next);
+    });
   }
 
   /** The browser refused a local session; use its speech service for the rest of this page. */
@@ -79,6 +79,15 @@ export function createLocalSpeech(
   }
 
   return { refresh, installInBackground, markFailed, onDevice: () => status === 'available' };
+}
+
+/** The browser's answer, or `unavailable` when asking fails. */
+async function settle(answer: Promise<LocalSpeechStatus>): Promise<LocalSpeechStatus> {
+  try {
+    return await answer;
+  } catch {
+    return 'unavailable';
+  }
 }
 
 export type LocalSpeech = ReturnType<typeof createLocalSpeech>;

@@ -28,8 +28,22 @@ function fakeBrowser(status: LocalSpeechStatus | null) {
     }
   }
 
-  const available = vi.fn(async () => status as LocalSpeechStatus);
-  const install = vi.fn(() => new Promise<boolean>((resolve) => installs.push({ resolve })));
+  // Mirrors a real browser: the model reports 'downloading' while installing, then 'available'.
+  let current = status;
+  const available = vi.fn(async () => current as LocalSpeechStatus);
+  const install = vi.fn(() => {
+    current = 'downloading';
+
+    return new Promise<boolean>((resolve) =>
+      installs.push({
+        resolve: (installed) => {
+          current = installed ? 'available' : 'downloadable';
+          resolve(installed);
+        },
+      }),
+    );
+  });
+  const setStatus = (next: LocalSpeechStatus) => (current = next);
   if (status) Object.assign(FakeRecognition, { available, install });
 
   function session(index: number) {
@@ -39,10 +53,10 @@ function fakeBrowser(status: LocalSpeechStatus | null) {
     return found;
   }
 
-  return { FakeRecognition, sessions, session, installs, available, install };
+  return { FakeRecognition, sessions, session, installs, available, install, setStatus };
 }
 
-async function controllerFor(status: LocalSpeechStatus | null, askOnDevice = true) {
+async function controllerFor(status: LocalSpeechStatus | null, askOnDevice = true, refresh = true) {
   const browser = fakeBrowser(status);
   const snapshots: DictationSnapshot[] = [];
   const setValue = vi.fn();
@@ -55,9 +69,9 @@ async function controllerFor(status: LocalSpeechStatus | null, askOnDevice = tru
     askOnDevice,
   });
 
-  await controller.refresh();
+  if (refresh) await controller.refresh();
 
-  return { ...browser, controller, setValue, latest: () => snapshots.at(-1) };
+  return { ...browser, controller, setValue, snapshots, latest: () => snapshots.at(-1) };
 }
 
 describe('dictation controller', () => {
@@ -89,7 +103,7 @@ describe('dictation controller', () => {
     expect(install).toHaveBeenCalledTimes(1);
 
     installs[0]?.resolve(true);
-    await Promise.resolve();
+    await vi.waitFor(() => expect(latest()?.localStatus).toBe('available'));
     expect(latest()).toMatchObject({ listening: false, onDevice: true, localStatus: 'available' });
 
     controller.toggle();
@@ -171,6 +185,57 @@ describe('dictation controller', () => {
       say('where is it');
       controller.toggle();
       expect(latest()).toMatchObject({ listening: false, speaking: false });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('starts the download when the mic is clicked before the first model check finishes', async () => {
+    const { controller, session, install } = await controllerFor('downloadable', true, false);
+
+    controller.toggle();
+    expect(session(0).start).toHaveBeenCalled();
+
+    await vi.waitFor(() => expect(install).toHaveBeenCalledTimes(1));
+  });
+
+  it('notices a download that finished elsewhere when the mic is next clicked', async () => {
+    const { controller, session, setStatus, latest } = await controllerFor('downloading');
+
+    setStatus('available');
+    controller.toggle();
+    expect(session(0).processLocally).toBeUndefined();
+
+    controller.toggle();
+    await vi.waitFor(() => expect(latest()?.onDevice).toBe(true));
+
+    controller.toggle();
+    expect(session(1).processLocally).toBe(true);
+  });
+
+  it('clears the error and the speaking timer on cancel, and stays silent once disposed', async () => {
+    vi.useFakeTimers();
+
+    try {
+      const { controller, session, snapshots, latest } = await controllerFor('available');
+
+      controller.toggle();
+      session(0).onerror?.({ error: 'network' });
+      session(0).onresult?.({ results: [Object.assign([{ transcript: 'hi' }], { isFinal: false })] });
+      expect(latest()?.speaking).toBe(true);
+      expect(latest()?.error).not.toBe('');
+
+      controller.cancel();
+      expect(latest()).toMatchObject({ listening: false, speaking: false, error: '' });
+
+      // Neither the speaking timer nor a late model check may update a disposed controller.
+      controller.dispose();
+      const published = snapshots.length;
+
+      vi.advanceTimersByTime(SPEAKING_HOLD_MS * 2);
+      await controller.refresh();
+
+      expect(snapshots).toHaveLength(published);
     } finally {
       vi.useRealTimers();
     }

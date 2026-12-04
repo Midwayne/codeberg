@@ -26,7 +26,8 @@ type Controller = ControllerOptions & {
   session: DictationSession | null;
   local: LocalSpeech;
   publish: (patch: Partial<DictationSnapshot>) => void;
-  heard: () => void;
+  speech: SpeakingSignal;
+  disposed: boolean;
 };
 
 /** How long the bars keep dancing after the last words arrive. */
@@ -46,62 +47,93 @@ export function createDictationController(options: ControllerOptions) {
     error: '',
   };
 
-  function publish(patch: Partial<DictationSnapshot>) {
-    Object.assign(state, patch);
-    if (!state.listening) {
-      state.onDevice = state.localStatus === 'available';
-      state.speaking = false;
-    }
+  // Filled in below; `publish` and the local-speech callback only run after that.
+  const controller = { ...options, state, session: null, disposed: false } as Controller;
 
-    options.onChange({ ...state });
-  }
-
-  const heard = speakingSignal(state, publish);
-
-  const local = createLocalSpeech(
+  controller.publish = (patch) => publish(controller, patch);
+  controller.speech = speakingSignal(controller);
+  controller.local = createLocalSpeech(
     options.Recognition,
     options.lang,
-    (localStatus) => publish({ localStatus }),
+    (localStatus) => controller.publish({ localStatus }),
     options.askOnDevice,
   );
-  const controller: Controller = { ...options, state, session: null, local, publish, heard };
 
-  function toggle() {
-    if (controller.session) {
-      controller.session.stop();
-      return;
-    }
-
-    begin(controller, local.onDevice());
-    local.installInBackground();
-  }
-
-  /** Drops pending speech, e.g. right before the draft is sent. */
-  function cancel() {
-    const current = controller.session;
-    controller.session = null;
-    current?.abort();
-    if (current) publish({ listening: false });
-  }
-
-  return { refresh: local.refresh, toggle, cancel };
+  return {
+    refresh: controller.local.refresh,
+    toggle: () => toggle(controller),
+    cancel: () => cancel(controller),
+    dispose: () => dispose(controller),
+  };
 }
 
+function publish(controller: Controller, patch: Partial<DictationSnapshot>) {
+  if (controller.disposed) return;
+
+  const { state } = controller;
+  Object.assign(state, patch);
+
+  if (!state.listening) {
+    state.onDevice = state.localStatus === 'available';
+    state.speaking = false;
+  }
+
+  controller.onChange({ ...state });
+}
+
+function toggle(controller: Controller) {
+  const { session, local } = controller;
+
+  if (session) {
+    controller.publish({ error: '' });
+    session.stop();
+    return;
+  }
+
+  begin(controller, local.onDevice());
+
+  // Inside the click, so the browser may allow the download. Asking again catches a
+  // status the first check missed (a quick click) or that changed (a finished download).
+  local.installInBackground();
+  void local.refresh().then(() => local.installInBackground());
+}
+
+/** Drops pending speech and any error, e.g. when the draft is sent or the user types. */
+function cancel(controller: Controller) {
+  const current = controller.session;
+
+  controller.session = null;
+  controller.speech.clear();
+  current?.abort();
+  controller.publish({ listening: false, error: '' });
+}
+
+/** Ends the controller for good: nothing it started may update the composer afterwards. */
+function dispose(controller: Controller) {
+  cancel(controller);
+  controller.disposed = true;
+}
+
+type SpeakingSignal = { heard: () => void; clear: () => void };
+
 /** Marks the user as speaking on each result, until words stop for a moment. */
-function speakingSignal(state: DictationSnapshot, publish: Controller['publish']) {
+function speakingSignal(controller: Controller): SpeakingSignal {
   let quiet: ReturnType<typeof setTimeout> | undefined;
 
-  return () => {
-    clearTimeout(quiet);
-    if (!state.speaking) publish({ speaking: true });
+  return {
+    heard: () => {
+      clearTimeout(quiet);
+      if (!controller.state.speaking) controller.publish({ speaking: true });
 
-    quiet = setTimeout(() => publish({ speaking: false }), SPEAKING_HOLD_MS);
+      quiet = setTimeout(() => controller.publish({ speaking: false }), SPEAKING_HOLD_MS);
+    },
+    clear: () => clearTimeout(quiet),
   };
 }
 
 /** Starts one session; a local session the browser refuses continues in the speech service. */
 function begin(controller: Controller, processLocally: boolean) {
-  const { Recognition, lang, getDraft, setValue, local, publish, heard } = controller;
+  const { Recognition, lang, getDraft, setValue, local, publish, speech } = controller;
   let retryInCloud = false;
 
   publish({ listening: true, onDevice: processLocally, error: '' });
@@ -113,7 +145,7 @@ function begin(controller: Controller, processLocally: boolean) {
     processLocally,
     setValue,
     onError: (error) => publish({ error }),
-    onSpeech: heard,
+    onSpeech: speech.heard,
     onLocalFailure: () => {
       retryInCloud = true;
       local.markFailed();
@@ -122,6 +154,7 @@ function begin(controller: Controller, processLocally: boolean) {
       if (controller.session !== current) return;
 
       controller.session = null;
+      controller.speech.clear();
       if (retryInCloud) begin(controller, false);
       else publish({ listening: false });
     },

@@ -49,6 +49,26 @@ export function joinDictation(draft: string, spoken: string): string {
   return `${draft} ${text}`;
 }
 
+/**
+ * Combines a session's results into one phrase. Browsers differ: Chrome on
+ * desktop starts later results with a space, Safari does not, and Chrome on
+ * Android repeats the whole transcript in each result. Pieces are joined with
+ * one space, and a piece that repeats everything before it replaces it.
+ */
+export function joinResults(pieces: string[]): string {
+  let spoken = '';
+
+  for (const piece of pieces) {
+    const text = piece.trim();
+    if (!text) continue;
+
+    if (spoken && text.startsWith(spoken)) spoken = text;
+    else spoken = spoken ? `${spoken} ${text}` : text;
+  }
+
+  return spoken;
+}
+
 const ERROR_MESSAGES: Record<string, string> = {
   'not-allowed': 'Microphone access is blocked. Allow it in the browser’s site settings.',
   'service-not-allowed': 'This browser does not allow speech recognition here.',
@@ -100,7 +120,7 @@ export function startDictation(options: DictationOptions) {
   recognition.onresult = (event) => {
     if (!active) return;
 
-    const spoken = Array.from(event.results, (result) => result[0]?.transcript ?? '').join('');
+    const spoken = joinResults(Array.from(event.results, (result) => result[0]?.transcript ?? ''));
     setValue(joinDictation(draft, spoken));
     options.onSpeech?.();
   };
