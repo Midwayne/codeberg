@@ -71,6 +71,16 @@
   padding: 0.4375rem 0.75rem;
 }
 
+/* Table headers are a quiet label row, like a settings reference table. */
+[data-streamdown='table-header'] {
+  background-color: transparent;
+}
+
+[data-streamdown='table-header-cell'] {
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+
 [data-streamdown='ordered-list'],
 [data-streamdown='unordered-list'] {
   padding-left: 1.25rem;
