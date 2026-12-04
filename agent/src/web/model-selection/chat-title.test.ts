@@ -1,5 +1,5 @@
 import { MockLanguageModelV4 } from 'ai/test';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import { createChatTitler } from './chat-title.js';
 
@@ -25,10 +25,14 @@ function thinkingModel(needs: number, calls: { maxOutputTokens?: number; reasoni
   });
 }
 
-function titler(model: MockLanguageModelV4, efforts: string[]) {
+function titler(model: MockLanguageModelV4, efforts: string[], resolved: string[] = []) {
   const settings = { current: async () => ({ models: [{ key: 'test:small', efforts }] }) };
 
-  return createChatTitler(settings as never, () => model);
+  return createChatTitler(settings as never, (spec) => {
+    resolved.push(spec);
+
+    return model;
+  });
 }
 
 const chat = { key: 'test:chat', model: 'test:chat', effort: 'high' as const, contextWindow: 8_000 };
@@ -45,10 +49,32 @@ it('retries with room to think when a model that lists no efforts runs out of to
 
 it('uses the Summaries model at the effort chosen for it', async () => {
   const calls: { reasoning?: unknown }[] = [];
-  const name = titler(thinkingModel(0, calls), ['provider-default', 'minimal', 'medium']);
-  const summary = { key: 'test:small', model: 'test:small', effort: 'medium' as const, contextWindow: 8_000 };
+  const resolved: string[] = [];
+  const name = titler(thinkingModel(0, calls), ['provider-default', 'minimal', 'medium'], resolved);
+  const summary = { key: 'test:small', model: 'test:small-model', effort: 'medium' as const, contextWindow: 8_000 };
 
   await name(question, { ...chat, summary }, new AbortController().signal);
 
+  expect(resolved).toEqual(['test:small-model']);
   expect(calls[0]?.reasoning).toBe('medium');
+});
+
+it('does not retry once the shared time limit has passed', async () => {
+  const calls: { maxOutputTokens?: number }[] = [];
+  const now = Date.now();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+  const model = thinkingModel(500, calls);
+  const generate = model.doGenerate.bind(model);
+  model.doGenerate = async (options) => {
+    // The first attempt uses up the whole limit before stopping short.
+    clock.mockReturnValue(now + 21_000);
+
+    return generate(options);
+  };
+
+  const name = titler(model, ['provider-default']);
+  await expect(name(question, { ...chat, key: 'test:small' }, new AbortController().signal)).rejects.toThrow('timed out');
+
+  expect(calls).toHaveLength(1);
+  clock.mockRestore();
 });

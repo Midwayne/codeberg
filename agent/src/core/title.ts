@@ -34,7 +34,7 @@ const SHORT_QUESTION_WORDS = 6;
 export function titleTranscript(messages: readonly UIMessage[]): string {
   return messages
     .filter((message) => message.role === 'user')
-    .map((message) => titleFromText(messageText(message), '').slice(0, TITLE_QUESTION_CHARS))
+    .map((message) => messageText(message).replace(/\s+/g, ' ').trim().slice(0, TITLE_QUESTION_CHARS))
     .filter((text) => text)
     .map((text) => `- ${text}`)
     .join('\n');

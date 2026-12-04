@@ -5,7 +5,7 @@ import type { ChatSearchScope } from './scoped-search.js';
 import { list, load, meta, search } from './reading.js';
 import type { WebSessionRecord, WebSessionSearchResult, WebSessionSummary } from './records.js';
 import { WebSessionStoreState } from './state.js';
-import { retitle } from './retitle.js';
+import { claimTitleTurn, retitle } from './retitle.js';
 import { markRead, rename, save, setFlags, setModel, upsert } from './writing.js';
 import type { ModelSelection } from '../../core/model-types.js';
 
@@ -68,9 +68,14 @@ export class WebSessionStore {
     return rename(this.state, id, title);
   }
 
-  /** A model-written title; unlike `rename`, a later rename still replaces it. */
-  retitle(id: string, title: string): Promise<WebSessionRecord | null> {
-    return retitle(this.state, id, title);
+  /** A model-written title from run `runId`; unlike `rename`, a later rename still replaces it. */
+  retitle(id: string, title: string, runId: string): Promise<WebSessionRecord | null> {
+    return retitle(this.state, id, title, runId);
+  }
+
+  /** True when the model should title the chat's `turn`th question; records the claim. */
+  claimTitleTurn(id: string, turn: number): Promise<boolean> {
+    return claimTitleTurn(this.state, id, turn);
   }
 
   load(id: string): Promise<WebSessionRecord | null> {

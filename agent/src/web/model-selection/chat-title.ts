@@ -39,12 +39,14 @@ export function createChatTitler(
     // The effort chosen for Summaries applies; the chat model runs at its lowest.
     const effort = selection.summary ? selection.summary.effort : themeEffort(efforts);
     const generator = fromAiSdk(tracked, effort, chosen.model);
+    // Both attempts share one time limit.
+    const deadline = Date.now() + TITLE_TIMEOUT_MS;
     const ask = (maxOutputTokens: number) => generator.generate({
       system: CHAT_TITLE_SYSTEM,
       prompt: titleTranscript(messages).slice(0, TITLE_TRANSCRIPT_CHARS),
       maxOutputTokens,
       requireComplete: true,
-      completeWithinMs: TITLE_TIMEOUT_MS,
+      completeWithinMs: remaining(deadline),
       abortSignal: signal,
     });
 
@@ -61,6 +63,13 @@ async function withRoomToThink(ask: (tokens: number) => Promise<string>, budget:
 
     return ask(REASONING_TITLE_OUTPUT_TOKENS);
   }
+}
+
+function remaining(deadline: number): number {
+  const left = deadline - Date.now();
+  if (left <= 0) throw new Error('chat title timed out');
+
+  return left;
 }
 
 function titleOutputTokens(efforts: readonly ReasoningEffort[] | undefined): number {

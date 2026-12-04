@@ -47,6 +47,12 @@ describe('titleTranscript', () => {
   });
 });
 
+it('sends up to 300 characters of each question', () => {
+  const long = `${'context '.repeat(20)}the SSO redirect loops`;
+
+  expect(titleTranscript([{ id: 'u', role: 'user', parts: [{ type: 'text', text: long }] }])).toBe(`- ${long}`);
+});
+
 describe('isShortQuestion', () => {
   const ask = (text: string) => [{ id: 'u', role: 'user' as const, parts: [{ type: 'text' as const, text }] }];
 

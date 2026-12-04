@@ -7,15 +7,18 @@ import { settleInterruptedEvents } from './terminal.js';
 import { saveRunSession } from './persistence.js';
 import { notify, publish } from './stream.js';
 import type { ChatGenerator, SearchRun } from './types.js';
-import { applyLateTitle, settleTitle, startRunTitle, type ChatTitler } from './titling.js';
+import { applyLateTitle, RunTitles, settleTitle, startRunTitle, type ChatTitler } from './titling.js';
 
 export interface RunServices {
   learning?: LearningService;
   /** Names the chat on its first and third turns; absent keeps the first prompt as title. */
   titler?: ChatTitler;
+  /** Owner of title requests that outlive their run; the run manager closes it. */
+  titles?: RunTitles;
 }
 
 export async function executeRun(run: SearchRun, generate: ChatGenerator, sessions: WebSessionStore, services: RunServices = {}) {
+  const titles = services.titles ?? new RunTitles();
   const context: ToolJournalContext = { pending: new Set(), append: async (entry) => {
     try {
       await run.journal.append(entry);
@@ -30,7 +33,7 @@ export async function executeRun(run: SearchRun, generate: ChatGenerator, sessio
     let title: Promise<string | undefined> = Promise.resolve(undefined);
     try {
       const messages = await run.journal.history(run.record);
-      title = startRunTitle(run, messages, sessions, services.titler);
+      title = startRunTitle(run, messages, sessions, titles, services.titler);
 
       generation = await generate({ messages, selection: run.record.selection,
         signal: run.controller.signal, runId: run.record.id });
@@ -51,9 +54,9 @@ export async function executeRun(run: SearchRun, generate: ChatGenerator, sessio
         run.record.finishedAt = Date.now();
         await run.journal.save(run.record);
         await run.journal.close();
-        const settled = await settleTitle(title);
+        const settled = await settleTitle(title, run.record.status === 'completed');
         await saveRunSession(sessions, run, services.learning, settled.title);
-        applyLateTitle(sessions, run.record.chatId, settled);
+        applyLateTitle(sessions, run, settled, titles);
       } finally {
         await generation?.close?.();
         notify(run);

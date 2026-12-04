@@ -15,6 +15,7 @@ import { RunScheduler } from '../schedules/scheduler.js';
 import { BackgroundJobs } from '../background/manager.js';
 import { withRunScope } from './scope.js';
 import { RunStops } from './stopping.js';
+import { RunTitles } from './titling.js';
 
 /** One owner per project/chat. Completed calls are replayed as observations, never executed. */
 export class SearchRuns {
@@ -24,6 +25,7 @@ export class SearchRuns {
   private readonly admissions = new Map<string, Promise<unknown>>();
   private readonly loading = new Map<string, Promise<SearchRun | undefined>>();
   private readonly stops = new RunStops();
+  private readonly titles = new RunTitles();
   private initializing?: Promise<void>;
   private closed = false;
 
@@ -92,6 +94,7 @@ export class SearchRuns {
     for (const run of runs) run.controller.abort('shutdown');
 
     await Promise.all(runs.map((run) => run.done));
+    await this.titles.close();
     await closeBrowserSessions({ ownerRoot: this.sessions.dir });
   }
 
@@ -132,7 +135,7 @@ export class SearchRuns {
       throw error;
     }
     run.done = withRunScope(this, run,
-      () => executeRun(run, this.generate, this.sessions, this.options)).catch((error) => {
+      () => executeRun(run, this.generate, this.sessions, { ...this.options, titles: this.titles })).catch((error) => {
       run.record.status = 'failed';
       run.record.error = String(error);
       console.error('search run persistence failed:', error);
