@@ -4,6 +4,17 @@
  * read as prose with embedded blocks, not stacked boxes.
  */
 
+/*
+ * Answer prose stays near 75 characters a line, the range Figma's typography
+ * guide recommends (WCAG's strictest level caps it at 80). An average letter
+ * of the system sans is about 0.46em wide, so 35em holds about 75; monospaced
+ * themes get about 58. Code blocks and tables keep the full column so code
+ * wraps no more than before.
+ */
+.answer-text :is(p, blockquote, [data-streamdown='ordered-list'], [data-streamdown='unordered-list'], [data-streamdown^='heading-']) {
+  max-width: 35em;
+}
+
 [data-streamdown='code-block'],
 [data-streamdown='table-wrapper'] {
   margin-block: 0.75rem;

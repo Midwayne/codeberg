@@ -77,7 +77,7 @@ export function MessageBody({ isUser, message, activityKey, firstActivityIndex, 
     <div
       className={cn(
         'min-w-0 max-w-full',
-        isUser ? 'user-bubble rounded-2xl px-4 py-2.5 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]' : 'w-full space-y-2',
+        isUser ? 'user-bubble rounded-2xl px-4 py-2.5 text-base leading-normal whitespace-pre-wrap [overflow-wrap:anywhere]' : 'w-full space-y-2',
       )}
     >
       {isUser ? (
