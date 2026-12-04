@@ -37,6 +37,8 @@ Pin any question or answer to find it again without scrolling.
 
 Unpin with **Unpin message** under the message, or the unpin button beside it in the list. Pinned questions keep their pin button visible.
 
+To keep the pin and canvas buttons from covering the chat, select **Hide chat actions** (the arrow beside them). They fold into one small button that shows the number of pins; select it to bring them back. Codeberg remembers the choice in this browser.
+
 ::: details Pin limits
 - Pins are saved with the chat and kept across reloads. Another open tab shows new pins after you reopen the chat there. Branches start with no pinned messages.
 - Pin and unpin are unavailable while a response is running.
