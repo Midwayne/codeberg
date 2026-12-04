@@ -50,21 +50,7 @@ export function ActivityPanel({ messages, hidden = false }: ActivityPanelProps) 
     >
       <ActivityPanelHeader title={title} running={running} prompt={selected.prompt} closeRef={closeRef} onClose={close} />
 
-      <ol ref={listRef} className="activity-steps min-h-0 flex-1 overflow-y-auto">
-        {parts.map((part, index) => (
-          <li
-            key={partKey(part, index)}
-            className="activity-step"
-            data-status={stepStatus(part)}
-            style={{ '--step': Math.min(index, 12) } as CSSProperties}
-          >
-            <span className="activity-step-dot" aria-hidden="true" />
-            <div className="min-w-0 flex-1">
-              <ActivityStep part={part} />
-            </div>
-          </li>
-        ))}
-      </ol>
+      <ActivitySteps parts={parts} listRef={listRef} />
     </aside>
   );
 }
@@ -116,6 +102,27 @@ function useOpenFocus(openKey: string | null, closeRef: RefObject<HTMLButtonElem
 
     if (openKey) closeRef.current?.focus({ preventScroll: true });
   }, [openKey, closeRef]);
+}
+
+/** The steps on a rail, each with a dot for its status; they stagger in as the panel opens. */
+function ActivitySteps({ parts, listRef }: { parts: AnyPart[]; listRef: RefObject<HTMLOListElement | null> }) {
+  return (
+    <ol ref={listRef} className="activity-steps min-h-0 flex-1 overflow-y-auto">
+      {parts.map((part, index) => (
+        <li
+          key={partKey(part, index)}
+          className="activity-step"
+          data-status={stepStatus(part)}
+          style={{ '--step': Math.min(index, 12) } as CSSProperties}
+        >
+          <span className="activity-step-dot" aria-hidden="true" />
+          <div className="min-w-0 flex-1">
+            <ActivityStep part={part} />
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
 }
 
 function ActivityStep({ part }: { part: AnyPart }) {
