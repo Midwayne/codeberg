@@ -53,7 +53,10 @@ export function joinDictation(draft: string, spoken: string): string {
  * Combines a session's results into one phrase. Browsers differ: Chrome on
  * desktop starts later results with a space, Safari does not, and Chrome on
  * Android repeats the whole transcript in each result. Pieces are joined with
- * one space, and a piece that repeats everything before it replaces it.
+ * one space. A piece replaces the text before it only when it repeats that text
+ * as whole words and does not start with a space, so desktop Chrome's "no" then
+ * " no way" keeps both phrases. Safari saying "no" then "no way" stays ambiguous
+ * with Android and keeps only the second.
  */
 export function joinResults(pieces: string[]): string {
   let spoken = '';
@@ -62,17 +65,25 @@ export function joinResults(pieces: string[]): string {
     const text = piece.trim();
     if (!text) continue;
 
-    if (spoken && text.startsWith(spoken)) spoken = text;
+    if (spoken && repeats(piece, spoken)) spoken = text;
     else spoken = spoken ? `${spoken} ${text}` : text;
   }
 
   return spoken;
 }
 
+/** Compares the piece untrimmed at the start, so a leading space (desktop Chrome) never counts as a repeat. */
+function repeats(piece: string, spoken: string) {
+  const text = piece.trimEnd();
+
+  return text === spoken || text.startsWith(`${spoken} `);
+}
+
 const ERROR_MESSAGES: Record<string, string> = {
   'not-allowed': 'Microphone access is blocked. Allow it in the browser’s site settings.',
   'service-not-allowed': 'This browser does not allow speech recognition here.',
   'audio-capture': 'No microphone was found.',
+  'start-failed': 'Speech recognition could not start. Try again.',
   network: 'Speech recognition needs a network connection in this browser.',
   'language-not-supported': 'Speech recognition does not support this browser language.',
 };
@@ -132,7 +143,14 @@ export function startDictation(options: DictationOptions) {
     onEnd();
   };
 
-  recognition.start();
+  try {
+    recognition.start();
+  } catch {
+    // No `onend` follows a refused start; end the session after the caller has stored it.
+    active = false;
+    reportError(options, 'start-failed');
+    queueMicrotask(onEnd);
+  }
 
   return {
     stop: () => recognition.stop(),

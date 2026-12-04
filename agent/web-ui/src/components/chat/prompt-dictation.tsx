@@ -5,19 +5,7 @@ import type { PromptInputViewProps } from './prompt-input';
 
 import './prompt-dictation.css';
 
-type DictationState = Pick<PromptInputViewProps, 'listening' | 'dictationOnDevice' | 'dictationDownloading'>;
-
 const BARS = [0, 1, 2, 3];
-
-/** Says where the audio goes, so the user can tell on-device dictation from the browser's speech service. */
-export function dictationTitle({ listening, dictationOnDevice, dictationDownloading }: DictationState) {
-  const action = listening ? 'Stop dictation' : 'Dictate';
-
-  if (dictationOnDevice) return `${action} (on this device)`;
-  if (dictationDownloading) return `${action} (browser speech service until the on-device model downloads)`;
-
-  return `${action} (browser speech service)`;
-}
 
 /**
  * Speak instead of typing. Hidden in browsers without speech recognition.
@@ -30,6 +18,8 @@ export function PromptDictation({ state }: { state: PromptInputViewProps }) {
 
   if (!state.dictationSupported) return null;
 
+  const label = state.listening ? 'Stop dictation' : 'Dictate';
+
   return (
     <button
       type="button"
@@ -39,8 +29,8 @@ export function PromptDictation({ state }: { state: PromptInputViewProps }) {
         state.toggleDictation();
       }}
       aria-pressed={state.listening}
-      aria-label={state.listening ? 'Stop dictation' : 'Dictate'}
-      title={dictationTitle(state)}
+      aria-label={label}
+      title={label}
       data-armed={armed}
       data-speaking={state.listening && state.dictationSpeaking}
       className="dictation-mic relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-30 md:size-8"

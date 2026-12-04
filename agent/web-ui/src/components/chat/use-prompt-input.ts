@@ -126,9 +126,12 @@ export function createPromptSubmit({
     if ((!text && !files.length) || disabled) return;
 
     cancelDictation?.();
+
     const transfer = new DataTransfer();
     for (const file of files) transfer.items.add(file);
+
     send(text, transfer.files, { diagram });
+
     setValue('');
     setFiles([]);
     setDiagram(false);

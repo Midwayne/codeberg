@@ -28,6 +28,8 @@ type Controller = ControllerOptions & {
   publish: (patch: Partial<DictationSnapshot>) => void;
   speech: SpeakingSignal;
   disposed: boolean;
+  /** The user stopped the session; a failing local session must not restart in the cloud. */
+  stopping: boolean;
 };
 
 /** How long the bars keep dancing after the last words arrive. */
@@ -48,7 +50,7 @@ export function createDictationController(options: ControllerOptions) {
   };
 
   // Filled in below; `publish` and the local-speech callback only run after that.
-  const controller = { ...options, state, session: null, disposed: false } as Controller;
+  const controller = { ...options, state, session: null, disposed: false, stopping: false } as Controller;
 
   controller.publish = (patch) => publish(controller, patch);
   controller.speech = speakingSignal(controller);
@@ -85,6 +87,7 @@ function toggle(controller: Controller) {
   const { session, local } = controller;
 
   if (session) {
+    controller.stopping = true;
     controller.publish({ error: '' });
     session.stop();
     return;
@@ -136,6 +139,7 @@ function begin(controller: Controller, processLocally: boolean) {
   const { Recognition, lang, getDraft, setValue, local, publish, speech } = controller;
   let retryInCloud = false;
 
+  controller.stopping = false;
   publish({ listening: true, onDevice: processLocally, error: '' });
 
   const current: DictationSession = startDictation({
@@ -155,7 +159,7 @@ function begin(controller: Controller, processLocally: boolean) {
 
       controller.session = null;
       controller.speech.clear();
-      if (retryInCloud) begin(controller, false);
+      if (retryInCloud && !controller.stopping) begin(controller, false);
       else publish({ listening: false });
     },
   });

@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { clipboardImages, PromptInput } from './prompt-input';
 import { createPromptSubmit } from './use-prompt-input';
 import { PromptFiles } from './prompt-files';
-import { dictationTitle, PromptDictation } from './prompt-dictation';
+import { PromptDictation } from './prompt-dictation';
 import { PromptTextarea } from './prompt-textarea';
 import type { PromptInputViewProps } from './prompt-input';
 
@@ -111,16 +111,6 @@ describe('PromptInput attachments', () => {
     expect(render(true, false)).toContain('aria-label="Dictate"');
     expect(render(true, true)).toContain('aria-label="Stop dictation"');
     expect(render(true, true)).toContain('aria-pressed="true"');
-  });
-
-  it('tells the user whether dictation stays on the device', () => {
-    const title = (dictationOnDevice: boolean, dictationDownloading: boolean) =>
-      dictationTitle({ listening: false, dictationOnDevice, dictationDownloading });
-
-    expect(title(true, false)).toContain('on this device');
-    expect(title(false, true)).toContain('until the on-device model downloads');
-    expect(title(false, false)).toContain('browser speech service');
-    expect(title(false, false)).not.toContain('on-device');
   });
 
   it('stops dictation when the user types, so late speech cannot overwrite the edit', () => {

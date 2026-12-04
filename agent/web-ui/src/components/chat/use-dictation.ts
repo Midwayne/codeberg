@@ -59,8 +59,6 @@ export function useDictation({ value, setValue, disabled }: DictationOptions) {
     dictationSupported: supported,
     listening: snapshot.listening,
     dictationSpeaking: snapshot.speaking,
-    dictationOnDevice: snapshot.onDevice,
-    dictationDownloading: snapshot.localStatus === 'downloading',
     dictationError: snapshot.error,
     toggleDictation: () => controller.current?.toggle(),
     cancelDictation: () => controller.current?.cancel(),
@@ -78,6 +76,8 @@ export function useFollowDictation(ref: RefObject<HTMLTextAreaElement | null>, v
     if (!listening || !element) return;
 
     element.scrollTop = element.scrollHeight;
-    element.setSelectionRange(value.length, value.length);
+
+    // Moving the caret of an unfocused field can focus it, opening a phone's keyboard.
+    if (document.activeElement === element) element.setSelectionRange(value.length, value.length);
   }, [ref, value, listening]);
 }

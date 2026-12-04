@@ -61,6 +61,11 @@ describe('dictation', () => {
     expect(joinResults(['hello', 'world'])).toBe('hello world');
     expect(joinResults(['hello', 'hello world', 'hello world again'])).toBe('hello world again');
     expect(joinResults(['', '  ', 'hi'])).toBe('hi');
+
+    // A shared first word is not a repeat: no spoken word may be dropped.
+    expect(joinResults(['set', 'settings page'])).toBe('set settings page');
+    expect(joinResults(['no', ' no way'])).toBe('no no way');
+    expect(joinResults(['go', ' go home', ' go'])).toBe('go go home go');
   });
 
   it('streams interim words live, replacing them as the recognizer settles', () => {
@@ -99,5 +104,25 @@ describe('dictation', () => {
 
     recognition.onend?.();
     expect(onEnd).toHaveBeenCalled();
+  });
+
+  it('ends the session with an error when the browser refuses to start', async () => {
+    const setValue = vi.fn();
+    const onError = vi.fn();
+    const onEnd = vi.fn();
+
+    class Refusing extends FakeRecognition {
+      override start = vi.fn(() => {
+        throw new Error('InvalidStateError');
+      });
+    }
+
+    startDictation({ Recognition: Refusing, lang: 'en', draft: '', setValue, onError, onEnd });
+
+    expect(onError).toHaveBeenCalledWith(dictationError('start-failed'));
+    expect(onEnd).not.toHaveBeenCalled();
+
+    await Promise.resolve();
+    expect(onEnd).toHaveBeenCalledTimes(1);
   });
 });

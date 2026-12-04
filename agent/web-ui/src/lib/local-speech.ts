@@ -52,7 +52,10 @@ export function createLocalSpeech(
   async function refresh() {
     if (!askOnDevice || !recognizer.available || failed) return status;
 
-    update(await settle(recognizer.available(options)));
+    const next = await settle(recognizer.available(options));
+
+    // The browser may still say "downloadable" just after our download began.
+    update(installing ? 'downloading' : next);
 
     return status;
   }
@@ -64,9 +67,7 @@ export function createLocalSpeech(
     installing = true;
     update('downloading');
 
-    const download = recognizer.install(options).then((installed) => (installed ? 'available' : 'unavailable'));
-
-    void settle(download).then((next) => {
+    void download(recognizer, options).then((next) => {
       installing = false;
       update(next);
     });
@@ -79,6 +80,13 @@ export function createLocalSpeech(
   }
 
   return { refresh, installInBackground, markFailed, onDevice: () => status === 'available' };
+}
+
+/** Installs the model; reports where it ended, `available` or `unavailable`. */
+function download(recognizer: OnDeviceRecognition, options: LocalSpeechOptions) {
+  const installed = recognizer.install?.(options) ?? Promise.resolve(false);
+
+  return settle(installed.then((ok) => (ok ? 'available' : 'unavailable')));
 }
 
 /** The browser's answer, or `unavailable` when asking fails. */

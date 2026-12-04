@@ -9,6 +9,7 @@ type Install = { resolve: (installed: boolean) => void };
 /** A recognizer with on-device support whose model starts in `status`. */
 function fakeBrowser(status: LocalSpeechStatus | null) {
   const sessions: FakeRecognition[] = [];
+  let refuse = false;
   const installs: Install[] = [];
 
   class FakeRecognition implements SpeechRecognitionLike {
@@ -19,7 +20,10 @@ function fakeBrowser(status: LocalSpeechStatus | null) {
     onresult: SpeechRecognitionLike['onresult'] = null;
     onerror: SpeechRecognitionLike['onerror'] = null;
     onend: SpeechRecognitionLike['onend'] = null;
-    start = vi.fn();
+    start = vi.fn(() => {
+      if (refuse) throw new Error('NotAllowedError');
+    });
+
     stop = vi.fn(() => this.onend?.());
     abort = vi.fn(() => this.onend?.());
 
@@ -53,7 +57,9 @@ function fakeBrowser(status: LocalSpeechStatus | null) {
     return found;
   }
 
-  return { FakeRecognition, sessions, session, installs, available, install, setStatus };
+  const refuseStart = () => (refuse = true);
+
+  return { FakeRecognition, sessions, session, installs, available, install, setStatus, refuseStart };
 }
 
 async function controllerFor(status: LocalSpeechStatus | null, askOnDevice = true, refresh = true) {
@@ -239,5 +245,39 @@ describe('dictation controller', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('does not restart in the cloud when the user stopped a local session that then failed', async () => {
+    const { controller, session, sessions, latest } = await controllerFor('available');
+
+    controller.toggle();
+    session(0).stop.mockImplementation(() => undefined);
+    controller.toggle();
+
+    session(0).onerror?.({ error: 'language-not-supported' });
+    session(0).onend?.();
+
+    expect(sessions).toHaveLength(1);
+    expect(latest()?.listening).toBe(false);
+  });
+
+  it('stops listening with an error when the browser refuses to start', async () => {
+    const { controller, refuseStart, latest } = await controllerFor(null);
+
+    refuseStart();
+    controller.toggle();
+    await vi.waitFor(() => expect(latest()?.listening).toBe(false));
+
+    expect(latest()?.error).not.toBe('');
+  });
+
+  it('keeps reporting the download while it runs, even if the browser still says downloadable', async () => {
+    const { controller, setStatus, latest } = await controllerFor('downloadable');
+
+    controller.toggle();
+    setStatus('downloadable');
+    await controller.refresh();
+
+    expect(latest()?.localStatus).toBe('downloading');
   });
 });
