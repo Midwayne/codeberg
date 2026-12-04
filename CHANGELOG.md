@@ -8,6 +8,7 @@ are in the git history.
 
 ### Added
 
+- **Settings → Usage** shows cached input separately from input, by activity, model, and request, and the CSV export adds cache read and write columns.
 - Dictate a message with the microphone button in the composer instead of typing; it runs on your device when the browser can, downloading the speech model in the background.
 - **Settings → Learning** shows last week's learning spend and which features are on.
 - **Settings → Usage** shows spend by activity, estimated at GPT-6 Luna rates for models without prices.
@@ -77,6 +78,7 @@ are in the git history.
 
 ### Fixed
 
+- Browser Use tasks on Anthropic models now count prompt-cache writes as input, so their usage and spend are no longer low.
 - A large tool result opened in the activity panel no longer makes the panel scroll endlessly; long result lists show 25 at a time.
 - Clicking generate again while a consolidation report is being made no longer starts a second one.
 - An unreadable notes or consolidation file no longer stops chats from starting.

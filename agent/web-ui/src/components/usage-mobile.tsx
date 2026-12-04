@@ -9,7 +9,7 @@ export function UsageModelList({ models }: Pick<UsageReport, 'models'>) {
         <div className="break-all text-sm font-medium">{model.model}</div>
         <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground tabular-nums">
           <span>{model.requests.toLocaleString()} requests</span>
-          <span>{formatTokens(model.inputTokens)} input · {formatTokens(model.outputTokens)} output</span>
+          <span>{formatTokens(model.inputTokens)} input · {formatTokens(model.cacheReadTokens)} cached · {formatTokens(model.outputTokens)} output</span>
         </div>
       </li>)}
     </ul>
@@ -27,6 +27,7 @@ export function UsageRequestList({ records }: Pick<UsageReport, 'records'>) {
 function MobileRequest({ row }: { row: UsageRecord }) {
   const timestamp = new Date(row.timestamp).toISOString();
   const token = (value: number | null) => value === null ? 'Not reported' : formatTokens(value);
+  const cached = row.cacheReadTokens === null ? 'cache not reported' : `${formatTokens(row.cacheReadTokens)} cached`;
 
   return (
     <>
@@ -35,7 +36,7 @@ function MobileRequest({ row }: { row: UsageRecord }) {
       </div>
       <p className="break-all text-sm font-medium">{row.model}</p>
       <p className="break-words text-xs text-muted-foreground">{row.projectName ?? row.project ?? 'Unassigned'} · {usageActivityLabels[row.kind]}</p>
-      <p className="text-xs text-muted-foreground tabular-nums">{token(row.inputTokens)} input · {token(row.outputTokens)} output</p>
+      <p className="text-xs text-muted-foreground tabular-nums">{token(row.inputTokens)} input · {cached} · {token(row.outputTokens)} output</p>
     </>
   );
 }

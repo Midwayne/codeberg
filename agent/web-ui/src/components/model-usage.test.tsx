@@ -84,7 +84,7 @@ describe('Usage view', () => {
     expect(html).toContain('Learning');
   });
 
-  it('shows reported input and output across charts and desktop/mobile history without cache columns', () => {
+  it('shows cached input beside input and output across metrics and desktop/mobile history', () => {
     const activity = { ...totals, requests: 1, inputTokens: 1234, outputTokens: 567,
       cacheReadTokens: 900, cacheWriteTokens: 100, costUsd: 0.5 };
     const html = renderToStaticMarkup(<UsageView {...props} report={{ ...report,
@@ -101,7 +101,24 @@ describe('Usage view', () => {
     expect(html).toContain('Daily input tokens chart');
     expect(html).toContain('>Input tokens</th>');
     expect(html).toContain('>Output tokens</th>');
-    expect(html).not.toMatch(/cache/i);
+
+    expect(html).toMatch(/Cached input<\/dt><dd[^>]*><span[^>]*>900</);
+    expect(html).toContain('100 written to cache');
+    expect(html).toContain('>Cached input</th>');
+    expect(html).toContain('900 cached');
+    expect(html).toMatch(/<td[^>]*>1\.2K<\/td><td[^>]*>900<\/td><td[^>]*>567<\/td>/);
+  });
+
+  it('marks a request without cache reporting instead of showing no cache use', () => {
+    const html = renderToStaticMarkup(<UsageView {...props} report={{ ...report,
+      totals: { ...totals, requests: 1, inputTokens: 40, outputTokens: 5 },
+      records: [{ id: '1', timestamp: Date.UTC(2026, 9, 1), model: 'custom:model', key: 'custom:model',
+        kind: 'chat', inputTokens: 40, outputTokens: 5, cacheReadTokens: null, cacheWriteTokens: null, costUsd: null }],
+    }} />);
+
+    expect(html).toMatch(/<td[^>]*>40<\/td><td[^>]*>Not reported<\/td><td[^>]*>5<\/td>/);
+    expect(html).toContain('cache not reported');
+    expect(html).not.toContain('written to cache');
   });
 
   it('labels decisions in activity controls and both desktop and mobile request history', () => {

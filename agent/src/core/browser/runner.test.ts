@@ -56,6 +56,15 @@ it('reports the worker token usage for the browser model and keeps it out of the
   expect(onUsage).not.toHaveBeenCalled();
 });
 
+it('counts Anthropic cache writes as input, as other providers already do', async () => {
+  // Browser Use sums Anthropic prompt tokens as uncached plus cache reads only.
+  const onUsage = vi.fn();
+  await runBrowserTask({ ...browserConfig(env, 'anthropic:test-model'), onUsage }, 'Read a page');
+
+  expect(onUsage).toHaveBeenCalledWith('anthropic:test-model',
+    { inputTokens: 1250, outputTokens: 300, cacheReadTokens: 200, cacheWriteTokens: 50 });
+});
+
 it('preserves incomplete outcomes and closes the browser on worker exceptions without leaking errors', async () => {
   expect(await runBrowserTask(browserConfig(env, 'openai:test-model'), 'incomplete')).toMatchObject({ status: 'incomplete' });
   const failure = await runBrowserTask(browserConfig(env, 'openai:test-model'), 'fail');

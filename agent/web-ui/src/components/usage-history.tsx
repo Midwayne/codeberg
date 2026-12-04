@@ -10,14 +10,15 @@ export function UsageModels({ models }: Pick<UsageReport, 'models'>) {
       <h3 className="font-medium">By model</h3>
       <UsageModelList models={models} />
       <div className="hidden overflow-x-auto rounded-xl border border-border sm:block">
-        <table className="w-full min-w-[480px] text-left text-sm tabular-nums">
+        <table className="w-full min-w-[560px] text-left text-sm tabular-nums">
           <thead className="border-b border-border bg-muted/40 text-xs text-muted-foreground"><tr>
-            {['Model', 'Requests', 'Input tokens', 'Output tokens'].map((label) => <th key={label} scope="col" className="px-4 py-3 font-medium">{label}</th>)}
+            {['Model', 'Requests', 'Input tokens', 'Cached input', 'Output tokens'].map((label) => <th key={label} scope="col" className="px-4 py-3 font-medium">{label}</th>)}
           </tr></thead>
           <tbody className="divide-y divide-border">{models.map((model) => <tr key={model.model}>
             <th scope="row" className="max-w-72 break-words px-4 py-3 font-medium">{model.model}</th>
             <td className="px-4 py-3">{model.requests.toLocaleString()}</td>
             <td className="px-4 py-3">{formatTokens(model.inputTokens)}</td>
+            <td className="px-4 py-3">{formatTokens(model.cacheReadTokens)}</td>
             <td className="px-4 py-3">{formatTokens(model.outputTokens)}</td>
           </tr>)}</tbody>
         </table>
@@ -35,9 +36,9 @@ export function UsageHistory({ report, onPage }: { report: UsageReport; onPage: 
       <div><h3 className="font-medium">Request history</h3><p className="mt-1 text-xs text-muted-foreground">One row per completed provider call, including tool-loop steps. Dates are UTC.</p></div>
       <UsageRequestList records={report.records} />
       <div className="hidden overflow-x-auto rounded-xl border border-border sm:block">
-        <table className="w-full min-w-[720px] text-left text-sm tabular-nums">
+        <table className="w-full min-w-[800px] text-left text-sm tabular-nums">
           <thead className="border-b border-border bg-muted/40 text-xs text-muted-foreground"><tr>
-            {['Date (UTC)', 'Project', 'Type / Model', 'Input tokens', 'Output tokens'].map((label) => <th key={label} scope="col" className="px-4 py-3 font-medium">{label}</th>)}
+            {['Date (UTC)', 'Project', 'Type / Model', 'Input tokens', 'Cached input', 'Output tokens'].map((label) => <th key={label} scope="col" className="px-4 py-3 font-medium">{label}</th>)}
           </tr></thead>
           <tbody className="divide-y divide-border">{report.records.map((row) => <UsageRow key={row.id} row={row} />)}</tbody>
         </table>
@@ -64,6 +65,7 @@ function UsageRow({ row }: { row: UsageRecord }) {
       <td className="max-w-40 break-words px-4 py-3">{row.projectName ?? row.project ?? 'Unassigned'}</td>
       <td className="max-w-64 break-words px-4 py-3"><span className="text-xs text-muted-foreground">{usageActivityLabels[row.kind]}</span><div title={row.key}>{row.model}</div></td>
       <td className="px-4 py-3">{token(row.inputTokens)}</td>
+      <td className="px-4 py-3">{token(row.cacheReadTokens)}</td>
       <td className="px-4 py-3">{token(row.outputTokens)}</td>
     </tr>
   );

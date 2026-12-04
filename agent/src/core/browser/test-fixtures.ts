@@ -68,9 +68,8 @@ exec(sys.argv[-1])
 
 export async function writeFakeBrowserWorker(home: string): Promise<string> {
   const uv = join(home, 'fake-uv');
-  await writeFile(join(home, 'models.yml'), JSON.stringify({ providers: { openai: { models: {
-    'test-model': { context_window: 32000, efforts: ['provider-default'], inputs: ['text', 'vision'] },
-  } } } }));
+  const models = { 'test-model': { context_window: 32000, efforts: ['provider-default'], inputs: ['text', 'vision'] } };
+  await writeFile(join(home, 'models.yml'), JSON.stringify({ providers: { openai: { models }, anthropic: { models } } }));
 
   await writeFile(uv, '#!/usr/bin/env python3\nimport asyncio, json, os, sys, types\nfrom pathlib import Path\n' +
     `marker = Path(${JSON.stringify(join(home, 'lifecycle'))})\n` + FAKE_BROWSER);

@@ -261,7 +261,7 @@ The agent gets one short notice when clearing starts or usage passes 90%; it is 
 
 ## Track token usage and spend
 
-Open **Settings → Usage** to see tokens, spend, a daily chart, per-model counts, request history, and **Export CSV**, filtered by activity and UTC date range.
+Open **Settings → Usage** to see tokens, spend, a daily chart, per-model counts, request history, and **Export CSV**, filtered by activity and UTC date range. **Cached input** shows input tokens the provider read from its prompt cache, with cache writes beneath it; both are already part of **Input tokens**, and the CSV has a column for each.
 
 | Category | Includes |
 | --- | --- |
@@ -272,6 +272,17 @@ Open **Settings → Usage** to see tokens, spend, a daily chart, per-model count
 | Not reported | Requests whose provider sent no counts |
 
 **Spend** adds up the period by activity. Calls priced in your provider catalog use those prices; others are estimated at standard GPT-6 Luna rates ($0.10 input, $0.01 cached input, $0.50 output per million tokens) and marked **≈**.
+
+::: details How each provider reports cached input
+| Provider | Cache reads | Cache writes |
+| --- | --- | --- |
+| Anthropic | Reported | Reported |
+| OpenAI | Reported | Only when the API sends them |
+| Google | Reported | Not reported; Gemini has no cache-write charge |
+| Decisions providers | Reported when the endpoint sends cached-token details | Same |
+
+Cached input counts only what the provider reports. For chat, learning, and Browser Use, a response without a cache field counts as 0 cached, not **Not reported**. A request without a cache-write count is priced only if its model has no `cache_write` price.
+:::
 
 ::: details What is not counted
 - Embeddings, CLI calls, and external usage.
