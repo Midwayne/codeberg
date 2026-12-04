@@ -123,14 +123,14 @@
   background-color: var(--destructive);
 }
 
-/* Steps read as flat rows; only the open one gets a surface. */
+/* Steps are flat rows. Nothing inside a step draws a frame: content hangs
+   under its row, hits are split by hairlines, and code keeps only its tint. */
 
 .activity-step details,
 .activity-step section {
   margin-block: 0;
   border-color: transparent;
   background-color: transparent;
-  transition: background-color 0.2s ease, border-color 0.2s ease;
 }
 
 .activity-step details > summary {
@@ -145,15 +145,67 @@
   background-color: color-mix(in srgb, var(--accent) 60%, transparent);
 }
 
-.activity-step details[open],
-.activity-step section {
-  border-color: var(--border);
-  background-color: color-mix(in srgb, var(--card) 50%, transparent);
-}
-
 .activity-step details > summary > svg:first-child {
   color: var(--step-quiet);
   transition: transform 0.3s var(--step-ease);
+}
+
+/* An open step's body lines up with its title, under the chevron's column. */
+.activity-step details > div {
+  padding: 0.125rem 0.25rem 0.5rem 1.75rem;
+  border-top-width: 0;
+}
+
+/* The subagent group: a header row and its runs, without a frame or rules. */
+.activity-step section > header {
+  min-height: 2.125rem;
+  padding-inline: 0.5rem;
+}
+
+.activity-step section > ul {
+  border-top-width: 0;
+}
+
+.activity-step section > ul > li {
+  border-width: 0;
+}
+
+/* Runs sit under the group's title rather than in a list box. */
+.activity-step section > ul > li > details > summary {
+  padding-inline-start: 1.25rem;
+}
+
+/* Search hits */
+
+.activity-step .source-card {
+  overflow: visible;
+  border-width: 0;
+  border-radius: 0;
+  background-color: transparent;
+}
+
+.activity-step .source-card + .source-card {
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+}
+
+.activity-step .source-card-head {
+  padding-inline: 0;
+  border-bottom-width: 0;
+}
+
+.activity-step .source-card > div:not(.source-card-head) {
+  padding-inline: 0;
+}
+
+/* Code inside a step is one tinted surface, without a border. */
+.activity-step [data-streamdown='code-block'] {
+  margin-block: 0.25rem 0.5rem;
+  border-color: transparent;
+}
+
+.activity-step [data-streamdown='code-block-body'] {
+  border-top-width: 0;
 }
 
 /* Opening a step grows it to its height where the browser supports it. */

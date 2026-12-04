@@ -27,8 +27,8 @@ function SourceCard({ hit }: SourceCardProps) {
   const lang = langFromPath(path);
   const lines = formatLineRange(hit);
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-card">
-      <div className="flex items-center gap-2 border-b border-border px-3 py-1.5 text-xs">
+    <div className="source-card overflow-hidden rounded-lg border border-border bg-card">
+      <div className="source-card-head flex items-center gap-2 border-b border-border px-3 py-1.5 text-xs">
         <FileCode className="size-3.5 shrink-0 text-muted-foreground" />
         {hit.repo && (
           <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-muted-foreground">{hit.repo}</span>
