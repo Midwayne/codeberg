@@ -74,7 +74,8 @@ export class ToolSettingsStore {
       const keys = KEYS.filter((key) => key !== 'proactive' || values.proactive !== undefined || previous.proactiveSaved);
       const next = Object.fromEntries(keys.map((key) => [key, values[key] ?? previous[key]])) as Partial<Preference>;
 
-      await writeJsonAtomic(this.path, next);
+      // Marks proactive as the user's own choice; older builds wrote it without one.
+      await writeJsonAtomic(this.path, next.proactive === undefined ? next : { ...next, proactiveChosen: true });
       if (!next.browserUse) await cancelBrowserTasks(this.path);
 
       return (await this.snapshot()).settings;
@@ -97,9 +98,12 @@ export class ToolSettingsStore {
       if (typeof stored?.webSearch !== 'boolean' ||
         KEYS.some((key) => stored[key] !== undefined && typeof stored[key] !== 'boolean')) throw new SyntaxError('Invalid tool settings.');
 
+      // Only a choice made in Settings overrides the env; older builds always wrote `proactive: false`.
+      const saved = stored.proactiveChosen === true && stored.proactive !== undefined;
+
       return { webSearch: stored.webSearch, browserUse: stored.browserUse ?? false,
-        browserVision: stored.browserVision ?? false, proactive: stored.proactive ?? proactive,
-        proactiveSaved: stored.proactive !== undefined };
+        browserVision: stored.browserVision ?? false, proactive: saved ? stored.proactive : proactive,
+        proactiveSaved: saved };
     } catch (error) {
       if (error instanceof SyntaxError)
         throw new Error('Saved tool settings are invalid. Open the config directory, repair or remove tool-settings.json, and retry.');

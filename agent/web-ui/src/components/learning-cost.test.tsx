@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_LEARNING_SETTINGS } from '@agent/core/learning/preferences';
 import type { UsageTotals } from '@agent/core/usage';
 
-import { LearningCostView } from './learning-cost';
+import { LearningCostView, paceDays } from './learning-cost';
 
 /** A week of learning usage, as the card receives it. */
 const totals = (overrides: Partial<UsageTotals>) => {
@@ -64,5 +64,27 @@ describe('LearningCostView', () => {
     );
 
     expect(html).toContain('>&lt;$0.01<');
+  });
+
+  it('says when calls reported no usage, so the figure is not read as exact', () => {
+    const html = renderToStaticMarkup(
+      <LearningCostView settings={DEFAULT_LEARNING_SETTINGS} spend={totals({ requests: 50, unpricedRequests: 50, unreportedRequests: 50 })} />,
+    );
+
+    expect(html).toContain('≈$0.00');
+    expect(html).toContain('50 without usage reports');
+  });
+});
+
+describe('paceDays', () => {
+  const now = Date.parse('2026-12-04T18:00:00Z');
+
+  it('counts from the first day with learning calls, not the start of the week', () => {
+    expect(paceDays([{ date: '2026-12-04' }], '2026-11-28', now)).toBe(1);
+    expect(paceDays([{ date: '2026-12-02' }, { date: '2026-12-04' }], '2026-11-28', now)).toBe(2.75);
+  });
+
+  it('falls back to the whole window when no day has calls', () => {
+    expect(paceDays([], '2026-11-28', now)).toBe(6.75);
   });
 });

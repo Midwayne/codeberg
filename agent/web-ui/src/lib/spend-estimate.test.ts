@@ -24,7 +24,7 @@ it('prices only the tokens of unpriced calls at the default rates, counting cach
   expect(spend.estimated).toBe(true);
 });
 
-it('estimates nothing for unpriced calls that reported no tokens', () => {
+it('marks spend as estimated when unpriced calls reported no tokens to price', () => {
   expect(estimateSpend(totals({ requests: 1, unpricedRequests: 1, unreportedRequests: 1 })))
-    .toEqual({ usd: 0, estimated: false });
+    .toEqual({ usd: 0, estimated: true });
 });

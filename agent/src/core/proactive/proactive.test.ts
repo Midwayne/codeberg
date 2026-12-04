@@ -53,18 +53,32 @@ describe('withProactiveSleep', () => {
     expect(declined.proactive_tokens_left).toBe(1000);
     expect(f.sleep).not.toHaveBeenCalled();
 
-    f.spend(700);
+    // The step that opened the wait ends; the wait counts from its final usage.
+    f.spend(300);
+    f.spend(800);
     expect(await f.call(['job-1'])).toMatchObject({ sleeping: false, proactive_tokens_left: 500 });
 
-    f.spend(1200);
+    f.spend(1400);
     expect(await f.call(['job-1'])).toMatchObject({ sleeping: true });
     expect(f.sleep).toHaveBeenCalledOnce();
+  });
+
+  it('does not charge the wait for the step that opened it, even when its reasoning was hidden', async () => {
+    const f = fixture();
+
+    // Hidden reasoning streams almost nothing, then the step reports its real usage.
+    f.streaming(10);
+    expect(await f.call(['job-1'])).toMatchObject({ proactive_tokens_left: 1000 });
+    f.spend(3000);
+
+    expect(await f.call(['job-1'])).toMatchObject({ sleeping: false, proactive_tokens_left: 1000 });
   });
 
   it('keeps counting the wait across a restarted model loop, so the budget is never exceeded', async () => {
     const f = fixture();
     f.spend(3000);
     expect(await f.call(['job-1'])).toMatchObject({ proactive_tokens_left: 1000 });
+    f.spend(3100);
 
     // A restarted loop reports only its own steps.
     f.spend(200);
@@ -72,9 +86,10 @@ describe('withProactiveSleep', () => {
     expect(await f.call(['job-1'])).toMatchObject({ sleeping: false, proactive_tokens_left: 800 });
   });
 
-  it('counts the step that asks to sleep, before its usage is final', async () => {
+  it('counts a later step that asks to sleep, before its usage is final', async () => {
     const f = fixture();
     expect(await f.call(['job-1'])).toMatchObject({ sleeping: false, proactive_tokens_left: 1000 });
+    f.spend(0);
 
     // The step now calling sleep has streamed past the budget; its usage arrives only after the call.
     f.streaming(3000);
@@ -85,6 +100,7 @@ describe('withProactiveSleep', () => {
   it('replaces the in-flight estimate with the step usage once it is final', async () => {
     const f = fixture();
     expect(await f.call(['job-1'])).toMatchObject({ proactive_tokens_left: 1000 });
+    f.spend(0);
 
     f.streaming(400);
     f.spend(300);

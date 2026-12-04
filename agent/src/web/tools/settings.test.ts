@@ -65,6 +65,12 @@ it('reports the proactive budget per wait from CODEBERG_PROACTIVE_TOKENS, clampe
     .toMatchObject({ proactiveTokens: 32768 });
 });
 
+it('treats proactive written by older builds without a choice as unsaved, so the env applies', async () => {
+  await writeFile(join(home, 'tool-settings.json'), JSON.stringify({ webSearch: true, browserUse: false, browserVision: false, proactive: false }));
+
+  expect(await new ToolSettingsStore({ home, env: { CODEBERG_PROACTIVE_USE: 'true' } }).current()).toMatchObject({ proactive: true });
+});
+
 it('keeps a saved proactive choice when another switch changes', async () => {
   const env = { CODEBERG_SEARXNG_URL: 'https://search.example.com' };
   const store = new ToolSettingsStore({ home, env });

@@ -14,3 +14,12 @@ it('counts only the selected categories as space to free', () => {
   expect(html).toMatch(/data-category="chats" data-selected="false"/);
   expect(html).toMatch(/data-category="knowledge" data-selected="true"/);
 });
+
+it('says the space is still being calculated, or unavailable, instead of showing zero', () => {
+  const loading = renderToStaticMarkup(<CleanupSpace rows={undefined} selected={['chats']} />);
+  const failed = renderToStaticMarkup(<CleanupSpace rows={undefined} unavailable selected={['chats']} />);
+
+  expect(loading).toContain('Calculating…');
+  expect(loading).not.toContain('to free');
+  expect(failed).toContain('Unavailable');
+});

@@ -22,7 +22,7 @@ const NUDGES = [
 /**
  * Proactive compute while background work runs. A sleep on jobs that are
  * still running is declined with a nudge until the agent has generated the
- * per-wait budget since it first asked, so it keeps reasoning and exploring
+ * per-wait budget after the step that first asked, so it keeps reasoning and exploring
  * instead of idling. Then it sleeps as usual. Without a config the tools are
  * returned as is.
  */
@@ -42,7 +42,8 @@ export function withProactiveSleep(tools: ToolSet, config: ProactiveConfig | und
     if (running.length === 0) return finished();
 
     const wait = waitFor(context, ids);
-    const left = config.maxOutputTokens - (turnOutputTokens(context) - wait.startTokens);
+    const spent = wait.opening ? 0 : turnOutputTokens(context) - wait.startTokens;
+    const left = config.maxOutputTokens - spent;
     if (left <= 0 || wait.nudges >= MAX_NUDGES) return execute.call(sleep, input, options);
 
     wait.nudges++;
@@ -71,7 +72,7 @@ function waitFor(context: BackgroundContext, ids: readonly string[]): ProactiveW
   const existing = context.proactiveWaits.get(key);
   if (existing) return existing;
 
-  const wait = { startTokens: turnOutputTokens(context), nudges: 0 };
+  const wait = { startTokens: context.outputTokens ?? 0, nudges: 0, opening: true };
   context.proactiveWaits.set(key, wait);
 
   return wait;

@@ -119,7 +119,9 @@ Calls with prices from your provider catalog use those prices. Calls without pri
 | Output | $0.50 |
 | Cached input | $0.01 |
 
-The monthly figure is the last 7 days' pace times 30 days. **Settings → Usage** still shows tokens only.
+Calls whose provider reported no usage cannot be priced; the card counts them and still marks the total **≈**.
+
+The monthly figure is the daily pace since the first learning call in the last 7 days, times 30. **Settings → Usage** still shows tokens only.
 :::
 
 | Switch | Does | Cost |

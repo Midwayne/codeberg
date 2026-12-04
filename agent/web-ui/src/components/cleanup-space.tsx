@@ -5,7 +5,12 @@ import './cleanup-space.css';
 
 type CleanupRow = { category: CleanupCategory; count: number; bytes: number };
 
-type CleanupSpaceProps = { rows: CleanupRow[] | undefined; selected: CleanupCategory[] };
+type CleanupSpaceProps = {
+  /** Undefined until the preview loads, or when it could not be loaded. */
+  rows: CleanupRow[] | undefined;
+  selected: CleanupCategory[];
+  unavailable?: boolean;
+};
 
 /** Files and bytes in the selected categories. */
 export function selectedTotals(rows: readonly CleanupRow[], selected: readonly CleanupCategory[]) {
@@ -20,7 +25,11 @@ export function selectedTotals(rows: readonly CleanupRow[], selected: readonly C
 export const fileCount = (count: number) => `${count} ${count === 1 ? 'file' : 'files'}`;
 
 /* How the matching data splits by category, with the selection lit up. */
-export function CleanupSpace({ rows = [], selected }: CleanupSpaceProps) {
+export function CleanupSpace({ rows, selected, unavailable }: CleanupSpaceProps) {
+  if (!rows) {
+    return <p className="cleanup-space-value"><span>{unavailable ? 'Unavailable' : 'Calculating…'}</span></p>;
+  }
+
   const total = rows.reduce((sum, row) => sum + row.bytes, 0);
   const { count, bytes } = selectedTotals(rows, selected);
 

@@ -21,6 +21,14 @@ export function noteTurnUsage(steps: Steps): void {
 
   // The previous step's real usage is now counted, so its in-flight figure is done.
   context.stepTokens = 0;
+
+  // A wait opened in that step starts counting from here, so hidden reasoning in it is not charged.
+  for (const wait of context.proactiveWaits?.values() ?? []) {
+    if (!wait.opening) continue;
+
+    wait.startTokens = context.outputTokens;
+    wait.opening = false;
+  }
 }
 
 /**

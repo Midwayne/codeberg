@@ -25,8 +25,10 @@ export interface BackgroundContext extends BackgroundOwner {
 }
 
 export interface ProactiveWait {
-  /** `outputTokens` when the agent first asked to sleep on these jobs. */
+  /** `outputTokens` once the step that first asked to sleep on these jobs was counted. */
   startTokens: number;
+  /** The step that opened the wait is still running; its own output is not charged to the wait. */
+  opening?: boolean;
   /** Sleeps declined so far with a keep-working nudge. */
   nudges: number;
 }

@@ -19,9 +19,14 @@ const COST_LABELS: Record<FeatureCost, string> = {
 /** Learning usage across all projects over the last week, and how many days of it have passed. */
 type LearningSpend = Pick<UsageSummary, 'totals'> & { days: number };
 
-/** Days elapsed since the range began; today is usually only partly over. */
-function elapsedDays(start: string, now = Date.now()) {
-  return Math.min(7, Math.max(1, (now - Date.parse(start)) / 86_400_000));
+/**
+ * Days the spend covers: from the first day with learning calls (or the window's
+ * start) to now, at least one, since today is usually only partly over.
+ */
+export function paceDays(daily: readonly { date: string }[], start: string, now = Date.now()) {
+  const first = daily[0]?.date ?? start;
+
+  return Math.min(7, Math.max(1, (now - Date.parse(first)) / 86_400_000));
 }
 
 /** Learning spend over the last week; null when it could not be loaded. */
@@ -38,7 +43,7 @@ function useLearningSpend() {
       .then((report) => {
         if (controller.signal.aborted) return;
 
-        setSpend({ totals: report.totals, days: elapsedDays(range.start) });
+        setSpend({ totals: report.totals, days: paceDays(report.daily, range.start) });
       })
       .catch(() => !controller.signal.aborted && setSpend(null));
 
@@ -104,8 +109,10 @@ function Spend({ spend }: { spend: LearningCostViewProps['spend'] }) {
   const spent = estimateSpend(spend.totals);
   const month = formatSpend({ ...spent, usd: (spent.usd / spend.days) * 30 });
   const basis = spent.estimated ? ` · estimated at ${DEFAULT_PRICING.model} rates` : '';
+  const unreported = spend.totals.unreportedRequests;
+  const missing = unreported > 0 ? ` · ${unreported} without usage reports` : '';
 
-  return <SpendLines value={formatSpend(spent)} detail={`${calls} · about ${month} a month at this pace${basis}`} />;
+  return <SpendLines value={formatSpend(spent)} detail={`${calls} · about ${month} a month at this pace${basis}${missing}`} />;
 }
 
 function SpendLines({ value, detail }: { value: string; detail: string }) {

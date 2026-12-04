@@ -41,7 +41,7 @@ export function CleanupOptions({
       />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <CleanupSpace rows={rows} selected={selected} />
+          <CleanupSpace rows={rows} selected={selected} unavailable={unavailable} />
         </div>
         <button
           type="button"

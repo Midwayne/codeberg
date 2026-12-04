@@ -10,13 +10,14 @@ export const DEFAULT_PRICING: ModelPricing & { model: string } = {
 
 export type SpendEstimate = { usd: number; estimated: boolean };
 
-/** Real cost plus the tokens of unpriced calls at the default rates. */
+/** Real cost plus the tokens of unpriced calls at the default rates; estimated whenever any call had no price. */
 export function estimateSpend(totals: UsageTotals): SpendEstimate {
   const input = totals.unpricedInputTokens ?? 0;
   const output = totals.unpricedOutputTokens ?? 0;
   const cached = totals.unpricedCacheReadTokens ?? 0;
 
-  if (input + output === 0) return { usd: totals.costUsd, estimated: false };
+  // Unpriced calls without usage reports add nothing here, but still make the figure approximate.
+  if (input + output === 0) return { usd: totals.costUsd, estimated: totals.unpricedRequests > 0 };
 
   // Input totals already include cached input, so price that part once, at the cached rate.
   const perMillion =
