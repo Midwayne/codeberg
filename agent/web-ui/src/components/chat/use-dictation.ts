@@ -13,7 +13,7 @@ type DictationOptions = {
   disabled: boolean;
 };
 
-const IDLE: DictationSnapshot = { listening: false, onDevice: false, localStatus: 'unavailable', error: '' };
+const IDLE: DictationSnapshot = { listening: false, speaking: false, onDevice: false, localStatus: 'unavailable', error: '' };
 
 /**
  * Microphone dictation into the composer draft, on this device when the browser
@@ -57,6 +57,7 @@ export function useDictation({ value, setValue, disabled }: DictationOptions) {
   return {
     dictationSupported: supported,
     listening: snapshot.listening,
+    dictationSpeaking: snapshot.speaking,
     dictationOnDevice: snapshot.onDevice,
     dictationDownloading: snapshot.localStatus === 'downloading',
     dictationError: snapshot.error,

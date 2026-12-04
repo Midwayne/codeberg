@@ -75,6 +75,8 @@ export type DictationOptions = {
   processLocally?: boolean;
   setValue: (value: string) => void;
   onError: (message: string) => void;
+  /** Words arrived; drives the listening animation. */
+  onSpeech?: () => void;
   /** A local session failed in a way the speech service may not; no error is shown. */
   onLocalFailure?: () => void;
   onEnd: () => void;
@@ -100,6 +102,7 @@ export function startDictation(options: DictationOptions) {
 
     const spoken = Array.from(event.results, (result) => result[0]?.transcript ?? '').join('');
     setValue(joinDictation(draft, spoken));
+    options.onSpeech?.();
   };
 
   recognition.onerror = (event) => reportError(options, event.error);

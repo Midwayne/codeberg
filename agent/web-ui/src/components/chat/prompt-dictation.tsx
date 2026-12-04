@@ -1,8 +1,13 @@
-import { Mic, MicOff } from 'lucide-react';
+import { useState } from 'react';
+import { Mic } from 'lucide-react';
 
 import type { PromptInputViewProps } from './prompt-input';
 
+import './prompt-dictation.css';
+
 type DictationState = Pick<PromptInputViewProps, 'listening' | 'dictationOnDevice' | 'dictationDownloading'>;
+
+const BARS = [0, 1, 2, 3];
 
 /** Says where the audio goes, so the user can tell on-device dictation from the browser's speech service. */
 export function dictationTitle({ listening, dictationOnDevice, dictationDownloading }: DictationState) {
@@ -14,23 +19,40 @@ export function dictationTitle({ listening, dictationOnDevice, dictationDownload
   return `${action} (browser speech service)`;
 }
 
-/** Speak instead of typing. Hidden in browsers without speech recognition. */
+/**
+ * Speak instead of typing. Hidden in browsers without speech recognition.
+ * Starting blooms the button and turns the mic into sound bars that dance
+ * while words arrive; stopping folds them back into the mic (see the CSS).
+ */
 export function PromptDictation({ state }: { state: PromptInputViewProps }) {
-  if (!state.dictationSupported) return null;
+  // The start and stop bursts play only after a click, never on first render.
+  const [armed, setArmed] = useState(false);
 
-  const Icon = state.listening ? MicOff : Mic;
+  if (!state.dictationSupported) return null;
 
   return (
     <button
       type="button"
       disabled={state.disabled}
-      onClick={state.toggleDictation}
+      onClick={() => {
+        setArmed(true);
+        state.toggleDictation();
+      }}
       aria-pressed={state.listening}
       aria-label={state.listening ? 'Stop dictation' : 'Dictate'}
       title={dictationTitle(state)}
-      className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-30 aria-pressed:bg-accent aria-pressed:text-destructive md:size-8"
+      data-armed={armed}
+      data-speaking={state.listening && state.dictationSpeaking}
+      className="dictation-mic relative inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-30 md:size-8"
     >
-      <Icon aria-hidden="true" className={state.listening ? 'size-5 motion-safe:animate-pulse md:size-4' : 'size-5 md:size-4'} />
+      <span aria-hidden="true" className="dictation-ping" />
+      <span aria-hidden="true" className="dictation-bloom" />
+      <Mic aria-hidden="true" className="dictation-icon size-5 md:size-4" />
+      <span aria-hidden="true" className="dictation-bars">
+        {BARS.map((bar) => (
+          <span key={bar} className="dictation-bar" style={{ '--i': bar } as React.CSSProperties} />
+        ))}
+      </span>
     </button>
   );
 }

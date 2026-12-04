@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { createDictationController, type DictationSnapshot } from './dictation-controller';
+import { createDictationController, SPEAKING_HOLD_MS, type DictationSnapshot } from './dictation-controller';
 import type { SpeechRecognitionLike } from './dictation';
 import { canAskOnDevice, type LocalSpeechStatus } from './local-speech';
 
@@ -144,5 +144,35 @@ describe('dictation controller', () => {
     expect(available).not.toHaveBeenCalled();
     expect(install).not.toHaveBeenCalled();
     expect(session(0).processLocally).toBeUndefined();
+  });
+
+  it('marks the user as speaking while words arrive and settles after a quiet moment', async () => {
+    vi.useFakeTimers();
+
+    try {
+      const { controller, session, latest } = await controllerFor(null);
+      const say = (transcript: string) =>
+        session(0).onresult?.({ results: [Object.assign([{ transcript }], { isFinal: false })] });
+
+      controller.toggle();
+      expect(latest()?.speaking).toBe(false);
+
+      say('where');
+      expect(latest()?.speaking).toBe(true);
+
+      vi.advanceTimersByTime(SPEAKING_HOLD_MS - 100);
+      say('where is');
+      vi.advanceTimersByTime(SPEAKING_HOLD_MS - 100);
+      expect(latest()?.speaking).toBe(true);
+
+      vi.advanceTimersByTime(100);
+      expect(latest()?.speaking).toBe(false);
+
+      say('where is it');
+      controller.toggle();
+      expect(latest()).toMatchObject({ listening: false, speaking: false });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -4,6 +4,8 @@ import { createLocalSpeech, type LocalSpeech, type LocalSpeechStatus } from './l
 /** What the composer shows about dictation. `onDevice` is the current session's mode, or the next one's. */
 export type DictationSnapshot = {
   listening: boolean;
+  /** Words arrived within the last moment. */
+  speaking: boolean;
   onDevice: boolean;
   localStatus: LocalSpeechStatus;
   error: string;
@@ -24,7 +26,11 @@ type Controller = ControllerOptions & {
   session: DictationSession | null;
   local: LocalSpeech;
   publish: (patch: Partial<DictationSnapshot>) => void;
+  heard: () => void;
 };
+
+/** How long the bars keep dancing after the last words arrive. */
+export const SPEAKING_HOLD_MS = 700;
 
 /**
  * Runs dictation sessions, preferring on-device recognition. When the local
@@ -32,13 +38,25 @@ type Controller = ControllerOptions & {
  * the model downloads in the background; later sessions stay on the device.
  */
 export function createDictationController(options: ControllerOptions) {
-  const state: DictationSnapshot = { listening: false, onDevice: false, localStatus: 'unavailable', error: '' };
+  const state: DictationSnapshot = {
+    listening: false,
+    speaking: false,
+    onDevice: false,
+    localStatus: 'unavailable',
+    error: '',
+  };
 
   function publish(patch: Partial<DictationSnapshot>) {
     Object.assign(state, patch);
-    if (!state.listening) state.onDevice = state.localStatus === 'available';
+    if (!state.listening) {
+      state.onDevice = state.localStatus === 'available';
+      state.speaking = false;
+    }
+
     options.onChange({ ...state });
   }
+
+  const heard = speakingSignal(state, publish);
 
   const local = createLocalSpeech(
     options.Recognition,
@@ -46,7 +64,7 @@ export function createDictationController(options: ControllerOptions) {
     (localStatus) => publish({ localStatus }),
     options.askOnDevice,
   );
-  const controller: Controller = { ...options, state, session: null, local, publish };
+  const controller: Controller = { ...options, state, session: null, local, publish, heard };
 
   function toggle() {
     if (controller.session) {
@@ -69,9 +87,21 @@ export function createDictationController(options: ControllerOptions) {
   return { refresh: local.refresh, toggle, cancel };
 }
 
+/** Marks the user as speaking on each result, until words stop for a moment. */
+function speakingSignal(state: DictationSnapshot, publish: Controller['publish']) {
+  let quiet: ReturnType<typeof setTimeout> | undefined;
+
+  return () => {
+    clearTimeout(quiet);
+    if (!state.speaking) publish({ speaking: true });
+
+    quiet = setTimeout(() => publish({ speaking: false }), SPEAKING_HOLD_MS);
+  };
+}
+
 /** Starts one session; a local session the browser refuses continues in the speech service. */
 function begin(controller: Controller, processLocally: boolean) {
-  const { Recognition, lang, getDraft, setValue, local, publish } = controller;
+  const { Recognition, lang, getDraft, setValue, local, publish, heard } = controller;
   let retryInCloud = false;
 
   publish({ listening: true, onDevice: processLocally, error: '' });
@@ -83,6 +113,7 @@ function begin(controller: Controller, processLocally: boolean) {
     processLocally,
     setValue,
     onError: (error) => publish({ error }),
+    onSpeech: heard,
     onLocalFailure: () => {
       retryInCloud = true;
       local.markFailed();
