@@ -119,7 +119,7 @@ function ThemePreview({ theme }: { theme: Theme }) {
           {typeof backdrop === 'object' && <CustomBackdropLayers backdrop={backdrop} />}
         </span>
       )}
-      <span className="mr-3 w-5 shrink-0 rounded" style={{ backgroundColor: palette.surface }} />
+      <span className="mr-3 w-5 shrink-0 rounded-xs" style={{ backgroundColor: palette.surface }} />
       <span className="flex flex-1 flex-col justify-center gap-2">
         <span
           className="text-base leading-none"
@@ -127,8 +127,8 @@ function ThemePreview({ theme }: { theme: Theme }) {
         >
           Aa
         </span>
-        <span className="ml-auto h-4 w-2/3" style={{ backgroundColor: palette.raised, borderRadius: radius }} />
-        <span className="h-1.5 w-1/2 rounded" style={{ backgroundColor: palette.primary }} />
+        <span className="ml-auto h-4 w-2/3" style={{ backgroundColor: palette.raised, borderRadius: `calc(${radius} * var(--corner-scale))` }} />
+        <span className="h-1.5 w-1/2 rounded-xs" style={{ backgroundColor: palette.primary }} />
       </span>
     </span>
   );

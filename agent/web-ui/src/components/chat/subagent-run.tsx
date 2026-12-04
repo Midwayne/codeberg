@@ -33,7 +33,7 @@ export function SubagentRun({ name, part, badge }: SubagentRunProps) {
           : <Network aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
         <span className="min-w-0 flex-1 truncate font-medium text-foreground">{view.title}</span>
         {badge && (
-          <span className="shrink-0 rounded border border-border px-1 text-[10px] uppercase tracking-wide text-muted-foreground">
+          <span className="shrink-0 rounded-xs border border-border px-1 text-[10px] uppercase tracking-wide text-muted-foreground">
             {badge}
           </span>
         )}

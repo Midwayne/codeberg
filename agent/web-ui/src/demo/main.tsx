@@ -31,7 +31,7 @@ function Demo() {
         <span className="font-medium">Motion demo · simulated requests</span>
         <label className="ml-auto flex items-center gap-2">
           Loading delay
-          <select aria-label="Loading delay" defaultValue={delay} className="rounded border border-border bg-background p-1"
+          <select aria-label="Loading delay" defaultValue={delay} className="rounded-xs border border-border bg-background p-1"
             onChange={(event) => {
               const url = new URL(location.href);
               url.searchParams.set('delay', event.currentTarget.value);
@@ -42,7 +42,7 @@ function Demo() {
             <option value={3000}>3 seconds</option>
           </select>
         </label>
-        <button className="rounded border border-border px-2 py-1 hover:bg-accent" onClick={() => location.reload()}>
+        <button className="rounded-xs border border-border px-2 py-1 hover:bg-accent" onClick={() => location.reload()}>
           Replay loading
         </button>
       </div>

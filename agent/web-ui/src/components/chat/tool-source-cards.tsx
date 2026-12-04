@@ -50,13 +50,13 @@ function SourceCard({ hit }: SourceCardProps) {
       <div className="source-card-head flex items-center gap-2 border-b border-border px-3 py-1.5 text-xs">
         <FileCode className="size-3.5 shrink-0 text-muted-foreground" />
         {hit.repo && (
-          <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-muted-foreground">{hit.repo}</span>
+          <span className="shrink-0 rounded-xs bg-muted px-1.5 py-0.5 font-mono text-muted-foreground">{hit.repo}</span>
         )}
         <span className="truncate font-mono text-foreground" title={path}>
           {path}
         </span>
         {lines && (
-          <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-muted-foreground">:{lines}</span>
+          <span className="shrink-0 rounded-xs bg-muted px-1.5 py-0.5 font-mono text-muted-foreground">:{lines}</span>
         )}
         {hit.score != null && <span className="shrink-0 text-muted-foreground">{hit.score.toFixed(3)}</span>}
         {hit.grep_boost != null && hit.grep_boost > 0 && (
