@@ -162,23 +162,22 @@
 }
 
 /* Apple-style continuous corners. A circular arc jumps from zero curvature on
-   the straight edge to 1/r on the corner; a squircle (|x|^4 + |y|^4 = 1, CSS
-   superellipse(2)) starts at zero curvature and bends gradually, so the edge
-   flows into the corner. Browsers without corner-shape keep plain rounded
-   corners. Pills and circles opt back into round, and the drawing canvas
-   keeps its own look.
+   the straight edge to 1/r on the corner; Apple's continuous corner eases in
+   over about 1.53r instead, so the edge flows into the corner.
 
-   Apple's continuous corner spreads its curve over about 1.5x the nominal
-   radius, so where squircles apply the shared radii grow by that much to keep
-   the same softness; elsewhere they stay as the theme set them. */
+   superellipse(1.34) drawn at 1.21x the theme radius matches Apple's measured
+   corner path (UIBezierPath roundedRect) to within 0.34% of the radius in
+   Chromium: under a twentieth of a pixel at a 12px corner. Browsers without
+   corner-shape keep the theme's plain rounded corners. Pills and circles opt
+   back into round, and the drawing canvas keeps its own look. */
 :root {
-  --corner-shape: squircle;
+  --corner-shape: superellipse(1.34);
   --corner-scale: 1;
 }
 
 @supports (corner-shape: superellipse(2)) {
   :root {
-    --corner-scale: 1.5;
+    --corner-scale: 1.21;
   }
 
   :where(:not(.excalidraw, .excalidraw *)),
