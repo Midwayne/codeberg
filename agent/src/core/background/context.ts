@@ -16,6 +16,8 @@ export interface BackgroundContext extends BackgroundOwner {
   sleepWithdrawn?: boolean;
   /** Output tokens the main agent generated so far this turn, for proactive budgets. */
   outputTokens?: number;
+  /** Output tokens of the current model loop's steps, so a restarted loop adds to `outputTokens`. */
+  loopTokens?: number;
   /** Proactive waits this turn, by their sorted job IDs (CODEBERG_PROACTIVE_USE). */
   proactiveWaits?: Map<string, ProactiveWait>;
 }

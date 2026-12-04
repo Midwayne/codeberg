@@ -60,6 +60,17 @@ describe('withProactiveSleep', () => {
     expect(f.sleep).toHaveBeenCalledOnce();
   });
 
+  it('keeps counting the wait across a restarted model loop, so the budget is never exceeded', async () => {
+    const f = fixture();
+    f.spend(3000);
+    expect(await f.call(['job-1'])).toMatchObject({ proactive_tokens_left: 1000 });
+
+    // A restarted loop reports only its own steps.
+    f.spend(200);
+
+    expect(await f.call(['job-1'])).toMatchObject({ sleeping: false, proactive_tokens_left: 800 });
+  });
+
   it('lets the agent sleep after a few nudges even with budget left', async () => {
     const f = fixture();
 

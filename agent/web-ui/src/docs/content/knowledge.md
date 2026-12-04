@@ -156,6 +156,7 @@ Read the current notes under **Read the notes chats receive**. A failed study ke
 ::: details Costs and limits
 - One study spends up to 16,384 learning-model output tokens exploring (change with `CODEBERG_CODEBASE_STUDY_TOKENS`), plus the files it reads as input and up to 8,000 tokens of notes.
 - It makes at most 40 tool calls, and each tool result is cut at 8,000 characters, so a very large project is studied in outline.
+- It stops exploring once it fills about 60% of the learning model's context window, and drops its oldest tool results if needed, so a small-window model writes shorter notes instead of failing.
 - Chats receive up to 24,000 characters of notes as context on every turn.
 - Studies run only while Codeberg is open, in the app, one at a time per project. Turning the switch off stops sending notes to chats and keeps the saved notes.
 :::

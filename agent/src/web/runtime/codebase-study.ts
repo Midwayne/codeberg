@@ -3,6 +3,7 @@ import type { LanguageModel } from 'ai';
 import { DaemonClient } from '../../core/client.js';
 import { createCodebaseStudyRuntime, DEFAULT_STUDY_TOKENS } from '../../core/learning/codebase/runner.js';
 import { daemonToolSource } from '../../core/tools/daemon.js';
+import { budgetWindow, profileFor } from '../../providers/profiles.js';
 import type { ModelSettingsStore } from '../model-selection/settings.js';
 
 type Track = (model: LanguageModel, key: string, spec: string, kind: 'learning') => LanguageModel;
@@ -24,10 +25,15 @@ export function projectCodebaseStudy(
   return createCodebaseStudyRuntime({
     model: async () => {
       const { learning, models } = await settings.current();
-      const spec = models?.find((entry) => entry.key === learning.key)?.model ?? learning.key;
+      const selected = models?.find((entry) => entry.key === learning.key);
+      const spec = selected?.model ?? learning.key;
       if (!spec) return undefined;
 
-      return { model: track(resolve(spec), learning.key, spec, 'learning'), spec, reasoning: learning.effort };
+      // The same working window background learning uses: the catalog's, else the one inferred from the spec.
+      const profile = profileFor(spec, env);
+      const contextWindow = budgetWindow({ ...profile, contextWindow: selected?.contextWindow ?? profile.contextWindow });
+
+      return { model: track(resolve(spec), learning.key, spec, 'learning'), spec, reasoning: learning.effort, contextWindow };
     },
     tools: async () => daemonToolSource({ daemon }).tools(),
     budget: studyTokens(env.CODEBERG_CODEBASE_STUDY_TOKENS),

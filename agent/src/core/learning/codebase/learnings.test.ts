@@ -125,3 +125,49 @@ it('starts a new study at once after a stop, instead of waiting for the old one 
   expect((await f.learnings.status()).status).toBe('studying');
   f.learnings.stop();
 });
+
+it('never lets a study that was stopped overwrite a newer study, even when it winds down late', async () => {
+  let release!: () => void;
+  const late = new Promise<void>((resolve) => { release = resolve; });
+  let call = 0;
+  const f = await fixture({
+    study: async (signal) => {
+      call++;
+      if (call === 2) return { notes: 'new notes B', files: [], outputTokens: 1 };
+
+      await late;
+      throw signal.reason ?? new Error('stopped');
+    },
+  });
+  await f.store.write({ status: 'ready', updated_at: '', studied_at: '2020-01-01T00:00:00.000Z', notes: 'old notes A' });
+
+  await f.learnings.request();
+  await vi.waitFor(() => expect(f.study).toHaveBeenCalledOnce());
+  f.learnings.stop();
+  await f.learnings.request();
+  await vi.waitFor(async () => expect((await f.store.read()).notes).toBe('new notes B'));
+
+  release();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  expect(await f.store.read()).toMatchObject({ status: 'ready', notes: 'new notes B' });
+});
+
+it('saves nothing from a study that was stopped just as it finished', async () => {
+  let finish!: () => void;
+  const done = new Promise<void>((resolve) => { finish = resolve; });
+  const f = await fixture({ study: async () => {
+    await done;
+
+    return { notes: 'late notes', files: [], outputTokens: 1 };
+  } });
+
+  await f.learnings.request();
+  await vi.waitFor(() => expect(f.study).toHaveBeenCalledOnce());
+  f.learnings.stop();
+  finish();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  expect((await f.store.read()).notes).toBeUndefined();
+  expect(f.learnings.revision).toBe(0);
+});

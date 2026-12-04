@@ -32,6 +32,9 @@ export class CodebaseLearnings {
   private readonly store: CodebaseLearningsStore;
   private running?: { promise: Promise<void>; controller: AbortController };
 
+  /** Counts started studies, so a stopped one knows whether a newer one has begun. */
+  private started = 0;
+
   /** Changes whenever saved notes change, so chats rebuild their prompt. */
   revision = 0;
 
@@ -104,9 +107,10 @@ export class CodebaseLearnings {
     if (this.running) return;
 
     const controller = new AbortController();
+    const run = ++this.started;
 
     // A disk error while saving must never become an unhandled rejection that stops the app.
-    const promise = this.study(controller.signal)
+    const promise = this.study(controller.signal, run)
       .catch((error: unknown) => writeModuleLog('learning-agent', 'codebase_study_save_failed', { error: String(error) }))
       .finally(() => {
         if (this.running?.controller === controller) this.running = undefined;
@@ -115,7 +119,7 @@ export class CodebaseLearnings {
     this.running = { promise, controller };
   }
 
-  private async study(signal: AbortSignal): Promise<void> {
+  private async study(signal: AbortSignal, run: number): Promise<void> {
     const previous = await this.store.read();
     const started = Date.now();
 
@@ -124,17 +128,30 @@ export class CodebaseLearnings {
       const repositories = await this.options.repositories?.() ?? [];
       const result = await this.options.runtime!.study(signal);
 
+      // Stopped just as it finished: a stopped study saves nothing.
+      signal.throwIfAborted();
+
       await this.store.write({ status: 'ready', updated_at: new Date().toISOString(), studied_at: new Date().toISOString(),
         repositories, notes: result.notes, files: result.files, output_tokens: result.outputTokens, model: result.model });
       this.revision++;
       writeModuleLog('learning-agent', 'codebase_study_completed', { duration_ms: Date.now() - started, output_tokens: result.outputTokens });
     } catch (error) {
-      // Stopped (shutdown or opt-out) is not a failure: keep the earlier notes and allow a study soon.
-      if (signal.aborted) return this.store.write({ ...previous, status: settled(previous) });
+      if (signal.aborted) return this.stopped(previous, run);
 
       await this.store.write({ ...previous, status: 'failed', updated_at: new Date().toISOString(), error: String(error) });
       writeModuleLog('learning-agent', 'codebase_study_failed', { duration_ms: Date.now() - started, error: String(error) });
     }
+  }
+
+  /**
+   * Stopped (shutdown or opt-out) is not a failure: put back the earlier
+   * record so a study can run soon. A study started since owns the record,
+   * running or finished, so a slow-to-stop study must not overwrite it.
+   */
+  private async stopped(previous: CodebaseLearningsRecord, run: number): Promise<void> {
+    if (run !== this.started) return;
+
+    await this.store.write({ ...previous, status: settled(previous) });
   }
 }
 

@@ -39,3 +39,25 @@ it('fails clearly without a learning model', async () => {
 
   await expect(runtime.study(new AbortController().signal)).rejects.toThrow('learning model');
 });
+
+it('stops exploring and keeps the request inside a small learning-model window', async () => {
+  let call = 0;
+  const model = new MockLanguageModelV4({ doGenerate: async (options) => {
+    const done = options.toolChoice?.type === 'none';
+    call++;
+
+    return done
+      ? { content: [{ type: 'text', text: '## Map' }], finishReason: { unified: 'stop', raw: undefined }, usage: usage(10), warnings: [] }
+      : { content: [{ type: 'tool-call', toolCallId: `r${call}`, toolName: 'read_file', input: JSON.stringify({ path: `f${call}.ts` }) }],
+        finishReason: { unified: 'tool-calls', raw: undefined }, usage: usage(10), warnings: [] };
+  } });
+  const tools = { read_file: dynamicTool({ inputSchema: jsonSchema({ type: 'object' }), execute: async () => 'x'.repeat(8000) }) };
+
+  const runtime = createCodebaseStudyRuntime({ model: async () => ({ model, spec: 'test:model', contextWindow: 16_000 }),
+    tools: async () => tools, budget: 100_000 });
+  const result = await runtime.study(new AbortController().signal);
+
+  expect(result.notes).toBe('## Map');
+  expect(model.doGenerateCalls.length).toBeLessThan(10);
+  for (const call of model.doGenerateCalls) expect(JSON.stringify(call.prompt).length / 4).toBeLessThan(16_000);
+});

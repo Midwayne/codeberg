@@ -24,7 +24,7 @@ export function CodebaseLearningsSettings({ settings, busy, locked, set }: Codeb
       <Toggle
         label="Codebase learnings"
         description="Study this project's code in the background before you ask, and give chats the notes: architecture, where things live, flows, and conventions. Restudied at most daily when the code changes. Off until you turn it on."
-        impact="Each study: up to 16k learning-model tokens by default, plus the files it reads · notes add chat context"
+        impact="Each study: about 24k learning-model output tokens by default (16k exploring, set with CODEBERG_CODEBASE_STUDY_TOKENS, plus up to 8k of notes) and the files it reads as input · notes add chat context"
         checked={settings.codebaseLearnings}
         disabled={locked}
         onChange={(value) => set('codebaseLearnings', value)}

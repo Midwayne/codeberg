@@ -1,6 +1,8 @@
 import { isLoopFinished, isStepCount, ToolLoopAgent, type LanguageModel, type ToolSet } from 'ai';
 
 import type { ReasoningEffort } from '../../types.js';
+import { totalTokens } from '../../history-tokens.js';
+import { fitStudyContext } from './context.js';
 import { STUDY_START, STUDY_SYSTEM, WRITE_NOTES } from './prompt.js';
 import type { CodebaseStudyResult, CodebaseStudyRuntime } from './types.js';
 
@@ -15,10 +17,21 @@ const TOOL_OUTPUT_CHARS = 8_000;
 
 const NOTES_TOKENS = 8_000;
 
+/** Exploring stops once the transcript fills this share of the model's window (or of the room left for it). */
+const EXPLORE_SHARE = 0.6;
+
+/** Room for the system prompt and the estimate's error. */
+const MARGIN_TOKENS = 2_000;
+
+/** Window assumed when the learning model's is unknown. */
+const DEFAULT_WINDOW = 128_000;
+
 export interface StudyModel {
   model: LanguageModel;
   spec: string;
   reasoning?: ReasoningEffort;
+  /** The model's usable context window, in tokens. */
+  contextWindow?: number;
 }
 
 export interface StudyRuntimeOptions {
@@ -43,18 +56,27 @@ export function createCodebaseStudyRuntime(options: StudyRuntimeOptions): Codeba
 }
 
 async function runStudy(chosen: StudyModel, tools: ToolSet, budget: number, signal: AbortSignal): Promise<CodebaseStudyResult> {
+  const window = chosen.contextWindow ?? DEFAULT_WINDOW;
+
+  // Leave room for the notes; older tool results give way first.
+  const fit = Math.max(4_000, window - NOTES_TOKENS - MARGIN_TOKENS);
+
+  // Stop exploring before fitting would start discarding much of what was read.
+  const explore = Math.min(window * EXPLORE_SHARE, fit * 0.8);
+
   const agent = new ToolLoopAgent({
     model: chosen.model,
     instructions: STUDY_SYSTEM,
     tools,
     stopWhen: [isLoopFinished(), isStepCount(MAX_STEPS + 1)],
     ...(chosen.reasoning && chosen.reasoning !== 'max' ? { reasoning: chosen.reasoning } : {}),
-    // Budget forcing: once exploring has spent the budget, or the step cap is near, write the notes.
+    // Budget forcing: once exploring has spent the budget, filled the window, or neared the step cap, write the notes.
     prepareStep: ({ steps, stepNumber, messages }) => {
-      if (outputTokens(steps) < budget && stepNumber < MAX_STEPS) return {};
+      const full = totalTokens(messages) >= explore;
+      if (outputTokens(steps) < budget && stepNumber < MAX_STEPS && !full) return { messages: fitStudyContext(messages, fit) };
 
       return { toolChoice: 'none' as const, maxOutputTokens: NOTES_TOKENS,
-        messages: [...messages, { role: 'user' as const, content: WRITE_NOTES }] };
+        messages: fitStudyContext([...messages, { role: 'user' as const, content: WRITE_NOTES }], fit) };
     },
   });
 
