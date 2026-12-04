@@ -158,6 +158,27 @@
   }
 }
 
+/* Apple-style continuous corners: the curve eases out of each straight edge
+   instead of meeting it as a circular arc. Browsers without corner-shape keep
+   plain rounded corners. Pills and circles opt back into round, and the
+   drawing canvas keeps its own look. */
+:root {
+  --corner-shape: superellipse(1.5);
+}
+
+@supports (corner-shape: superellipse(2)) {
+  :where(:not(.excalidraw, .excalidraw *)),
+  :where(:not(.excalidraw, .excalidraw *))::before,
+  :where(:not(.excalidraw, .excalidraw *))::after {
+    corner-shape: var(--corner-shape);
+  }
+
+  /* An unlayered utility, so it outranks the global rule above. */
+  .rounded-full {
+    corner-shape: round;
+  }
+}
+
 /* Brief highlight after jumping to a message from the tick rail. */
 @keyframes message-flash {
   0% {

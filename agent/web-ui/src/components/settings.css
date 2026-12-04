@@ -82,6 +82,7 @@
   min-height: 2.75rem;
   padding: 0.25rem 0.875rem;
   border-radius: 9999px;
+  corner-shape: round;
   font-size: 0.875rem;
   white-space: nowrap;
   color: var(--settings-muted);

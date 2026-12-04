@@ -46,6 +46,7 @@
 .backdrop-layer[data-kind='meteor'] {
   inset: auto;
   border-radius: 999px;
+  corner-shape: round;
   transform-origin: left center;
 }
 

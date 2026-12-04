@@ -24,6 +24,7 @@
   height: 0.625rem;
   overflow: hidden;
   border-radius: 9999px;
+  corner-shape: round;
   background-color: color-mix(in srgb, var(--foreground) 8%, transparent);
 }
 
@@ -76,6 +77,7 @@
   width: 0.4375rem;
   height: 0.4375rem;
   border-radius: 9999px;
+  corner-shape: round;
 }
 
 @media (prefers-reduced-motion: reduce) {

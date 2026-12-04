@@ -82,6 +82,7 @@
   height: 0.25rem;
   margin: -0.125rem 0 0 -0.125rem;
   border-radius: 50%;
+  corner-shape: round;
   background: var(--loader-dark);
 }
 
