@@ -34,6 +34,8 @@ function reply(): ReadableStream<UIMessageChunk> {
   } });
 }
 
+const LONG = 'why does the login page fail after the SSO redirect';
+
 function user(id: string, text: string): UIMessage {
   return { id, role: 'user', parts: [{ type: 'text', text }] };
 }
@@ -50,7 +52,7 @@ it('names the chat on its first and third turns and saves the title with the rep
   const titler = vi.fn<ChatTitler>(async (messages) => `Title after ${messages.length} messages`);
   runs = new SearchRuns(sessions, async () => ({ stream: reply() }), { titler });
 
-  let history = await turn(sessions, [user('u1', 'why does login fail?')]);
+  let history = await turn(sessions, [user('u1', LONG)]);
   expect((await sessions.meta('chat'))?.title).toBe('Title after 1 messages');
 
   history = await turn(sessions, [...history, user('u2', 'and logout?')]);
@@ -69,7 +71,7 @@ it('keeps a title the user chose', async () => {
   const titler = vi.fn<ChatTitler>(async () => 'Model name');
   runs = new SearchRuns(sessions, async () => ({ stream: reply() }), { titler });
 
-  await turn(sessions, [user('u1', 'why does login fail?')]);
+  await turn(sessions, [user('u1', LONG)]);
 
   expect(titler).not.toHaveBeenCalled();
   expect((await sessions.meta('chat'))?.title).toBe('My name');
@@ -80,9 +82,19 @@ it('keeps the current title when naming fails', async () => {
   const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
   runs = new SearchRuns(sessions, async () => ({ stream: reply() }), { titler: async () => { throw new Error('offline'); } });
 
-  await turn(sessions, [user('u1', 'why does login fail?')]);
+  await turn(sessions, [user('u1', LONG)]);
 
   expect((await sessions.meta('chat'))?.title).toBe('New chat');
   expect((await sessions.load('chat'))?.messages).toHaveLength(2);
   error.mockRestore();
+});
+
+it('keeps a short first question as the title without asking a model', async () => {
+  const sessions = new WebSessionStore(directory);
+  const titler = vi.fn<ChatTitler>(async () => 'Model name');
+  runs = new SearchRuns(sessions, async () => ({ stream: reply() }), { titler });
+
+  await turn(sessions, [user('u1', 'why does login fail?')]);
+
+  expect(titler).not.toHaveBeenCalled();
 });

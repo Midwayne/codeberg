@@ -28,7 +28,7 @@ Open the **⋯** menu beside a chat in the sidebar:
 Wait for a new chat to appear in the sidebar before renaming it.
 
 ::: details How chats get their titles
-A new chat is titled with its first question. When the first answer arrives, the chat model names the chat in a few words, and renames it once more after your third question as the topic settles. If **Summaries** in **Settings → Models** uses its own model, that model writes titles instead. Each title is one short request, counted under chat in **Settings → Usage**. A chat you rename keeps your title. If naming fails or takes over 20 seconds, the chat keeps its current title.
+A new chat is titled with its first question. When that question is longer than six words, the model names the chat in a few words while it answers, and renames it once more after your third question as the topic settles. Titles use the model chosen for **Summaries** in **Settings → Models**, or the chat's own model at its lowest effort when Summaries follows the chat model. Pick a small, cheap Summaries model to keep titles inexpensive. Each title is one short request that sends only your questions, not the answers, and counts under chat in **Settings → Usage**. A chat you rename keeps your title. If naming fails or takes over 20 seconds, the chat keeps its current title.
 :::
 
 ## Pin messages in a chat

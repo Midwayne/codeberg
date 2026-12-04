@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { titleFromReply, titleFromText, titleTranscript } from './title.js';
+import { isShortQuestion, titleFromReply, titleFromText, titleTranscript } from './title.js';
 
 describe('titleFromText', () => {
   it('returns the empty fallback for blank input', () => {
@@ -32,13 +32,27 @@ describe('titleFromReply', () => {
 });
 
 describe('titleTranscript', () => {
-  it('keeps only message text, labelled by role', () => {
+  it('keeps only the user questions, without answers', () => {
     const transcript = titleTranscript([
       { id: 'u', role: 'user', parts: [{ type: 'text', text: 'why does\nlogin fail?' }] },
-      { id: 'a', role: 'assistant', parts: [{ type: 'step-start' }, { type: 'text', text: 'A cookie expires.' }] },
-      { id: 'e', role: 'assistant', parts: [{ type: 'step-start' }] },
+      { id: 'a', role: 'assistant', parts: [{ type: 'text', text: 'A cookie expires.' }] },
+      { id: 'u2', role: 'user', parts: [{ type: 'text', text: 'and logout?' }] },
     ]);
 
-    expect(transcript).toBe('user: why does login fail?\nassistant: A cookie expires.');
+    expect(transcript).toBe('- why does login fail?\n- and logout?');
+  });
+});
+
+describe('isShortQuestion', () => {
+  const ask = (text: string) => [{ id: 'u', role: 'user' as const, parts: [{ type: 'text' as const, text }] }];
+
+  it('accepts a one-line question of up to six words', () => {
+    expect(isShortQuestion(ask('why does login fail?'))).toBe(true);
+  });
+
+  it('rejects long, multi-line, or empty questions', () => {
+    expect(isShortQuestion(ask('why does the login page fail after a redirect'))).toBe(false);
+    expect(isShortQuestion(ask('fix this\nstack trace'))).toBe(false);
+    expect(isShortQuestion(ask('  '))).toBe(false);
   });
 });

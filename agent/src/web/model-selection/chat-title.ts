@@ -15,8 +15,8 @@ const REASONING_TITLE_OUTPUT_TOKENS = 2_048;
 /* A title that is not ready by then is skipped, so it never holds a finished reply back for long. */
 const TITLE_TIMEOUT_MS = 20_000;
 
-/* The opening of the conversation names it; the rest only costs tokens. */
-const TITLE_TRANSCRIPT_CHARS = 4_000;
+/* A few questions name the chat; more only costs tokens. */
+const TITLE_TRANSCRIPT_CHARS = 1_200;
 
 /**
  * Titles chats on the history summarizer when one is chosen in Models (usually

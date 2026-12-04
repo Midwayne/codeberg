@@ -21,23 +21,38 @@ export function titleFromMessages(messages: readonly UIMessage[]): string {
   return titleFromText(text, 'New chat');
 }
 
-/** Longest slice of one message a title request sends. */
-const TITLE_MESSAGE_CHARS = 600;
+/** Longest slice of one question a title request sends. */
+const TITLE_QUESTION_CHARS = 300;
 
-/** The chat's text, oldest first, for a title request; tool calls and files are left out. */
+/** Words a first question may have and still serve as the title without asking a model. */
+const SHORT_QUESTION_WORDS = 6;
+
+/**
+ * The user's questions, oldest first, for a title request. Answers, tool calls,
+ * and files are left out: the questions name the topic, and answers are long.
+ */
 export function titleTranscript(messages: readonly UIMessage[]): string {
   return messages
-    .map((message) => {
-      const text = message.parts
-        .filter((part) => part.type === 'text')
-        .map((part) => part.text)
-        .join(' ');
-
-      return { role: message.role, text: titleFromText(text, '').slice(0, TITLE_MESSAGE_CHARS) };
-    })
-    .filter((line) => line.text)
-    .map((line) => `${line.role}: ${line.text}`)
+    .filter((message) => message.role === 'user')
+    .map((message) => titleFromText(messageText(message), '').slice(0, TITLE_QUESTION_CHARS))
+    .filter((text) => text)
+    .map((text) => `- ${text}`)
     .join('\n');
+}
+
+/** True when a first question is already a short title, so no model call is needed. */
+export function isShortQuestion(messages: readonly UIMessage[]): boolean {
+  const first = messages.find((message) => message.role === 'user');
+  const text = first ? messageText(first).trim() : '';
+
+  return text !== '' && !text.includes('\n') && text.split(/\s+/).length <= SHORT_QUESTION_WORDS;
+}
+
+function messageText(message: UIMessage): string {
+  return message.parts
+    .filter((part) => part.type === 'text')
+    .map((part) => part.text)
+    .join(' ');
 }
 
 /** A model's title reply as a sidebar title; undefined when nothing usable is left. */

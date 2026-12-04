@@ -1,5 +1,6 @@
 import type { UIMessage } from 'ai';
 
+import { isShortQuestion } from '../../core/title.js';
 import type { ResolvedModelSelection } from '../chat-routes.js';
 import type { WebSessionStore } from '../sessions/store.js';
 import type { SearchRun } from './types.js';
@@ -29,6 +30,9 @@ export function startRunTitle(
 
   const turns = messages.filter((message) => message.role === 'user').length;
   if (!TITLE_TURNS.has(turns)) return Promise.resolve(undefined);
+
+  // A short first question already reads as a title; the third turn still renames it.
+  if (turns === 1 && isShortQuestion(messages)) return Promise.resolve(undefined);
 
   return titleUnlessRenamed(run, messages, selection, sessions, titler).catch((error: unknown) => {
     if (!run.controller.signal.aborted) console.error('chat title failed:', error);
