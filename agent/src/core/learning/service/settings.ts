@@ -65,7 +65,11 @@ async function followWatcher(state: LearningServiceState): Promise<void> {
 
 /** Opting out stops a study already running, so it spends no more learning-model tokens. */
 async function followCodebase(state: LearningServiceState): Promise<void> {
-  if (!codebaseLearningsActive(state.preferences)) return state.codebase.stop();
+  if (!codebaseLearningsActive(state.preferences)) {
+    // Opting out takes effect at once; the stopped study winds down in the background.
+    void state.codebase.stop();
+    return;
+  }
 
   await state.codebase.scheduleIfDue();
 }

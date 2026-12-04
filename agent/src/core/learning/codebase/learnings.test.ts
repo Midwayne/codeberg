@@ -92,8 +92,8 @@ it('treats a stopped or interrupted study as not studied, so it neither blocks r
   await f.store.write({ status: 'ready', updated_at: '', studied_at: '2020-01-01T00:00:00.000Z', notes: 'earlier notes' });
 
   await f.learnings.scheduleIfDue();
-  f.learnings.stop();
-  await f.settle();
+  // Wait for the stopped study's last write, or it can land after the writes below.
+  await f.learnings.stop();
 
   expect(await f.learnings.status()).toMatchObject({ status: 'ready', notes: 'earlier notes' });
 
@@ -118,12 +118,14 @@ it('starts a new study at once after a stop, instead of waiting for the old one 
 
   await f.learnings.request();
   await vi.waitFor(() => expect(f.study).toHaveBeenCalledOnce());
-  f.learnings.stop();
+  const first = f.learnings.stop();
   await f.learnings.request();
 
   await vi.waitFor(() => expect(f.study).toHaveBeenCalledTimes(2));
   expect((await f.learnings.status()).status).toBe('studying');
-  f.learnings.stop();
+
+  // Let both studies wind down before the temporary directory is removed.
+  await Promise.all([first, f.learnings.stop()]);
 });
 
 it('never lets a study that was stopped overwrite a newer study, even when it winds down late', async () => {
@@ -143,12 +145,12 @@ it('never lets a study that was stopped overwrite a newer study, even when it wi
 
   await f.learnings.request();
   await vi.waitFor(() => expect(f.study).toHaveBeenCalledOnce());
-  f.learnings.stop();
+  const stale = f.learnings.stop();
   await f.learnings.request();
   await vi.waitFor(async () => expect((await f.store.read()).notes).toBe('new notes B'));
 
   release();
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await stale;
 
   expect(await f.store.read()).toMatchObject({ status: 'ready', notes: 'new notes B' });
 });
@@ -164,9 +166,9 @@ it('saves nothing from a study that was stopped just as it finished', async () =
 
   await f.learnings.request();
   await vi.waitFor(() => expect(f.study).toHaveBeenCalledOnce());
-  f.learnings.stop();
+  const stopping = f.learnings.stop();
   finish();
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await stopping;
 
   expect((await f.store.read()).notes).toBeUndefined();
   expect(f.learnings.revision).toBe(0);
