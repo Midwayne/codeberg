@@ -115,10 +115,13 @@
   --font-sans: var(--font-body);
   --font-mono: var(--font-code);
   --font-display: var(--font-heading);
+  --radius-xs: calc(var(--radius) / 3 * var(--corner-scale));
   --radius-sm: calc((var(--radius) - 4px) * var(--corner-scale));
   --radius-md: calc((var(--radius) - 2px) * var(--corner-scale));
   --radius-lg: calc(var(--radius) * var(--corner-scale));
   --radius-xl: calc((var(--radius) + 4px) * var(--corner-scale));
+  --radius-2xl: calc(var(--radius) * 4 / 3 * var(--corner-scale));
+  --radius-3xl: calc(var(--radius) * 7 / 3 * var(--corner-scale));
 }
 
 @layer base {
@@ -203,7 +206,7 @@
 }
 
 .message-flash {
-  border-radius: 1rem;
+  border-radius: var(--radius-2xl);
   animation: message-flash 1.05s ease-out;
 }
 
