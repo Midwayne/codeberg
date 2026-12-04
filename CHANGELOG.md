@@ -39,6 +39,7 @@ are in the git history.
 
 - **Settings** has a calmer layout: sections are grouped in a text sidebar, the title shows where you are, and switches sit in tidy cards.
 - Settings text is shorter; details and finer switches open on request.
+- The docs share the quieter Settings look, and reference tables show in full instead of scrolling.
 - Learning that failed during a model or network outage is retried later instead of being dropped.
 - `codeberg build` no longer installs web search; it installs the first time you turn web search on in **Settings → Tools**.
 - An unreadable learning settings file pauses learning and says so, instead of turning switches back on.

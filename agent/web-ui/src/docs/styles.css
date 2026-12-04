@@ -1,130 +1,263 @@
+/* The docs read like quiet documentation: warm paper, regular weights, muted
+   prose with ink for emphasis, and hairline white cards for tables and blocks.
+   Every color comes from the active theme. */
+
+.docs-page {
+  --docs-ink: var(--foreground);
+  --docs-muted: color-mix(in srgb, var(--foreground) 64%, transparent);
+  --docs-faint: color-mix(in srgb, var(--foreground) 38%, transparent);
+  --docs-surface: var(--popover);
+  --docs-paper: color-mix(in srgb, var(--card) 70%, var(--background));
+
+  background-color: var(--docs-paper);
+  letter-spacing: -0.01em;
+}
+
+.docs-header {
+  background-color: color-mix(in srgb, var(--docs-paper) 88%, transparent);
+  backdrop-filter: blur(12px);
+}
+
+/* Sidebar */
+
+.docs-nav > section + section {
+  margin-top: 1.75rem;
+}
+
+.docs-nav-caption {
+  margin-bottom: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--docs-faint);
+}
+
+.docs-nav-link {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  margin-inline-start: -0.375rem;
+  padding-inline: 0.375rem;
+  border-radius: 0.375rem;
+  font-size: 0.875rem;
+  color: var(--docs-muted);
+  transition: color 0.15s ease;
+}
+
+.docs-nav-link:hover,
+.docs-nav-link[aria-current='page'] {
+  color: var(--docs-ink);
+}
+
+@media (min-width: 48rem) {
+  .docs-nav-link {
+    min-height: 0;
+    padding-block: 0.3125rem;
+    line-height: 1.2;
+  }
+}
+
+/* Title: a breadcrumb from the topic group to the page. */
+
+.docs-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 1.75rem;
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  outline: none;
+}
+
+.docs-title-parent,
+.docs-title-chevron {
+  color: var(--docs-faint);
+}
+
+.docs-title-chevron {
+  width: 1.25rem;
+  height: 1.25rem;
+  stroke-width: 1.5;
+}
+
+.docs-lead {
+  margin-top: 1.25rem;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--docs-muted);
+}
+
+.docs-reading-time {
+  margin-top: 0.375rem;
+  font-size: 0.75rem;
+  color: var(--docs-faint);
+}
+
+/* Prose */
+
 .docs-prose {
-  --docs-link: var(--link);
-  font-size: 1rem;
-  line-height: 1.75;
+  --docs-link: var(--docs-ink);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  color: var(--docs-muted);
   overflow-wrap: anywhere;
 }
 
+.docs-prose :is(strong, b, [data-streamdown='strong']) {
+  font-weight: 400;
+  color: var(--docs-ink);
+}
+
 .docs-prose h2 {
-  margin-top: 2.5rem;
+  margin-top: 3rem;
   margin-bottom: 0.875rem;
-  padding-bottom: 0.625rem;
-  border-bottom: 1px solid var(--border);
-  font-size: 1.375rem;
-  font-weight: 600;
-  line-height: 1.35;
-  letter-spacing: -0.02em;
+  font-size: 1.1875rem;
+  font-weight: 400;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+  color: var(--docs-ink);
   text-wrap: balance;
 }
 
 .docs-prose h3 {
-  margin-top: 1.75rem;
-  margin-bottom: 0.625rem;
-  font-size: 1.125rem;
-  font-weight: 600;
-  line-height: 1.4;
+  margin-top: 2rem;
+  margin-bottom: 0.5rem;
+  font-size: 0.9375rem;
+  font-weight: 400;
+  line-height: 1.3;
+  color: var(--docs-ink);
 }
 
 .docs-prose p,
 .docs-prose ul,
 .docs-prose ol {
-  margin-block: 1rem;
+  margin-block: 0.875rem;
   max-width: 65ch;
 }
 
 .docs-prose ul,
 .docs-prose ol {
-  padding-inline-start: 1.5rem;
+  padding-inline-start: 1.25rem;
   list-style-position: outside;
 }
 
 .docs-prose li {
-  padding-block: 0;
   padding-inline-start: 0.25rem;
 }
 
 .docs-prose li::marker {
-  color: var(--docs-link);
-  font-weight: 600;
+  color: var(--docs-faint);
 }
 
 .docs-prose li + li {
-  margin-top: 0.375rem;
+  margin-top: 0.25rem;
 }
 
 .docs-prose a {
-  color: var(--docs-link);
+  color: var(--docs-ink);
   text-decoration: underline;
   text-underline-offset: 0.2em;
-  text-decoration-color: color-mix(in oklab, var(--docs-link) 55%, transparent);
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in srgb, var(--docs-ink) 40%, transparent);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .docs-prose a:hover { text-decoration-color: currentColor; }
+  .docs-prose a:hover {
+    text-decoration-color: currentColor;
+  }
 }
 
 .docs-prose pre {
   max-width: 100%;
   overflow-x: auto;
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
   line-height: 1.7;
   white-space: pre;
   overflow-wrap: normal;
 }
 
 .docs-prose :not(pre) > code {
-  border: 1px solid color-mix(in oklab, var(--docs-link) 18%, var(--border));
-  border-radius: var(--radius-sm);
-  padding: 0.125rem 0.35rem;
-  background: color-mix(in oklab, var(--docs-link) 7%, var(--background));
-  color: var(--docs-link);
-  font-size: 0.9em;
+  padding: 0.0625rem 0.3rem;
+  border-radius: 0.25rem;
+  background: color-mix(in srgb, var(--docs-ink) 6%, transparent);
+  color: var(--docs-ink);
+  font-size: 0.875em;
   overflow-wrap: anywhere;
 }
 
+/* Tables sit in a hairline card: quiet header, ink setting names, muted text. */
+
+.docs-prose [data-streamdown='table-wrapper'] {
+  gap: 0;
+  margin-block: 1.25rem;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--docs-surface);
+}
+
+.docs-prose [data-streamdown='table-wrapper'] > div {
+  /* Show tables in full, as reference tables; wide ones still scroll sideways. */
+  max-height: none !important;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
 .docs-prose table {
+  width: 100%;
   font-size: 0.875rem;
-  line-height: 1.6;
+  line-height: 1.45;
   border-collapse: collapse;
 }
 
 .docs-prose thead {
-  background: var(--muted);
-  color: var(--foreground);
+  background: transparent;
+}
+
+.docs-prose th {
+  font-weight: 400;
+  text-align: start;
+  color: var(--docs-muted);
 }
 
 .docs-prose th,
 .docs-prose td {
   min-width: 8rem;
-  padding: 0.875rem 0.75rem;
+  padding: 0.625rem 0.875rem;
   border-bottom: 1px solid var(--border);
   vertical-align: top;
 }
 
+.docs-prose tbody tr:last-child > td {
+  border-bottom: 0;
+}
+
 .docs-prose td:first-child {
   width: 34%;
-  font-weight: 500;
+  font-weight: 400;
+  color: var(--docs-ink);
 }
 
 .docs-prose td code,
 .docs-prose th code {
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
   overflow-wrap: normal;
   white-space: nowrap;
 }
 
-.docs-prose [data-streamdown='table-wrapper'] {
-  overflow-x: auto;
-}
-
 .docs-prose [data-streamdown='code-block'] {
   margin-block: 1.25rem;
-  background: var(--card);
+  border-color: var(--border);
+  border-radius: 0.5rem;
+  background: var(--docs-surface);
 }
 
 .docs-prose [data-streamdown='code-block-body'] {
   border: 0;
-  background: var(--background);
+  background: var(--docs-surface);
 }
 
 .docs-note {
@@ -132,19 +265,31 @@
   align-items: flex-start;
   gap: 0.75rem;
   margin-block: 1.5rem;
-  padding: 1rem 1.25rem;
-  border: 1px solid color-mix(in oklab, var(--docs-link) 25%, var(--border));
-  border-radius: var(--radius-lg);
-  background: color-mix(in oklab, var(--docs-link) 6%, var(--background));
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--docs-surface);
 }
 
-.docs-note > svg { color: var(--docs-link); }
-.docs-note p:first-child { margin-top: 0; }
-.docs-note p:last-child { margin-bottom: 0; }
+.docs-note > svg {
+  color: var(--docs-faint);
+}
+
+.docs-note p:first-child {
+  margin-top: 0;
+}
+
+.docs-note p:last-child {
+  margin-bottom: 0;
+}
 
 @media (max-width: 639px) {
   .docs-prose th,
-  .docs-prose td { padding: 0.75rem 0.625rem; }
+  .docs-prose td {
+    padding: 0.625rem;
+  }
 
-  .docs-note { padding: 0.875rem; }
+  .docs-title {
+    font-size: 1.5rem;
+  }
 }

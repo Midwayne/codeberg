@@ -30,7 +30,7 @@ export function DocsPage({ path = window.location.pathname, setup }: DocsPagePro
   }, [page]);
 
   return (
-    <div onClick={route.navigate} className="min-h-dvh bg-background text-foreground">
+    <div onClick={route.navigate} className="docs-page min-h-dvh text-foreground">
       <a href="#docs-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-primary focus:p-3 focus:text-primary-foreground">Skip to documentation</a>
       <DocsHeader search={<DocsSearchTrigger onClick={search.show} />} appLink={!setup} />
       <DocsGrid>
@@ -55,7 +55,7 @@ export function DocsPage({ path = window.location.pathname, setup }: DocsPagePro
 function MissingTopic() {
   return (
     <section>
-      <h1 className="text-3xl font-semibold">Page not found</h1>
+      <h1 className="docs-title">Page not found</h1>
       <p className="mt-4 leading-7 text-muted-foreground">This documentation topic does not exist. Choose a topic in the navigation or start with the setup guide.</p>
       <a href="/docs/getting-started" className="mt-6 inline-flex min-h-11 items-center gap-2 underline">Getting started<ChevronDown aria-hidden="true" className="size-4" /></a>
     </section>

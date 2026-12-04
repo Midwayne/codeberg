@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Clock } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronRight } from 'lucide-react';
 import { docPages, documentHeadings, type DocPage } from './catalog';
 import type { TopicMotion } from './routing';
 import { DocsBody, readingMinutes } from './body';
@@ -7,13 +7,13 @@ import { useActiveHeading } from './use-active-heading';
 export function DocsArticle({ page, motion = 'instant' }: { page: DocPage; motion?: TopicMotion }) {
   return (
     <article className={`min-w-0 ${motion === 'instant' ? '' : 'docs-topic-enter'}`} data-direction={motion}>
-      <p className="docs-eyebrow">
-        <span>{page.group}</span>
-        <span aria-hidden="true">·</span>
-        <span className="inline-flex items-center gap-1"><Clock aria-hidden="true" className="size-3.5" />{readingMinutes(page.content)} min read</span>
-      </p>
-      <h1 id="doc-title" tabIndex={-1} className="text-3xl font-semibold tracking-tight sm:text-4xl">{page.title}</h1>
-      <p className="mt-3 text-base leading-7 text-muted-foreground">{page.summary}</p>
+      <h1 id="doc-title" tabIndex={-1} className="docs-title">
+        <span aria-hidden="true" className="docs-title-parent">{page.group}</span>
+        <ChevronRight aria-hidden="true" className="docs-title-chevron" />
+        {page.title}
+      </h1>
+      <p className="docs-lead">{page.summary}</p>
+      <p className="docs-reading-time">{readingMinutes(page.content)} min read</p>
       <DocsBody page={page.id} content={page.content} />
       <DocsPagination page={page} />
     </article>
@@ -26,7 +26,7 @@ export function DocsContents({ page }: { page: DocPage }) {
 
   return (
     <nav aria-label="On this page" className="docs-contents sticky top-24 space-y-3 text-xs">
-      <h2 className="font-semibold">On this page</h2>
+      <h2 className="docs-nav-caption">On this page</h2>
       <ul>
         {headings.map(({ id, title }) => (
           <li key={id}>
@@ -57,7 +57,7 @@ function PageLink({ page, label, direction }: { page: DocPage; label: string; di
   return (
     <a href={`/docs/${page.id}`} className={`docs-${direction}`}>
       <span className="text-xs text-muted-foreground">{label}</span>
-      <span className="inline-flex items-center gap-2 font-medium">
+      <span className="inline-flex items-center gap-2 text-foreground">
         {direction === 'previous' && <Arrow aria-hidden="true" className="size-4" />}
         {page.title}
         {direction === 'next' && <Arrow aria-hidden="true" className="size-4" />}
