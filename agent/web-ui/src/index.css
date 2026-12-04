@@ -186,10 +186,18 @@
     corner-shape: var(--corner-shape);
   }
 
-  /* An unlayered utility, so it outranks the global rule above. */
-  .rounded-full {
+  /* Unlayered, so these outrank the global rule above. */
+  .rounded-full,
+  input[type='radio'] {
     corner-shape: round;
   }
+}
+
+/* Plain `rounded` (used inside streamdown's markdown) is a fixed 0.25rem in
+   Tailwind; put it on the shared scale like every other corner. Unlayered, so
+   it outranks the utility. */
+.rounded {
+  border-radius: var(--radius-xs);
 }
 
 /* Brief highlight after jumping to a message from the tick rail. */
