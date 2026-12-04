@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { clipboardImages, PromptInput } from './prompt-input';
 import { createPromptSubmit } from './use-prompt-input';
 import { PromptFiles } from './prompt-files';
-import { dictationTitle, PromptDictation, PromptDictationStatus } from './prompt-dictation';
+import { dictationTitle, PromptDictation } from './prompt-dictation';
 import { PromptTextarea } from './prompt-textarea';
 import type { PromptInputViewProps } from './prompt-input';
 
@@ -138,17 +138,5 @@ describe('PromptInput attachments', () => {
     expect(dictating.setValue).toHaveBeenCalledWith('Fix the bug in parser');
 
     expect(typing(false).cancelDictation).not.toHaveBeenCalled();
-  });
-
-  it('tells touch users where the audio goes while listening, and only on touch screens', () => {
-    const render = (listening: boolean, dictationOnDevice: boolean) => renderToStaticMarkup(
-      <PromptDictationStatus state={{ dictationSupported: true, listening, dictationOnDevice } as PromptInputViewProps} />,
-    );
-
-    expect(render(true, true)).toContain('Listening · on this device');
-    expect(render(true, false)).toContain('Listening · browser speech service');
-    expect(render(false, true)).toBe('');
-    expect(render(true, true)).toContain('hidden');
-    expect(render(true, true)).toContain('pointer-coarse:block');
   });
 });

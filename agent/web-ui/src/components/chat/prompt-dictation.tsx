@@ -20,20 +20,6 @@ export function dictationTitle({ listening, dictationOnDevice, dictationDownload
 }
 
 /**
- * Where the audio goes, shown while listening on touch screens only: they get no
- * tooltip, while a mouse can hover the mic. Its own line, since the tool row is full there.
- */
-export function PromptDictationStatus({ state }: { state: PromptInputViewProps }) {
-  if (!state.dictationSupported || !state.listening) return null;
-
-  return (
-    <span aria-live="polite" className="dictation-status hidden px-2 pb-1 text-xs text-muted-foreground pointer-coarse:block">
-      {state.dictationOnDevice ? 'Listening · on this device' : 'Listening · browser speech service'}
-    </span>
-  );
-}
-
-/**
  * Speak instead of typing. Hidden in browsers without speech recognition.
  * Starting blooms the button and turns the mic into sound bars that dance
  * while words arrive; stopping folds them back into the mic (see the CSS).

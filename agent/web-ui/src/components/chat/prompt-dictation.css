@@ -144,10 +144,6 @@
   .dictation-mic:active .dictation-bloom {
     scale: 0.9;
   }
-
-  .dictation-status:not(:empty) {
-    animation: dictation-status-in 320ms var(--ui-ease-out, ease-out);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -188,8 +184,4 @@
   25% { rotate: -14deg; }
   50% { rotate: 10deg; }
   75% { rotate: -5deg; }
-}
-
-@keyframes dictation-status-in {
-  from { opacity: 0; transform: translateX(-6px); }
 }
