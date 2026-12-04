@@ -65,7 +65,7 @@ export function MeasuredProcesses({ current, scopes, usage }: MeasuredProcessesP
   return (
     <div className="rounded-xl border border-border p-4 text-sm">
       <h3 className="font-medium">Measured processes</h3>
-      <p className="mt-2 text-muted-foreground">
+      <p className="mt-2 max-w-prose text-muted-foreground">
         {current ? scopes[current.scope] : 'Waiting for process measurements.'}
       </p>
       <p className="mt-2 max-w-prose text-xs text-muted-foreground">

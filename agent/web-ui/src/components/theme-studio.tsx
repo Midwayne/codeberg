@@ -68,7 +68,7 @@ function StudioHeader({ editing }: { editing?: CustomTheme }) {
         <Icon aria-hidden="true" className="size-4 text-primary" />
         {editing ? `Change ${editing.label}` : 'Create a theme'}
       </h3>
-      <p className="mt-1 text-xs leading-5 text-muted-foreground">
+      <p className="mt-1 max-w-prose text-xs leading-5 text-muted-foreground">
         {editing
           ? 'Describe what to change. Your chat model keeps the rest of the theme as it is.'
           : 'Describe a look and your chat model designs its colors, fonts, and backdrop. Each theme uses a few thousand tokens.'}

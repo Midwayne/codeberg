@@ -84,7 +84,7 @@ function CleanupCategories({ busy, preview, rows, selected, onSelect, unavailabl
                 <span className="cleanup-space-dot" aria-hidden="true" />
                 {labels[category]}
               </span>
-              <span className="mt-1 block text-xs leading-5 text-muted-foreground">{descriptions[category]}</span>
+              <span className="mt-1 block max-w-prose text-xs leading-5 text-muted-foreground">{descriptions[category]}</span>
             </span>
             <span className="shrink-0 text-right text-xs tabular-nums text-muted-foreground">
               {row ? (
