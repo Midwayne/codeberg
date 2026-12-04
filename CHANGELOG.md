@@ -75,6 +75,7 @@ are in the git history.
 
 ### Fixed
 
+- A large tool result opened in the activity panel no longer makes the panel scroll endlessly; long result lists show 25 at a time.
 - Clicking generate again while a consolidation report is being made no longer starts a second one.
 - An unreadable notes or consolidation file no longer stops chats from starting.
 - Scheduled and repeating runs no longer draw diagrams because the message that scheduled them had **Diagram** on.

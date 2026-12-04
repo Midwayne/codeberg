@@ -204,6 +204,12 @@
   border-color: transparent;
 }
 
+/* Streamdown sizes off-screen code blocks with a 200px guess; in a long list
+   of short snippets the list shrinks while scrolling and the end keeps moving. */
+.activity-step [data-streamdown='code-block'] {
+  content-visibility: visible !important;
+}
+
 .activity-step [data-streamdown='code-block-body'] {
   border-top-width: 0;
 }
