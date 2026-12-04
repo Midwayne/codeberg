@@ -40,6 +40,7 @@ are in the git history.
 
 ### Changed
 
+- Cards, buttons, and panels use smooth continuous corners like Apple's, in browsers that support them.
 - **Settings** has a calmer layout: sections are grouped in a text sidebar, the title shows where you are, and switches sit in tidy cards.
 - Settings text is shorter; details and finer switches open on request.
 - The docs share the quieter Settings look, and reference tables show in full instead of scrolling.

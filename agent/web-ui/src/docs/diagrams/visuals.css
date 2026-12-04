@@ -109,7 +109,7 @@
 .docs-prose .docs-rank-row[data-top] { border-color: var(--link); }
 .docs-rank-pos { color: var(--muted-foreground); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
 .docs-prose .docs-rank-row code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; font-size: 0.8125rem; }
-.docs-rank-bars { display: flex; height: 0.5rem; overflow: hidden; border-radius: 999px; background: var(--muted); }
+.docs-rank-bars { display: flex; height: 0.5rem; overflow: hidden; border-radius: 999px; corner-shape: round; background: var(--muted); }
 .docs-rank-bars > span { transition: width 600ms var(--ui-ease-out); }
 .docs-rank-bars > [data-kind='similarity'] { background: color-mix(in oklab, var(--link) 55%, var(--background)); }
 .docs-rank-bars > [data-kind='keyword'] { background: var(--link); }
@@ -151,7 +151,7 @@
 .docs-agents-status { color: var(--muted-foreground); font-size: 0.6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
 .docs-agents-tasks > li[data-status='Running'] .docs-agents-status { color: var(--link); }
 .docs-agents-tasks > li[data-status='Done'] .docs-agents-status { color: var(--foreground); }
-.docs-agents-track { grid-column: 1 / -1; height: 0.25rem; overflow: hidden; border-radius: 999px; background: var(--muted); }
+.docs-agents-track { grid-column: 1 / -1; height: 0.25rem; overflow: hidden; border-radius: 999px; corner-shape: round; background: var(--muted); }
 .docs-agents-track > span { display: block; height: 100%; background: var(--link); transition: width 110ms linear; }
 
 @container (max-width: 36rem) {
