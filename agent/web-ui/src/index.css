@@ -115,10 +115,10 @@
   --font-sans: var(--font-body);
   --font-mono: var(--font-code);
   --font-display: var(--font-heading);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-sm: calc((var(--radius) - 4px) * var(--corner-scale));
+  --radius-md: calc((var(--radius) - 2px) * var(--corner-scale));
+  --radius-lg: calc(var(--radius) * var(--corner-scale));
+  --radius-xl: calc((var(--radius) + 4px) * var(--corner-scale));
 }
 
 @layer base {
@@ -163,12 +163,21 @@
    superellipse(2)) starts at zero curvature and bends gradually, so the edge
    flows into the corner. Browsers without corner-shape keep plain rounded
    corners. Pills and circles opt back into round, and the drawing canvas
-   keeps its own look. */
+   keeps its own look.
+
+   Apple's continuous corner spreads its curve over about 1.5x the nominal
+   radius, so where squircles apply the shared radii grow by that much to keep
+   the same softness; elsewhere they stay as the theme set them. */
 :root {
   --corner-shape: squircle;
+  --corner-scale: 1;
 }
 
 @supports (corner-shape: superellipse(2)) {
+  :root {
+    --corner-scale: 1.5;
+  }
+
   :where(:not(.excalidraw, .excalidraw *)),
   :where(:not(.excalidraw, .excalidraw *))::before,
   :where(:not(.excalidraw, .excalidraw *))::after {
