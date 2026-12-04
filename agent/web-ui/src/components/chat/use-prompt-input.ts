@@ -4,7 +4,7 @@ import type { CatalogModel } from '../../lib/models';
 
 import { usePromptCommands, usePromptKeyboard } from './use-prompt-commands';
 import { inputFor } from '../../lib/prompt-files';
-import { useDictation } from './use-dictation';
+import { useDictation, useFollowDictation } from './use-dictation';
 
 /** Per-message choices sent with the text, such as the Diagram toggle. */
 export type PromptSendOptions = { diagram?: boolean };
@@ -40,6 +40,7 @@ export function usePromptInput({
   const [diagram, setDiagram] = useState(false);
   const commands = usePromptCommands({ inputRef, value });
   const dictation = useDictation({ value, setValue, disabled });
+  useFollowDictation(commands.ref, value, dictation.listening);
 
   const { submit, steer } = createPromptSubmit({
     ...files,

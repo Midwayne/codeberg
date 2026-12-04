@@ -121,7 +121,7 @@ Restarting Codeberg interrupts running searches; partial output stays but does n
 
 ## Dictate a message
 
-Choose the microphone button in the composer and speak; words appear in the message box as you talk and join any text you already typed. Choose it again to stop, then edit and send as usual. Sending stops dictation.
+Choose the microphone button beside **Send** and speak; words appear in the message box as you talk and join any text you already typed. Choose it again to stop, then edit and send as usual. Sending stops dictation.
 
 Dictation stays on your device when the browser can do that. Hover the microphone to see where your audio goes:
 

@@ -28,9 +28,9 @@ export function PromptDictation({ state }: { state: PromptInputViewProps }) {
       aria-pressed={state.listening}
       aria-label={state.listening ? 'Stop dictation' : 'Dictate'}
       title={dictationTitle(state)}
-      className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-30 aria-pressed:bg-accent aria-pressed:text-destructive"
+      className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-30 aria-pressed:bg-accent aria-pressed:text-destructive md:size-8"
     >
-      <Icon aria-hidden="true" className={state.listening ? 'size-5 motion-safe:animate-pulse' : 'size-5'} />
+      <Icon aria-hidden="true" className={state.listening ? 'size-5 motion-safe:animate-pulse md:size-4' : 'size-5 md:size-4'} />
     </button>
   );
 }

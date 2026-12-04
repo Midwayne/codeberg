@@ -65,11 +65,11 @@ export function PromptInputView(state: PromptInputViewProps) {
           <div className="flex items-center">
             <PromptAttachments state={state} />
             <PromptDiagram state={state} />
-            <PromptDictation state={state} />
           </div>
           <div className="flex items-center gap-2">
             {state.accessory}
             <PromptSteer state={state} />
+            <PromptDictation state={state} />
             <PromptAction state={state} />
           </div>
         </div>

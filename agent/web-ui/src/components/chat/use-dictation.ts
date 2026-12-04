@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 
 import { speechRecognition } from '../../lib/dictation';
 import {
@@ -63,4 +63,15 @@ export function useDictation({ value, setValue, disabled }: DictationOptions) {
     toggleDictation: () => controller.current?.toggle(),
     cancelDictation: () => controller.current?.cancel(),
   };
+}
+
+/** While dictating, keeps the newest words and the caret in view as the draft grows past its maximum height. */
+export function useFollowDictation(ref: RefObject<HTMLTextAreaElement | null>, value: string, listening: boolean) {
+  useEffect(() => {
+    const element = ref.current;
+    if (!listening || !element) return;
+
+    element.scrollTop = element.scrollHeight;
+    element.setSelectionRange(value.length, value.length);
+  }, [ref, value, listening]);
 }
