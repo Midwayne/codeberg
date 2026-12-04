@@ -4,6 +4,7 @@ import type { CatalogModel } from '../../lib/models';
 
 import { usePromptCommands, usePromptKeyboard } from './use-prompt-commands';
 import { inputFor } from '../../lib/prompt-files';
+import { useDictation } from './use-dictation';
 
 /** Per-message choices sent with the text, such as the Diagram toggle. */
 export type PromptSendOptions = { diagram?: boolean };
@@ -38,6 +39,8 @@ export function usePromptInput({
   // Off by default and after every send, so only the turns that ask pay for the canvas.
   const [diagram, setDiagram] = useState(false);
   const commands = usePromptCommands({ inputRef, value });
+  const dictation = useDictation({ value, setValue, disabled });
+
   const { submit, steer } = createPromptSubmit({
     ...files,
     value,
@@ -49,11 +52,12 @@ export function usePromptInput({
     setValue,
     fileRef: commands.fileRef,
     setDismissed: commands.setDismissed,
+    cancelDictation: dictation.cancelDictation,
   });
   const keyboard = usePromptKeyboard({ ...commands, setValue, submit });
 
   return { ...files, ...commands, ...keyboard, value, setValue, inputs, busy, disabled, onStop, submit, steer,
-    diagrams, diagram, setDiagram };
+    diagrams, diagram, setDiagram, ...dictation };
 }
 
 type PromptFilesOptions = Pick<Parameters<typeof usePromptInput>[0], 'inputs'>;
@@ -97,6 +101,8 @@ type PromptSubmitOptions = Pick<
   setFileError: React.Dispatch<React.SetStateAction<string>>;
   fileRef: RefObject<HTMLInputElement | null>;
   setDismissed: React.Dispatch<React.SetStateAction<boolean>>;
+  /** Stops dictation so late speech results cannot refill the sent draft. */
+  cancelDictation?: () => void;
 };
 
 export function createPromptSubmit({
@@ -112,10 +118,13 @@ export function createPromptSubmit({
   setFileError,
   fileRef,
   setDismissed,
+  cancelDictation,
 }: PromptSubmitOptions) {
   function sendWith(send: PromptInputOptions['onSend']) {
     const text = value.trim();
     if ((!text && !files.length) || disabled) return;
+
+    cancelDictation?.();
     const transfer = new DataTransfer();
     for (const file of files) transfer.items.add(file);
     send(text, transfer.files, { diagram });

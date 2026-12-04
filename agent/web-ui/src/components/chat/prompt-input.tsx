@@ -3,6 +3,7 @@ import { PromptTextarea } from './prompt-textarea';
 import { PromptAttachments, PromptFiles, PromptAction } from './prompt-files';
 import { PromptSteer } from './prompt-actions';
 import { PromptDiagram } from './prompt-diagram';
+import { PromptDictation } from './prompt-dictation';
 import { PromptFilePreviews } from './prompt-file-previews';
 
 import { CommandMenu } from './command-menu';
@@ -42,6 +43,11 @@ export function PromptInputView(state: PromptInputViewProps) {
             {state.fileError}
           </p>
         )}
+        {state.dictationError && (
+          <p role="alert" className="px-2 pb-2 text-xs text-destructive">
+            {state.dictationError}
+          </p>
+        )}
         <div className="flex items-start gap-3">
           {state.menuOpen && (
             <CommandMenu
@@ -59,6 +65,7 @@ export function PromptInputView(state: PromptInputViewProps) {
           <div className="flex items-center">
             <PromptAttachments state={state} />
             <PromptDiagram state={state} />
+            <PromptDictation state={state} />
           </div>
           <div className="flex items-center gap-2">
             {state.accessory}

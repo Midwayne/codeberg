@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { clipboardImages, PromptInput } from './prompt-input';
 import { createPromptSubmit } from './use-prompt-input';
 import { PromptFiles } from './prompt-files';
+import { PromptDictation } from './prompt-dictation';
 import type { PromptInputViewProps } from './prompt-input';
 
 describe('PromptInput attachments', () => {
@@ -73,7 +74,8 @@ describe('PromptInput attachments', () => {
     const send = vi.fn();
     const steer = vi.fn();
     const clear = vi.fn();
-    const state = { value: '  Follow up  ', files: [file], disabled: false, onSend: send, onSteer: steer,
+    const cancelDictation = vi.fn();
+    const state = { cancelDictation, value: '  Follow up  ', files: [file], disabled: false, onSend: send, onSteer: steer,
       diagram: false, setDiagram: vi.fn(), setValue: clear, setFiles: vi.fn(), setFileError: vi.fn(), fileRef: { current: null }, setDismissed: vi.fn() };
 
     try {
@@ -84,6 +86,7 @@ describe('PromptInput attachments', () => {
       expect(send).toHaveBeenCalledWith('Follow up', [file], { diagram: false });
       expect(steer).toHaveBeenCalledWith('Follow up', [file], { diagram: false });
       expect(clear).toHaveBeenCalledWith('');
+      expect(cancelDictation).toHaveBeenCalledTimes(2);
 
       createPromptSubmit({ ...state, disabled: true }).submit();
       expect(send).toHaveBeenCalledTimes(1);
@@ -96,5 +99,16 @@ describe('PromptInput attachments', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('offers dictation only where the browser supports it and shows when it is listening', () => {
+    const render = (dictationSupported: boolean, listening: boolean) => renderToStaticMarkup(
+      <PromptDictation state={{ dictationSupported, listening, disabled: false } as PromptInputViewProps} />,
+    );
+
+    expect(render(false, false)).toBe('');
+    expect(render(true, false)).toContain('aria-label="Dictate"');
+    expect(render(true, true)).toContain('aria-label="Stop dictation"');
+    expect(render(true, true)).toContain('aria-pressed="true"');
   });
 });

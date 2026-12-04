@@ -8,6 +8,7 @@ are in the git history.
 
 ### Added
 
+- Dictate a message with the microphone button in the composer instead of typing, in browsers with speech recognition.
 - Search only pinned chats or pinned messages, or browse every pin across chats, from the search window.
 - Pin any message in a chat and jump back to it from the pin button at the top of the chat; hide the chat's top buttons when they get in the way.
 - Turn on **Keep working while jobs run** in **Settings → Tools**: the agent reads code and prepares next steps while a background job runs instead of sleeping at once.
