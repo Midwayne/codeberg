@@ -158,12 +158,14 @@
   }
 }
 
-/* Apple-style continuous corners: the curve eases out of each straight edge
-   instead of meeting it as a circular arc. Browsers without corner-shape keep
-   plain rounded corners. Pills and circles opt back into round, and the
-   drawing canvas keeps its own look. */
+/* Apple-style continuous corners. A circular arc jumps from zero curvature on
+   the straight edge to 1/r on the corner; a squircle (|x|^4 + |y|^4 = 1, CSS
+   superellipse(2)) starts at zero curvature and bends gradually, so the edge
+   flows into the corner. Browsers without corner-shape keep plain rounded
+   corners. Pills and circles opt back into round, and the drawing canvas
+   keeps its own look. */
 :root {
-  --corner-shape: superellipse(1.5);
+  --corner-shape: squircle;
 }
 
 @supports (corner-shape: superellipse(2)) {
