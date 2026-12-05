@@ -7,28 +7,23 @@ const DESCRIPTION = 'Learning your preferences';
 
 const CENTER = { x: 25, y: 23 };
 /*
- * Evenly matched rods look machine-made, so each rod, clockwise from the top,
- * has its own tilt (degrees), distance from the centre, length, and thickness
- * in the 48-unit box. The values are fixed so the icon never jitters.
+ * Four rods fan out over the top of the brain, left to right. Evenly matched
+ * rods look machine-made, so each has its own angle (degrees from straight
+ * up, clockwise), distance from the centre, length, and thickness in the
+ * 48-unit box. The values are fixed so the icon never jitters.
  */
 const ROD_SHAPES = [
-  { tilt: 0, start: 17.6, length: 5, width: 2.9 },
-  { tilt: 4, start: 18.4, length: 3.4, width: 2.4 },
-  { tilt: -3, start: 17.8, length: 4.4, width: 2.7 },
-  { tilt: 5, start: 18.6, length: 3, width: 2.3 },
-  { tilt: -2, start: 18, length: 4, width: 2.6 },
-  { tilt: 3, start: 18.2, length: 4.6, width: 2.8 },
-  { tilt: -5, start: 18.6, length: 3.2, width: 2.4 },
-  { tilt: 2, start: 17.8, length: 4.2, width: 2.7 },
-  { tilt: -4, start: 18.4, length: 3.6, width: 2.5 },
-  { tilt: 3, start: 17.6, length: 3, width: 2.3 },
+  { angle: -64, start: 18.2, length: 3.6, width: 2.5 },
+  { angle: -21, start: 17.6, length: 4.8, width: 2.8 },
+  { angle: 23, start: 17.8, length: 4.4, width: 2.7 },
+  { angle: 66, start: 18.4, length: 3.2, width: 2.4 },
 ];
 
 /* The glow is this much wider than its rod. */
 const HALO_EXTRA = 2.2;
 
-const RAYS = ROD_SHAPES.map(({ tilt, start, length, width }, index) => {
-  const angle = ((index * 360) / ROD_SHAPES.length - 90 + tilt) * (Math.PI / 180);
+const RAYS = ROD_SHAPES.map(({ angle: degrees, start, length, width }) => {
+  const angle = (degrees - 90) * (Math.PI / 180);
 
   const point = (radius: number, sideways = 0) => ({
     x: round(CENTER.x + radius * Math.cos(angle) - sideways * Math.sin(angle)),
@@ -49,7 +44,7 @@ const RAYS = ROD_SHAPES.map(({ tilt, start, length, width }, index) => {
 
 /**
  * While background learning runs, the header shows a small 3D brain instead
- * of words. Its rods light up in turn and stay lit; after a full circle they
+ * of words. Its rods light up in turn and stay lit; once all are lit they
  * go dark, the brain spins once, and the cycle starts again. Hovering names
  * the work, and screen readers hear it.
  */

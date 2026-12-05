@@ -17,9 +17,9 @@ it('shows only a brain, keeping the description for hover and screen readers', (
   expect(visible).toBe('');
 });
 
-it('numbers the rods clockwise so they light in turn around the brain', () => {
+it('numbers the rods left to right so they light in turn over the brain', () => {
   const html = renderToStaticMarkup(<LearningIndicator />);
   const order = [...html.matchAll(/--ray:(\d+)/g)].map((match) => Number(match[1]));
 
-  expect(order).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  expect(order).toEqual([0, 1, 2, 3]);
 });
