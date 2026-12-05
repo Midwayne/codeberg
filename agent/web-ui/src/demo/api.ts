@@ -40,7 +40,7 @@ function demoResponse(url: URL, init?: RequestInit): Response {
   const theme = themeDemoResponse(url, init);
   if (theme) return theme;
 
-  const source = sourceDemoResponse(url);
+  const source = sourceDemoResponse(url) ?? mcpToggleResponse(url, init);
   if (source) return source;
 
   const body = typeof init?.body === 'string' ? JSON.parse(init.body) : {};
@@ -76,6 +76,17 @@ function demoResponse(url: URL, init?: RequestInit): Response {
   if (url.pathname.startsWith('/api/sessions/') && init?.method) return Response.json({});
 
   return new Response('This action is unavailable in the motion demo.', { status: 404 });
+}
+
+/** Turning a demo MCP server on or off flips it in the fixture. */
+function mcpToggleResponse(url: URL, init?: RequestInit): Response | undefined {
+  if (url.pathname !== '/api/extensions' || init?.method !== 'PATCH') return;
+
+  const body = JSON.parse(String(init.body)) as { name: string; enabled: boolean };
+  const server = extensions.mcps.find(({ name }) => name === body.name);
+  if (server) server.enabled = body.enabled;
+
+  return Response.json({ ok: true });
 }
 
 /** The transcript chat opens with a finished, tool-backed answer. */

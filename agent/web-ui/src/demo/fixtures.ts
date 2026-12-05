@@ -28,7 +28,12 @@ export const models: ModelSettings = {
 export const canvas = { enabled: true };
 export const learning = structuredClone(DEFAULT_LEARNING_SETTINGS);
 export const extensions = {
-  mcps: [{ name: 'Repository tools', kind: 'builtin', scope: 'project' }],
+  mcps: [
+    { name: 'issues', kind: 'http', scope: 'global', enabled: true },
+    { name: 'databases', kind: 'stdio', scope: 'project', enabled: false },
+    { name: 'browser', kind: 'stdio', scope: 'repository', enabled: true },
+  ],
+  mcpEnabled: true,
   skills: [{ name: 'Code review', description: 'Review repository changes', scope: 'global' }],
   warnings: [],
 };

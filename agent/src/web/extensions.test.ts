@@ -187,3 +187,70 @@ it.each(['global', 'project'])(
     ).toMatchObject({ env: { REVIEW_URL: 'https://example.com/repository' } });
   },
 );
+
+it('turns an MCP server off for one project without removing its configuration', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'mcp-toggle-'));
+  dirs.push(home);
+
+  const a = join(home, 'projects', 'a');
+  const b = join(home, 'projects', 'b');
+  const store = new ExtensionStore(home);
+
+  const env = (project: string) => ({
+    CODEBERG_HOME: home,
+    CODEBERG_ROOTS: `repo\t${home}`,
+    CODEBERG_PROJECT_HOME: project,
+  });
+
+  const names = (project: string) => mcpConfigFromEnv(env(project)).servers.map(({ name }) => name);
+
+  await writeFile(join(home, 'mcp.json'), JSON.stringify({ mcpServers: { search: { command: 'search' } } }));
+
+  const revision = store.revision;
+  await store.setMcpEnabled(a, { name: ' search ', enabled: false }, env(a));
+
+  expect(store.revision).toBe(revision + 1);
+  expect(names(a)).toEqual([]);
+  expect(mcpConfigFromEnv(env(a)).disabledServers?.map(({ name }) => name)).toEqual(['search']);
+  expect(names(b)).toEqual(['search']);
+
+  const global = JSON.parse(await readFile(join(home, 'mcp.json'), 'utf8'));
+  expect(global.mcpServers.search).toEqual({ command: 'search' });
+
+  await store.setMcpEnabled(a, { name: 'search', enabled: true }, env(a));
+  expect(names(a)).toEqual(['search']);
+});
+
+it('rejects turning off a server that is not configured', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'mcp-toggle-'));
+  dirs.push(home);
+
+  const project = join(home, 'projects', 'a');
+  const store = new ExtensionStore(home);
+  const env = { CODEBERG_HOME: home, CODEBERG_ROOTS: `repo\t${home}`, CODEBERG_PROJECT_HOME: project };
+
+  await expect(store.setMcpEnabled(project, { name: 'missing', enabled: false }, env)).rejects.toThrow(/missing/);
+  await expect(store.setMcpEnabled(project, { name: '', enabled: false }, env)).rejects.toThrow();
+});
+
+it('drops servers that are no longer configured and keeps a corrupt list instead of overwriting it', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'mcp-toggle-'));
+  dirs.push(home);
+
+  const project = join(home, 'projects', 'a');
+  const store = new ExtensionStore(home);
+  const env = { CODEBERG_HOME: home, CODEBERG_ROOTS: `repo\t${home}`, CODEBERG_PROJECT_HOME: project };
+  const list = join(project, 'mcp-disabled.json');
+
+  await mkdir(project, { recursive: true });
+  await writeFile(join(home, 'mcp.json'), JSON.stringify({ mcpServers: { search: { command: 'search' } } }));
+  await writeFile(list, JSON.stringify({ disabled: ['removed'] }));
+
+  await store.setMcpEnabled(project, { name: 'search', enabled: false }, env);
+  expect(JSON.parse(await readFile(list, 'utf8'))).toEqual({ disabled: ['search'] });
+
+  await writeFile(list, '{ not json');
+
+  await expect(store.setMcpEnabled(project, { name: 'search', enabled: true }, env)).rejects.toThrow(/not valid/);
+  expect(await readFile(list, 'utf8')).toBe('{ not json');
+});

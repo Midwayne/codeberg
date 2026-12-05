@@ -1,11 +1,12 @@
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { mcpDisabledFile, parseDisabledMcp } from './config/disabled.js';
 import { defaultExists, defaultReadFile } from './config/io.js';
 import { parseMcpJson } from './config/parse.js';
 import { expandHome, flag, splitList } from './config/values.js';
 
 import { findGitRoot, indexedRootsFromEnv } from '../paths.js';
-import { builtinDatabaseServer } from './builtin.js';
+import { builtinDatabaseServer, DBMCP_SERVER_NAME } from './builtin.js';
 import type { McpConfig, McpConfigIo, McpInterpolateContext, McpServer } from './types.js';
 
 export { indexedRootsFromEnv };
@@ -80,16 +81,9 @@ export function mcpConfigFromEnv(
   const readFile = io.readFile ?? defaultReadFile;
   const warnings: string[] = [];
   const merged: Record<string, McpServer> = {};
+  const disabled = disabledNames(env.CODEBERG_PROJECT_HOME, readFile);
 
-  const builtin = builtinDatabaseServer({
-    env,
-    home: env.CODEBERG_PROJECT_HOME ?? home,
-    userHome,
-    io: { ...io, cwd, exists },
-  });
-
-  warnings.push(...builtin.warnings);
-  if (builtin.server) merged[builtin.server.name] = builtin.server;
+  addBuiltin(env, { ...io, cwd, exists }, { home, userHome, disabled, merged, warnings });
 
   const files: string[] = [];
   if (userEnabled) {
@@ -103,10 +97,45 @@ export function mcpConfigFromEnv(
 
   return {
     enabled: true,
-    servers: Object.values(merged),
+    ...splitDisabled(Object.values(merged), disabled),
     files,
     warnings,
   };
+}
+
+type BuiltinTarget = {
+  home: string;
+  userHome: string;
+  disabled: Set<string>;
+  merged: Record<string, McpServer>;
+  warnings: string[];
+};
+
+function addBuiltin(env: NodeJS.ProcessEnv, io: McpConfigIo & { cwd: string }, target: BuiltinTarget): void {
+  const builtin = builtinDatabaseServer({
+    env,
+    home: env.CODEBERG_PROJECT_HOME ?? target.home,
+    userHome: target.userHome,
+    io,
+  });
+
+  // A project that turned the database server off has no use for its setup warnings.
+  if (!target.disabled.has(DBMCP_SERVER_NAME)) target.warnings.push(...builtin.warnings);
+  if (builtin.server) target.merged[builtin.server.name] = builtin.server;
+}
+
+/** Servers the project turned off stay listed apart so settings can turn them back on. */
+function splitDisabled(servers: McpServer[], disabled: Set<string>) {
+  return {
+    servers: servers.filter(({ name }) => !disabled.has(name)),
+    disabledServers: servers.filter(({ name }) => disabled.has(name)),
+  };
+}
+
+function disabledNames(projectHome: string | undefined, readFile: (path: string) => string | null): Set<string> {
+  if (!projectHome) return new Set();
+
+  return new Set(parseDisabledMcp(readFile(mcpDisabledFile(projectHome))));
 }
 
 function userMcpFiles(

@@ -31,6 +31,8 @@ export interface McpConfig {
   enabled: boolean;
   /** Enabled servers, later files win on a duplicate name. */
   servers: McpServer[];
+  /** Configured servers the project turned off; they keep their configuration. */
+  disabledServers?: McpServer[];
   /** Config files that were actually read, in merge order (later overrides). */
   files: string[];
   /** Non-fatal parse/load problems (invalid JSON, skipped entries, …). */

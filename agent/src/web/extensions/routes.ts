@@ -5,6 +5,7 @@ import { mcpConfigFromEnv } from '../../core/mcp/config.js';
 import { readJson, sendJson, sendText } from '../http.js';
 import { previewSkillFiles } from './preview.js';
 import type { ExtensionStoreState } from './state.js';
+import { setMcpEnabled } from './toggle.js';
 import { add } from './writing.js';
 import { errorMessage } from '../../core/errors.js';
 import { DBMCP_SERVER_NAME } from '../../core/mcp/builtin.js';
@@ -36,11 +37,20 @@ export async function route(
     return sendJson(res, 200, await listExtensions(state, env));
   }
 
-  if (req.method !== 'POST') return sendText(res, 405, 'method not allowed');
+  if (req.method !== 'POST' && req.method !== 'PATCH') return sendText(res, 405, 'method not allowed');
 
   if (!req.headers['content-type']?.startsWith('application/json'))
     return sendText(res, 415, 'application/json required');
 
+  return req.method === 'PATCH' ? toggle(state, req, res, env) : addExtension(state, req, res, env);
+}
+
+async function addExtension(
+  state: ExtensionStoreState,
+  req: IncomingMessage,
+  res: ServerResponse,
+  env: NodeJS.ProcessEnv,
+) {
   try {
     await add(state, env.CODEBERG_PROJECT_HOME!, await readJson(req), env);
 
@@ -50,15 +60,35 @@ export async function route(
   }
 }
 
+/** PATCH `{ name, enabled }` turns a configured MCP server on or off for this project. */
+async function toggle(
+  state: ExtensionStoreState,
+  req: IncomingMessage,
+  res: ServerResponse,
+  env: NodeJS.ProcessEnv,
+) {
+  try {
+    await setMcpEnabled(state, env.CODEBERG_PROJECT_HOME!, await readJson(req), env);
+
+    return sendJson(res, 200, { ok: true });
+  } catch (error) {
+    return sendText(res, 400, errorMessage(error, 'Could not change the MCP server'));
+  }
+}
+
 async function listExtensions(state: ExtensionStoreState, env: NodeJS.ProcessEnv) {
   const mcp = mcpConfigFromEnv(env);
   const skills = await discoverSkills({ env });
 
   return {
+    mcpEnabled: mcp.enabled,
     mcps: await Promise.all(
-      mcp.servers.map(async ({ name, kind }) => {
-        return { name, kind, scope: await mcpScope(name, mcp.files, state.home, env) };
-      }),
+      [...mcp.servers, ...(mcp.disabledServers ?? [])].map(async ({ name, kind }) => ({
+        name,
+        kind,
+        enabled: !mcp.disabledServers?.some((server) => server.name === name),
+        scope: await mcpScope(name, mcp.files, state.home, env),
+      })),
     ),
     skills: skills.map(({ name, description, file }) => ({
       name,

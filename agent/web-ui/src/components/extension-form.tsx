@@ -13,7 +13,7 @@ type ExtensionFormProps = { state: Parameters<typeof ExtensionsView>[0] };
 export function ExtensionForm({ state }: ExtensionFormProps) {
   return (
     <form className="space-y-4 border-t border-border pt-5" onSubmit={state.submit}>
-      <h3 className="text-sm font-medium">{state.kind === 'mcp' ? 'Add an MCP server' : 'Write a skill'}</h3>
+      <h3 className="text-sm font-medium">Write a skill</h3>
       <ExtensionFields state={state} />
       {state.error && (
         <p role="alert" className="break-words text-sm text-destructive">
@@ -22,7 +22,7 @@ export function ExtensionForm({ state }: ExtensionFormProps) {
       )}
       <SuccessNotice
         message={state.saved}
-        sizingText={state.saved || `${state.name || 'An extension'} added. Available on the next chat turn.`}
+        sizingText={state.saved || `${state.name || 'A skill'} added. Available on the next chat turn.`}
       />
       <button
         type="submit"
@@ -30,7 +30,7 @@ export function ExtensionForm({ state }: ExtensionFormProps) {
         className={`${button} inline-flex items-center gap-2 bg-primary text-primary-foreground hover:bg-primary/90`}
       >
         <Plus className="size-4" />
-        {state.busy ? 'Adding…' : state.kind === 'mcp' ? 'Add MCP server' : 'Add skill'}
+        {state.busy ? 'Adding…' : 'Add skill'}
       </button>
     </form>
   );
@@ -59,24 +59,7 @@ function ExtensionFields({ state }: ExtensionFieldsProps) {
 type ExtensionContentFieldsProps = Pick<Parameters<typeof ExtensionFields>[0], 'state'>;
 
 function ExtensionContentFields({ state }: ExtensionContentFieldsProps) {
-  return state.kind === 'mcp' ? (
-    <label className="block space-y-2 text-sm">
-      <span>Server configuration (JSON)</span>
-      <textarea
-        required
-        rows={5}
-        value={state.config}
-        onChange={(event) => state.setConfig(event.target.value)}
-        placeholder={
-          '{"url": "https://your-server.example/mcp"}\nOr use {"command": "…", "args": []} for a local server.'
-        }
-        className={`${control} resize-y font-mono`}
-      />
-      <span className="block text-xs leading-5 text-muted-foreground">
-        Supports command, args, env, URL and headers. Use environment references for credentials.
-      </span>
-    </label>
-  ) : (
+  return (
     <>
       <label className="block space-y-2 text-sm">
         <span>Description</span>

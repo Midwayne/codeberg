@@ -1,5 +1,6 @@
 import { LoadingBoundary } from './loading';
 import { ExtensionForm } from './extension-form';
+import { McpServers } from './mcp-servers';
 import { useExtensions } from '../lib/use-extensions';
 
 import { ErrorNotice, Select } from './ui';
@@ -10,15 +11,17 @@ type ProjectExtensionsProps = { kind: 'mcp' | 'skill' };
 
 export function ProjectExtensions({ kind }: ProjectExtensionsProps) {
   const { project, fetch: api } = useProjectApi();
+  if (project && kind === 'mcp') return <McpServers key={project.id} project={project} api={api} />;
+
   return project ? (
-    <Extensions key={`${project.id}:${kind}`} project={project} api={api} kind={kind} />
+    <Extensions key={project.id} project={project} api={api} />
   ) : (
     <p role="status" className="text-sm text-muted-foreground">
       Select a project to manage its MCPs and skills.
     </p>
   );
 }
-type ExtensionsProps = { project: Project; api: typeof fetch; kind: 'mcp' | 'skill' };
+type ExtensionsProps = { project: Project; api: typeof fetch };
 
 function Extensions(props: ExtensionsProps) {
   const state = useExtensions(props);
@@ -34,7 +37,7 @@ export function ExtensionsView(state: ExtensionsViewProps) {
       <div>
         <h2 className="settings-panel-heading text-lg font-semibold">{state.title}</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          {state.project.name} inherits global tools and skills. Project entries take precedence.
+          {state.project.name} inherits global skills. Project skills take precedence.
         </p>
       </div>
       {state.catalogError && (
@@ -45,12 +48,6 @@ export function ExtensionsView(state: ExtensionsViewProps) {
         />
       )}
       <ExtensionCatalogView state={state} />
-      {state.kind === 'mcp' &&
-        state.catalog?.warnings.map((warning) => (
-          <p key={warning} role="status" className="break-words text-xs text-muted-foreground">
-            {warning}
-          </p>
-        ))}
       <label className="block space-y-2 text-sm">
         <span className="block">Available in</span>
         <Select
@@ -62,15 +59,13 @@ export function ExtensionsView(state: ExtensionsViewProps) {
           <option value="global">All projects</option>
         </Select>
       </label>
-      {state.kind === 'skill' && (
-        <SkillImport
-          api={state.api}
-          scope={state.scope}
-          scopeLabel={state.scope === 'global' ? 'All projects' : state.project.name}
-          onImported={() => state.setRevision((value) => value + 1)}
-          onBusyChange={state.setImporting}
-        />
-      )}
+      <SkillImport
+        api={state.api}
+        scope={state.scope}
+        scopeLabel={state.scope === 'global' ? 'All projects' : state.project.name}
+        onImported={() => state.setRevision((value) => value + 1)}
+        onBusyChange={state.setImporting}
+      />
       <ExtensionForm state={state} />
     </section>
   );
@@ -81,9 +76,7 @@ type ExtensionCatalogViewProps = { state: Parameters<typeof ExtensionsView>[0] }
 function ExtensionCatalogView({ state }: ExtensionCatalogViewProps) {
   return (
     <section aria-label={`Available ${state.title}`}>
-      <h3 className="mb-2 text-sm font-medium">
-        Available {state.title === 'Skills' ? 'skills' : 'MCP servers'}
-      </h3>
+      <h3 className="mb-2 text-sm font-medium">Available skills</h3>
       <LoadingBoundary
         loading={!state.catalog && !state.catalogError}
         label={`Loading ${state.title.toLowerCase()}…`}
@@ -101,7 +94,7 @@ function ExtensionCatalogView({ state }: ExtensionCatalogViewProps) {
                   <p className="break-words">{item.name}</p>
                 </div>
                 <span className="shrink-0 text-xs text-muted-foreground">
-                  {item.scope ?? ('kind' in item ? item.kind : '')}
+                  {item.scope}
                 </span>
               </li>
             ))}

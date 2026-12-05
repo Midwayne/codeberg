@@ -2,10 +2,14 @@ Add servers for issue trackers, databases, and other services. Built-in source t
 
 ## Add a server
 
-1. Open **Settings → MCP servers**.
-2. Choose the current project or **All projects**.
-3. Enter a unique name and the server's configuration.
-4. Choose **Add MCP server**. It is available on the next chat turn.
+Codeberg reads servers from `mcp.json` files, in the same format as Cursor.
+
+1. Choose the file:
+   - `~/.codeberg/mcp.json` for all projects.
+   - `mcp.json` in the project's config directory, listed under **Settings → Projects → Config files**, for one project.
+2. Add the server under `mcpServers` with a unique name.
+3. Export any secrets it references before launching Codeberg.
+4. Open **Settings → MCP servers** and check that it is listed. It is available on the next chat turn.
 
 ::: tabs
 == HTTP server
@@ -30,11 +34,7 @@ Install the executable first:
 Processes get 15 seconds to start, so `uvx` and `npx` launchers work.
 :::
 
-Saving does not prove the server is reachable; check Settings warnings. MCP tools can change outside data, so say what actions you allow.
-
-## Configure a file
-
-`~/.codeberg/mcp.json` holds shared servers under `mcpServers`:
+Each example is one server's entry. A full file looks like this:
 
 ```json
 {
@@ -48,13 +48,21 @@ Saving does not prove the server is reachable; check Settings warnings. MCP tool
 }
 ```
 
+A listed server is not proven reachable; check the warnings in **Settings → MCP servers**. MCP tools can change outside data, so say what actions you allow.
+
 | Placeholder | Becomes |
 | --- | --- |
 | `${env:NAME}`, `${NAME}` | Environment value |
 | `${workspaceFolder}` | Selected project directory |
 | `${userHome}` | Your home directory |
 
-Export secrets before launching; secret names saved in Codeberg config are not forwarded. Reuse another file with `codeberg config set CODEBERG_MCP_CONFIG=~/.cursor/mcp.json`.
+Secret names saved in Codeberg config are not forwarded. Reuse another file with `codeberg config set CODEBERG_MCP_CONFIG=~/.cursor/mcp.json`.
+
+## Turn a server off
+
+Use the switch beside a server in **Settings → MCP servers** to hide its tools from the selected project. Its configuration stays in its file, so turning it back on needs no setup. The change applies on the next chat turn and does not affect other projects.
+
+To remove a server everywhere, delete its entry from the `mcp.json` file that defines it. If **Settings → MCP servers** says MCP servers are turned off, remove `CODEBERG_MCP_USE=false` from your Codeberg config.
 
 ::: details Discovery order
 Lowest priority first; later definitions replace the same name:
@@ -62,7 +70,7 @@ Lowest priority first; later definitions replace the same name:
 1. Global `mcp.json`
 2. `.cursor/mcp.json`, then `.codeberg/mcp.json`, in the project directory and each repository
 3. Files in `CODEBERG_MCP_CONFIG`
-4. The project's stored configuration
+4. The project's `mcp.json` in its config directory
 
 `servers` is accepted too; `mcpServers` wins within a file.
 :::
