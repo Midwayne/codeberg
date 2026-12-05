@@ -33,7 +33,7 @@ export function SkillDropZone({ busy, depth, setDragging, preview, dragging, inp
         setDragging(false);
         if (!busy) void preview(Array.from(event.dataTransfer.files));
       }}
-      className={`rounded-xl border border-dashed p-4 sm:p-5 ${dragging ? 'border-ring bg-accent' : 'border-border'}`}
+      className={`rounded-b-lg px-4 py-4 transition-colors ${dragging ? 'bg-accent' : ''}`}
     >
       <SkillDropPrompt busy={busy} dragging={dragging} input={input} />
       <input

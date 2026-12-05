@@ -11,7 +11,7 @@ export function useDreamingPanel({ enabled }: DreamingPanelOptions) {
   const [retry, setRetry] = useState(0);
   const selection = useDreamingSelection({ api, retry, enabled });
   const { busy, notice, act } = useDreamingDecision(api, selection);
-  const { dashboard, pending, report, error, select } = selection;
+  const { dashboard, pending, report, error, select, close } = selection;
 
-  return { busy, setRetry, enabled, dashboard, pending, act, report, error, notice, select };
+  return { busy, setRetry, enabled, dashboard, pending, act, report, error, notice, select, close };
 }

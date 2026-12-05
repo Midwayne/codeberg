@@ -1,171 +1,138 @@
 import { LoadingBoundary } from './loading';
 import { actionClass } from './button-styles';
-import { DreamingReportView } from './dreaming-report';
+import { DreamingReportList } from './dreaming-list';
+import { Toggle } from './learning-controls';
 import { useDreamingPanel } from '../lib/use-dreaming-panel';
-
-import type { DreamingDashboard } from '../lib/dreaming';
+import { useProjectApi } from '../lib/project-api';
 
 import { ErrorNotice } from './ui';
 
-type DreamingPanelProps = { enabled: boolean };
+type DreamingPanelProps = {
+  /** Learning and codebase knowledge are both on, so reports can be made and decided. */
+  enabled: boolean;
+  checked: boolean;
+  locked: boolean;
+  onToggle: (value: boolean) => void;
+};
 
+/** Daily reports in one card: the switch, the reports, and each report's review. */
 export function DreamingPanel(props: DreamingPanelProps) {
-  const state = useDreamingPanel(props);
+  const { project } = useProjectApi();
 
-  return <DreamingPanelView {...state} />;
+  return <DreamingPanelBody key={project?.id ?? 'default'} {...props} />;
 }
 
-type DreamingPanelViewProps = ReturnType<typeof useDreamingPanel>;
+function DreamingPanelBody(props: DreamingPanelProps) {
+  const state = useDreamingPanel({ enabled: props.enabled });
 
-function DreamingPanelView(state: DreamingPanelViewProps) {
+  return <DreamingPanelView {...props} state={state} />;
+}
+
+type DreamingState = ReturnType<typeof useDreamingPanel>;
+type DreamingPanelViewProps = DreamingPanelProps & { state: DreamingState };
+
+function DreamingPanelView({ enabled, checked, locked, onToggle, state }: DreamingPanelViewProps) {
   return (
-    <section className="space-y-4 border-t border-border pt-6" aria-labelledby="dreaming-heading">
-      <DreamingHeader state={state} />
-      {!state.enabled && (
-        <p className="text-sm text-muted-foreground">
-          Enable learning and codebase knowledge to generate or apply reports. Existing reports remain readable.
+    <section aria-label="Daily reports" className="py-5">
+      <div className="rounded-xl border border-border px-4">
+        <Toggle
+          label="Daily reports"
+          description="Once a day, Codeberg proposes merging duplicate findings and linking related ones. Nothing changes until you apply a report."
+          impact="One model call per report"
+          checked={checked}
+          disabled={locked}
+          onChange={onToggle}
+        />
+
+        <div className="space-y-3 border-t border-border py-4">
+          <DreamingNotices enabled={enabled} state={state} />
+
+          <LoadingBoundary loading={!state.dashboard && !state.error} label="Loading reports…" kind="list">
+            {state.dashboard && (
+              <DreamingReportList
+                dashboard={state.dashboard}
+                report={state.report}
+                enabled={enabled}
+                busy={state.busy}
+                onOpen={(id) => void state.select(id)}
+                onClose={state.close}
+                onDecision={(action) => void state.act(action)}
+              />
+            )}
+          </LoadingBoundary>
+
+          <MakeReportButton state={state} enabled={enabled} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+type DreamingNoticesProps = { enabled: boolean; state: DreamingState };
+
+function DreamingNotices({ enabled, state }: DreamingNoticesProps) {
+  const status = state.notice || (state.pending ? 'Making a report… You can keep chatting while it runs.' : '');
+
+  return (
+    <>
+      {!enabled && (
+        <p className="text-sm leading-6 text-muted-foreground">
+          Turn on Codebase knowledge to make and apply reports. Earlier reports stay readable.
         </p>
       )}
-      <DreamingModelNotice state={state} />
+
+      {enabled && state.dashboard && !state.dashboard.canGenerate && (
+        <p className="text-sm leading-6 text-muted-foreground">
+          Reports need a learning model in Models and at least one knowledge category.
+        </p>
+      )}
+
       {state.error && (
         <ErrorNotice
-          title="Could not update knowledge consolidation"
+          title="Could not update daily reports"
           detail={state.error}
           onRetry={() => state.setRetry((value) => value + 1)}
         />
       )}
-      <p role="status" className="text-sm text-muted-foreground">
-        {state.notice || (state.pending ? 'Preparing a knowledge report…' : '')}
-      </p>
-      <DreamingJobErrors state={state} />
-      <LoadingBoundary loading={!state.dashboard && !state.error} label="Loading reports…" kind="list">
-        {state.dashboard && (
-          <DreamingReportList
-            dashboard={state.dashboard}
-            selectedId={state.report?.id}
-            busy={state.busy}
-            onSelect={(id) => {
-              void state.select(id);
-            }}
-          />
-        )}
-      </LoadingBoundary>
-      {state.report && (
-        <DreamingReportView
-          report={state.report}
-          enabled={state.enabled}
-          busy={state.busy}
-          onDecision={(action) => {
-            void state.act(action);
-          }}
-        />
-      )}
-    </section>
-  );
-}
-type DreamingReportListProps = {
-  dashboard: DreamingDashboard;
-  selectedId?: string;
-  busy: boolean;
-  onSelect: (id: string) => void;
-};
 
-export function DreamingReportList({ dashboard, selectedId, busy, onSelect }: DreamingReportListProps) {
-  if (!dashboard.reports.length)
-    return (
-      <p className="text-sm leading-6 text-muted-foreground">
-        No reports yet. Generate one after a few confirmed investigations have saved knowledge.
-      </p>
-    );
-  return (
-    <ul className="divide-y divide-border" aria-label="Recent consolidation reports">
-      {dashboard.reports.map((report) => (
-        <li key={report.id}>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => onSelect(report.id)}
-            aria-pressed={selectedId === report.id}
-            className="flex min-h-11 w-full flex-wrap items-start justify-between gap-2 rounded-lg p-3 text-start text-sm hover:bg-accent disabled:opacity-50 aria-pressed:bg-accent"
-          >
-            <span className="min-w-0 flex-1 break-words">
-              {report.summary || 'Knowledge report'}
-              <span className="mt-1 block text-xs text-muted-foreground">
-                {new Date(report.created_at).toLocaleString()} · {report.considered} notes considered
-              </span>
-            </span>
-            <span className={`${report.in_effect === false ? '' : 'capitalize '}text-muted-foreground`}>
-              {report.in_effect === false ? 'Applied · no longer in effect' : report.status}
-            </span>
-          </button>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-type DreamingHeaderProps = { state: Parameters<typeof DreamingPanelView>[0] };
-
-function DreamingHeader({ state }: DreamingHeaderProps) {
-  return (
-    <div className="flex flex-wrap items-start justify-between gap-3">
-      <div className="min-w-0 space-y-2">
-        <h3 id="dreaming-heading" className="text-lg font-semibold">
-          Knowledge consolidation
-        </h3>
-        <p className="max-w-prose text-sm leading-6 text-muted-foreground">
-          Links related findings and merges overlaps. Review before applying; you can undo.
+      {status && (
+        <p role="status" className="text-sm leading-6 text-muted-foreground">
+          {status}
         </p>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          className={actionClass}
-          disabled={state.busy}
-          onClick={() => state.setRetry((value) => value + 1)}
-        >
-          Refresh reports
-        </button>
-        <button
-          type="button"
-          className={actionClass}
-          disabled={state.busy || !state.enabled || !state.dashboard?.canGenerate || Boolean(state.pending)}
-          onClick={() => {
-            void state.act();
-          }}
-        >
-          {state.busy && !state.report ? 'Queueing…' : 'Generate report'}
-        </button>
-      </div>
-    </div>
+      )}
+
+      <DreamingJobErrors state={state} />
+    </>
   );
 }
 
-type DreamingJobErrorsProps = { state: Parameters<typeof DreamingPanelView>[0] };
-
-function DreamingJobErrors({ state }: DreamingJobErrorsProps) {
+function DreamingJobErrors({ state }: { state: DreamingState }) {
   return state.dashboard?.jobs
     .filter((job) => job.last_error)
     .map((job) => (
-      <p key={job.job_id} role="alert" className="break-words text-sm text-destructive">
-        {job.status === 'failed' ? 'Report generation failed.' : 'Report generation will retry.'} {job.last_error}{' '}
-        Generate a new report after checking the learning model.
+      <p key={job.job_id} role="alert" className="break-words text-sm leading-6 text-destructive">
+        {job.status === 'failed' ? 'The report could not be made.' : 'The report will be retried.'} {job.last_error}{' '}
+        Check the learning model in Models, then make a new report.
       </p>
     ));
 }
 
-export { DreamingReportView } from './dreaming-report';
+type MakeReportButtonProps = { state: DreamingState; enabled: boolean };
 
-type DreamingModelNoticeProps = { state: Parameters<typeof DreamingPanelView>[0] };
+function MakeReportButton({ state, enabled }: MakeReportButtonProps) {
+  const unavailable = !enabled || !state.dashboard?.canGenerate || Boolean(state.pending);
 
-function DreamingModelNotice({ state }: DreamingModelNoticeProps) {
   return (
-    state.enabled &&
-    state.dashboard &&
-    !state.dashboard.canGenerate && (
-      <p className="text-sm text-muted-foreground">
-        A learning model and at least one knowledge category are needed to generate a report.
-      </p>
-    )
+    <button
+      type="button"
+      className={actionClass}
+      disabled={state.busy || unavailable}
+      onClick={() => void state.act()}
+    >
+      {state.busy && !state.report ? 'Starting…' : 'Make a report now'}
+    </button>
   );
 }
+
+export { DreamingReportList } from './dreaming-list';
+export { DreamingReportView } from './dreaming-report';

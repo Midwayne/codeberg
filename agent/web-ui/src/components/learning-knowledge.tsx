@@ -37,7 +37,7 @@ export function KnowledgeSettings({ settings, locked, set, onChange }: Knowledge
 /* The finer knowledge switches, folded under the parent component. */
 function KnowledgeComponents({ settings, locked, set, onChange }: KnowledgeSettingsProps) {
   return (
-    <SubSettings count={5}>
+    <SubSettings count={4}>
       <fieldset disabled={locked || !settings.knowledge} className="min-w-0">
         <legend className="sr-only">Knowledge components</legend>
         <Toggle
@@ -62,14 +62,6 @@ function KnowledgeComponents({ settings, locked, set, onChange }: KnowledgeSetti
           checked={settings.knowledgeRefresh}
           disabled={locked || !settings.knowledge}
           onChange={(value) => set('knowledgeRefresh', value)}
-          small
-        />
-        <Toggle
-          label="Daily knowledge consolidation"
-          description="One reviewable report a day. Nothing applies until you choose Apply report."
-          checked={settings.dreaming}
-          disabled={locked || !settings.knowledge}
-          onChange={(value) => set('dreaming', value)}
           small
         />
         <KnowledgeCategories locked={locked} settings={settings} onChange={onChange} />

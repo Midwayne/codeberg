@@ -8,6 +8,10 @@
 .ui-loading-boundary[data-kind='form'] { min-height: 30.5rem; }
 .ui-loading-boundary[data-kind='control'] { min-height: 7rem; }
 .ui-loading-boundary[data-kind='list'] { min-height: 10rem; }
+/* A loaded list takes its own height, so a short one leaves no gap below:
+   the fading skeleton is lifted out of the layout. */
+.ui-loading-boundary[data-kind='list'][aria-busy='false'] { position: relative; min-height: 0; }
+.ui-loading-boundary[data-kind='list'][aria-busy='false'] > .ui-loading-surface { position: absolute; inset: 0; overflow: hidden; }
 .ui-loading-boundary[data-kind='chart'] { min-height: 24rem; }
 .ui-loading-boundary[data-kind='detail'] { min-height: 16rem; }
 .ui-loading-boundary[data-kind='workspace'],

@@ -52,12 +52,15 @@
   background: var(--popover);
 }
 
+/* The summary sits 0.25rem inside the box, so its hover fill never touches
+   the border or the line under an open summary. Text keeps its 1rem inset. */
 .docs-details > summary {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  min-height: 2.75rem;
-  padding: 0.5rem 1rem;
+  min-height: 2.25rem;
+  margin: 0.25rem;
+  padding: 0.25rem 0.75rem;
   cursor: pointer;
   list-style: none;
   font-size: 0.9375rem;
@@ -75,7 +78,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .docs-details > summary:hover {
-    border-radius: var(--radius-md);
+    border-radius: calc(var(--radius-md) - 0.25rem);
     background: color-mix(in srgb, var(--foreground) 4%, transparent);
   }
 }

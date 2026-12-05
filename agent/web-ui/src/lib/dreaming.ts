@@ -8,5 +8,5 @@ export async function dreamingRequest<T>(fetcher: typeof fetch, path = '', body?
   const init = body === undefined ? { signal } : jsonInit('POST', body, { signal });
   const response = await fetcher(`/api/learning/dreaming${path}`, init);
 
-  return readJson<T>(response, 'Knowledge consolidation request failed.');
+  return readJson<T>(response, 'Daily report request failed.');
 }

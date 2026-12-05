@@ -134,7 +134,7 @@ The monthly figure is the daily pace since the first learning call in the last 7
 | **Learn from confirmed answers** | Save findings from **Solved** / **Mostly correct**. | Up to two calls per rating |
 | **Use knowledge in chats** | Add up to 24 finding titles and let the agent search findings. | Chat context |
 | **Automatic source refresh** | Recheck findings when cited files change. | One call per changed finding |
-| **Daily knowledge consolidation** | One reviewable report a day; off by default. | One call per report |
+| **Daily reports** | One reviewable report a day that merges duplicate findings and links related ones; off by default. | One call per report |
 | **Knowledge categories** | Which kinds are saved and recalled, including **Procedures**. | — |
 | **Share memory with other agents** | Keep a [memory pack](#share-memory-with-other-agents) current for agents without the code; off by default. | Longer learning replies; one call per six existing findings |
 | **Include how you work** | Add work-style notes to memory packs; off by default. | — |
@@ -146,8 +146,8 @@ The monthly figure is the daily pace since the first learning call in the last 7
 ::: details Common setups
 | Goal | On | Off |
 | --- | --- | --- |
-| Learn as much as possible | Everything except daily consolidation | — |
-| Use what is saved, no new calls | **Codebase knowledge**, **Use knowledge in chats** | The learning, refresh, and consolidation switches |
+| Learn as much as possible | Everything except **Daily reports** | — |
+| Use what is saved, no new calls | **Codebase knowledge**, **Use knowledge in chats** | The learning, refresh, and **Daily reports** switches |
 | Code findings, no personal notes | Knowledge switches, **Record chats and feedback** | **Learn how you work** |
 | Save nothing new | — | **Record chats and feedback** |
 
@@ -156,7 +156,7 @@ The monthly figure is the daily pace since the first learning call in the last 7
 
 ## Study the codebase before you ask
 
-**Codebase learnings** has Codeberg study a project's code in the background, before any question, and gives every chat the notes. It is separate from the knowledge above, which only comes from answers you rate, and from daily consolidation, which only reorganizes those findings. It is off until you turn it on.
+**Codebase learnings** has Codeberg study a project's code in the background, before any question, and gives every chat the notes. It is separate from the knowledge above, which only comes from answers you rate, and from daily reports, which only reorganize those findings. It is off until you turn it on.
 
 1. Choose a learning model in **Models**.
 2. Open **Settings → Learning** and turn on **Codebase learnings**.
@@ -221,11 +221,17 @@ Skipped saves are logged in `projects/<id>/logs/learning-agent-trace.log`. Searc
 `confirmed_answer_saved`, `procedure_saved`, and `procedure_skipped` record the other outcomes; `model_response` shows raw output. Remove private source before sharing the log.
 :::
 
-## Review consolidation
+## Review daily reports
 
-Generate a report in Settings, compare the before-and-after notes, then **Apply** or **Dismiss**. Applied reports offer **Undo**. Invalid suggestions are left out; merges that would lose a claim become links. Clicking generate again while a report is being made does not start a second one.
+The **Daily reports** card in **Settings → Learning** holds the switch and the reports, newest first. Each report shows its status: **Needs review**, **Applied**, **Dismissed**, **Undone**, or **No longer in effect**.
 
-An applied report stays in effect only while the findings it changed stay the same. If a report's latest decision file cannot be read, the report is treated as undone or dismissed, never re-applied. When one of them is saved again from a newer answer, or refreshed after its code changes, the report shows **No longer in effect** and the original findings are used again; generate a new report to consolidate them.
+1. Click a report to open it in place.
+2. Open a change to compare its finding before and after.
+3. Choose **Apply** to use the changes, or **Dismiss** to drop them. Applied reports offer **Undo**.
+
+**Make a report now** makes one without waiting for the next day; it needs a learning model in **Models**. Invalid suggestions are left out, and merges that would lose a claim become links. Clicking it again while a report is being made does not start a second one.
+
+An applied report stays in effect only while the findings it changed stay the same. If a report's latest decision file cannot be read, the report is treated as undone or dismissed, never re-applied. When one of them is saved again from a newer answer, or refreshed after its code changes, the report shows **No longer in effect** and the original findings are used again; make a new report to tidy them.
 
 A report fails when the model returns no JSON, or when the learning model cannot be reached after several tries; check the learning model and try again.
 

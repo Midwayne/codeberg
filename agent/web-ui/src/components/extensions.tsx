@@ -87,23 +87,25 @@ function SkillImportSection({ state }: { state: SkillsViewProps }) {
   const scopeLabel = state.scope === 'global' ? 'All projects' : state.project.name;
 
   return (
-    <div className="space-y-4 border-t border-border pt-5">
-      <label className="block space-y-2 text-sm">
-        <span className="block">Import into</span>
-        <Select disabled={state.importing} value={state.scope} onChange={(event) => state.setScope(event.target.value)}>
+    <SkillImport
+      api={state.api}
+      scope={state.scope}
+      scopeLabel={scopeLabel}
+      onImported={state.retry}
+      onBusyChange={state.setImporting}
+      scopeControl={
+        <Select
+          aria-label="Import into"
+          disabled={state.importing}
+          value={state.scope}
+          wrapperClassName="-mr-2"
+          onChange={(event) => state.setScope(event.target.value)}
+        >
           <option value="project">{state.project.name}</option>
           <option value="global">All projects</option>
         </Select>
-      </label>
-
-      <SkillImport
-        api={state.api}
-        scope={state.scope}
-        scopeLabel={scopeLabel}
-        onImported={state.retry}
-        onBusyChange={state.setImporting}
-      />
-    </div>
+      }
+    />
   );
 }
 

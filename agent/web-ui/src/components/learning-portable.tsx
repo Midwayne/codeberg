@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { actionClass } from './button-styles';
-import { Toggle } from './learning-controls';
+import { subSettingsClass, Toggle } from './learning-controls';
 
 import type { LearningSettings } from '../lib/learning-settings';
 import {
@@ -36,7 +36,7 @@ export function PortableSettings({ settings, busy, locked, set }: PortableSettin
         disabled={locked}
         onChange={(value) => set('portable', value)}
       />
-      <div className="pl-4 sm:pl-5">
+      <div className={subSettingsClass}>
         <Toggle
           label="Include how you work"
           description="Add your work-style notes to the pack. Needs Learn how you work."

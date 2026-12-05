@@ -4,10 +4,10 @@ import { dreamingRequest, type DreamingDashboard, type DreamingDecision, type Dr
 import type { DreamingSelection } from './use-dreaming-selection';
 
 const NOTICES: Record<DreamingDecision | 'queue', string> = {
-  apply: 'Applied. New chat turns use the consolidated knowledge.',
-  undo: 'Undone. Original knowledge is available again.',
-  dismiss: 'Report dismissed.',
-  queue: 'Report queued. You can keep chatting while it runs.',
+  apply: 'Applied. New chat turns use the tidied findings.',
+  undo: 'Undone. The original findings are used again.',
+  dismiss: 'Report dismissed. Nothing changed.',
+  queue: 'Making a report… You can keep chatting while it runs.',
 };
 
 /** Queues a report (no action) or decides the selected one, one write at a time. */

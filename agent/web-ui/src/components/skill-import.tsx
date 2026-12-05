@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 import { SkillDropZone } from './skill-drop-zone';
 import { SkillPreviewList } from './skill-preview';
 import { useSkillImport, type SkillImportOptions } from '../lib/use-skill-import';
@@ -5,28 +7,35 @@ import { SuccessNotice } from './success-notice';
 
 import type { SkillFile } from '../lib/skill-files';
 
-type SkillImportProps = SkillImportOptions;
+/** scopeControl picks where skills land; it sits in the import card's header. */
+type SkillImportProps = SkillImportOptions & { scopeControl?: ReactNode };
 
-export function SkillImport(props: SkillImportProps) {
-  const state = useSkillImport(props);
+export function SkillImport({ scopeControl, ...options }: SkillImportProps) {
+  const state = useSkillImport(options);
 
-  return <SkillImportView {...state} />;
+  return <SkillImportView {...state} scopeControl={scopeControl} />;
 }
 
-type SkillImportViewProps = ReturnType<typeof useSkillImport>;
+type SkillImportViewProps = ReturnType<typeof useSkillImport> & { scopeControl?: ReactNode };
 
 export function SkillImportView(state: SkillImportViewProps) {
   return (
     <section aria-label="Import skill files" className="space-y-3">
-      <h3 className="text-sm font-medium">Import skill files</h3>
-      <SkillDropZone
-        busy={state.busy}
-        depth={state.depth}
-        setDragging={state.setDragging}
-        preview={state.preview}
-        dragging={state.dragging}
-        input={state.input}
-      />
+      <div className="rounded-lg border border-border">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 border-b border-border px-4 py-1">
+          <h3 className="py-2">Import skills</h3>
+          {state.scopeControl}
+        </div>
+        <SkillDropZone
+          busy={state.busy}
+          depth={state.depth}
+          setDragging={state.setDragging}
+          preview={state.preview}
+          dragging={state.dragging}
+          input={state.input}
+        />
+      </div>
+
       <SkillPreviewList
         files={state.files}
         scopeLabel={state.scopeLabel}

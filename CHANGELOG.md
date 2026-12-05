@@ -10,6 +10,14 @@ are in the git history.
 
 - Chat answers use the full width of the chat column again.
 - Docs and settings text use the full width of their page again.
+- Daily reports live in one card in Learning settings, with the switch, each report's status, and its review in place.
+- Skill import and its project picker share one card.
+
+### Fixed
+
+- Options under a Learning setting line up with the setting's card.
+- Short lists in Settings no longer leave an empty gap below them.
+- Hover highlights in the docs and Settings no longer touch the lines around them.
 
 ## [2.0.0] - 2026-12-05
 

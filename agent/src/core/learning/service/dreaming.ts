@@ -12,7 +12,7 @@ import { procedureTrigger } from '../procedure/render.js';
 export async function requestDreaming(state: LearningServiceState) {
   await initialize(state);
   if (!state.knowledgeEnabled || state.stopping || state.maintenance)
-    throw conflict('Knowledge consolidation is paused or has no learning model.');
+    throw conflict('Daily reports are paused or have no learning model.');
 
   // One request at a time; repeated clicks join the one already queued or running.
   const request = state.dreamingRequest.then(async () => {
@@ -47,7 +47,7 @@ export async function decideDreaming(
   action: DreamingDecision,
 ) {
   if (!state.preferences.enabled || !state.preferences.knowledge || state.maintenance)
-    throw conflict('Knowledge consolidation is paused.');
+    throw conflict('Daily reports are paused.');
 
   if (action === 'apply') {
     const report = await state.dreamingReports.get(id);

@@ -9,108 +9,121 @@ type DreamingReportViewProps = {
   onDecision: (action: DreamingDecision) => void;
 };
 
+/** An open report: what it would change, then the decision buttons. */
 export function DreamingReportView({ report, enabled, busy, onDecision }: DreamingReportViewProps) {
+  const count = report.changes.length;
+
   return (
-    <div className="min-w-0 space-y-4 border-t border-border pt-4">
-      <h4 className="break-words text-base font-semibold">{report.summary || 'Knowledge report'}</h4>
-      {report.omitted > 0 && (
-        <p className="text-sm leading-6 text-muted-foreground">
-          {report.omitted} notes were outside this pass’s size limit. This report covers {report.considered} notes.
-        </p>
-      )}
-      {!report.changes.length && (
-        <p className="text-sm text-muted-foreground">No changes proposed. Existing knowledge stays as it is.</p>
-      )}
+    <div className="min-w-0 space-y-3 px-2 pb-4">
+      <p className="text-sm leading-6 text-muted-foreground">
+        {count
+          ? `${count} proposed ${count === 1 ? 'change' : 'changes'} from ${report.considered} findings. Open one to compare before and after.`
+          : 'No changes proposed. Your findings stay as they are.'}
+        {report.omitted > 0 && ` ${report.omitted} more findings were outside this report's size limit.`}
+      </p>
+
       <DreamingChanges report={report} />
-      {report.status === 'applied' && report.in_effect === false && (
-        <p role="status" className="text-sm leading-6 text-destructive">
-          No longer in effect: a finding in this report changed after it was applied, so the original findings are used
-          again. Generate a new report to consolidate them.
-        </p>
-      )}
-      {report.status === 'applied' && (
-        <p className="text-sm leading-6 text-muted-foreground">
-          Applied views are used while their source notes and evidence remain current. Later source changes can make
-          this report inactive. Undo keeps any newer findings.
-        </p>
-      )}
+      <DreamingOutcome report={report} />
       <DreamingDecisions report={report} busy={busy} enabled={enabled} onDecision={onDecision} />
     </div>
   );
 }
 
-type DreamingChangesProps = Pick<Parameters<typeof DreamingReportView>[0], 'report'>;
+function DreamingOutcome({ report }: { report: DreamingReport }) {
+  if (report.status !== 'applied') return null;
 
-function DreamingChanges({ report }: DreamingChangesProps) {
-  return report.changes.map((change) => (
-    <details key={change.before.id} className="border-b border-border pb-3">
-      <summary className="min-h-11 cursor-pointer break-words py-3 text-sm font-medium">
-        {change.before.title} — {change.after.status === 'archived' ? 'Archive duplicate' : 'Update knowledge'}
-      </summary>
-      <p className="mb-3 break-words text-sm leading-6 text-muted-foreground">{change.reason}</p>
-      <div className="grid min-w-0 gap-4 lg:grid-cols-2">
-        {[
-          ['Before', change.before],
-          ['After', change.after],
-        ].map(([label, value]) => {
-          const artifact = value as typeof change.before;
-          return (
-            <div key={String(label)} className="min-w-0">
-              <h5 className="mb-2 text-sm font-medium">{String(label)}</h5>
-              <pre className="max-h-80 overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-muted p-3 text-xs leading-5">
-                {artifact.body}
-              </pre>
-              <p className="mt-2 break-words text-xs leading-5 text-muted-foreground">
-                {artifact.source_interactions.length} source investigations · {artifact.claims?.length ?? 0} claims
-                {artifact.related_ids?.length ? ` · ${artifact.related_ids.length} related notes` : ''}
-                {artifact.merged_into ? ` · Combined into ${artifact.merged_into}` : ''}
-              </p>
-              {artifact.related_ids?.length ? (
-                <p className="mt-1 break-words text-xs text-muted-foreground">
-                  Related: {artifact.related_ids.join(', ')}
-                </p>
-              ) : null}
-            </div>
-          );
-        })}
-      </div>
-    </details>
-  ));
+  if (report.in_effect === false)
+    return (
+      <p role="status" className="text-sm leading-6 text-destructive">
+        No longer in effect: a finding changed after this report was applied, so the original findings are used again.
+        Make a new report to tidy them.
+      </p>
+    );
+
+  return (
+    <p className="text-sm leading-6 text-muted-foreground">
+      Applied. Chats use these changes while their findings stay the same. Undo keeps any newer findings.
+    </p>
+  );
 }
 
-type DreamingDecisionsProps = Pick<
-  Parameters<typeof DreamingReportView>[0],
-  'report' | 'busy' | 'enabled' | 'onDecision'
->;
+function DreamingChanges({ report }: { report: DreamingReport }) {
+  if (!report.changes.length) return null;
+
+  return (
+    <ul className="divide-y divide-border rounded-lg border border-border">
+      {report.changes.map((change) => (
+        <li key={change.before.id}>
+          <details className="group px-3">
+            <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 py-2 text-sm">
+              <span className="min-w-0 break-words">{change.before.title}</span>
+              <span className="shrink-0 text-xs text-muted-foreground">
+                {change.after.status === 'archived' ? 'Merge duplicate' : 'Update'}
+              </span>
+            </summary>
+
+            <p className="mb-3 break-words text-sm leading-6 text-muted-foreground">{change.reason}</p>
+
+            <div className="grid min-w-0 gap-4 pb-3 lg:grid-cols-2">
+              <ChangeSide label="Before" artifact={change.before} />
+              <ChangeSide label="After" artifact={change.after} />
+            </div>
+          </details>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+type Artifact = DreamingReport['changes'][number]['before'];
+
+function ChangeSide({ label, artifact }: { label: string; artifact: Artifact }) {
+  return (
+    <div className="min-w-0">
+      <h5 className="mb-2 text-xs text-muted-foreground">{label}</h5>
+
+      <pre className="max-h-80 overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-muted p-3 text-xs leading-5">
+        {artifact.body}
+      </pre>
+
+      <p className="mt-2 break-words text-xs leading-5 text-muted-foreground">
+        {artifact.source_interactions.length} source investigations · {artifact.claims?.length ?? 0} claims
+        {artifact.related_ids?.length ? ` · related: ${artifact.related_ids.join(', ')}` : ''}
+        {artifact.merged_into ? ` · merged into ${artifact.merged_into}` : ''}
+      </p>
+    </div>
+  );
+}
+
+type DreamingDecisionsProps = Pick<DreamingReportViewProps, 'report' | 'busy' | 'enabled' | 'onDecision'>;
 
 function DreamingDecisions({ report, busy, enabled, onDecision }: DreamingDecisionsProps) {
+  const locked = busy || !enabled;
+  const count = report.changes.length;
+
+  if (report.status === 'applied')
+    return (
+      <button type="button" className={actionClass} disabled={locked} onClick={() => onDecision('undo')}>
+        Undo report
+      </button>
+    );
+
+  if (report.status !== 'proposed') return null;
+
   return (
     <div className="flex flex-wrap gap-2">
-      {report.status === 'proposed' && (
-        <>
-          <button
-            type="button"
-            className={actionClass}
-            disabled={busy || !enabled || !report.changes.length}
-            onClick={() => onDecision('apply')}
-          >
-            Apply report
-          </button>
-          <button
-            type="button"
-            className={actionClass}
-            disabled={busy || !enabled}
-            onClick={() => onDecision('dismiss')}
-          >
-            Dismiss report
-          </button>
-        </>
-      )}
-      {report.status === 'applied' && (
-        <button type="button" className={actionClass} disabled={busy || !enabled} onClick={() => onDecision('undo')}>
-          Undo report
-        </button>
-      )}
+      <button
+        type="button"
+        className={`${actionClass} border-primary bg-primary text-primary-foreground hover:bg-primary/90`}
+        disabled={locked || !count}
+        onClick={() => onDecision('apply')}
+      >
+        {count > 1 ? `Apply ${count} changes` : 'Apply report'}
+      </button>
+
+      <button type="button" className={actionClass} disabled={locked} onClick={() => onDecision('dismiss')}>
+        Dismiss
+      </button>
     </div>
   );
 }

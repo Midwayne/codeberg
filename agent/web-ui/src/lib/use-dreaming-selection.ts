@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 
 import { dreamingRequest, type DreamingDashboard, type DreamingReport } from './dreaming';
 
@@ -40,6 +40,21 @@ export function useDreamingSelection({ api, retry, enabled }: DreamingSelectionO
   const pending = enabled && dashboard?.jobs.some((job) => job.status === 'pending' || job.status === 'processing');
   useDreamingPolling({ pending, api, onDashboard: setDashboard, onError: setError });
 
+  const { select, close } = reportActions({ api, active, selection, setReport, setError });
+
+  return { dashboard, setDashboard, report, setReport, error, setError, active, pending, select, close };
+}
+
+type ReportActionsOptions = {
+  api: typeof fetch;
+  active: RefObject<boolean>;
+  selection: RefObject<number>;
+  setReport: (report: DreamingReport | undefined) => void;
+  setError: (message: string) => void;
+};
+
+/** Opens a report by id, or closes it; each call outdates any report still loading. */
+function reportActions({ api, active, selection, setReport, setError }: ReportActionsOptions) {
   const select = async (id: string) => {
     const revision = ++selection.current;
     setError('');
@@ -52,7 +67,12 @@ export function useDreamingSelection({ api, retry, enabled }: DreamingSelectionO
     }
   };
 
-  return { dashboard, setDashboard, report, setReport, error, setError, active, pending, select };
+  const close = () => {
+    selection.current++;
+    setReport(undefined);
+  };
+
+  return { select, close };
 }
 
 type DreamingPollingOptions = {

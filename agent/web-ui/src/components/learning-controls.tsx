@@ -74,10 +74,14 @@ export function SettingDetails({ label = 'How it works', children }: { label?: s
   );
 }
 
+/* Sub-options sit under a setting's card: indented on the left, and inset on
+   the right by the card's padding and border so their switches line up. */
+export const subSettingsClass = 'pl-4 pr-[calc(1rem+1px)] sm:pl-5';
+
 /* A parent setting's finer options, folded until the reader opens them. */
 export function SubSettings({ count, children }: { count: number; children: ReactNode }) {
   return (
-    <div className="pl-4 sm:pl-5">
+    <div className={subSettingsClass}>
       <Reveal label={`${count} ${count === 1 ? 'option' : 'options'}`}>{children}</Reveal>
     </div>
   );

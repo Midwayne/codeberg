@@ -45,7 +45,6 @@ function LearningSettingsPanelView({
       {settings && <LearningCost settings={settings} />}
       <LearningSettingsError error={error} settings={settings} setRetry={setRetry} />
       <LearningSettingsContent settings={settings} error={error} busy={busy} change={change} />
-      {settings && <DreamingPanel key={project?.id ?? 'default'} enabled={settings.enabled && settings.knowledge} />}
       {settings && (
         <p role="status" className="min-h-5 text-xs text-muted-foreground">
           {busy
@@ -83,7 +82,7 @@ export function LearningSettingsView({ settings, busy, onChange }: LearningSetti
   const set = (key: keyof LearningSettings, value: boolean) => onChange({ ...settings, [key]: value });
   return (
     <div className="space-y-6">
-      <div className="rounded-xl border border-border px-4 sm:px-5">
+      <div className="rounded-xl border border-border px-4">
         <Toggle
           label="Enable learning"
           description="Pause everything at once. Your choices are kept."
@@ -99,6 +98,12 @@ export function LearningSettingsView({ settings, busy, onChange }: LearningSetti
       <div className="divide-y divide-border">
         <ProfileSettings settings={settings} locked={locked} set={set} />
         <KnowledgeSettings settings={settings} locked={locked} set={set} onChange={onChange} />
+        <DreamingPanel
+          enabled={settings.enabled && settings.knowledge}
+          checked={settings.dreaming}
+          locked={locked || !settings.knowledge}
+          onToggle={(value) => set('dreaming', value)}
+        />
         <CodebaseLearningsSettings settings={settings} busy={busy} locked={locked} set={set} />
         <PortableSettings settings={settings} busy={busy} locked={locked} set={set} />
         <HistorySettings settings={settings} locked={locked} set={set} />
