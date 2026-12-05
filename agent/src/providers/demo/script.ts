@@ -1,0 +1,99 @@
+import type { LanguageModelV4CallOptions, LanguageModelV4Content, LanguageModelV4Prompt } from '@ai-sdk/provider';
+
+import { titleFromText } from '../../core/title.js';
+import { demoAnswer, demoFailure } from './answer.js';
+
+/** The read-only daemon tool the demo agent calls before answering. */
+const DEMO_TOOL = 'grep';
+
+const FALLBACK_KEYWORD = 'chunk';
+
+/** What the scripted model does on one call: content to stream, or an error to raise. */
+export type DemoTurn =
+  | { kind: 'content'; content: LanguageModelV4Content[]; finish: 'stop' | 'tool-calls' }
+  | { kind: 'error'; message: string };
+
+/**
+ * Picks the demo model's reply from the request alone, so every chat works
+ * without an API key: titles get a `<title>`, a fresh question gets a real
+ * `grep` call through the daemon, and a tool result gets a markdown answer.
+ */
+export function demoTurn(options: LanguageModelV4CallOptions): DemoTurn {
+  const question = lastUserText(options.prompt);
+
+  if (isTitleRequest(options.prompt)) {
+    return text(`<title>${titleFromText(question.replace(/^- /, ''), 'Demo chat')}</title>`);
+  }
+
+  if (/\bfail\b/i.test(question)) return { kind: 'error', message: demoFailure() };
+
+  const toolOutput = lastToolOutput(options.prompt);
+  if (toolOutput !== undefined) return answerWith(question, toolOutput);
+
+  const canSearch = options.tools?.some((tool) => tool.type === 'function' && tool.name === DEMO_TOOL);
+  if (!canSearch || /\bplain\b/i.test(question)) return answerWith(question, undefined);
+
+  return searchFor(question);
+}
+
+function searchFor(question: string): DemoTurn {
+  const pattern = keyword(question);
+
+  const content: LanguageModelV4Content[] = [
+    { type: 'reasoning', text: `The user asked about "${pattern}". I'll grep the project before answering.` },
+    { type: 'text', text: `Searching the project for \`${pattern}\`.` },
+    {
+      type: 'tool-call',
+      toolCallId: `demo-${Date.now().toString(36)}`,
+      toolName: DEMO_TOOL,
+      input: JSON.stringify({ pattern, literal: true, limit: 5 }),
+    },
+  ];
+
+  return { kind: 'content', content, finish: 'tool-calls' };
+}
+
+function answerWith(question: string, toolOutput: string | undefined): DemoTurn {
+  const content: LanguageModelV4Content[] = [
+    { type: 'reasoning', text: 'Writing a sample answer that covers the common markdown parts.' },
+    { type: 'text', text: demoAnswer(question, toolOutput) },
+  ];
+
+  return { kind: 'content', content, finish: 'stop' };
+}
+
+function text(value: string): DemoTurn {
+  return { kind: 'content', content: [{ type: 'text', text: value }], finish: 'stop' };
+}
+
+function isTitleRequest(prompt: LanguageModelV4Prompt): boolean {
+  return prompt.some((message) => message.role === 'system' && message.content.includes('<title>'));
+}
+
+function lastUserText(prompt: LanguageModelV4Prompt): string {
+  const user = [...prompt].reverse().find((message) => message.role === 'user');
+  if (!user) return '';
+
+  return user.content
+    .map((part) => (part.type === 'text' ? part.text : ''))
+    .join(' ')
+    .trim();
+}
+
+/** The newest tool result, when it comes after the newest user message. */
+function lastToolOutput(prompt: LanguageModelV4Prompt): string | undefined {
+  const last = prompt.at(-1);
+  if (last?.role !== 'tool') return undefined;
+
+  const result = last.content.find((part) => part.type === 'tool-result');
+  if (!result) return undefined;
+
+  return JSON.stringify('value' in result.output ? result.output.value : result.output);
+}
+
+/** The longest word in the question: a stand-in for what a model would search for. */
+function keyword(question: string): string {
+  const words = question.match(/[A-Za-z_][A-Za-z0-9_]{3,}/g) ?? [];
+
+  return words.reduce((longest, word) => (word.length > longest.length ? word : longest), '') || FALLBACK_KEYWORD;
+}

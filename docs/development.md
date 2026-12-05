@@ -162,9 +162,46 @@ The standalone daemon defaults to port 8080, so set
 make run-agent-web
 ```
 
+### Demo agent for UI work
+
+`make demo` runs the whole app with a scripted demo agent instead of an LLM, so
+UI work needs no API key and costs nothing:
+
+```sh
+make demo                 # then open http://127.0.0.1:48190
+make demo ARGS=--reset    # start again from an empty demo home
+```
+
+It starts a chunk-only daemon, `codeberg-web` with the `demo:agent` model, and
+the Vite dev server with hot reload, then adds the repository as a project. Chats,
+settings, and projects work as usual and are kept in `build/demo-home`, apart
+from `~/.codeberg`. Provider API keys are removed from the demo's environment.
+Ctrl+C stops every process it started.
+
+The demo agent greps the project through the daemon, then streams reasoning and a
+markdown answer that quotes the result. Put these words in a message to reach
+other states:
+
+| Word | Result |
+|------|--------|
+| `long` | A reply long enough to scroll |
+| `plain` | No tool call |
+| `fail` | The model fails, showing the error state |
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `CODEBERG_DEMO_HOME` | `build/demo-home` | Demo data directory |
+| `CODEBERG_DEMO_PROJECT` | repository root | Project directory added on start |
+| `CODEBERG_DEMO_PORT` | `48190` | UI port; the daemon and API use the next two |
+| `CODEBERG_DEMO_DELAY_MS` | `20` | Pause between streamed chunks, 0–1000 |
+
+The first run builds the core, daemon, and npm packages as needed; each run
+rebuilds the agent. Server logs are in `build/demo-home/logs`. To change agent
+server code, stop and rerun `make demo`; UI changes reload in place.
+
 For browser hot reload, keep the daemon and agent web server running, then run
 `npm run dev --prefix agent/web-ui` in another terminal. Vite proxies API requests
-to `http://127.0.0.1:48088`. See the [web UI guide](../agent/web-ui/README.md)
+to `http://127.0.0.1:48088`, or to `CODEBERG_API_URL` when set. See the [web UI guide](../agent/web-ui/README.md)
 and [UI demo](../agent/web-ui/demo/README.md) for more development options.
 
 ## Verification

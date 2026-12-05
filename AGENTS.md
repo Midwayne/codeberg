@@ -33,6 +33,7 @@ paths — use project catalog roots, explicit path arguments, or `cberg_config_*
 | `make build-agent` | `npm install` + build in `agent/` |
 | `make agent-test` | Vitest in `agent/` |
 | `make agent-check` | Lint, typecheck, test, and build the agent and web UI (install both packages first) |
+| `make demo` | Run the full app with a scripted demo agent (no API key) for UI work |
 | `make build-dbmcp` | Build the built-in multi-db MCP server (`build/dbmcp`) |
 | `make update-dbmcp` | Pull upstream `multi-db-mcp-server` and rebuild |
 

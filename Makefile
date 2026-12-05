@@ -43,7 +43,7 @@ DBMCP_BIN  := $(ROOT)/build/dbmcp
 .PHONY: build-core build test bench clean rebuild submodules help check core-lint set-version \
         build-daemon daemon-test daemon-lint daemon-check launcher-lint launcher-check build-agent build-web-ui build-dbmcp update-dbmcp \
         agent-test agent-check dist format \
-        run-core run-index run-daemon run-agent-web gen-walk-skip
+        run-core run-index run-daemon run-agent-web demo gen-walk-skip
 
 help:
 	@echo "Codeberg targets:"
@@ -60,6 +60,7 @@ help:
 	@echo "    make run-core             Run the C indexer (cberg-index)     [daemon/.env]"
 	@echo "    make run-daemon           Run the Go daemon (codeberg-d) + HTTP [daemon/.env]"
 	@echo "    make run-agent-web          Serve the browser chat UI (codeberg-web)  [agent/.env]"
+	@echo "    make demo [ARGS=--reset]  Run the whole app with a scripted demo agent (no API key)"
 	@echo "  Test"
 	@echo "    make bench                Run core micro-benchmarks (strmap, u64map, chunk_table, fingerprint)"
 	@echo "    make test                 Run all core tests (ctest)"
@@ -242,6 +243,11 @@ run-agent-web:
 	@$(call load_env,$(AGENT_ENV)); \
 	if [ -z "$${CODEBERG_MODEL:-}" ]; then echo "error: set CODEBERG_MODEL=provider:model in $(AGENT_ENV) (e.g. anthropic:claude-haiku-4-5) plus the matching API key"; exit 1; fi; \
 	cd $(AGENT) && exec node dist/web.js
+
+# Daemon + codeberg-web + Vite hot reload, with the scripted `demo` model instead
+# of an LLM, in a separate home (build/demo-home) and ports (48190–48192).
+demo:
+	./scripts/demo.sh $(ARGS)
 
 gen-walk-skip:
 	./scripts/gen-walk-skip.sh

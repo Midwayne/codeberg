@@ -8,5 +8,6 @@ Requests default to a 1.5-second delay. Choose Instant or 3 seconds in the demo
 bar, or use Replay loading to repeat the workspace entrance. Open Models,
 Training, or a Settings section to preview their loading states.
 
-The demo does not make model calls or write server data. Its entry and fixtures
+The demo does not make model calls or write server data. To try chats and
+settings against real servers instead, use `make demo` from the repository root. Its entry and fixtures
 are excluded from the production build. Stop it with Ctrl+C in its terminal.

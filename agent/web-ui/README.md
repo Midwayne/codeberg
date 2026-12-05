@@ -11,6 +11,10 @@ in `agent/src/web/`.
 
 ## Development
 
+For UI work without an API key, run `make demo` from the repository root. It starts
+the daemon, the API server with a scripted demo agent, and this Vite dev server on
+http://127.0.0.1:48190. See [Demo agent for UI work](../../docs/development.md#demo-agent-for-ui-work).
+
 ```sh
 # Terminal 1 — API + static fallback
 cd .. && make run-agent-web

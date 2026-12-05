@@ -2,6 +2,7 @@ import { createAnthropic } from '@ai-sdk/anthropic';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createOpenAI } from '@ai-sdk/openai';
 
+import { demoAgentEnabled, demoProvider } from './demo/index.js';
 import type { ModelProvider } from './registry.js';
 
 function env(name: string): string | undefined {
@@ -69,6 +70,8 @@ const BUILTIN: ReadonlyArray<() => ModelProvider> = [
 ];
 
 export function registerBuiltinProviders(registry: { register(p: ModelProvider): unknown }): void {
+  if (demoAgentEnabled(process.env)) registry.register(demoProvider());
+
   for (const make of BUILTIN) {
     try {
       registry.register(make());
