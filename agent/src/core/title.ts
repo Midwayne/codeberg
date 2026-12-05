@@ -1,5 +1,7 @@
 import type { UIMessage } from 'ai';
 
+import { isScheduledFollowUp } from './schedules/messages.js';
+
 /** Longest title, ellipsis included. */
 const TITLE_CHARS = 60;
 
@@ -13,9 +15,20 @@ export function titleFromText(text: string, empty = 'New chat'): string {
   return clean.length > TITLE_CHARS ? `${clean.slice(0, TITLE_CHARS - 1)}…` : clean;
 }
 
+/** Punctuation and markup a title does not end with. */
+const TRAILING = /[\s"'`*_.!?:;,]+$/;
+
+/**
+ * Messages the user wrote, oldest first. A scheduled follow-up has the user
+ * role so the model reads it as a prompt, but the agent wrote it.
+ */
+export function userQuestions(messages: readonly UIMessage[]): UIMessage[] {
+  return messages.filter((message) => message.role === 'user' && !isScheduledFollowUp(message));
+}
+
 /** Title a chat by the text of its first user message. */
 export function titleFromMessages(messages: readonly UIMessage[]): string {
-  const first = messages.find((message) => message.role === 'user');
+  const first = userQuestions(messages)[0];
   const text = (first?.parts ?? [])
     .filter((part) => part.type === 'text')
     .map((part) => part.text)
@@ -35,8 +48,7 @@ const SHORT_QUESTION_WORDS = 6;
  * and files are left out: the questions name the topic, and answers are long.
  */
 export function titleTranscript(messages: readonly UIMessage[]): string {
-  return messages
-    .filter((message) => message.role === 'user')
+  return userQuestions(messages)
     .map((message) => messageText(message).replace(/\s+/g, ' ').trim().slice(0, TITLE_QUESTION_CHARS))
     .filter((text) => text)
     .map((text) => `- ${text}`)
@@ -45,7 +57,7 @@ export function titleTranscript(messages: readonly UIMessage[]): string {
 
 /** True when a first question already reads as a whole title, so no model call is needed. */
 export function isShortQuestion(messages: readonly UIMessage[]): boolean {
-  const first = messages.find((message) => message.role === 'user');
+  const first = userQuestions(messages)[0];
   const text = first ? messageText(first).trim() : '';
 
   if (!text || text.includes('\n')) return false;
@@ -78,9 +90,19 @@ export function titleFromReply(reply: string): string | undefined {
     : [tagged.replace(/\s+/g, ' ')];
 
   const line = lines.map(cleanTitleLine).find((text) => text && !isPreamble(text)) ?? '';
-  const clean = line.replace(/[\s"'`*_.!?:;,]+$/, '');
+  const clean = line.replace(TRAILING, '');
 
   return clean ? titleFromText(clean, '') : undefined;
+}
+
+/**
+ * A short first question as the chat's title, ending like a model's title:
+ * "why does login fail?" becomes "why does login fail".
+ */
+export function shortQuestionTitle(messages: readonly UIMessage[]): string {
+  const question = titleFromMessages(messages);
+
+  return question.replace(TRAILING, '') || question;
 }
 
 /* Lines a model puts before the title, such as "Sure! Here's a title." */

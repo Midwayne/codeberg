@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { UIMessage, UIMessageChunk } from 'ai';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { scheduledFollowUpMessage } from '../../core/schedules/messages.js';
 import { titleFromText, titleTranscript } from '../../core/title.js';
 import { WebSessionStore } from '../sessions/store.js';
 import { SearchRuns } from './manager.js';
@@ -92,7 +93,7 @@ it('keeps the first question as the title when naming fails', async () => {
   error.mockRestore();
 });
 
-it('keeps a short first question as the title without asking a model', async () => {
+it('keeps a short first question as the title, without its closing punctuation or a model call', async () => {
   const sessions = new WebSessionStore(directory);
   const titler = vi.fn<ChatTitler>(async () => 'Model name');
   runs = new SearchRuns(sessions, async () => ({ stream: reply() }), { titler });
@@ -100,7 +101,7 @@ it('keeps a short first question as the title without asking a model', async () 
   await turn(sessions, [user('u1', 'why does login fail?')]);
 
   expect(titler).not.toHaveBeenCalled();
-  expect((await sessions.meta('chat'))?.title).toBe('why does login fail?');
+  expect((await sessions.meta('chat'))?.title).toBe('why does login fail');
 });
 
 it('saves the reply without waiting for a slow title, then applies the title', async () => {
@@ -119,12 +120,14 @@ it('saves the reply without waiting for a slow title, then applies the title', a
 it('cancels the title of a failed reply and names the chat when the turn is retried', async () => {
   const sessions = new WebSessionStore(directory);
   let signal: AbortSignal | undefined;
-  const titler = vi.fn<ChatTitler>(async (_messages, _selection, titleSignal) => {
-    signal ??= titleSignal;
-    await new Promise((resolve) => setTimeout(resolve, 20));
 
-    return 'Login redirect failure';
-  });
+  // The first title only ends when aborted, so settling below proves the failure cancelled it.
+  const titler = vi.fn<ChatTitler>()
+    .mockImplementationOnce((_messages, _selection, titleSignal) => new Promise((_resolve, reject) => {
+      signal = titleSignal;
+      titleSignal.addEventListener('abort', () => reject(new Error('aborted')));
+    }))
+    .mockResolvedValueOnce('Login redirect failure');
   let fail = true;
   runs = new SearchRuns(sessions, async () => {
     if (fail) throw new Error('provider down');
@@ -132,13 +135,11 @@ it('cancels the title of a failed reply and names the chat when the turn is retr
     return { stream: reply() };
   }, { titler });
 
-  const started = Date.now();
   const failed = await runs.admit({ chatId: 'chat', requestId: 'r', messages: [user('u1', LONG)], selection });
   await failed.done;
   await runs.titlesSettled();
 
-  // The failed reply is saved at once, and its title is cancelled rather than saved.
-  expect(Date.now() - started).toBeLessThan(1_000);
+  // The failed reply's title is cancelled rather than saved.
   expect(signal?.aborted).toBe(true);
   expect((await sessions.meta('chat'))?.title).not.toBe('Login redirect failure');
 
@@ -229,6 +230,65 @@ it('asks for one title per turn when an answer is regenerated', async () => {
 
   expect(regenerated.record.status).toBe('completed');
   expect(titler).toHaveBeenCalledOnce();
+});
+
+it('keeps a slow title when the answer is regenerated before it arrives, asking only once', async () => {
+  const sessions = new WebSessionStore(directory);
+  let finish: (title: string) => void = () => undefined;
+  const titler = vi.fn<ChatTitler>(() => new Promise((resolve) => { finish = resolve; }));
+  runs = new SearchRuns(sessions, async () => ({ stream: reply() }), { titler });
+
+  await turn(sessions, [user('u1', LONG)], false);
+  const regenerated = await runs.admit({ chatId: 'chat', requestId: 'again', messages: [user('u1', LONG)],
+    selection, trigger: 'regenerate-message' });
+  await regenerated.done;
+
+  finish('Login redirect failure');
+  await runs.titlesSettled();
+
+  expect(titler).toHaveBeenCalledOnce();
+  expect((await sessions.meta('chat'))?.title).toBe('Login redirect failure');
+});
+
+it('keeps a slow title when the regenerated answer fails before it arrives', async () => {
+  const sessions = new WebSessionStore(directory);
+  let finish: (title: string) => void = () => undefined;
+  const titler = vi.fn<ChatTitler>(() => new Promise((resolve) => { finish = resolve; }));
+  let fail = false;
+  runs = new SearchRuns(sessions, async () => {
+    if (fail) throw new Error('provider down');
+
+    return { stream: reply() };
+  }, { titler });
+
+  await turn(sessions, [user('u1', LONG)], false);
+
+  fail = true;
+  const regenerated = await runs.admit({ chatId: 'chat', requestId: 'again', messages: [user('u1', LONG)],
+    selection, trigger: 'regenerate-message' });
+  await regenerated.done;
+
+  finish('Login redirect failure');
+  await runs.titlesSettled();
+
+  expect(regenerated.record.status).toBe('failed');
+  expect((await sessions.meta('chat'))?.title).toBe('Login redirect failure');
+});
+
+it('does not count scheduled follow-ups as questions', async () => {
+  const sessions = new WebSessionStore(directory);
+  const titler = vi.fn<ChatTitler>(async (messages) => `About ${titleTranscript(messages).split('\n').length} questions`);
+  runs = new SearchRuns(sessions, async () => ({ stream: reply() }), { titler });
+
+  let history = await turn(sessions, [user('u1', LONG)]);
+  history = await turn(sessions, [...history, user('u2', 'and logout?')]);
+  history = await turn(sessions, [...history, scheduledFollowUpMessage('s1', 'schedule', 'check the deploy again')]);
+  expect(titler).toHaveBeenCalledOnce();
+
+  await turn(sessions, [...history, user('u3', 'now fix both')]);
+
+  expect(titler).toHaveBeenCalledTimes(2);
+  expect((await sessions.meta('chat'))?.title).toBe('About 3 questions');
 });
 
 it('aborts and waits for pending titles when the runs close', async () => {

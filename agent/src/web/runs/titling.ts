@@ -1,7 +1,7 @@
 import type { UIMessage } from 'ai';
 
 import { hash } from '../../core/message-fingerprint.js';
-import { isShortQuestion, titleFromMessages, titleTranscript } from '../../core/title.js';
+import { isShortQuestion, shortQuestionTitle, titleTranscript, userQuestions } from '../../core/title.js';
 import { isTimeout } from '../themes/service.js';
 import type { ResolvedModelSelection } from '../chat-routes.js';
 import type { WebSessionStore } from '../sessions/store.js';
@@ -20,6 +20,8 @@ const TITLE_TURNS = new Set([1, 3]);
 /** A title on its way, for the questions fingerprinted as `questions`. */
 export type PendingTitle = { questions: string; title: Promise<string | undefined>; cancel: () => void };
 
+type SharedTitle = { title: Promise<string | undefined>; controller: AbortController; holders: number };
+
 /**
  * Title requests outlive their replies, so the run manager owns them: closing
  * aborts every request and waits for any title still being saved.
@@ -27,16 +29,51 @@ export type PendingTitle = { questions: string; title: Promise<string | undefine
 export class RunTitles {
   private readonly controller = new AbortController();
   private readonly pending = new Set<Promise<unknown>>();
-
-  get signal(): AbortSignal {
-    return this.controller.signal;
-  }
+  private readonly shared = new Map<string, SharedTitle>();
 
   track<T>(work: Promise<T>): Promise<T> {
     const settled = work.finally(() => this.pending.delete(settled));
     this.pending.add(settled);
 
     return settled;
+  }
+
+  /**
+   * Joins the title already being made under `key`, or starts one with `make`.
+   * A regenerated answer thus reuses its first request instead of paying again.
+   * The request is aborted only once every run holding it has cancelled.
+   */
+  share(key: string, make: (signal: AbortSignal) => Promise<string | undefined>): Omit<PendingTitle, 'questions'> {
+    const entry = this.shared.get(key) ?? this.start(key, make);
+    entry.holders += 1;
+
+    let released = false;
+    const cancel = () => {
+      if (released) return;
+
+      released = true;
+      entry.holders -= 1;
+      if (entry.holders > 0) return;
+
+      if (this.shared.get(key) === entry) this.shared.delete(key);
+      entry.controller.abort('cancelled');
+    };
+
+    return { title: entry.title, cancel };
+  }
+
+  private start(key: string, make: (signal: AbortSignal) => Promise<string | undefined>): SharedTitle {
+    const controller = new AbortController();
+    const title = this.track(make(AbortSignal.any([this.controller.signal, controller.signal])));
+
+    const entry: SharedTitle = { title, controller, holders: 0 };
+    this.shared.set(key, entry);
+
+    void title.then(() => {
+      if (this.shared.get(key) === entry) this.shared.delete(key);
+    });
+
+    return entry;
   }
 
   /** Resolves once every title has been saved or dropped, including titles started meanwhile. */
@@ -65,27 +102,24 @@ export function startRunTitle(
   const selection = run.record.selection;
   if (!titler || !selection || !titleTurn(messages)) return undefined;
 
+  const chatId = run.record.chatId;
   const questions = hash(titleTranscript(messages));
-  const controller = new AbortController();
-  const signal = AbortSignal.any([titles.signal, controller.signal]);
 
-  const naming = async () => {
-    if (!await wantsTitle(sessions, run.record.chatId, questions)) return undefined;
+  const naming = async (signal: AbortSignal) => {
+    if (!await wantsTitle(sessions, chatId, questions)) return undefined;
 
-    if (isShortQuestion(messages) && messages.filter((message) => message.role === 'user').length === 1) {
-      return titleFromMessages(messages);
-    }
+    if (isShortQuestion(messages) && userQuestions(messages).length === 1) return shortQuestionTitle(messages);
 
     return titler(messages, selection, signal);
   };
 
-  const title = titles.track(naming().catch((error: unknown) => {
+  const shared = titles.share(`${chatId}\n${questions}`, (signal) => naming(signal).catch((error: unknown) => {
     reportTitleFailure(error, signal);
 
     return undefined;
   }));
 
-  return { questions, title, cancel: () => controller.abort('cancelled') };
+  return { questions, ...shared };
 }
 
 /**
@@ -115,9 +149,12 @@ async function wantsTitle(sessions: WebSessionStore, chatId: string, questions: 
   return !meta?.titleEdited && !meta?.parentId && meta?.titledQuestions !== questions;
 }
 
-/** True on the first and third questions, unless the chat opened with only an attachment. */
+/**
+ * True on the first and third questions, unless the chat opened with only an
+ * attachment. Scheduled follow-ups are not questions, so they never count.
+ */
 function titleTurn(messages: readonly UIMessage[]): boolean {
-  const questions = messages.filter((message) => message.role === 'user');
+  const questions = userQuestions(messages);
   if (!TITLE_TURNS.has(questions.length)) return false;
 
   return titleTranscript(questions.slice(0, 1)) !== '';

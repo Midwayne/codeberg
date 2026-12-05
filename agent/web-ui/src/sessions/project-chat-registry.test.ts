@@ -1,8 +1,13 @@
 import type { ChatTransport, UIMessage, UIMessageChunk } from 'ai';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 
 import { ProjectChatRegistry, ProjectChats, TITLE_REFRESH_MS } from './project-chat-registry';
 import { createWorkspaceChat } from './workspace-chat';
+
+// A failed expectation must not leave fake timers on for the tests after it.
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 it.each([false, true])('reattaches after leaving a streaming project (existing chat: %s)', async (existing) => {
   const registry = new ProjectChatRegistry();
@@ -118,5 +123,4 @@ it('re-lists chats until the title limit after the last save, so a late title sh
   expect(TITLE_REFRESH_MS.at(-1)).toBeGreaterThanOrEqual(25_000);
 
   project.dispose();
-  vi.useRealTimers();
 });
