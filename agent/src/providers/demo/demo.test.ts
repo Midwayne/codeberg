@@ -1,6 +1,7 @@
 import { generateText, jsonSchema, stepCountIs, streamText, tool } from 'ai';
 import { describe, expect, it, vi } from 'vitest';
 
+import { CHAT_TITLE_SYSTEM } from '../../core/prompts/chat-title.js';
 import { registerBuiltinProviders } from '../builtin.js';
 import { demoFailure } from './answer.js';
 import { demoModel } from './model.js';
@@ -27,11 +28,21 @@ describe('demo model', () => {
   it('titles a chat by its newest question, inside title tags', async () => {
     const { text } = await generateText({
       model: demoModel('agent', 0),
-      system: 'Reply with the title inside <title> tags.',
+      system: CHAT_TITLE_SYSTEM,
       prompt: '- Where is search\n- How does indexing work',
     });
 
     expect(text).toBe('<title>How does indexing work</title>');
+  });
+
+  it('gives a chat reply when another system prompt mentions title tags', async () => {
+    const { text } = await generateText({
+      model: demoModel('agent', 0),
+      system: 'Explain HTML tags such as <title> when asked.',
+      prompt: 'How does indexing work',
+    });
+
+    expect(text).not.toMatch(/^<title>/);
   });
 
   it('fails when the question asks it to', async () => {

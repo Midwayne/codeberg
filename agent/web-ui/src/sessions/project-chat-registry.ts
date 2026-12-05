@@ -1,9 +1,12 @@
+import type { UIMessage } from 'ai';
+
+import { isTitleTurn } from '@agent/core/title.js';
 import type { WorkspaceChat } from './workspace-chat';
 
 /*
  * The server names a chat in its own save up to 20 seconds after it starts
- * asking, plus reading settings and saving, so
- * the sidebar re-lists a few more times after the last save. Each save already
+ * asking, plus reading settings and saving, so after a save on a turn that
+ * names the chat the sidebar re-lists a few more times. Each save already
  * re-lists at once, so restarting the schedule on every save loses nothing.
  */
 export const TITLE_REFRESH_MS = [2_000, 6_000, 12_000, 30_000];
@@ -23,10 +26,13 @@ export class ProjectChats {
     };
   };
 
-  persisted = () => {
+  persisted = (messages: readonly UIMessage[]) => {
     this.notify();
 
+    // Other turns are never titled, so one re-list is enough.
     this.cancelFollowUps();
+    if (!isTitleTurn(messages)) return;
+
     this.followUps = TITLE_REFRESH_MS.map((delay) => setTimeout(this.notify, delay));
   };
 

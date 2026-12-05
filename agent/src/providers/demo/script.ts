@@ -1,5 +1,6 @@
 import type { LanguageModelV4CallOptions, LanguageModelV4Content, LanguageModelV4Prompt } from '@ai-sdk/provider';
 
+import { CHAT_TITLE_SYSTEM } from '../../core/prompts/chat-title.js';
 import { titleFromText } from '../../core/title.js';
 import { demoAnswer, demoFailure } from './answer.js';
 
@@ -69,8 +70,9 @@ function text(value: string): DemoTurn {
   return { kind: 'content', content: [{ type: 'text', text: value }], finish: 'stop' };
 }
 
+/** Only the chat titler's own prompt, so another prompt that mentions `<title>` still gets a chat reply. */
 function isTitleRequest(prompt: LanguageModelV4Prompt): boolean {
-  return prompt.some((message) => message.role === 'system' && message.content.includes('<title>'));
+  return prompt.some((message) => message.role === 'system' && message.content === CHAT_TITLE_SYSTEM);
 }
 
 function lastUserText(prompt: LanguageModelV4Prompt): string {

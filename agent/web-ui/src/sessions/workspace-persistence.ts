@@ -18,7 +18,7 @@ type PersistenceOptions = {
   /** Message saves carry only a choice the server has not stored yet. */
   model?: ChatModelChoice;
   persist: (record: WorkspaceChatSave) => Promise<void>;
-  onPersist?: () => void;
+  onPersist?: (messages: readonly UIMessage[]) => void;
   disposed: () => boolean;
   setMessages: (messages: UIMessage[]) => void;
 };
@@ -54,17 +54,17 @@ export function chatPersistence(options: PersistenceOptions) {
 
     latest = messages;
 
-    return enqueue(() => options.onPersist?.());
+    return enqueue(() => options.onPersist?.(messages));
   };
 
   // A turn the server ran is already on disk.
-  const finishedOnServer = () => {
+  const finishedOnServer = (messages: UIMessage[]) => {
     if (!serverKeeps() || !options.serverSaved?.()) return false;
 
     serverRun = true;
     void enqueue(() => {
       state.saved();
-      options.onPersist?.();
+      options.onPersist?.(messages);
     });
 
     return true;
@@ -92,7 +92,7 @@ async function writeRecord(options: PersistenceOptions, state: ChatSaveState, re
     await options.persist(record);
     options.model?.messageSaved(record.model);
     state.saved();
-    options.onPersist?.();
+    options.onPersist?.(record.messages);
   } catch (error) {
     state.failed(error);
     throw error;
@@ -102,10 +102,10 @@ async function writeRecord(options: PersistenceOptions, state: ChatSaveState, re
 function finishPersistence(
   options: PersistenceOptions,
   save: (messages: UIMessage[]) => Promise<void>,
-  finishedOnServer: () => boolean,
+  finishedOnServer: (messages: UIMessage[]) => boolean,
 ): NonNullable<ChatInit<UIMessage>['onFinish']> {
   return ({ messages, isError, isAbort }) => {
-    if (options.disposed() || finishedOnServer()) return;
+    if (options.disposed() || finishedOnServer(messages)) return;
 
     const finished = !options.serverOwned && (isAbort || isError)
       ? interruptedMessages(messages, isError ? 'Response interrupted. Retry to continue.' : 'Stopped by user.')

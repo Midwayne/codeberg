@@ -107,14 +107,20 @@ it('isolates identical chat ids between projects', () => {
   expect(chatB.disposed).toBe(false);
 });
 
+function questions(count: number): UIMessage[] {
+  return Array.from({ length: count }, (_, index) => ({
+    id: `q${index}`, role: 'user' as const, parts: [{ type: 'text' as const, text: `question ${index}` }],
+  }));
+}
+
 it('re-lists chats until the title limit after the last save, so a late title shows', () => {
   vi.useFakeTimers();
   const project = new ProjectChats();
   const listener = vi.fn();
   project.subscribe(listener);
 
-  project.persisted();
-  project.persisted();
+  project.persisted(questions(1));
+  project.persisted(questions(1));
   expect(listener).toHaveBeenCalledTimes(2);
 
   // The second save restarted the schedule rather than adding to it.
@@ -122,5 +128,18 @@ it('re-lists chats until the title limit after the last save, so a late title sh
   expect(listener).toHaveBeenCalledTimes(2 + TITLE_REFRESH_MS.length);
   expect(TITLE_REFRESH_MS.at(-1)).toBeGreaterThanOrEqual(25_000);
 
+  project.dispose();
+});
+
+it('re-lists chats only once after a save on a turn that is never titled', () => {
+  vi.useFakeTimers();
+  const project = new ProjectChats();
+  const listener = vi.fn();
+  project.subscribe(listener);
+
+  project.persisted(questions(2));
+  vi.advanceTimersByTime(TITLE_REFRESH_MS.at(-1)!);
+
+  expect(listener).toHaveBeenCalledOnce();
   project.dispose();
 });

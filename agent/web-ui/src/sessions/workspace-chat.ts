@@ -68,7 +68,8 @@ interface CreateWorkspaceChatOptions {
   persist: (record: WorkspaceChatSave) => Promise<void>;
   /** Save a model change on a chat the server already has. */
   persistModel?: (model: ModelSelection | null) => Promise<void>;
-  onPersist?: () => void;
+  /** Called after each save with the chat's messages. */
+  onPersist?: (messages: readonly UIMessage[]) => void;
   serverOwned?: boolean;
 }
 

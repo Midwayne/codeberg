@@ -7,18 +7,18 @@ import { settleInterruptedEvents } from './terminal.js';
 import { saveRunSession } from './persistence.js';
 import { notify, publish } from './stream.js';
 import type { ChatGenerator, SearchRun } from './types.js';
-import { applyRunTitle, RunTitles, startRunTitle, type ChatTitler, type PendingTitle } from './titling.js';
+import { applyRunTitle, startRunTitle, type ChatTitler, type PendingTitle, type RunTitles } from './titling.js';
 
 export interface RunServices {
   learning?: LearningService;
   /** Names the chat on its first and third turns; absent keeps the first prompt as title. */
   titler?: ChatTitler;
-  /** Owner of title requests that outlive their run; the run manager closes it. */
+  /** Owner of title requests that outlive their run; the run manager closes it. Absent, no title is asked for. */
   titles?: RunTitles;
 }
 
 export async function executeRun(run: SearchRun, generate: ChatGenerator, sessions: WebSessionStore, services: RunServices = {}) {
-  const titles = services.titles ?? new RunTitles();
+  const titles = services.titles;
   const context: ToolJournalContext = { pending: new Set(), append: async (entry) => {
     try {
       await run.journal.append(entry);
@@ -33,11 +33,15 @@ export async function executeRun(run: SearchRun, generate: ChatGenerator, sessio
     let title: PendingTitle | undefined;
     try {
       const messages = await run.journal.history(run.record);
-      title = startRunTitle(run, messages, sessions, titles, services.titler);
+
+      // A title is paid for, so it is asked for only once the model has started answering.
+      const startTitle = () => {
+        title ??= startRunTitle(run, messages, sessions, titles, services.titler);
+      };
 
       generation = await generate({ messages, selection: run.record.selection,
         signal: run.controller.signal, runId: run.record.id });
-      await consumeRun(run, generation.stream);
+      await consumeRun(run, generation.stream, startTitle);
       if (run.record.status === 'running') run.record.status = 'completed';
     } catch (error) {
       if (!run.controller.signal.aborted) run.controller.abort(error);
@@ -63,7 +67,7 @@ export async function executeRun(run: SearchRun, generate: ChatGenerator, sessio
  * waiting for it. A run that could not be saved gets no title, so its request stops.
  */
 async function saveRunWithTitle(run: SearchRun, sessions: WebSessionStore, learning: LearningService | undefined,
-  title: PendingTitle | undefined, titles: RunTitles): Promise<void> {
+  title: PendingTitle | undefined, titles: RunTitles | undefined): Promise<void> {
   try {
     if (run.record.status !== 'completed') await finishInterruptedRun(run);
 
@@ -82,7 +86,10 @@ async function saveRunWithTitle(run: SearchRun, sessions: WebSessionStore, learn
 /** Chunks read ahead of the journal; beyond this the reader waits for the disk. */
 const MAX_UNSYNCED_CHUNKS = 256;
 
-async function consumeRun(run: SearchRun, stream: ReadableStream<import('ai').UIMessageChunk>) {
+/** Chunks the stream sends around the model's output rather than as part of it. */
+const CONTROL_CHUNKS = new Set(['start', 'start-step', 'finish-step', 'finish', 'error', 'abort', 'message-metadata']);
+
+async function consumeRun(run: SearchRun, stream: ReadableStream<import('ai').UIMessageChunk>, onOutput: () => void) {
   const reader = stream.getReader();
   const abort = () => void reader.cancel().catch(() => undefined);
   run.controller.signal.addEventListener('abort', abort, { once: true });
@@ -106,6 +113,8 @@ async function consumeRun(run: SearchRun, stream: ReadableStream<import('ai').UI
         run.record.error = next.value.errorText;
       }
       if (next.value.type === 'abort') run.record.status = 'stopped';
+      if (!CONTROL_CHUNKS.has(next.value.type)) onOutput();
+
       await publishing.add(next.value);
     }
   } catch (error) {

@@ -15,8 +15,11 @@ export function titleFromText(text: string, empty = 'New chat'): string {
   return clean.length > TITLE_CHARS ? `${clean.slice(0, TITLE_CHARS - 1)}…` : clean;
 }
 
-/** Punctuation and markup a title does not end with. */
-const TRAILING = /[\s"'`*_.!?:;,]+$/;
+/** Punctuation a title does not end with. `*` and `_` stay: they end names like `**kwargs_`. */
+const TRAILING = /[\s.!?:;,]+$/;
+
+/* The first question names a chat; the third renames it once the topic has settled. */
+const TITLE_TURNS = new Set([1, 3]);
 
 /**
  * Messages the user wrote, oldest first. A scheduled follow-up has the user
@@ -24,6 +27,21 @@ const TRAILING = /[\s"'`*_.!?:;,]+$/;
  */
 export function userQuestions(messages: readonly UIMessage[]): UIMessage[] {
   return messages.filter((message) => message.role === 'user' && !isScheduledFollowUp(message));
+}
+
+/**
+ * True when this turn may name the chat: the newest message is the user's first
+ * or third question, and the chat did not open with only an attachment. A turn a
+ * scheduled follow-up started never names the chat.
+ */
+export function isTitleTurn(messages: readonly UIMessage[]): boolean {
+  const newest = [...messages].reverse().find((message) => message.role === 'user');
+  if (!newest || isScheduledFollowUp(newest)) return false;
+
+  const questions = userQuestions(messages);
+  if (!TITLE_TURNS.has(questions.length)) return false;
+
+  return titleTranscript(questions.slice(0, 1)) !== '';
 }
 
 /** Title a chat by the text of its first user message. */
@@ -119,11 +137,26 @@ function isPreamble(text: string): boolean {
   return PREAMBLE.test(text) && (/[.!]$/.test(text) || /\btitle\b/i.test(text));
 }
 
-/** Strips markdown and a `Title:` label. */
+/* Marks a model wraps a whole title in; underscores are left, since `__init__` is a name. */
+const WRAPPERS = ['**', '*', '"', "'", '`'];
+
+/**
+ * Strips a markdown heading, a `Title:` label, and marks wrapping the whole
+ * line. Marks inside the title stay, so `#include Paths` and `__init__ Errors`
+ * keep their names.
+ */
 function cleanTitleLine(line: string): string {
-  return line
-    .trim()
-    .replace(/^[\s"'`*#_]+/, '')
-    .replace(/^title\s*:\s*/i, '')
-    .replace(/^[\s"'`*#_]+|[\s"'`*_]+$/g, '');
+  const unlabelled = unwrap(line.trim().replace(/^#+\s+/, ''))
+    .replace(/^(\*\*)?title\s*:\s*(\*\*)?\s*/i, '');
+
+  return unwrap(unlabelled.trim());
+}
+
+/** Removes matching marks around the whole text, repeatedly: `"**Title**"` becomes `Title`. */
+function unwrap(text: string): string {
+  const mark = WRAPPERS.find((wrapper) =>
+    text.length >= wrapper.length * 2 && text.startsWith(wrapper) && text.endsWith(wrapper));
+  if (!mark) return text;
+
+  return unwrap(text.slice(mark.length, text.length - mark.length).trim());
 }

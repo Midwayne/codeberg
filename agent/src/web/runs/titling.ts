@@ -1,7 +1,7 @@
 import type { UIMessage } from 'ai';
 
 import { hash } from '../../core/message-fingerprint.js';
-import { isShortQuestion, shortQuestionTitle, titleTranscript, userQuestions } from '../../core/title.js';
+import { isShortQuestion, isTitleTurn, shortQuestionTitle, titleTranscript, userQuestions } from '../../core/title.js';
 import { isTimeout } from '../themes/service.js';
 import type { ResolvedModelSelection } from '../chat-routes.js';
 import type { WebSessionStore } from '../sessions/store.js';
@@ -13,9 +13,6 @@ export type ChatTitler = (
   selection: ResolvedModelSelection,
   signal: AbortSignal,
 ) => Promise<string | undefined>;
-
-/* The first turn names the chat; the third renames it once the topic has settled. */
-const TITLE_TURNS = new Set([1, 3]);
 
 /** A title on its way, for the questions fingerprinted as `questions`. */
 export type PendingTitle = { questions: string; title: Promise<string | undefined>; cancel: () => void };
@@ -96,11 +93,13 @@ export function startRunTitle(
   run: SearchRun,
   messages: readonly UIMessage[],
   sessions: WebSessionStore,
-  titles: RunTitles,
+  titles: RunTitles | undefined,
   titler?: ChatTitler,
 ): PendingTitle | undefined {
   const selection = run.record.selection;
-  if (!titler || !selection || !titleTurn(messages)) return undefined;
+
+  // Without an owner nothing would abort the request or await its save at shutdown.
+  if (!titles || !titler || !selection || !isTitleTurn(messages)) return undefined;
 
   const chatId = run.record.chatId;
   const questions = hash(titleTranscript(messages));
@@ -126,8 +125,8 @@ export function startRunTitle(
  * Saves the title once it arrives; call after the reply is saved. A failed or
  * interrupted reply cancels its title, so the turn is named when it is retried.
  */
-export function applyRunTitle(sessions: WebSessionStore, run: SearchRun, pending: PendingTitle | undefined, titles: RunTitles): void {
-  if (!pending) return;
+export function applyRunTitle(sessions: WebSessionStore, run: SearchRun, pending: PendingTitle | undefined, titles: RunTitles | undefined): void {
+  if (!pending || !titles) return;
 
   if (run.record.status !== 'completed' && run.record.status !== 'stopped') {
     pending.cancel();
@@ -147,17 +146,6 @@ async function wantsTitle(sessions: WebSessionStore, chatId: string, questions: 
   const meta = await sessions.meta(chatId);
 
   return !meta?.titleEdited && !meta?.parentId && meta?.titledQuestions !== questions;
-}
-
-/**
- * True on the first and third questions, unless the chat opened with only an
- * attachment. Scheduled follow-ups are not questions, so they never count.
- */
-function titleTurn(messages: readonly UIMessage[]): boolean {
-  const questions = userQuestions(messages);
-  if (!TITLE_TURNS.has(questions.length)) return false;
-
-  return titleTranscript(questions.slice(0, 1)) !== '';
 }
 
 /** A timed-out or cancelled title is expected and only noted; anything else is an error. */

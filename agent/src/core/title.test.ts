@@ -40,6 +40,13 @@ describe('titleFromReply', () => {
     expect(titleFromReply('**Title:** Fix login redirect')).toBe('Fix login redirect');
   });
 
+  it('keeps marks that belong to code names while stripping wrapping markdown', () => {
+    expect(titleFromReply('<title>__init__ Import Errors</title>')).toBe('__init__ Import Errors');
+    expect(titleFromReply('<title>#include Path Issues</title>')).toBe('#include Path Issues');
+    expect(titleFromReply('<title>Fix **kwargs_</title>')).toBe('Fix **kwargs_');
+    expect(titleFromReply('## **Login Bug**')).toBe('Login Bug');
+  });
+
   it('skips inline reasoning and a preamble line', () => {
     expect(titleFromReply('<think>\nThe user asks about login.\n</think>\nLogin Bug Fix')).toBe('Login Bug Fix');
     expect(titleFromReply("Here's a title:\n\nLogin Bug Fix")).toBe('Login Bug Fix');
