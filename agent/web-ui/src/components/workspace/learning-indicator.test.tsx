@@ -8,7 +8,11 @@ it('shows only a brain, keeping the description for hover and screen readers', (
   const visible = html.replace(/<span class="sr-only">.*?<\/span>/, '').replace(/<[^>]+>/g, '');
 
   expect(html).toContain('role="status"');
-  expect(html).toContain('title="Updating knowledge and learning data"');
+  const title = html.match(/title="([^"]+)"/)?.[1];
+  const spoken = html.match(/<span class="sr-only">(.*?)…<\/span>/)?.[1];
+
+  expect(title).toBeTruthy();
+  expect(spoken).toBe(title);
   expect(html).toContain('learning-brain');
   expect(visible).toBe('');
 });

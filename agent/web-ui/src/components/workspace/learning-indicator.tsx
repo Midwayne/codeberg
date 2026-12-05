@@ -3,7 +3,7 @@ import { useId, type CSSProperties } from 'react';
 import { LearningBrain } from './learning-brain';
 import './learning-indicator.css';
 
-const DESCRIPTION = 'Updating knowledge and learning data';
+const DESCRIPTION = 'Learning your preferences';
 
 const CENTER = { x: 25, y: 23 };
 const RAY_COUNT = 10;
