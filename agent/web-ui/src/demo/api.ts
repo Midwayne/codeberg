@@ -8,7 +8,9 @@ import { themeDemoResponse } from './themes';
 import { transcriptChat, transcriptSession } from './transcript';
 
 /** Only the demo entry installs this transport; real UI builds use the server. */
-export function installDemoApi(delay: number): void {
+export function installDemoApi(delay: number, learningWorking = false): void {
+  learningStatus.working = learningWorking;
+
   const original = globalThis.fetch;
   const demoFetch: typeof fetch = async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input), location.origin);
@@ -48,7 +50,7 @@ function demoResponse(url: URL, init?: RequestInit): Response {
     '/api/meta': { title: 'Demo model', capabilities: { learning: true } },
     '/api/models': models,
     '/api/learning/settings': learning,
-    '/api/learning/status': { working: false, active: 0 },
+    '/api/learning/status': learningStatus,
     '/api/learning/dreaming': { reports: [], jobs: [], canGenerate: false },
     '/api/learning/codebase': { status: 'idle', updated_at: '', available: false, active: false },
     '/api/learning/review': review,
@@ -82,6 +84,9 @@ function transcriptResponse(url: URL, init?: RequestInit): Response | undefined 
 
   return Response.json(transcriptSession());
 }
+
+/* Working shows the header's learning indicator; the demo bar toggles it. */
+const learningStatus = { working: false, active: 0 };
 
 const toolSettings = { webSearch: false, browserUse: false, browserVision: false, proactive: false, allowed: true, provider: 'managed', status: 'disabled' };
 

@@ -1,0 +1,19 @@
+.learning-brain {
+  color: var(--muted-foreground);
+}
+
+/*
+ * A slow pulse, like a breath; only transform and opacity, so the compositor
+ * runs it. It signals ongoing work rather than animating a change the user
+ * asked for, so like the chat loader it keeps moving after keyboard input.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .learning-brain {
+    animation: learning-brain-pulse 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes learning-brain-pulse {
+  0%, 100% { transform: scale(0.88); opacity: 0.55; }
+  50% { transform: scale(1.06); opacity: 1; }
+}

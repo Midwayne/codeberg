@@ -3,6 +3,7 @@ import { GraduationCap, PanelLeft, Search, Settings2, SlidersHorizontal } from '
 import { IconButton } from '../ui';
 import { DocsLink } from '../docs-link';
 import { ChatScheduledRunsButton } from './chat-scheduled-runs';
+import { LearningIndicator } from './learning-indicator';
 
 import type { ProjectWorkspaceView, useProjectWorkspace } from '../../App';
 
@@ -26,15 +27,7 @@ export function WorkspaceHeader({ state }: WorkspaceHeaderProps) {
         )}
         <span className="shrink-0 px-1 font-semibold max-[359px]:text-xs">Codeberg</span>
         <ScreenLabel state={state} />
-        {state.learningBusy && (
-          <span
-            role="status"
-            title="Updating knowledge and learning data"
-            className="hidden shrink-0 text-xs text-muted-foreground lg:block"
-          >
-            Updating knowledge &amp; learning data…
-          </span>
-        )}
+        {state.learningBusy && <LearningIndicator />}
         <SearchButton state={state} />
         {!state.trainingOpen && !state.settingsOpen && <ChatScheduledRunsButton />}
         <TrainingButton state={state} />

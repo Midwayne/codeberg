@@ -43,6 +43,7 @@ are in the git history.
 
 ### Changed
 
+- A small pulsing brain in the header replaces the "Updating knowledge & learning data" text while background learning runs.
 - Created themes pick easier-to-read fonts and pair heading and body faces more carefully.
 - Answers and your messages use larger 16px text, and answer paragraphs keep to a comfortable line length.
 - Links in the Parchment and Ember themes are easier to read.

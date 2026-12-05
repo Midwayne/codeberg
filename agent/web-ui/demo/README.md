@@ -5,8 +5,9 @@ http://127.0.0.1:5176/demo/.
 
 This uses the real application components with an in-memory API transport.
 Requests default to a 1.5-second delay. Choose Instant or 3 seconds in the demo
-bar, or use Replay loading to repeat the workspace entrance. Open Models,
-Training, or a Settings section to preview their loading states.
+bar, set **Learning** to Working to show the header's learning indicator, or use
+Replay loading to repeat the workspace entrance. Open Models, Training, or a
+Settings section to preview their loading states.
 
 The demo does not make model calls or write server data. To try chats and
 settings against real servers instead, use `make demo` from the repository root. Its entry and fixtures
