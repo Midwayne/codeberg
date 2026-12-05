@@ -22,7 +22,10 @@ export function demoTurn(options: LanguageModelV4CallOptions): DemoTurn {
   const question = lastUserText(options.prompt);
 
   if (isTitleRequest(options.prompt)) {
-    return text(`<title>${titleFromText(question.replace(/^- /, ''), 'Demo chat')}</title>`);
+    // The transcript lists every question as a `- ` bullet; the newest names the title.
+    const newest = question.split('\n').at(-1) ?? '';
+
+    return text(`<title>${titleFromText(newest.replace(/^- /, ''), 'Demo chat')}</title>`);
   }
 
   if (/\bfail\b/i.test(question)) return { kind: 'error', message: demoFailure() };

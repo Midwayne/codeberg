@@ -2,6 +2,7 @@ import { generateText, jsonSchema, stepCountIs, streamText, tool } from 'ai';
 import { describe, expect, it, vi } from 'vitest';
 
 import { registerBuiltinProviders } from '../builtin.js';
+import { demoFailure } from './answer.js';
 import { demoModel } from './model.js';
 
 describe('demo model', () => {
@@ -23,11 +24,11 @@ describe('demo model', () => {
     expect(await result.reasoningText).toBeTruthy();
   });
 
-  it('answers a title request inside title tags', async () => {
+  it('titles a chat by its newest question, inside title tags', async () => {
     const { text } = await generateText({
       model: demoModel('agent', 0),
       system: 'Reply with the title inside <title> tags.',
-      prompt: '- How does indexing work',
+      prompt: '- Where is search\n- How does indexing work',
     });
 
     expect(text).toBe('<title>How does indexing work</title>');
@@ -45,7 +46,8 @@ describe('demo model', () => {
     });
     await result.consumeStream();
 
-    expect(String(errors[0])).toMatch(/failed on purpose/);
+    expect(errors).toHaveLength(1);
+    expect((errors[0] as Error).message).toBe(demoFailure());
   });
 });
 

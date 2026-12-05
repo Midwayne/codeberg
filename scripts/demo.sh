@@ -32,7 +32,8 @@ reset_home() {
 }
 
 build() {
-  test -x "$ROOT/core/build/bin/codeberg-d" || make -C "$ROOT" build-daemon
+  # Incremental, so a pulled daemon or core change is never left out.
+  make -C "$ROOT" build-daemon >/dev/null
   test -d "$ROOT/agent/node_modules" || npm ci --prefix "$ROOT/agent"
   test -d "$ROOT/agent/web-ui/node_modules" || npm ci --prefix "$ROOT/agent/web-ui"
 
@@ -84,10 +85,10 @@ start_daemon() {
 
 # Add the project the way the browser does; 409 means a previous run added it.
 add_project() {
-  local status
+  local body status
+  body=$(node -e 'process.stdout.write(JSON.stringify({ root: process.argv[1], name: "Demo project" }))' "$PROJECT")
   status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$DAEMON_URL/projects" \
-    -H 'Content-Type: application/json' \
-    -d "$(printf '{"root":"%s","name":"Demo project"}' "$PROJECT")")
+    -H 'Content-Type: application/json' -d "$body")
 
   case "$status" in
     2*|409) log "project: $PROJECT" ;;

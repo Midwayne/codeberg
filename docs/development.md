@@ -195,8 +195,8 @@ other states:
 | `CODEBERG_DEMO_PORT` | `48190` | UI port; the daemon and API use the next two |
 | `CODEBERG_DEMO_DELAY_MS` | `20` | Pause between streamed chunks, 0–1000 |
 
-The first run builds the core, daemon, and npm packages as needed; each run
-rebuilds the agent. Server logs are in `build/demo-home/logs`. To change agent
+Each run rebuilds the core, daemon, and agent incrementally, and installs the
+npm packages if they are missing. Server logs are in `build/demo-home/logs`. To change agent
 server code, stop and rerun `make demo`; UI changes reload in place.
 
 For browser hot reload, keep the daemon and agent web server running, then run

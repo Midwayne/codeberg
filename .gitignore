@@ -9,6 +9,7 @@ models/
 .env
 agent/node_modules/
 agent/dist/
+*.tsbuildinfo
 launcher/bin/
 /dist/
 __pycache__/
