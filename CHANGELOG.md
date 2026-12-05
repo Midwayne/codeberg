@@ -6,6 +6,8 @@ are in the git history.
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-05
+
 ### Changed
 
 - Chat answers use the full width of the chat column again.
