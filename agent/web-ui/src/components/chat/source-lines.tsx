@@ -61,7 +61,7 @@ function SourceRow({ line, width, rowRef }: SourceRowProps) {
       <span
         aria-hidden
         style={{ width }}
-        className={`box-content shrink-0 pr-3 pl-2 text-right select-none ${line.cited ? 'text-foreground' : 'text-muted-foreground/70'}`}
+        className={`box-content shrink-0 pr-3 pl-2 text-right select-none ${line.cited ? 'text-foreground' : 'text-muted-foreground'}`}
       >
         {line.number}
       </span>

@@ -57,7 +57,7 @@ export function CitationTooltip({ anchor, id, children }: CitationTooltipProps) 
       id={id}
       role="tooltip"
       style={{ visibility: 'hidden' }}
-      className="pointer-events-none fixed z-50 w-max max-w-[min(20rem,calc(100vw-1rem))] rounded-md border border-border bg-popover px-2 py-1 font-mono text-[11px] leading-snug break-all text-popover-foreground shadow-md"
+      className="pointer-events-none fixed z-50 w-max max-w-[min(20rem,calc(100vw-1rem))] rounded-md border border-border bg-popover px-2 py-1 font-mono text-[0.6875rem] leading-snug break-all text-popover-foreground shadow-md"
     >
       {children}
     </span>,

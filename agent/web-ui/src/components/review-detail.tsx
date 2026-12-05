@@ -145,7 +145,7 @@ function ReviewAnswer({ state }: ReviewAnswerProps) {
     state.answer && (
       <div>
         <h3 className="text-sm font-medium">Answer to review</h3>
-        <div className="mt-2 max-h-72 overflow-y-auto rounded-lg border border-border bg-background p-3 text-sm whitespace-pre-wrap wrap-break-word">
+        <div className="mt-2 max-h-72 max-w-prose overflow-y-auto rounded-lg border border-border bg-background p-3 text-sm whitespace-pre-wrap wrap-break-word">
           {state.answer}
         </div>
       </div>

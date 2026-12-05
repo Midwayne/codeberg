@@ -5,8 +5,10 @@
 
 .settings-page {
   --settings-ink: var(--foreground);
-  --settings-muted: color-mix(in srgb, var(--foreground) 62%, transparent);
-  --settings-faint: color-mix(in srgb, var(--foreground) 36%, transparent);
+  /* Secondary text uses the theme's checked muted color: faded mixes of the
+     foreground drop below WCAG's 4.5:1 on light themes. Captions and
+     breadcrumbs stand apart by size and spacing instead of a fainter ink. */
+  --settings-muted: var(--muted-foreground);
   --settings-rule: var(--border);
   --settings-surface: var(--popover);
   --settings-ease: cubic-bezier(0.22, 1, 0.36, 1);
@@ -117,7 +119,7 @@
     display: block;
     padding: 1.75rem 0 0.5rem;
     font-size: 0.8125rem;
-    color: var(--settings-faint);
+    color: var(--settings-muted);
   }
 
   .settings-nav-caption:first-child {
@@ -165,7 +167,7 @@
 
 .settings-title-parent,
 .settings-title-chevron {
-  color: var(--settings-faint);
+  color: var(--settings-muted);
 }
 
 .settings-title-chevron {

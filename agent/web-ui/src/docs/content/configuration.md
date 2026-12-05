@@ -107,6 +107,8 @@ Moving backdrops fade behind messages and the composer so text stays readable. T
 
 Describe a look and your chat model designs it: colors, fonts, corners, and an optional backdrop with drawn art, particles, or an animated scene.
 
+The model picks fonts for comfortable reading: sans or serif body text, at most two faces besides code, and higher contrast or a slightly larger size over busy backdrops. Name fonts or a size in your description to override, for example "serif headings, rounded body".
+
 1. Add a project and choose a chat model.
 2. In **Settings → Appearance**, describe it under **Create a theme**, or pick an idea such as **Synthwave sunset**.
 3. Leave **Animated** on for motion. Turn on **Start from** *theme* to build on the current one.

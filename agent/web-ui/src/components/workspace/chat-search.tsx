@@ -123,7 +123,7 @@ function ChatSearchDialog({ state }: ChatSearchDialogProps) {
 
 function ChatSearchHelp() {
   return (
-    <div className="border-t border-border px-4 py-2 text-[10px] text-muted-foreground">
+    <div className="border-t border-border px-4 py-2 text-[0.6875rem] text-muted-foreground">
       ↑↓ Navigate · Enter Open · Esc Close
     </div>
   );

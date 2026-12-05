@@ -86,7 +86,7 @@ function VersionNote({ source }: { source: CitedSource }) {
   const cutLine = !partial && source.truncated;
 
   return (
-    <p className="mt-1 text-xs text-muted-foreground/80">
+    <p className="mt-1 text-xs text-muted-foreground">
       Current version of the file
       {partial && ` · showing lines ${source.startLine}–${Math.min(last, source.totalLines)} of ${source.totalLines}`}
       {cutLine && ` · line ${last} is cut off`}

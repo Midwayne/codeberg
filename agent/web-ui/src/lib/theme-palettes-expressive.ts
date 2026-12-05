@@ -27,6 +27,7 @@ export const EXPRESSIVE_THEMES = [
       border: '#1f1e1d1f',
       input: '#1f1e1d33',
       ring: '#8a6a5c',
+      link: '#a24b2a',
     },
   },
   {
@@ -50,6 +51,7 @@ export const EXPRESSIVE_THEMES = [
       border: '#ffffff17',
       input: '#ffffff26',
       ring: '#a39d90',
+      link: '#dc8164',
     },
   },
   {

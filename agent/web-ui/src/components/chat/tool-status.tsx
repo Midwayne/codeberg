@@ -58,7 +58,7 @@ function JsonBlock({ label, value }: JsonBlockProps) {
   const text = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
   return (
     <div>
-      <div className="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground">{label}</div>
+      <div className="mb-1 text-[0.6875rem] uppercase tracking-wide text-muted-foreground">{label}</div>
       <pre className="max-h-96 overflow-auto rounded-md bg-background p-2 font-mono text-xs text-foreground/80">{text}</pre>
     </div>
   );

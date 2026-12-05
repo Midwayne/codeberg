@@ -18,7 +18,7 @@ export function ChatSearchResults({ state }: ChatSearchResultsProps) {
       className="min-h-24 overflow-y-auto p-2"
     >
       {state.all.length === 0 && !state.loading && !state.error && (
-        <p className="px-3 py-6 text-center text-xs text-muted-foreground">{emptyScopeMessage(state.scope, state.query)}</p>
+        <p className="mx-auto max-w-prose px-3 py-6 text-center text-xs text-muted-foreground">{emptyScopeMessage(state.scope, state.query)}</p>
       )}
       {state.error && (
         <p role="alert" className="px-3 py-3 text-xs text-destructive">
@@ -34,7 +34,7 @@ export function ChatSearchResults({ state }: ChatSearchResultsProps) {
         ([label, hits]) =>
           hits.length > 0 && (
             <div key={label}>
-              <h2 className="px-3 pt-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <h2 className="px-3 pt-3 pb-1 text-[0.6875rem] font-semibold uppercase tracking-wider text-muted-foreground">
                 {label}
               </h2>
               {hits.map((hit) => {
@@ -76,7 +76,7 @@ function ChatSearchResultButton({ hit, position, state }: ChatSearchResultButton
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2 text-xs font-medium">
           <span className="truncate">{hit.title}</span>
-          {hit.archived && <span className="shrink-0 text-[10px] text-muted-foreground">Archived</span>}
+          {hit.archived && <span className="shrink-0 text-[0.6875rem] text-muted-foreground">Archived</span>}
         </span>
         <span className="line-clamp-2 text-xs text-muted-foreground">
           {hit.role === 'title' ? 'Chat title' : hit.role === 'assistant' ? 'Answer' : 'Prompt'} · {hit.snippet}

@@ -70,7 +70,7 @@ function formatBytes(bytes: number): string {
 function ScriptBlock({ label, text }: { label: string; text: string }) {
   return (
     <div>
-      <div className="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground">{label}</div>
+      <div className="mb-1 text-[0.6875rem] uppercase tracking-wide text-muted-foreground">{label}</div>
       <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-md bg-background p-2 font-mono text-xs text-foreground/80">
         {text || '(empty)'}
       </pre>

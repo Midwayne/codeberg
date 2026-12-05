@@ -21,14 +21,14 @@ export function Response({ children, className }: ResponseProps) {
   return (
     <Suspense
       fallback={
-        <div className={cn('space-y-3 text-sm leading-relaxed break-words whitespace-pre-wrap', className)}>
+        <div className={cn('answer-text space-y-3 text-base leading-normal break-words whitespace-pre-wrap', className)}>
           {children}
         </div>
       }
     >
       <Markdown
         className={cn(
-          'space-y-3 text-sm leading-relaxed break-words',
+          'answer-text space-y-3 text-base leading-normal break-words',
           '[&_pre]:my-0 [&_code]:text-[0.85em]',
           className,
         )}

@@ -3,7 +3,7 @@
 
 .activity-panel {
   --step-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --step-quiet: color-mix(in srgb, var(--foreground) 55%, transparent);
+  --step-quiet: var(--muted-foreground);
 
   interpolate-size: allow-keywords;
 }

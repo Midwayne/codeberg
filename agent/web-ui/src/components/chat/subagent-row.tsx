@@ -30,12 +30,12 @@ export const SubagentRowView = memo(function SubagentRowView({ row, single, now 
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="truncate font-medium text-foreground">{row.description}</span>
-            <span className="shrink-0 rounded-xs border border-border px-1 text-[10px] uppercase tracking-wide text-muted-foreground">
+            <span className="shrink-0 rounded-xs border border-border px-1 text-[0.6875rem] uppercase tracking-wide text-muted-foreground">
               {row.agentType}
             </span>
           </span>
           <RowSubtitle row={row} />
-          <span className="mt-0.5 block tabular-nums text-[11px] text-muted-foreground sm:hidden">{meta(row, elapsed)}</span>
+          <span className="mt-0.5 block tabular-nums text-[0.6875rem] text-muted-foreground sm:hidden">{meta(row, elapsed)}</span>
         </span>
         <span className="hidden shrink-0 tabular-nums text-muted-foreground sm:inline">{meta(row, elapsed)}</span>
       </summary>
@@ -56,14 +56,14 @@ function sameRow(before: SubagentRowProps, after: SubagentRowProps): boolean {
 function RowSubtitle({ row }: { row: SubagentRow }) {
   if (row.status === 'running') {
     return (
-      <span className="mt-0.5 block truncate font-mono text-[11px] text-muted-foreground">
+      <span className="mt-0.5 block truncate font-mono text-[0.6875rem] text-muted-foreground">
         {row.activity ?? 'Thinking…'}
       </span>
     );
   }
 
   if (row.status === 'failed' && row.error) {
-    return <span className="mt-0.5 block truncate text-[11px] text-destructive">{row.error}</span>;
+    return <span className="mt-0.5 block truncate text-[0.6875rem] text-destructive">{row.error}</span>;
   }
 
   return <span className="sr-only">{STATUS_LABEL[row.status]}</span>;
@@ -89,7 +89,7 @@ function Footnote({ row }: { row: SubagentRow }) {
   const text = [STATUS_LABEL[row.status], tokens].filter(Boolean).join(' · ');
 
   return (
-    <p className="text-[11px] text-muted-foreground">
+    <p className="text-[0.6875rem] text-muted-foreground">
       {text}
       {row.transcript && <> · transcript <span className="break-all font-mono">{row.transcript}</span></>}
     </p>
@@ -99,7 +99,7 @@ function Footnote({ row }: { row: SubagentRow }) {
 function Section({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
-      <div className="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground">{label}</div>
+      <div className="mb-1 text-[0.6875rem] uppercase tracking-wide text-muted-foreground">{label}</div>
       {children}
     </div>
   );

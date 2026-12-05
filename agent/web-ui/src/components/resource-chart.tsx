@@ -102,7 +102,7 @@ export function ResourceChartView(state: ResourceChartViewProps) {
               value={state.value}
             />
           </div>
-          <div className="flex justify-between text-[10px] text-muted-foreground">
+          <div className="flex justify-between text-[0.6875rem] text-muted-foreground">
             <span>{state.range} min ago</span>
             <span>0–{state.format(state.maximum)} · now</span>
           </div>

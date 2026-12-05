@@ -65,10 +65,10 @@ export function MeasuredProcesses({ current, scopes, usage }: MeasuredProcessesP
   return (
     <div className="rounded-xl border border-border p-4 text-sm">
       <h3 className="font-medium">Measured processes</h3>
-      <p className="mt-2 text-muted-foreground">
+      <p className="mt-2 max-w-prose text-muted-foreground">
         {current ? scopes[current.scope] : 'Waiting for process measurements.'}
       </p>
-      <p className="mt-2 text-xs text-muted-foreground">
+      <p className="mt-2 max-w-prose text-xs text-muted-foreground">
         CPU uses the change in process CPU time between samples. Memory is summed resident memory (RSS); shared pages
         may be counted by more than one process. Unrelated apps and the browser are excluded. Collection runs in{' '}
         {usage.collector === 'daemon' ? 'the daemon' : 'a dedicated worker'}; disk is refreshed every five minutes and

@@ -74,7 +74,7 @@ function CitationChip({ citation, label }: CitationChipProps) {
           setFocused(false);
         }}
         onClick={activate}
-        className="mx-px inline-flex min-w-4 cursor-pointer items-center justify-center rounded-full bg-muted px-1 align-super font-mono text-[10px] leading-4 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        className="mx-px inline-flex min-w-4 cursor-pointer items-center justify-center rounded-full bg-muted px-1 align-super font-mono text-[0.6875rem] leading-4 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
       >
         {label}
       </button>

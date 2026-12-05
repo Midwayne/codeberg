@@ -4,8 +4,9 @@
 
 .docs-page {
   --docs-ink: var(--foreground);
-  --docs-muted: color-mix(in srgb, var(--foreground) 64%, transparent);
-  --docs-faint: color-mix(in srgb, var(--foreground) 38%, transparent);
+  /* Secondary text uses the theme's checked muted color (WCAG 4.5:1);
+     captions stand apart by size and spacing instead of a fainter ink. */
+  --docs-muted: var(--muted-foreground);
   --docs-surface: var(--popover);
   --docs-paper: color-mix(in srgb, var(--card) 70%, var(--background));
 
@@ -28,7 +29,7 @@
   margin-bottom: 0.5rem;
   font-size: 0.8125rem;
   font-weight: 400;
-  color: var(--docs-faint);
+  color: var(--docs-muted);
 }
 
 .docs-nav-link {
@@ -72,7 +73,7 @@
 
 .docs-title-parent,
 .docs-title-chevron {
-  color: var(--docs-faint);
+  color: var(--docs-muted);
 }
 
 .docs-title-chevron {
@@ -91,7 +92,7 @@
 .docs-reading-time {
   margin-top: 0.375rem;
   font-size: 0.75rem;
-  color: var(--docs-faint);
+  color: var(--docs-muted);
 }
 
 /* Prose */
@@ -133,7 +134,13 @@
 .docs-prose ul,
 .docs-prose ol {
   margin-block: 0.875rem;
-  max-width: 65ch;
+}
+
+/* About 75 average characters a line (65ch gives about 87). Only text is
+   capped, so a code example inside a numbered step keeps the full width. */
+.docs-prose p,
+.docs-prose li:not(:has(pre, table)) {
+  max-width: 35em;
 }
 
 .docs-prose ul,
@@ -147,7 +154,7 @@
 }
 
 .docs-prose li::marker {
-  color: var(--docs-faint);
+  color: var(--docs-muted);
 }
 
 .docs-prose li + li {
@@ -272,7 +279,7 @@
 }
 
 .docs-note > svg {
-  color: var(--docs-faint);
+  color: var(--docs-muted);
 }
 
 .docs-note p:first-child {

@@ -15,7 +15,7 @@ export function SidebarHeader({ state }: SidebarHeaderProps) {
         <button
           type="button"
           onClick={state.onNew}
-          className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 md:min-h-8 md:py-1 md:text-[13px]"
+          className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 md:min-h-8 md:py-1 md:text-[0.8125rem]"
         >
           <MessageSquarePlus className="size-4 md:size-3.5" />
           New chat
@@ -57,7 +57,7 @@ function SidebarViewTabs({ state }: SidebarViewTabsProps) {
           )}
         >
           {name}
-          <span className="ml-1.5 tabular-nums opacity-70">
+          <span className="ml-1.5 tabular-nums text-muted-foreground">
             {state.sessions.filter((session) => session.archived === (name === 'archived')).length}
           </span>
         </button>

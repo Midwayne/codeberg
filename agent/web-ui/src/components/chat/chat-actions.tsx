@@ -84,7 +84,7 @@ export function ChatActionsTray({ pinCount, revealId, defaultOpen, children }: C
         {open ? <ChevronRight aria-hidden="true" className="size-4" /> : <Ellipsis aria-hidden="true" className="size-4" />}
 
         {!open && pinCount > 0 && (
-          <span aria-hidden="true" className="absolute -right-1.5 -top-1.5 min-w-4 rounded-full bg-foreground px-1 text-[10px] leading-4 font-medium text-background">
+          <span aria-hidden="true" className="absolute -right-1.5 -top-1.5 min-w-4 rounded-full bg-foreground px-1 text-[0.6875rem] leading-4 font-medium text-background">
             {pinCount}
           </span>
         )}

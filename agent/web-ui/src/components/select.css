@@ -70,7 +70,7 @@
     padding: 0.3125rem 0.625rem;
     border-radius: var(--radius-md);
     background: transparent;
-    color: color-mix(in oklab, var(--popover-foreground) 64%, transparent);
+    color: var(--muted-foreground);
     font-size: 0.875rem;
     font-weight: 400;
     cursor: pointer;
@@ -78,10 +78,10 @@
     transition: color 120ms ease, background-color 120ms ease;
   }
 
-  /* Providers read as faint captions over their models, like a docs sidebar. */
+  /* Providers read as small captions over their models, like a docs sidebar. */
   .ui-select optgroup {
     padding-top: 0.5rem;
-    color: color-mix(in oklab, var(--popover-foreground) 40%, transparent);
+    color: var(--muted-foreground);
     font-size: 0.75rem;
     font-weight: 400;
     /* Lines the caption up with the option text below it. */

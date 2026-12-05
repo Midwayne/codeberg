@@ -56,7 +56,7 @@ export function RailTooltip({ state }: RailTooltipProps) {
         className="absolute right-full z-30 mr-2 w-max max-w-[min(16rem,calc(100vw-6rem))] rounded-lg border border-border bg-popover px-3 py-2 text-xs leading-relaxed text-popover-foreground shadow-xl"
         style={{ top: state.tooltipTop }}
       >
-        <p className="mb-1 text-[10px] font-medium tracking-wide text-muted-foreground">You</p>
+        <p className="mb-1 text-[0.6875rem] font-medium tracking-wide text-muted-foreground">You</p>
         <p className="line-clamp-6 break-words">{promptPreview(state.promptById.get(state.previewId) ?? '')}</p>
       </div>
     )

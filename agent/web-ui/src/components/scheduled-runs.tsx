@@ -82,7 +82,7 @@ export function ScheduledRunsView(props: ScheduledRunsProps) {
     {jobs && jobs.length > 0 && <ul aria-label="Scheduled runs" className="min-w-0">
       {jobs.map((job) => <ScheduledRunRow key={job.id} job={job} cancellingId={props.cancellingId} onCancel={props.onCancel} onOpenChat={props.onOpenChat} />)}
     </ul>}
-    <p className="text-xs text-muted-foreground">Refreshes every 5 seconds. Times are in your timezone. Each run uses its saved model and bills normally.</p>
+    <p className="max-w-prose text-xs text-muted-foreground">Refreshes every 5 seconds. Times are in your timezone. Each run uses its saved model and bills normally.</p>
   </section>;
 }
 

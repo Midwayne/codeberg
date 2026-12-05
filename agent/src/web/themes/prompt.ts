@@ -1,5 +1,6 @@
 import type { ThemeRequest } from './request.js';
 import { SCENE_PROMPT } from './prompt-scene.js';
+import { TYPOGRAPHY_PROMPT } from './prompt-typography.js';
 
 /*
  * The model returns a structured theme, never CSS. The web UI validates every
@@ -111,6 +112,8 @@ Rules:
   begin time, and repeatCount 'indefinite'; keyTimes, keySplines, and calcMode are removed.
 - transition is how the app changes into this theme: reveal is a circle from the click, fade is a crossfade,
   wipe scans from top to bottom, blur dissolves through a blur.
+
+${TYPOGRAPHY_PROMPT}
 
 ${SCENE_PROMPT}`;
 

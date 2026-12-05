@@ -48,7 +48,7 @@ function SessionGroups({ state }: SessionGroupsProps) {
     .filter((group) => group.items.length > 0)
     .map((group) => (
       <section key={group.label} aria-label={group.label} className="mb-1">
-        <h2 className="px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground md:text-[11px]">{group.label}</h2>
+        <h2 className="px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground md:text-[0.6875rem]">{group.label}</h2>
         <ul className="space-y-px">
           {group.items.map((s) => (
             <SessionRow key={s.id} s={s} state={state} />
