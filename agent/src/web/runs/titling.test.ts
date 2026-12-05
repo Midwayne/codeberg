@@ -295,3 +295,27 @@ it('notes a timed-out title as a warning, not an error', async () => {
   error.mockRestore();
   warn.mockRestore();
 });
+
+it('cancels the title when the reply cannot be saved', async () => {
+  const sessions = new WebSessionStore(directory);
+  const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  let signal: AbortSignal | undefined;
+  const titler = vi.fn<ChatTitler>((_messages, _selection, titleSignal) => new Promise((_resolve, reject) => {
+    signal = titleSignal;
+    titleSignal.addEventListener('abort', () => reject(new Error('aborted')));
+  }));
+  runs = new SearchRuns(sessions, async () => ({ stream: reply() }), { titler });
+
+  const upsert = sessions.upsert.bind(sessions);
+  vi.spyOn(sessions, 'upsert').mockImplementation(async (input) => {
+    if (input.responded) throw new Error('disk full');
+
+    return upsert(input);
+  });
+
+  await turn(sessions, [user('u1', LONG)], false);
+  await runs.titlesSettled();
+
+  expect(signal?.aborted).toBe(true);
+  error.mockRestore();
+});

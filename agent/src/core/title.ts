@@ -64,16 +64,30 @@ function messageText(message: UIMessage): string {
 /** A model's title reply as a sidebar title; undefined when nothing usable is left. */
 export function titleFromReply(reply: string): string | undefined {
   // Some providers return their reasoning inline; an unclosed block never reached the answer.
-  const visible = reply.replace(/<think>[\s\S]*?<\/think>/gi, '');
-  if (/<think>/i.test(visible)) return undefined;
+  const visible = reply.replace(/<(think|thinking|reasoning)>[\s\S]*?<\/\1>/gi, '');
+  if (/<(think|thinking|reasoning)>/i.test(visible)) return undefined;
 
-  const line = visible.split('\n').map(cleanTitleLine).find((text) => text && !text.endsWith(':')) ?? '';
+  const line = visible.split('\n').map(cleanTitleLine).find((text) => text && !isPreamble(text)) ?? '';
   const clean = line.replace(/[\s"'`*_.!?:;,]+$/, '');
 
   return clean ? titleFromText(clean, '') : undefined;
 }
 
-/** Strips markdown and a `Title:` label; a line still ending in a colon is a preamble such as "Here's a title:". */
+/* Lines a model puts before the title, such as "Sure! Here's a title." */
+const PREAMBLE = /^(sure|okay|ok|certainly|of course|here(?:'s| is| are))\b/i;
+
+/**
+ * A line introducing the title rather than the title itself: one ending in a
+ * colon, or an opener like "Sure" that also mentions a title or ends a sentence,
+ * so a title such as "OK Button Styling" is kept.
+ */
+function isPreamble(text: string): boolean {
+  if (text.endsWith(':')) return true;
+
+  return PREAMBLE.test(text) && (/[.!]$/.test(text) || /\btitle\b/i.test(text));
+}
+
+/** Strips markdown and a `Title:` label. */
 function cleanTitleLine(line: string): string {
   return line
     .trim()

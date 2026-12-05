@@ -1,11 +1,12 @@
 import type { WorkspaceChat } from './workspace-chat';
 
 /*
- * The server names a chat in its own save up to 20 seconds after the reply, so
+ * The server names a chat in its own save up to 20 seconds after it starts
+ * asking, plus reading settings and saving, so
  * the sidebar re-lists a few more times after the last save. Each save already
  * re-lists at once, so restarting the schedule on every save loses nothing.
  */
-export const TITLE_REFRESH_MS = [2_000, 6_000, 12_000, 21_000];
+export const TITLE_REFRESH_MS = [2_000, 6_000, 12_000, 30_000];
 
 /** A project owns its live chats independently of any mounted workspace view. */
 export class ProjectChats {

@@ -4,9 +4,8 @@ import { fromAiSdk } from '../../core/generator.js';
 import { IncompleteSummaryError } from '../../core/context-errors.js';
 import { CHAT_TITLE_SYSTEM } from '../../core/prompts/chat-title.js';
 import { titleFromReply, titleTranscript } from '../../core/title.js';
-import type { ReasoningEffort } from '../../core/types.js';
+import { REASONING_EFFORTS, type ReasoningEffort } from '../../core/types.js';
 import type { ChatTitler } from '../runs/titling.js';
-import { themeEffort } from '../themes/service.js';
 import type { ModelSettingsStore } from './settings.js';
 
 /* A title is a few words; reasoning models also need room to think first. */
@@ -21,7 +20,8 @@ const TITLE_TRANSCRIPT_CHARS = 1_200;
 
 /**
  * Titles chats on the history summarizer when one is chosen in Models (usually
- * the cheaper model), otherwise on the chat's own model, at its lowest effort.
+ * the cheaper model), otherwise on the chat's own model, always at the lowest
+ * effort the model lists, whatever effort Summaries or the chat uses.
  */
 export function createChatTitler(
   settings: Pick<ModelSettingsStore, 'current'>,
@@ -36,9 +36,8 @@ export function createChatTitler(
     const model = resolveModel(chosen.model);
     const tracked = transformModel ? transformModel(model, chosen.key, chosen.model) : model;
 
-    // The effort chosen for Summaries applies; the chat model runs at its lowest.
-    const effort = selection.summary ? selection.summary.effort : themeEffort(efforts);
-    const generator = fromAiSdk(tracked, effort, chosen.model);
+    // A title is a few words: more reasoning only spends the small output budget on thinking.
+    const generator = fromAiSdk(tracked, titleEffort(efforts), chosen.model);
 
     // Both attempts share one time limit.
     const deadline = Date.now() + TITLE_TIMEOUT_MS;
@@ -72,6 +71,15 @@ function remaining(deadline: number): number {
   if (left <= 0) throw new DOMException('chat title timed out', 'TimeoutError');
 
   return left;
+}
+
+/**
+ * The lowest effort the model lists, never the provider default when the model
+ * offers any level: a default can mean full reasoning. A model that lists no
+ * levels has no reasoning setting, so it keeps the default.
+ */
+export function titleEffort(efforts: readonly ReasoningEffort[] | undefined): ReasoningEffort {
+  return REASONING_EFFORTS.find((effort) => effort !== 'provider-default' && efforts?.includes(effort)) ?? 'provider-default';
 }
 
 function titleOutputTokens(efforts: readonly ReasoningEffort[] | undefined): number {

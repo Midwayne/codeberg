@@ -115,7 +115,7 @@ it('re-lists chats until the title limit after the last save, so a late title sh
   // The second save restarted the schedule rather than adding to it.
   vi.advanceTimersByTime(TITLE_REFRESH_MS.at(-1)!);
   expect(listener).toHaveBeenCalledTimes(2 + TITLE_REFRESH_MS.length);
-  expect(TITLE_REFRESH_MS.at(-1)).toBeGreaterThan(20_000);
+  expect(TITLE_REFRESH_MS.at(-1)).toBeGreaterThanOrEqual(25_000);
 
   project.dispose();
   vi.useRealTimers();

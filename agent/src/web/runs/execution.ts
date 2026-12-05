@@ -49,20 +49,34 @@ export async function executeRun(run: SearchRun, generate: ChatGenerator, sessio
     } finally {
       try {
         await Promise.allSettled([...context.pending]);
-        if (run.record.status !== 'completed') await finishInterruptedRun(run);
-
-        run.record.finishedAt = Date.now();
-        await run.journal.save(run.record);
-        await run.journal.close();
-        await saveRunSession(sessions, run, services.learning);
-        // The reply is saved and announced without waiting; its title follows in its own save.
-        applyRunTitle(sessions, run, title, titles);
+        await saveRunWithTitle(run, sessions, services.learning, title, titles);
       } finally {
         await generation?.close?.();
         notify(run);
       }
     }
   }));
+}
+
+/**
+ * Saves the finished run, then applies its title in a save of its own, without
+ * waiting for it. A run that could not be saved gets no title, so its request stops.
+ */
+async function saveRunWithTitle(run: SearchRun, sessions: WebSessionStore, learning: LearningService | undefined,
+  title: PendingTitle | undefined, titles: RunTitles): Promise<void> {
+  try {
+    if (run.record.status !== 'completed') await finishInterruptedRun(run);
+
+    run.record.finishedAt = Date.now();
+    await run.journal.save(run.record);
+    await run.journal.close();
+    await saveRunSession(sessions, run, learning);
+  } catch (error) {
+    title?.cancel();
+    throw error;
+  }
+
+  applyRunTitle(sessions, run, title, titles);
 }
 
 /** Chunks read ahead of the journal; beyond this the reader waits for the disk. */

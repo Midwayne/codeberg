@@ -34,6 +34,9 @@ describe('titleFromReply', () => {
     expect(titleFromReply('<think>\nThe user asks about login.\n</think>\nLogin Bug Fix')).toBe('Login Bug Fix');
     expect(titleFromReply("Here's a title:\n\nLogin Bug Fix")).toBe('Login Bug Fix');
     expect(titleFromReply('<think>still thinking')).toBeUndefined();
+    expect(titleFromReply('<thinking>The user asks about SSO</thinking>\nSSO Login Loop')).toBe('SSO Login Loop');
+    expect(titleFromReply("Sure! Here's a title.\n\nLogin Redirect Failure")).toBe('Login Redirect Failure');
+    expect(titleFromReply('OK Button Styling')).toBe('OK Button Styling');
   });
 
   it('returns undefined when the reply has no title', () => {

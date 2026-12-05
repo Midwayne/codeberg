@@ -1,7 +1,7 @@
 import { MockLanguageModelV4 } from 'ai/test';
 import { expect, it, vi } from 'vitest';
 
-import { createChatTitler } from './chat-title.js';
+import { createChatTitler, titleEffort } from './chat-title.js';
 
 const question = [{ id: 'u', role: 'user' as const, parts: [{ type: 'text' as const, text: 'why does the login page fail' }] }];
 
@@ -47,7 +47,7 @@ it('retries with room to think when a model that lists no efforts runs out of to
   expect(calls.map((call) => call.maxOutputTokens)).toEqual([64, 2_048]);
 });
 
-it('uses the Summaries model at the effort chosen for it', async () => {
+it('uses the Summaries model at its lowest effort, whatever effort Summaries uses', async () => {
   const calls: { reasoning?: unknown }[] = [];
   const resolved: string[] = [];
   const name = titler(thinkingModel(0, calls), ['provider-default', 'minimal', 'medium'], resolved);
@@ -56,7 +56,7 @@ it('uses the Summaries model at the effort chosen for it', async () => {
   await name(question, { ...chat, summary }, new AbortController().signal);
 
   expect(resolved).toEqual(['test:small-model']);
-  expect(calls[0]?.reasoning).toBe('medium');
+  expect(calls[0]?.reasoning).toBe('minimal');
 });
 
 it('does not retry once the shared time limit has passed', async () => {
@@ -77,4 +77,12 @@ it('does not retry once the shared time limit has passed', async () => {
 
   expect(calls).toHaveLength(1);
   clock.mockRestore();
+});
+
+it('picks the lowest listed effort, never the provider default when the model offers levels', () => {
+  expect(titleEffort(['provider-default', 'minimal', 'low', 'high'])).toBe('minimal');
+  expect(titleEffort(['provider-default', 'medium', 'high'])).toBe('medium');
+  expect(titleEffort(['high', 'none'])).toBe('none');
+  expect(titleEffort(['provider-default'])).toBe('provider-default');
+  expect(titleEffort(undefined)).toBe('provider-default');
 });
