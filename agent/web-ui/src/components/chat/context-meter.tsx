@@ -56,7 +56,7 @@ function ContextRing({ share }: { share: number }) {
   return (
     <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4 -rotate-90">
       <circle cx="8" cy="8" r={radius} fill="none" strokeWidth="2" className="stroke-border" />
-      <circle cx="8" cy="8" r={radius} fill="none" strokeWidth="2" stroke="currentColor" strokeLinecap="round"
+      <circle cx="8" cy="8" r={radius} fill="none" strokeWidth="2" strokeLinecap="round" className="stroke-primary"
         strokeDasharray={`${Math.max(0.01, share) * length} ${length}`} />
     </svg>
   );

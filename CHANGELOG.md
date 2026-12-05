@@ -9,6 +9,11 @@ are in the git history.
 ### Changed
 
 - Answers are shorter and formatted for easier reading, with code, tables, and lists where they help.
+- Pin counts, the context meter, the active message marker, and the selected search scope use your theme's color.
+
+### Fixed
+
+- Pinned message previews stay inside the list and no longer show markdown symbols or citations.
 
 ## [2.0.1] - 2026-12-05
 

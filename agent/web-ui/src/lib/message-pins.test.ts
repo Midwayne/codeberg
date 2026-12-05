@@ -46,4 +46,30 @@ describe('pinPreview', () => {
 
     expect(pinPreview(message('a', 'assistant', text))).toBe('Answer Chunking lives in core/src/chunk/; see cberg_chunker_open and __init__.');
   });
+
+  it('drops a heading that starts a later text part', () => {
+    const reply: UIMessage = {
+      id: 'a',
+      role: 'assistant',
+      parts: [{ type: 'text', text: 'Searching.' }, { type: 'text', text: '## Answer\nFound it.' }],
+    };
+
+    expect(pinPreview(reply)).toBe('Searching. Answer Found it.');
+  });
+
+  it('drops citations, list markers, table rules, and code fences', () => {
+    const text = [
+      'The **source** is `ledger` [ledger/src/a.ts:1-9].',
+      '- **Read:** `find` [api/b.ts:3]',
+      '2. Upserts it',
+      '| Route | File |',
+      '|---|:--:|',
+      '| `/x` | c.ts |',
+      '```ts',
+      'run()',
+      '```',
+    ].join('\n');
+
+    expect(pinPreview(message('a', 'assistant', text))).toBe('The source is ledger. Read: find Upserts it Route File /x c.ts run()');
+  });
 });

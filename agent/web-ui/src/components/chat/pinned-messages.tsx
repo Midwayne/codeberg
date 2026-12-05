@@ -61,7 +61,7 @@ function PinsButton({ count, open, listId, onToggle }: PinsButtonProps) {
       aria-label={`Pinned messages (${count})`} title="Pinned messages"
       className="relative inline-flex size-11 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
       <Pin aria-hidden="true" className="size-4" />
-      <span aria-hidden="true" className="absolute -right-1.5 -top-1.5 min-w-4 rounded-full bg-foreground px-1 text-[0.6875rem] leading-4 font-medium text-background">
+      <span aria-hidden="true" className="absolute -right-1.5 -top-1.5 min-w-4 rounded-full bg-primary px-1 text-[0.6875rem] leading-4 font-medium text-primary-foreground">
         {count}
       </span>
     </button>
@@ -129,7 +129,8 @@ function PinnedEntry({ message, onJump, onUnpin }: PinnedEntryProps) {
         <span className="text-[0.6875rem] font-medium tracking-wide text-muted-foreground">
           {message.role === 'user' ? 'You' : 'Codeberg'}
         </span>
-        <span className="line-clamp-2 break-words">{preview}</span>
+        {/* Stretch to the button's width: as a start-aligned flex item the clamped text would size to its full length. */}
+        <span className="line-clamp-2 min-w-0 self-stretch [overflow-wrap:anywhere]">{preview}</span>
       </button>
 
       <IconButton onClick={onUnpin} disabled={!onUnpin} aria-label={`Unpin: ${preview}`}

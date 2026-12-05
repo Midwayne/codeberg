@@ -35,8 +35,8 @@ export function RailMarkers({ state }: RailMarkersProps) {
           className={cn(
             /* One fixed box scaled per state, so hover and scroll changes stay composite-only. */
             'block h-1.5 w-3.5 rounded-full bg-muted-foreground transition-[scale,background-color] duration-150',
-            isActive ? 'scale-x-[0.857] bg-foreground' : 'scale-x-[0.714] scale-y-50',
-            isPreviewed && 'scale-100 bg-foreground',
+            isActive ? 'scale-x-[0.857] bg-primary' : 'scale-x-[0.714] scale-y-50',
+            isPreviewed && 'scale-100 bg-primary',
           )}
         />
       </button>

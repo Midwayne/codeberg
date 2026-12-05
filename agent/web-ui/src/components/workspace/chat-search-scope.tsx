@@ -29,7 +29,7 @@ export function ChatSearchScopeToggle({ scope, onChange }: ChatSearchScopeToggle
           className={cn(
             'inline-flex min-h-8 items-center gap-1.5 rounded-full border px-3 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-ring',
             scope === value
-              ? 'border-foreground bg-foreground text-background'
+              ? 'border-primary bg-primary text-primary-foreground'
               : 'border-border text-muted-foreground hover:bg-accent hover:text-foreground',
           )}
         >
