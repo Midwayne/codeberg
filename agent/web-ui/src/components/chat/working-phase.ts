@@ -1,18 +1,9 @@
 import { isToolUIPart, type UIMessage } from 'ai';
 
-export type WorkingPhase = { kind: 'waiting' | 'reasoning' | 'tool'; label: string };
+/* Thinking (waiting or reasoning) shows only an animated brain; a tool is named. */
+export type WorkingPhase = { kind: 'thinking' } | { kind: 'tool'; label: string };
 
-/* Shown while the model has not yet picked a tool or started reasoning. */
-export const waitingLabels = [
-  'Thinking',
-  'Reading your question',
-  'Planning the search',
-  'Tracing call paths',
-  'Following imports',
-  'Connecting the dots',
-  'Weighing the evidence',
-  'Untangling dependencies',
-];
+const thinking: WorkingPhase = { kind: 'thinking' };
 
 const toolLabels: Record<string, string> = {
   grep: 'Searching the code',
@@ -47,36 +38,26 @@ export function toolLabel(name: string): string {
   return toolLabels[name] ?? 'Using a tool';
 }
 
-/* Rotate the waiting label, offset by turn so consecutive turns start differently. */
-export function waitingLabel(turn: number, tick: number): string {
-  return waitingLabels[(turn + tick) % waitingLabels.length]!;
-}
-
 export function turnCount(messages: UIMessage[]): number {
   return messages.filter((message) => message.role === 'user').length;
 }
 
-export function workingPhase(messages: UIMessage[], tick: number): WorkingPhase {
+export function workingPhase(messages: UIMessage[]): WorkingPhase {
   const latest = messages.at(-1);
-  const turn = turnCount(messages);
-
-  const waiting: WorkingPhase = { kind: 'waiting', label: waitingLabel(turn, tick) };
-  if (latest?.role !== 'assistant') return waiting;
+  if (latest?.role !== 'assistant') return thinking;
 
   /* A new step opens with a bare marker before its first part; read past it. */
   const part = latest.parts.filter((entry) => entry.type !== 'step-start').at(-1);
   if (part && isToolUIPart(part)) return toolPhase(part);
 
-  if (part?.type === 'reasoning' && part.state === 'streaming') return { kind: 'reasoning', label: 'Reasoning' };
-
-  return waiting;
+  return thinking;
 }
 
 type ToolPart = Extract<UIMessage['parts'][number], { toolCallId: string }>;
 
 /*
  * Between tool calls the model reads what came back. Naming that step keeps the label
- * steady instead of flashing a random waiting phrase between each pair of tools.
+ * steady instead of flashing the brain between each pair of tools.
  */
 function toolPhase(part: ToolPart): WorkingPhase {
   if (part.state === 'output-available' || part.state === 'output-error') {

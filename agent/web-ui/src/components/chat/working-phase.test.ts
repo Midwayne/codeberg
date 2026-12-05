@@ -1,13 +1,16 @@
 import type { UIMessage } from 'ai';
 import { describe, expect, it } from 'vitest';
 
-import { formatElapsed, toolLabel, waitingLabel, waitingLabels, workingPhase } from './working-phase';
+import { formatElapsed, toolLabel, workingPhase } from './working-phase';
 
 describe('working phase', () => {
-  it('rotates waiting labels and wraps around the pool', () => {
-    expect(waitingLabel(0, 0)).toBe('Thinking');
-    expect(waitingLabel(0, 1)).toBe(waitingLabels[1]);
-    expect(waitingLabel(0, waitingLabels.length)).toBe('Thinking');
+  it('is thinking before the reply starts and while the model reasons', () => {
+    const reasoning: UIMessage[] = [{ id: 'answer', role: 'assistant', parts: [
+      { type: 'reasoning', text: 'Checking the source.', state: 'streaming' },
+    ] }];
+
+    expect(workingPhase([])).toEqual({ kind: 'thinking' });
+    expect(workingPhase(reasoning)).toEqual({ kind: 'thinking' });
   });
 
   it('falls back to a generic label for unknown tools', () => {
@@ -15,13 +18,12 @@ describe('working phase', () => {
     expect(toolLabel('custom_mcp_tool')).toBe('Using a tool');
   });
 
-  it('reviews the results once a tool has finished instead of rotating waiting labels', () => {
+  it('reviews the results once a tool has finished instead of returning to thinking', () => {
     const messages: UIMessage[] = [{ id: 'answer', role: 'assistant', parts: [
       { type: 'dynamic-tool', toolName: 'grep', toolCallId: 'search', state: 'output-available', input: {}, output: '' },
     ] }];
 
-    expect(workingPhase(messages, 0)).toEqual({ kind: 'tool', label: 'Reviewing the results' });
-    expect(workingPhase(messages, 1)).toEqual({ kind: 'tool', label: 'Reviewing the results' });
+    expect(workingPhase(messages)).toEqual({ kind: 'tool', label: 'Reviewing the results' });
   });
 
   it('keeps reviewing the results when the next step has opened but not yet produced a part', () => {
@@ -30,7 +32,7 @@ describe('working phase', () => {
       { type: 'step-start' },
     ] }];
 
-    expect(workingPhase(messages, 0).label).toBe('Reviewing the results');
+    expect(workingPhase(messages)).toEqual({ kind: 'tool', label: 'Reviewing the results' });
   });
 
   it('reads static tool part names', () => {
@@ -38,7 +40,7 @@ describe('working phase', () => {
       { type: 'tool-git_log', toolCallId: 'log', state: 'input-streaming', input: {} },
     ] }] as UIMessage[];
 
-    expect(workingPhase(messages, 0)).toEqual({ kind: 'tool', label: 'Reading history' });
+    expect(workingPhase(messages)).toEqual({ kind: 'tool', label: 'Reading history' });
   });
 });
 

@@ -1,14 +1,12 @@
 import type { ChatStatus, UIMessage } from 'ai';
+import { Brain } from 'lucide-react';
 
 import { useElapsedSeconds } from './use-elapsed';
 import { useSteadyValue } from './use-steady-value';
 import { loaderForTurn, WorkingLoader } from './working-loader';
-import { formatElapsed, turnCount, workingPhase } from './working-phase';
+import { formatElapsed, turnCount, workingPhase, type WorkingPhase } from './working-phase';
 
 import './working-status.css';
-
-/* The waiting label changes every few seconds so long turns still feel alive. */
-const LABEL_SECONDS = 4;
 
 /* Each label stays readable for at least this long, however fast tools finish. */
 const LABEL_HOLD_MS = 1200;
@@ -26,22 +24,44 @@ type WorkingIndicatorProps = { messages: UIMessage[] };
 function WorkingIndicator({ messages }: WorkingIndicatorProps) {
   const seconds = useElapsedSeconds();
 
-  const latest = workingPhase(messages, Math.floor(seconds / LABEL_SECONDS));
-  const phase = useSteadyValue(latest, `${latest.kind}:${latest.label}`, LABEL_HOLD_MS);
+  const latest = workingPhase(messages);
+  const phase = useSteadyValue(latest, phaseKey(latest), LABEL_HOLD_MS);
 
   const elapsed = formatElapsed(seconds);
-  const label = `${phase.label}…`;
 
   return (
-    <div role="status" aria-live="polite" aria-atomic="true" className="working-status text-sm text-foreground">
+    <div role="status" aria-live="polite" aria-atomic="true" className="working-status text-sm text-foreground"
+      data-phase={phase.kind}>
       <span className="sr-only">Working…</span>
-      <WorkingLoader variant={loaderForTurn(turnCount(messages))} />
-      <span aria-hidden="true" className="working-label" data-phase={phase.kind} key={phase.label}>
-        <span className="working-label-text">{label}</span>
-        <span className="working-shine"><span className="working-shine-text">{label}</span></span>
-      </span>
+      {phase.kind === 'thinking'
+        ? <ThinkingBrain />
+        : <ToolLabel label={phase.label} turn={turnCount(messages)} />}
       {elapsed && <span aria-hidden="true" className="working-elapsed">{elapsed}</span>}
     </div>
+  );
+}
+
+function phaseKey(phase: WorkingPhase): string {
+  return phase.kind === 'tool' ? `tool:${phase.label}` : phase.kind;
+}
+
+/* While the model thinks, a tiny pulsing brain says so without words. */
+function ThinkingBrain() {
+  return <Brain aria-hidden="true" className="working-brain" size={16} strokeWidth={1.75} />;
+}
+
+/* A running tool is named, beside the turn's loader, so the user sees what the agent is doing. */
+function ToolLabel({ label, turn }: { label: string; turn: number }) {
+  const text = `${label}…`;
+
+  return (
+    <>
+      <WorkingLoader variant={loaderForTurn(turn)} />
+      <span aria-hidden="true" className="working-label" key={label}>
+        <span className="working-label-text">{text}</span>
+        <span className="working-shine"><span className="working-shine-text">{text}</span></span>
+      </span>
+    </>
   );
 }
 

@@ -60,9 +60,10 @@ each conversation in `$CODEBERG_HOME/web-sessions/`.
 
 ## Follow-ups while working
 
-The composer stays available while the agent works. **Thinking…** appears in the
-chat while waiting, reasoning, or using tools, and disappears when response text
-starts appearing. Press Enter to queue a follow-up, including attachments;
+The composer stays available while the agent works. A small pulsing brain appears
+in the chat while the model waits or reasons, a label such as **Searching the
+code…** names each running tool, and both disappear when response text starts
+appearing. Press Enter to queue a follow-up, including attachments;
 queued messages run in order and can be removed.
 
 Use the arrow beside a queued message, or the small **Steer** action beneath the

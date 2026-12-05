@@ -20,6 +20,11 @@
   display: none;
 }
 
+.working-brain {
+  flex-shrink: 0;
+  color: color-mix(in oklab, var(--foreground) 70%, transparent);
+}
+
 .working-elapsed {
   font-variant-numeric: tabular-nums;
   font-size: 0.75rem;
@@ -51,6 +56,15 @@
     display: block;
     animation: working-sweep-counter 4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
   }
+
+  /*
+   * A slow pulse, like a breath; only transform and opacity, so the compositor runs it.
+   * Like the loader it replaces, it keeps moving after keyboard input: it signals
+   * work in progress rather than animating a change the user asked for.
+   */
+  .working-brain {
+    animation: working-brain-pulse 1.6s ease-in-out infinite;
+  }
 }
 
 /* Keyboard users asked for immediate UI; keep the status still for them too. */
@@ -60,6 +74,11 @@
 
 :root[data-ui-motion='instant'] .working-shine {
   display: none;
+}
+
+@keyframes working-brain-pulse {
+  0%, 100% { transform: scale(0.88); opacity: 0.55; }
+  50% { transform: scale(1.06); opacity: 1; }
 }
 
 @keyframes working-label-in {
