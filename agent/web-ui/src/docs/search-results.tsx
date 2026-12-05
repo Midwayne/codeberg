@@ -29,7 +29,7 @@ export function DocsSearchResults({ hits, query, active, onActive, onSelect }: D
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-medium"><SearchText text={hit.title} query={query} />{hit.section && <> <span className="text-muted-foreground">/</span> <SearchText text={hit.section} query={query} /></>}</span>
               <span className="mt-1 block text-xs text-muted-foreground">{hit.group}</span>
-              <span className="mt-1 line-clamp-2 max-w-prose break-words text-sm text-muted-foreground"><SearchText text={hit.snippet} query={query} /></span>
+              <span className="mt-1 line-clamp-2 break-words text-sm text-muted-foreground"><SearchText text={hit.snippet} query={query} /></span>
             </span>
             {active === index && <CornerDownLeft aria-hidden="true" className="mt-0.5 hidden size-4 shrink-0 text-muted-foreground sm:block" />}
           </button>

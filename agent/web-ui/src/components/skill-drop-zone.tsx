@@ -68,7 +68,7 @@ function SkillDropPrompt({ busy, dragging, input }: SkillDropPromptProps) {
                 ? 'Drop to preview skills'
                 : 'Drop skill files here'}
           </p>
-          <p className="mt-1 max-w-prose text-xs leading-5 text-muted-foreground">
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">
             SKILL.md or other .md files · up to 20 files, 256 KB each
           </p>
         </div>

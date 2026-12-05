@@ -9,6 +9,7 @@ are in the git history.
 ### Changed
 
 - Chat answers use the full width of the chat column again.
+- Docs and settings text use the full width of their page again.
 
 ## [2.0.0] - 2026-12-05
 

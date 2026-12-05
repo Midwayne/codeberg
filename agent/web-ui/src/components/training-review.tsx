@@ -88,7 +88,7 @@ function ReviewHeader({ state }: ReviewHeaderProps) {
         <h1 ref={state.titleRef} tabIndex={-1} className="text-2xl font-semibold tracking-tight">
           Training review
         </h1>
-        <p className="mt-2 max-w-prose text-sm leading-6 text-muted-foreground">
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
           Review examples for training or held-out evaluation. Approved evaluations run automatically when enabled;
           training approval saves data for later training.
         </p>

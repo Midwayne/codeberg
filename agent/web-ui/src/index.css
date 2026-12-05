@@ -83,11 +83,6 @@
    Tailwind's weight and shadow utilities read these, so the whole app follows.
    Themes keep their own fonts, colors, and corner radius. */
 @theme {
-  /* max-w-prose: about 75 average characters a line in any text size, the
-     reading measure Figma's typography guide recommends. Tailwind's 65ch
-     measures the wide digit zero and gives about 88 in system fonts. */
-  --max-width-prose: 35em;
-
   --font-weight-medium: 450;
   --font-weight-semibold: 500;
   --font-weight-bold: 600;

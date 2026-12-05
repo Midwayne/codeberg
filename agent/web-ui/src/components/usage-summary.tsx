@@ -45,7 +45,7 @@ export function UsageCoverage({ totals }: { totals: UsageTotals }) {
   const uncached = totals.unreportedCacheRequests ?? 0;
 
   return (
-    <div className="max-w-prose space-y-1 text-xs leading-5 text-muted-foreground">
+    <div className="space-y-1 text-xs leading-5 text-muted-foreground">
       <p>Provider-reported tokens. Input includes cached input and cache writes. Chat includes conversation summarization; Learning includes background learning model calls; Decisions includes decisions API calls; Browser Use includes the browser agent’s model calls.</p>
       {totals.unreportedRequests > 0 && <p>{totals.unreportedRequests.toLocaleString()} requests have incomplete token reporting. Token totals include only reported counts.</p>}
       {uncached > 0 && <p>{uncached.toLocaleString()} requests did not report cached input. Cached input includes only reported counts.</p>}

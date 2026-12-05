@@ -136,13 +136,6 @@
   margin-block: 0.875rem;
 }
 
-/* About 75 average characters a line (65ch gives about 87). Only text is
-   capped, so a code example inside a numbered step keeps the full width. */
-.docs-prose p,
-.docs-prose li:not(:has(pre, table)) {
-  max-width: 35em;
-}
-
 .docs-prose ul,
 .docs-prose ol {
   padding-inline-start: 1.25rem;
