@@ -1,19 +1,52 @@
 .learning-brain {
-  color: var(--muted-foreground);
+  color: var(--foreground);
+}
+
+.learning-brain-body {
+  opacity: 0.7;
+}
+
+/* A blurred copy behind each ray makes it glow while lit; at rest only the crisp line shows. */
+.learning-ray-halo {
+  stroke-width: 5;
+  opacity: 0;
+}
+
+/* At rest, and for reduced motion, the rays stay faint and still. */
+.learning-ray-line {
+  opacity: 0.3;
 }
 
 /*
- * A slow pulse, like a breath; only transform and opacity, so the compositor
- * runs it. It signals ongoing work rather than animating a change the user
- * asked for, so like the chat loader it keeps moving after keyboard input.
+ * One ray glows at a time, sweeping clockwise around the brain. Each ray runs
+ * the same short flash, started a tenth of the loop after the previous one.
+ * Only opacity animates, so the compositor does the work. It signals ongoing
+ * work rather than animating a change the user asked for, so like the chat
+ * loader it keeps moving after keyboard input.
  */
 @media (prefers-reduced-motion: no-preference) {
-  .learning-brain {
-    animation: learning-brain-pulse 1.6s ease-in-out infinite;
+  .learning-ray-line,
+  .learning-ray-halo {
+    animation: 2s linear infinite;
+    animation-delay: calc(var(--ray) * 0.2s);
+  }
+
+  .learning-ray-line {
+    opacity: 0.25;
+    animation-name: learning-ray-line;
+  }
+
+  .learning-ray-halo {
+    animation-name: learning-ray-halo;
   }
 }
 
-@keyframes learning-brain-pulse {
-  0%, 100% { transform: scale(0.88); opacity: 0.55; }
-  50% { transform: scale(1.06); opacity: 1; }
+@keyframes learning-ray-line {
+  0%, 18%, 100% { opacity: 0.25; }
+  6% { opacity: 1; }
+}
+
+@keyframes learning-ray-halo {
+  0%, 18%, 100% { opacity: 0; }
+  6% { opacity: 0.9; }
 }

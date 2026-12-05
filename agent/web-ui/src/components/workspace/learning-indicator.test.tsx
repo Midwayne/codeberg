@@ -12,3 +12,10 @@ it('shows only a brain, keeping the description for hover and screen readers', (
   expect(html).toContain('learning-brain');
   expect(visible).toBe('');
 });
+
+it('staggers the rays so they glow one at a time around the brain', () => {
+  const html = renderToStaticMarkup(<LearningIndicator />);
+  const order = [...html.matchAll(/--ray:(\d+)/g)].map((match) => Number(match[1]));
+
+  expect(order).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+});

@@ -10,7 +10,7 @@ You review every example before it is used. Data and settings belong to the sele
 
 > **Codeberg collects, reviews, exports, and evaluates data.** Training jobs and RL runners run outside the app.
 
-While knowledge or learning data is being updated in the background, a small pulsing brain appears in the header beside **Search**. Hover it to see what it means.
+While knowledge or learning data is being updated in the background, a small brain with glowing rays appears in the header beside **Search**. Hover it to see what it means.
 
 ## What you can collect
 
