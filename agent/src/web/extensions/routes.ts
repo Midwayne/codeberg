@@ -5,7 +5,7 @@ import { mcpConfigFromEnv } from '../../core/mcp/config.js';
 import { readJson, sendJson, sendText } from '../http.js';
 import { previewSkillFiles } from './preview.js';
 import type { ExtensionStoreState } from './state.js';
-import { setMcpEnabled } from './toggle.js';
+import { setEnabled } from './toggle.js';
 import { add } from './writing.js';
 import { errorMessage } from '../../core/errors.js';
 import { DBMCP_SERVER_NAME } from '../../core/mcp/builtin.js';
@@ -60,7 +60,7 @@ async function addExtension(
   }
 }
 
-/** PATCH `{ name, enabled }` turns a configured MCP server on or off for this project. */
+/** PATCH `{ kind, name, enabled }` turns a configured MCP server (the default) or skill on or off for this project. */
 async function toggle(
   state: ExtensionStoreState,
   req: IncomingMessage,
@@ -68,17 +68,17 @@ async function toggle(
   env: NodeJS.ProcessEnv,
 ) {
   try {
-    await setMcpEnabled(state, env.CODEBERG_PROJECT_HOME!, await readJson(req), env);
+    await setEnabled(state, env.CODEBERG_PROJECT_HOME!, await readJson(req), env);
 
     return sendJson(res, 200, { ok: true });
   } catch (error) {
-    return sendText(res, 400, errorMessage(error, 'Could not change the MCP server'));
+    return sendText(res, 400, errorMessage(error, 'Could not change the setting'));
   }
 }
 
 async function listExtensions(state: ExtensionStoreState, env: NodeJS.ProcessEnv) {
   const mcp = mcpConfigFromEnv(env);
-  const skills = await discoverSkills({ env });
+  const skills = await discoverSkills({ env, includeDisabled: true });
 
   return {
     mcpEnabled: mcp.enabled,
@@ -90,9 +90,10 @@ async function listExtensions(state: ExtensionStoreState, env: NodeJS.ProcessEnv
         scope: await mcpScope(name, mcp.files, state.home, env),
       })),
     ),
-    skills: skills.map(({ name, description, file }) => ({
+    skills: skills.map(({ name, description, file, disabled }) => ({
       name,
       description,
+      enabled: !disabled,
       scope: env.CODEBERG_PROJECT_HOME && file.startsWith(`${env.CODEBERG_PROJECT_HOME}/`) ? 'project' : 'global',
     })),
     warnings: mcp.warnings,

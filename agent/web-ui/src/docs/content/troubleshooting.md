@@ -55,7 +55,7 @@ Prebuilt packages lack ONNX. If `jina-onnx` was saved, Codeberg runs without sem
 
 ## An MCP server or skill is missing
 
-Check the selected project and scope in **Settings → MCP servers** or **Skills**; a later definition may override the same name. For MCP, check the server's switch is on, then the JSON, command or URL, environment references, handshake warnings, and logs. For skills, check the folder, UTF-8 Markdown, name and description, and import errors. Changes apply on the next turn. See [MCP servers](/docs/mcps) and [Skills](/docs/skills).
+Check the selected project and scope in **Settings → MCP servers** or **Skills**; a later definition may override the same name. For MCP, check the server's switch is on, then the JSON, command or URL, environment references, handshake warnings, and logs. For skills, check the skill's switch is on, then the folder, UTF-8 Markdown, name and description, and import errors. Changes apply on the next turn. See [MCP servers](/docs/mcps) and [Skills](/docs/skills).
 
 ## Web search settings fail
 

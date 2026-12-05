@@ -9,6 +9,7 @@ are in the git history.
 ### Added
 
 - Turn an MCP server off for a project in **Settings → MCP servers** without removing its configuration.
+- Turn a skill off for a project in **Settings → Skills** without deleting it.
 - The working loader is a lit 3D shape that changes each turn: a morphing solid, a twisting column, merging drops, spinning rings, bursting cubes, or twisting plates.
 - Themes color the working loader, and custom themes can choose its body and accent colors.
 - Chats are named automatically after the first answer and renamed after the third question.
@@ -101,6 +102,7 @@ are in the git history.
 ### Removed
 
 - The **Add MCP server** form in Settings; add servers in an `mcp.json` file as the MCP servers guide describes.
+- The **Write a skill** form in Settings; write a `SKILL.md` file or import one, as the Skills guide describes.
 - The `codeberg-ask` and `codeberg-search` terminal commands and `codeberg learning`; use the browser app, and download training data from **Training**.
 - `codeberg --all`, `codeberg --repos`, and `codeberg repos`; add a project directory that holds several repositories, or use `--root a,b`.
 - The `--reasoning` and `--subagent-model` options and their environment settings; choose models and effort in **Models**.

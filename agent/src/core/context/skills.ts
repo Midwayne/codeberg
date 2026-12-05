@@ -1,7 +1,8 @@
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { parseSkillDocument } from './skill-document.js';
+import { disabledNamesFile, parseDisabledNames } from '../disabled-names.js';
 
 import { codebergHome } from '../paths.js';
 import type { ContextStore } from './store.js';
@@ -15,6 +16,8 @@ export interface SkillSummary {
   file: string;
   /** Directory that holds SKILL.md and any bundled scripts. */
   dir: string;
+  /** True when the selected project turned the skill off; set only with `includeDisabled`. */
+  disabled?: boolean;
 }
 
 interface DiscoverSkillsOptions {
@@ -22,6 +25,8 @@ interface DiscoverSkillsOptions {
   /** Global skill roots, later ones overriding the same name. Defaults to
    *  ~/.agents/skills, then $CODEBERG_HOME/skills (~/.codeberg/skills). */
   userRoots?: readonly string[];
+  /** Also return skills the project turned off, marked `disabled`. Settings lists them. */
+  includeDisabled?: boolean;
 }
 
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build']);
@@ -63,10 +68,24 @@ export async function discoverSkills(opts: DiscoverSkillsOptions = {}): Promise<
     }
   }
 
-  return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
+  const disabled = await disabledSkills(env);
+  const skills = [...byName.values()]
+    .map((skill) => (disabled.has(skill.name) ? { ...skill, disabled: true } : skill))
+    .filter((skill) => opts.includeDisabled || !skill.disabled);
+
+  return skills.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** Discover skills, allow their directories, and write `skills/INDEX.md` when any exist. */
+/** Skills the selected project turned off; a missing or invalid list turns none off. */
+async function disabledSkills(env: NodeJS.ProcessEnv): Promise<Set<string>> {
+  if (!env.CODEBERG_PROJECT_HOME) return new Set();
+
+  const text = await readFile(disabledNamesFile(env.CODEBERG_PROJECT_HOME, 'skills'), 'utf8').catch(() => null);
+
+  return new Set(parseDisabledNames(text));
+}
+
+/** Discover skills, allow their directories, and write `skills/INDEX.md`; with none, remove a stale index. */
 export async function publishSkills(
   store: ContextStore,
   opts: DiscoverSkillsOptions = {},
@@ -76,7 +95,11 @@ export async function publishSkills(
     store.allow(skill.dir);
   }
 
-  if (skills.length === 0) return skills;
+  if (skills.length === 0) {
+    await rm(join(store.root, 'skills', 'INDEX.md'), { force: true });
+
+    return skills;
+  }
 
   const index = skills
     .map((skill) => `## ${skill.name}\n${skill.description}\n${skill.file}\n`)

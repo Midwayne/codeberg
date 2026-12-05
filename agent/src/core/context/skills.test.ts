@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -95,6 +95,22 @@ describe('discoverSkills', () => {
     expect(index).toContain('## review');
     expect(index).toContain(skills[0]!.file);
     expect(store.resolve(skills[0]!.file)).toBe(realpathSync(skills[0]!.file));
+  });
+
+  it('removes a stale index once the project turns every skill off', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'cberg-skills-off-'));
+    const project = join(home, 'project');
+    const env = { CODEBERG_PROJECT_HOME: project };
+    const store = ContextStore.open(mkdtempSync(join(tmpdir(), 'cberg-skills-ctx-')));
+
+    writeSkill(join(home, 'review'), 'review', 'from user');
+    await publishSkills(store, { env, userRoots: [home] });
+
+    mkdirSync(project, { recursive: true });
+    writeFileSync(join(project, 'skills-disabled.json'), JSON.stringify({ disabled: ['review'] }));
+
+    expect(await publishSkills(store, { env, userRoots: [home] })).toEqual([]);
+    expect(existsSync(join(store.root, 'skills', 'INDEX.md'))).toBe(false);
   });
 });
 

@@ -34,7 +34,10 @@ export const extensions = {
     { name: 'browser', kind: 'stdio', scope: 'repository', enabled: true },
   ],
   mcpEnabled: true,
-  skills: [{ name: 'Code review', description: 'Review repository changes', scope: 'global' }],
+  skills: [
+    { name: 'code-review', description: 'Use when reviewing repository changes.', scope: 'global', enabled: true },
+    { name: 'explain-flow', description: 'Use when tracing a request end to end.', scope: 'project', enabled: false },
+  ],
   warnings: [],
 };
 

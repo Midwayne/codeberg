@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
-import { ProjectExtensions } from './extensions';
+import { ProjectExtensions, SkillsView } from './extensions';
 import { McpServersView } from './mcp-servers';
 import { ProjectApiContext } from '@/lib/project-api';
 
@@ -35,15 +35,56 @@ function renderMcp(servers: McpState['servers'], mcpEnabled = true) {
   return renderToStaticMarkup(<McpServersView {...state} />);
 }
 
-it('points MCP setup to the docs and keeps the skill editor for skills', () => {
+type SkillState = Parameters<typeof SkillsView>[0];
+
+function renderSkills(skills: SkillState['skills']) {
+  const state: SkillState = {
+    project,
+    api: fetch,
+    skills,
+    scope: 'project',
+    setScope: () => {},
+    importing: false,
+    setImporting: () => {},
+    loading: false,
+    catalogError: '',
+    retry: () => {},
+    pending: [],
+    error: '',
+    toggle: async () => {},
+  };
+
+  return renderToStaticMarkup(<SkillsView {...state} />);
+}
+
+it('links MCP and skill authoring to the docs and renders the import section only for skills', () => {
   const mcp = render('mcp');
   const skill = render('skill');
+
   expect(mcp).toContain('href="/docs/mcps#add-a-server"');
   expect(mcp).not.toContain('<form');
-  expect(skill).toContain('Instructions');
-  expect(skill).toContain('Choose skill files');
-  expect(skill).toContain('Drop skill files here');
+  expect(mcp).not.toContain('aria-label="Import skill files"');
+
+  // The import section holds the drop zone's file input; no authoring textarea remains.
+  expect(skill).toContain('href="/docs/skills#write-a-skill"');
+  expect(skill).toMatch(/<section aria-label="Import skill files"[\s\S]*type="file"/);
+  expect(skill).not.toContain('<textarea');
   expect(skill).not.toContain('/docs/mcps');
+});
+
+it('summarizes each skill as its scope and description, falling back to an empty list', () => {
+  const html = renderSkills([
+    { name: 'review', description: 'Review changes', scope: 'global', enabled: true },
+    { name: 'explain', description: 'Explain code', scope: 'custom', enabled: false },
+  ]);
+
+  // A known scope is named and joined to the description; an unknown scope shows as is.
+  expect(html).toMatch(/>[^<]+ · Review changes</);
+  expect(html).toContain('>custom · Explain code<');
+
+  const empty = renderSkills([]);
+  expect(empty).not.toContain('role="switch"');
+  expect(empty).toContain('border-dashed');
 });
 
 it('shows each configured MCP server as a switch that reflects whether the project turned it off', () => {

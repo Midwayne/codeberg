@@ -2,17 +2,7 @@ Use skills for repeatable tasks such as API reviews or architecture walkthroughs
 
 ## Write a skill
 
-1. Open **Settings → Skills**.
-2. Choose the current project or **All projects**.
-3. Enter a name, a description of when to use it, and the instructions, then **Add skill**.
-
-Good instructions say what to check, what to produce, and what to avoid. Names use letters, numbers, `-`, or `_` and must be unique in their scope.
-
-## Import Markdown
-
-Choose **Choose skill files**, or drop files on **Import skill files**. Review the preview, then **Import**. Up to 20 UTF-8 `.md` files, 256 KB each; existing names are never overwritten.
-
-A `SKILL.md` needs frontmatter:
+A skill is a Markdown file with a name and a description of when to use it:
 
 ```md
 ---
@@ -26,7 +16,23 @@ Check request validation, status codes, compatibility, and tests.
 Explain each issue's concrete impact and cite the source.
 ```
 
-Other filenames get a derived name in the preview. Failed files stay listed so you can fix and retry them.
+Good instructions say what to check, what to produce, and what to avoid. Names use letters, numbers, `-`, or `_` and must be unique in their scope.
+
+To add it, either:
+
+- Save it as `SKILL.md` in a folder named after the skill: `~/.codeberg/skills/review-api-change/SKILL.md` for all projects, or under `skills/` in the project's config directory (**Settings → Projects → Config files**) for one project.
+- Import the file from **Settings → Skills**, as described below.
+
+The skill is listed in **Settings → Skills** and available on the next chat turn.
+
+## Import Markdown
+
+1. Open **Settings → Skills**.
+2. Under **Import into**, choose the current project or **All projects**.
+3. Choose **Choose skill files**, or drop files on **Import skill files**.
+4. Review the preview, then **Import**.
+
+Up to 20 UTF-8 `.md` files, 256 KB each; existing names are never overwritten. Other filenames get a derived name in the preview. Failed files stay listed so you can fix and retry them.
 
 ## Discovery and scope
 
@@ -47,3 +53,11 @@ Use review-api-change to review this endpoint.
 ```
 
 Skills only add instructions; they do not install programs or connect services.
+
+## Turn a skill off
+
+Use the switch beside a skill in **Settings → Skills** to hide it from the selected project. Its file stays where it is, so turning it back on needs no setup. The change applies on the next chat turn and does not affect other projects.
+
+The switch works by name: it hides every skill with that name in this project, including one that a project skill overrides. It stays off if you replace the file with another skill of the same name.
+
+To remove a skill, delete its file or folder. If another folder holds a skill with the same name, that one is listed instead.

@@ -1,10 +1,10 @@
-import { BookOpen, AlertTriangle } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 
-import { Toggle } from './learning-controls';
+import { EmptyList, GuideLink, SCOPES, ToggleList } from './extension-list';
 import { LoadingBoundary } from './loading';
 import { ErrorNotice } from './ui';
 import type { Project } from '../lib/project-api';
-import type { McpEntry } from '../lib/use-extensions';
+import type { McpEntry } from '../lib/extension-catalog';
 import { useMcpServers } from '../lib/use-mcp-servers';
 
 const ADD_GUIDE = '/docs/mcps#add-a-server';
@@ -51,34 +51,21 @@ export function McpServersView(state: McpServersViewProps) {
 function McpServerList({ state }: { state: McpServersViewProps }) {
   if (!state.mcpEnabled)
     return (
-      <p role="status" className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
+      <EmptyList status>
         MCP servers are turned off. Remove <code className="font-mono text-xs">CODEBERG_MCP_USE=false</code> from
         your Codeberg config to use them.
-      </p>
+      </EmptyList>
     );
 
-  if (!state.servers?.length)
-    return (
-      <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
-        No MCP servers configured yet.
-      </p>
-    );
+  if (!state.servers?.length) return <EmptyList>No MCP servers configured yet.</EmptyList>;
 
   return (
-    <ul aria-label="Configured MCP servers" className="divide-y divide-border rounded-lg border border-border px-4">
-      {state.servers.map((server) => (
-        <li key={server.name}>
-          <Toggle
-            small
-            label={server.name}
-            description={serverSummary(server)}
-            checked={server.enabled !== false}
-            disabled={state.pending.includes(server.name)}
-            onChange={(enabled) => void state.toggle(server.name, enabled)}
-          />
-        </li>
-      ))}
-    </ul>
+    <ToggleList
+      label="Configured MCP servers"
+      rows={state.servers.map((server) => ({ ...server, summary: serverSummary(server) }))}
+      pending={state.pending}
+      onToggle={(name, enabled) => void state.toggle(name, enabled)}
+    />
   );
 }
 
@@ -104,24 +91,13 @@ function McpWarnings({ warnings }: { warnings: string[] }) {
 
 function AddServerGuide() {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5 text-sm">
-      <p className="max-w-prose text-muted-foreground">
-        Add servers in an <code className="font-mono text-xs">mcp.json</code> file. Changes apply on the next chat turn.
-      </p>
-      <a
-        href={ADD_GUIDE}
-        className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-3 hover:bg-accent md:min-h-9"
-      >
-        <BookOpen aria-hidden="true" className="size-4" />
-        How to add an MCP server
-      </a>
-    </div>
+    <GuideLink href={ADD_GUIDE} label="How to add an MCP server">
+      Add servers in an <code className="font-mono text-xs">mcp.json</code> file. Changes apply on the next chat turn.
+    </GuideLink>
   );
 }
 
 const TRANSPORTS: Record<string, string> = { stdio: 'Local process', http: 'HTTP', sse: 'SSE' };
-
-const SCOPES: Record<string, string> = { project: 'This project', global: 'All projects', repository: 'Repository file' };
 
 function serverSummary(server: McpEntry): string {
   const transport = TRANSPORTS[server.kind] ?? server.kind;

@@ -1,106 +1,112 @@
+import { EmptyList, GuideLink, SCOPES, ToggleList } from './extension-list';
 import { LoadingBoundary } from './loading';
-import { ExtensionForm } from './extension-form';
 import { McpServers } from './mcp-servers';
+import { SkillImport } from './skill-import';
+import { ErrorNotice, Select } from './ui';
+import type { SkillEntry } from '../lib/extension-catalog';
+import { useProjectApi, type Project } from '../lib/project-api';
 import { useExtensions } from '../lib/use-extensions';
 
-import { ErrorNotice, Select } from './ui';
-import { SkillImport } from './skill-import';
-import { useProjectApi, type Project } from '../lib/project-api';
+const WRITE_GUIDE = '/docs/skills#write-a-skill';
 
 type ProjectExtensionsProps = { kind: 'mcp' | 'skill' };
 
 export function ProjectExtensions({ kind }: ProjectExtensionsProps) {
   const { project, fetch: api } = useProjectApi();
-  if (project && kind === 'mcp') return <McpServers key={project.id} project={project} api={api} />;
 
-  return project ? (
-    <Extensions key={project.id} project={project} api={api} />
+  if (!project)
+    return (
+      <p role="status" className="text-sm text-muted-foreground">
+        Select a project to manage its MCPs and skills.
+      </p>
+    );
+
+  return kind === 'mcp' ? (
+    <McpServers key={project.id} project={project} api={api} />
   ) : (
-    <p role="status" className="text-sm text-muted-foreground">
-      Select a project to manage its MCPs and skills.
-    </p>
+    <Skills key={project.id} project={project} api={api} />
   );
 }
-type ExtensionsProps = { project: Project; api: typeof fetch };
 
-function Extensions(props: ExtensionsProps) {
-  const state = useExtensions(props);
+type SkillsProps = { project: Project; api: typeof fetch };
 
-  return <ExtensionsView {...state} />;
+function Skills(props: SkillsProps) {
+  return <SkillsView {...useExtensions(props)} />;
 }
 
-type ExtensionsViewProps = ReturnType<typeof useExtensions>;
+type SkillsViewProps = ReturnType<typeof useExtensions>;
 
-export function ExtensionsView(state: ExtensionsViewProps) {
+export function SkillsView(state: SkillsViewProps) {
   return (
-    <section aria-label={state.title} className="space-y-6">
-      <div>
-        <h2 className="settings-panel-heading text-lg font-semibold">{state.title}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {state.project.name} inherits global skills. Project skills take precedence.
+    <section aria-label="Skills" className="space-y-6">
+      <div className="space-y-2">
+        <h2 className="settings-panel-heading text-lg font-semibold">Skills</h2>
+        <p className="max-w-prose text-sm leading-6 text-muted-foreground">
+          Reusable instructions the agent follows when a task matches. Turn a skill off to hide it
+          in {state.project.name}; its files stay in place.
         </p>
       </div>
+
       {state.catalogError && (
-        <ErrorNotice
-          title={`Could not load ${state.title}`}
-          detail={state.catalogError}
-          onRetry={() => state.setRevision((value) => value + 1)}
-        />
+        <ErrorNotice title="Could not load skills" detail={state.catalogError} onRetry={state.retry} />
       )}
-      <ExtensionCatalogView state={state} />
+
+      <LoadingBoundary loading={state.loading} label="Loading skills…" kind="list">
+        {state.skills && <SkillList state={state} />}
+      </LoadingBoundary>
+
+      {state.error && (
+        <p role="alert" className="break-words text-sm text-destructive">
+          {state.error}
+        </p>
+      )}
+
+      <SkillImportSection state={state} />
+
+      <GuideLink href={WRITE_GUIDE} label="How to write a skill">
+        Skills are Markdown files with a name and a description. Changes apply on the next chat turn.
+      </GuideLink>
+    </section>
+  );
+}
+
+function SkillList({ state }: { state: SkillsViewProps }) {
+  if (!state.skills?.length) return <EmptyList>No skills yet. Import one below.</EmptyList>;
+
+  return (
+    <ToggleList
+      label="Configured skills"
+      rows={state.skills.map((skill) => ({ ...skill, summary: skillSummary(skill) }))}
+      pending={state.pending}
+      onToggle={(name, enabled) => void state.toggle(name, enabled)}
+    />
+  );
+}
+
+function SkillImportSection({ state }: { state: SkillsViewProps }) {
+  const scopeLabel = state.scope === 'global' ? 'All projects' : state.project.name;
+
+  return (
+    <div className="space-y-4 border-t border-border pt-5">
       <label className="block space-y-2 text-sm">
-        <span className="block">Available in</span>
-        <Select
-          disabled={state.busy || state.importing}
-          value={state.scope}
-          onChange={(event) => state.setScope(event.target.value)}
-        >
+        <span className="block">Import into</span>
+        <Select disabled={state.importing} value={state.scope} onChange={(event) => state.setScope(event.target.value)}>
           <option value="project">{state.project.name}</option>
           <option value="global">All projects</option>
         </Select>
       </label>
+
       <SkillImport
         api={state.api}
         scope={state.scope}
-        scopeLabel={state.scope === 'global' ? 'All projects' : state.project.name}
-        onImported={() => state.setRevision((value) => value + 1)}
+        scopeLabel={scopeLabel}
+        onImported={state.retry}
         onBusyChange={state.setImporting}
       />
-      <ExtensionForm state={state} />
-    </section>
+    </div>
   );
 }
 
-type ExtensionCatalogViewProps = { state: Parameters<typeof ExtensionsView>[0] };
-
-function ExtensionCatalogView({ state }: ExtensionCatalogViewProps) {
-  return (
-    <section aria-label={`Available ${state.title}`}>
-      <h3 className="mb-2 text-sm font-medium">Available skills</h3>
-      <LoadingBoundary
-        loading={!state.catalog && !state.catalogError}
-        label={`Loading ${state.title.toLowerCase()}…`}
-        kind="list"
-      >
-        {state.catalogError && !state.catalog ? (
-          <p className="text-xs text-muted-foreground">Catalog unavailable.</p>
-        ) : !state.entries?.length ? (
-          <p className="text-xs text-muted-foreground">None available yet.</p>
-        ) : (
-          <ul className="divide-y divide-border">
-            {state.entries.map((item) => (
-              <li key={item.name} className="flex items-start justify-between gap-3 py-3 text-sm">
-                <div className="min-w-0">
-                  <p className="break-words">{item.name}</p>
-                </div>
-                <span className="shrink-0 text-xs text-muted-foreground">
-                  {item.scope}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </LoadingBoundary>
-    </section>
-  );
+function skillSummary(skill: SkillEntry): string {
+  return [SCOPES[skill.scope] ?? skill.scope, skill.description].filter(Boolean).join(' · ');
 }

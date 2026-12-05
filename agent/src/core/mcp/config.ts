@@ -1,6 +1,6 @@
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { mcpDisabledFile, parseDisabledMcp } from './config/disabled.js';
+import { disabledNamesFile, parseDisabledNames } from '../disabled-names.js';
 import { defaultExists, defaultReadFile } from './config/io.js';
 import { parseMcpJson } from './config/parse.js';
 import { expandHome, flag, splitList } from './config/values.js';
@@ -135,7 +135,7 @@ function splitDisabled(servers: McpServer[], disabled: Set<string>) {
 function disabledNames(projectHome: string | undefined, readFile: (path: string) => string | null): Set<string> {
   if (!projectHome) return new Set();
 
-  return new Set(parseDisabledMcp(readFile(mcpDisabledFile(projectHome))));
+  return new Set(parseDisabledNames(readFile(disabledNamesFile(projectHome, 'mcp'))));
 }
 
 function userMcpFiles(

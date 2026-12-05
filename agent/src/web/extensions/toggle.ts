@@ -1,14 +1,19 @@
 import { readFile } from 'node:fs/promises';
 
+import { discoverSkills } from '../../core/context/skills.js';
+import { disabledNamesFile, parseDisabledNamesStrict, type DisabledKind } from '../../core/disabled-names.js';
 import { ifMissing, writeJsonAtomic } from '../../core/fs.js';
 import { mcpConfigFromEnv } from '../../core/mcp/config.js';
-import { mcpDisabledFile, parseDisabledMcpStrict } from '../../core/mcp/config/disabled.js';
 import type { ExtensionStoreState } from './state.js';
 
-type ToggleInput = { name: string; enabled: boolean };
+type ToggleInput = { kind: DisabledKind; name: string; enabled: boolean };
 
-/** Turns a configured MCP server on or off for one project; its configuration is left as is. */
-export function setMcpEnabled(
+const KINDS: Record<string, DisabledKind> = { mcp: 'mcp', skill: 'skills' };
+
+const LABELS: Record<DisabledKind, string> = { mcp: 'MCP server', skills: 'skill' };
+
+/** Turns a configured MCP server (the default kind) or skill on or off for one project; its definition is left as is. */
+export function setEnabled(
   state: ExtensionStoreState,
   projectHome: string,
   input: unknown,
@@ -28,42 +33,54 @@ async function writeToggle(
   input: unknown,
   env: NodeJS.ProcessEnv,
 ): Promise<void> {
-  const { name, enabled } = toggleInput(input);
-  const configured = configuredNames(env);
+  const { kind, name, enabled } = toggleInput(input);
+  const configured = kind === 'mcp' ? configuredServers(env) : await configuredSkills(env);
 
-  if (!configured.has(name)) throw new Error(`No MCP server named ${name} is configured for this project.`);
+  if (!configured.has(name)) throw new Error(`No ${LABELS[kind]} named ${name} is configured for this project.`);
 
-  const file = mcpDisabledFile(projectHome);
+  const file = disabledNamesFile(projectHome, kind);
   const disabled = await readDisabled(file);
 
   if (enabled) disabled.delete(name);
   else disabled.add(name);
 
-  // Names no longer configured are dropped so a server added later under that name starts on.
+  // Names no longer configured are dropped so one added later under that name starts on.
   const kept = [...disabled].filter((item) => configured.has(item)).sort();
 
   await writeJsonAtomic(file, { disabled: kept });
   state.revision++;
 }
 
+/** A missing kind means an MCP server; the name only has to match a configured one, so it has no length cap. */
 function toggleInput(input: unknown): ToggleInput {
-  const body = input as { name?: unknown; enabled?: unknown } | null;
+  const body = input as { kind?: unknown; name?: unknown; enabled?: unknown } | null;
+  const requested = body?.kind ?? 'mcp';
+  const kind = typeof requested === 'string' && Object.hasOwn(KINDS, requested) ? KINDS[requested] : undefined;
 
-  if (!body || typeof body.enabled !== 'boolean' || typeof body.name !== 'string')
-    throw new Error('Choose an MCP server by name and whether it is on.');
+  if (!kind) throw new Error('Choose kind "mcp" or "skill".');
+
+  const invalid = `Choose a ${LABELS[kind]} by name and whether it is on.`;
+
+  if (!body || typeof body.enabled !== 'boolean' || typeof body.name !== 'string') throw new Error(invalid);
 
   const name = body.name.trim();
-  if (!name || name.length > 128) throw new Error('Choose an MCP server by name and whether it is on.');
+  if (!name) throw new Error(invalid);
 
-  return { name, enabled: body.enabled };
+  return { kind, name, enabled: body.enabled };
 }
 
-function configuredNames(env: NodeJS.ProcessEnv): Set<string> {
+function configuredServers(env: NodeJS.ProcessEnv): Set<string> {
   const mcp = mcpConfigFromEnv(env);
 
   if (!mcp.enabled) throw new Error('MCP servers are turned off with CODEBERG_MCP_USE=false.');
 
   return new Set([...mcp.servers, ...(mcp.disabledServers ?? [])].map(({ name }) => name));
+}
+
+async function configuredSkills(env: NodeJS.ProcessEnv): Promise<Set<string>> {
+  const skills = await discoverSkills({ env, includeDisabled: true });
+
+  return new Set(skills.map(({ name }) => name));
 }
 
 /** A missing file turns nothing off; an unreadable one is reported rather than overwritten. */
@@ -72,7 +89,7 @@ async function readDisabled(file: string): Promise<Set<string>> {
   if (text == null) return new Set();
 
   try {
-    return new Set(parseDisabledMcpStrict(text));
+    return new Set(parseDisabledNamesStrict(text));
   } catch (error) {
     throw new Error(`${file} is not valid; fix or delete it, then try again. (${String(error)})`);
   }

@@ -40,7 +40,7 @@ function demoResponse(url: URL, init?: RequestInit): Response {
   const theme = themeDemoResponse(url, init);
   if (theme) return theme;
 
-  const source = sourceDemoResponse(url) ?? mcpToggleResponse(url, init);
+  const source = sourceDemoResponse(url) ?? extensionToggleResponse(url, init);
   if (source) return source;
 
   const body = typeof init?.body === 'string' ? JSON.parse(init.body) : {};
@@ -78,13 +78,14 @@ function demoResponse(url: URL, init?: RequestInit): Response {
   return new Response('This action is unavailable in the motion demo.', { status: 404 });
 }
 
-/** Turning a demo MCP server on or off flips it in the fixture. */
-function mcpToggleResponse(url: URL, init?: RequestInit): Response | undefined {
+/** Turning a demo MCP server or skill on or off flips it in the fixture. */
+function extensionToggleResponse(url: URL, init?: RequestInit): Response | undefined {
   if (url.pathname !== '/api/extensions' || init?.method !== 'PATCH') return;
 
-  const body = JSON.parse(String(init.body)) as { name: string; enabled: boolean };
-  const server = extensions.mcps.find(({ name }) => name === body.name);
-  if (server) server.enabled = body.enabled;
+  const body = JSON.parse(String(init.body)) as { kind?: string; name: string; enabled: boolean };
+  const entries: { name: string; enabled: boolean }[] = body.kind === 'skill' ? extensions.skills : extensions.mcps;
+  const entry = entries.find(({ name }) => name === body.name);
+  if (entry) entry.enabled = body.enabled;
 
   return Response.json({ ok: true });
 }
