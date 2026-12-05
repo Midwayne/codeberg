@@ -66,12 +66,20 @@
   stroke-linecap: round;
 }
 
-/* Grooves are darker than the surface around them. */
+/* Grooves are darker than the surface around them; the lighting filter sinks them. */
 .learning-brain-fold {
   fill: none;
-  stroke: color-mix(in oklab, var(--slice-fill), black 40%);
-  stroke-width: 1.4;
+  stroke: color-mix(in oklab, var(--slice-fill), black 28%);
+  stroke-width: 1.1;
   stroke-linecap: round;
+}
+
+.learning-brain-folium {
+  stroke-width: 0.7;
+}
+
+.learning-brain-defs {
+  position: absolute;
 }
 
 /* Rods are lit from the upper left: a bright line along one side, shadow on the other. */
