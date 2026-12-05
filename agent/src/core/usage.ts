@@ -38,6 +38,8 @@ export interface UsageTotals {
   costUsd: number;
   unpricedRequests: number;
   unreportedRequests: number;
+  /** Requests whose provider sent no cache-read count; they add 0 to cached input. */
+  unreportedCacheRequests?: number;
   /** Tokens of calls without a price, so spend can be estimated for exactly those calls. */
   unpricedInputTokens?: number;
   unpricedOutputTokens?: number;

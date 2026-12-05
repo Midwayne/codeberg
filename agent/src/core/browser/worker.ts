@@ -34,24 +34,29 @@ async def command():
     return json.loads(line) if line else None
 
 
-def report(history, keep_open):
+def report(history, config):
     result = {'status': 'completed' if history.is_successful() is True else 'incomplete',
               'result': (history.final_result() or '')[:20000],
               'urls': list(dict.fromkeys(url for url in history.urls() if url))[:50],
-              'keepOpen': keep_open}
-    usage = token_usage(getattr(history, 'usage', None))
+              'keepOpen': config['keepOpen']}
+    usage = token_usage(getattr(history, 'usage', None), config['provider'])
     if usage:
         result['usage'] = usage
 
     return result
 
 
-def token_usage(summary):
-    # Prompt tokens include cached ones; counts are kept even without prices.
+def token_usage(summary, provider):
+    # Input counts all cached tokens; counts are kept even without prices.
     if summary is None:
         return None
 
-    return {'inputTokens': summary.total_prompt_tokens, 'outputTokens': summary.total_completion_tokens,
+    # browser-use's Anthropic prompt tokens leave out cache writes; other providers report none.
+    prompt = summary.total_prompt_tokens
+    if provider == 'anthropic':
+        prompt += summary.total_prompt_cache_creation_tokens
+
+    return {'inputTokens': prompt, 'outputTokens': summary.total_completion_tokens,
             'cacheReadTokens': summary.total_prompt_cached_tokens,
             'cacheWriteTokens': summary.total_prompt_cache_creation_tokens}
 
@@ -92,7 +97,7 @@ async def main():
             agent = task_agent(config, browser)
             history = await agent.run(max_steps=sys.maxsize)
             used = True
-            result = report(history, config['keepOpen'])
+            result = report(history, config)
             protocol.write(json.dumps(result) + '\n')
             protocol.flush()
             if not config['keepOpen']:

@@ -96,7 +96,7 @@ describe('usage API', () => {
     const { usage, url } = await fixture();
     await Promise.all(['Alpha', 'Beta'].map((project) => usage.record({
       project, projectName: project, model: 'custom:model', key: 'custom:key', kind: 'chat',
-      inputTokens: 10, outputTokens: 20, cacheReadTokens: 0, cacheWriteTokens: 0,
+      inputTokens: 10, outputTokens: 20, cacheReadTokens: 4, cacheWriteTokens: null,
       costUsd: 0.1, timestamp: Date.UTC(2026, 9, 1),
     })));
     const query = '?start=2026-10-01&end=2026-10-03';
@@ -111,8 +111,12 @@ describe('usage API', () => {
     const content = await csv.text();
 
     expect(content.split('\r\n')).toHaveLength(4);
-    expect(content.split('\r\n')[0]).toBe('Date (UTC),Project,Type,Model,Model key,Input tokens,Output tokens');
-    expect(content).not.toMatch(/cache|estimated|cost/i);
+    expect(content.split('\r\n')[0])
+      .toBe('Date (UTC),Project,Type,Model,Model key,Input tokens,Output tokens,Cached input tokens,Cache write tokens');
+
+    // Cache columns follow the original ones; an unreported cache write stays blank, not zero.
+    expect(content.split('\r\n')[1]).toMatch(/,"10","20","4",""$/);
+    expect(content).not.toMatch(/estimated|cost/i);
   });
 
   it('rejects malformed, reversed, excessive ranges and unsupported methods', async () => {

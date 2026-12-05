@@ -52,9 +52,9 @@ function validDate(value: string) {
 }
 
 function usageCsv(rows: UsageRecord[]) {
-  const header = 'Date (UTC),Project,Type,Model,Model key,Input tokens,Output tokens';
+  const header = 'Date (UTC),Project,Type,Model,Model key,Input tokens,Output tokens,Cached input tokens,Cache write tokens';
   const lines = rows.map((row) => [new Date(row.timestamp).toISOString(), row.projectName ?? row.project ?? 'Unassigned',
-    row.kind, row.model, row.key, row.inputTokens, row.outputTokens]
+    row.kind, row.model, row.key, row.inputTokens, row.outputTokens, row.cacheReadTokens, row.cacheWriteTokens]
     .map(csvCell).join(','));
 
   return [header, ...lines, ''].join('\r\n');
