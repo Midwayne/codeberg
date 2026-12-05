@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { readColor } from '../../lib/css-color';
-import { cycleTime, REST_YAW, yawAt } from './learning-brain-motion';
+import { cycleTime, REST_YAW, sweepAt, yawAt } from './learning-brain-motion';
 import { createBrainRenderer } from './learning-brain-renderer';
 import { FlatBrain } from './learning-brain-shape';
 
-const SIZE = 24;
+/* Matches --learning-size in learning-indicator.css, in CSS pixels. */
+const SIZE = 28;
 
 /* Theme changes are rare, so the color is re-read only this often (in frames). */
 const COLOR_EVERY = 30;
@@ -48,17 +49,18 @@ function animateBrain(canvas: HTMLCanvasElement, onFail: () => void): (() => voi
   const art = canvas.closest('.learning-art');
   let frame = 0;
   let request = 0;
-  let base = readColor(canvas, probe);
+  let colors = readColors(canvas, probe);
   let drawn = '';
 
   const tick = () => {
-    if (frame++ % COLOR_EVERY === 0) base = readColor(canvas, probe);
+    if (frame++ % COLOR_EVERY === 0) colors = readColors(canvas, probe);
 
     const time = cycleTime(art);
     const yaw = time === null ? REST_YAW : yawAt(time);
-    const key = `${yaw.toFixed(4)} ${base.join(' ')}`;
+    const lit = sweepAt(art);
+    const key = `${yaw.toFixed(4)} ${lit.toFixed(3)} ${colors.base.join(' ')} ${colors.glow.join(' ')}`;
 
-    if (key !== drawn) renderer.draw(yaw, base);
+    if (key !== drawn) renderer.draw({ yaw, lit, ...colors });
     drawn = key;
     request = requestAnimationFrame(tick);
   };
@@ -71,4 +73,9 @@ function animateBrain(canvas: HTMLCanvasElement, onFail: () => void): (() => voi
     canvas.removeEventListener('webglcontextlost', onFail);
     renderer.dispose();
   };
+}
+
+/* The brain's body color and its glow, which the stylesheet sets on the canvas. */
+function readColors(canvas: HTMLCanvasElement, probe: CanvasRenderingContext2D) {
+  return { base: readColor(canvas, probe), glow: readColor(canvas, probe, 'outline-color') };
 }

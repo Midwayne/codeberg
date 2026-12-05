@@ -1,15 +1,22 @@
-/* How far the rods have lit, from 0 (none) to 4 (all); registered so it animates smoothly. */
+/*
+ * How far the light has swept through the grooves, front to back: 0 (none)
+ * to 1 (all). Registered so it animates smoothly; the 3D brain reads it each
+ * frame. Without the animation every groove stays lit.
+ */
 @property --learning-lit {
   syntax: '<number>';
   inherits: true;
-  initial-value: 4;
+  initial-value: 1;
 }
 
 .learning-art {
+  /* The icon's edge; the brain's layout below scales with it (24px design grid). */
+  --learning-size: 28px;
+
   position: relative;
   display: block;
-  width: 24px;
-  height: 24px;
+  width: var(--learning-size);
+  height: var(--learning-size);
 
   /*
    * A mid-tone between the header's text and background, so the icon reads on
@@ -17,27 +24,24 @@
    * shade the same way on light and dark headers.
    */
   --learning-base: color-mix(in oklab, currentColor 60%, var(--header-bg, var(--background)));
+
+  /* What a lit groove glows with. */
+  --learning-glow: color-mix(in oklab, var(--learning-base), white 85%);
 }
 
-/* The rods only fan over the top, so brain and rods sit 2px low to centre the group in the box. */
-.learning-brain,
-.learning-rays {
+.learning-brain {
   position: absolute;
-  inset: 2px 0 -2px;
+  inset: 0;
 }
 
-/* The outer rods' glow reaches past the icon's box. */
-.learning-rays {
-  overflow: visible;
-}
-
-/* The canvas is centred on the brain's centre (12.5px, 11.5px), which the rods fan around. */
 .learning-brain-canvas {
   display: block;
-  width: 24px;
-  height: 24px;
+  width: var(--learning-size);
+  height: var(--learning-size);
   color: var(--learning-base);
-  transform: translate(0.5px, -0.5px);
+
+  /* Only read by the renderer for the glow; the canvas never draws an outline. */
+  outline-color: var(--learning-glow);
 }
 
 .learning-brain-flat {
@@ -45,6 +49,8 @@
 
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
 }
 
 .learning-brain-mass {
@@ -74,42 +80,25 @@
   stroke-width: 0.7;
 }
 
+/* Groove `--at` (0 front, 1 back) lights once the sweep passes it. */
+.learning-brain-glow {
+  fill: none;
+  stroke: var(--learning-glow);
+  stroke-width: 1.1;
+  stroke-linecap: round;
+  opacity: clamp(0, (var(--learning-lit) * 1.1 - var(--at)) * 10, 1);
+}
+
 .learning-brain-defs {
   position: absolute;
 }
 
-/* Rods are lit from the upper left: a bright line along one side, shadow on the other. */
-.learning-rod-edge {
-  stop-color: color-mix(in oklab, var(--learning-base), white 25%);
-}
-
-.learning-rod-shine {
-  stop-color: color-mix(in oklab, var(--learning-base), white 75%);
-}
-
-.learning-rod-shadow {
-  stop-color: color-mix(in oklab, var(--learning-base), black 35%);
-}
-
-.learning-ray-halo {
-  stroke: color-mix(in oklab, var(--learning-base), white 55%);
-}
-
-/* Rod `--ray` is lit once the count passes it; unlit rods stay faint. */
-.learning-ray-rod {
-  opacity: calc(0.25 + 0.75 * clamp(0, (var(--learning-lit) - var(--ray)) * 4, 1));
-}
-
-.learning-ray-halo {
-  opacity: calc(0.8 * clamp(0, (var(--learning-lit) - var(--ray)) * 4, 1));
-}
-
 /*
- * One 4.2 s cycle: the rods light left to right and stay lit, hold, go dark
- * together, then the brain spins once (learning-brain-motion.ts follows this
- * cycle). It signals ongoing work rather than
- * animating a change the user asked for, so like the chat loader it keeps
- * moving after keyboard input. With reduced motion every rod stays lit.
+ * One 4.2 s cycle: the grooves light front to back and stay lit, hold, go
+ * dark together, then the brain spins once (learning-brain-motion.ts follows
+ * this cycle). It signals ongoing work rather than animating a change the
+ * user asked for, so like the chat loader it keeps moving after keyboard
+ * input. With reduced motion every groove stays lit.
  */
 @media (prefers-reduced-motion: no-preference) {
   .learning-art {
@@ -119,6 +108,6 @@
 
 @keyframes learning-light {
   0% { --learning-lit: 0; }
-  47%, 55% { --learning-lit: 4; }
-  56%, 100% { --learning-lit: -1; }
+  47%, 55% { --learning-lit: 1; }
+  56%, 100% { --learning-lit: 0; }
 }

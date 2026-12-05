@@ -18,7 +18,7 @@ export function yawAt(cycleMs: number): number {
 }
 
 /**
- * Reads the time of the rods' CSS cycle so the spin stays in step with them.
+ * Reads the time of the glow's CSS cycle so the spin stays in step with it.
  * With reduced motion there is no cycle and the brain stays at rest.
  */
 export function cycleTime(art: Element | null): number | null {
@@ -27,4 +27,19 @@ export function cycleTime(art: Element | null): number | null {
   const time = cycle?.currentTime;
 
   return typeof time === 'number' ? time : null;
+}
+
+/** How far the CSS cycle has swept light through the grooves, 0 to 1. */
+export function sweepAt(art: Element | null): number {
+  return sweepFrom(art ? getComputedStyle(art).getPropertyValue('--learning-lit') : '');
+}
+
+/**
+ * Parses the sweep, clamped to 0 to 1. Without a readable value (no cycle, or
+ * no registered property) every groove is lit.
+ */
+export function sweepFrom(value: string): number {
+  const sweep = Number.parseFloat(value);
+
+  return Number.isFinite(sweep) ? Math.min(1, Math.max(0, sweep)) : 1;
 }

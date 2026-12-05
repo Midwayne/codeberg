@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, type CSSProperties } from 'react';
 
 /*
  * The fallback where WebGL is unavailable: a side-view brain facing left, in a 48-unit box centred near (25, 23):
@@ -64,12 +64,24 @@ export function BrainLighting({ id }: { id: string }) {
   );
 }
 
+/* The cerebrum's front and back edges, in the 48-unit box. */
+const FRONT = 11;
+const BACK = 39;
+
+/** Where a groove sits from front (0) to back (1): the mean of its x coordinates. */
+export function grooveDepth(path: string): number {
+  const xs = [...path.matchAll(/(-?[\d.]+) -?[\d.]+/g)].map((match) => Number(match[1]));
+  const mean = xs.reduce((sum, x) => sum + x, 0) / xs.length;
+
+  return Math.round(((mean - FRONT) / (BACK - FRONT)) * 100) / 100;
+}
+
 /** The side view alone, lit like a relief, for browsers without WebGL. */
 export function FlatBrain() {
   const lighting = `learning-light-${useId().replace(/:/g, '')}`;
 
   return (
-    <svg className="learning-brain-flat" viewBox="0 0 48 48" width={24} height={24}>
+    <svg className="learning-brain-flat" viewBox="0 0 48 48">
       <BrainLighting id={lighting} />
       <g filter={`url(#${lighting})`}>
         <path className="learning-brain-stem" d={STEM} />
@@ -78,6 +90,11 @@ export function FlatBrain() {
         <path className="learning-brain-mass" d={CEREBRUM} />
         {SULCI.map((sulcus) => <path key={sulcus} className="learning-brain-fold" d={sulcus} />)}
       </g>
+
+      {SULCI.map((sulcus) => (
+        <path key={sulcus} className="learning-brain-glow" d={sulcus}
+          style={{ '--at': grooveDepth(sulcus) } as CSSProperties} />
+      ))}
     </svg>
   );
 }
