@@ -1,7 +1,7 @@
 import type { ChatTransport, UIMessage, UIMessageChunk } from 'ai';
 import { expect, it, vi } from 'vitest';
 
-import { ProjectChatRegistry } from './project-chat-registry';
+import { ProjectChatRegistry, ProjectChats, TITLE_REFRESH_MS } from './project-chat-registry';
 import { createWorkspaceChat } from './workspace-chat';
 
 it.each([false, true])('reattaches after leaving a streaming project (existing chat: %s)', async (existing) => {
@@ -100,4 +100,21 @@ it('isolates identical chat ids between projects', () => {
   registry.retain(['second']);
   expect(chatA.disposed).toBe(true);
   expect(chatB.disposed).toBe(false);
+});
+
+it('re-lists chats once more after saves settle, so a title saved after the reply shows', () => {
+  vi.useFakeTimers();
+  const project = new ProjectChats();
+  const listener = vi.fn();
+  project.subscribe(listener);
+
+  project.persisted();
+  project.persisted();
+  expect(listener).toHaveBeenCalledTimes(2);
+
+  vi.advanceTimersByTime(TITLE_REFRESH_MS);
+  expect(listener).toHaveBeenCalledTimes(3);
+
+  project.dispose();
+  vi.useRealTimers();
 });

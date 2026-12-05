@@ -15,11 +15,8 @@ export type ChatTitler = (
 /* The first turn names the chat; the third renames it once the topic has settled. */
 const TITLE_TURNS = new Set([1, 3]);
 
-/* How long a completed reply waits for its title before it is saved without one. */
-const TITLE_GRACE_MS = 1_500;
-
-/** A title ready when the reply is saved, or one still on its way. */
-export type SettledTitle = { title?: string; late?: Promise<string | undefined> };
+/** A title request for the chat's `turn`th question. */
+export type PendingTitle = { turn: number; title: Promise<string | undefined> };
 
 /**
  * Title requests outlive their replies, so the run manager owns them: closing
@@ -40,10 +37,15 @@ export class RunTitles {
     return settled;
   }
 
+  /** Resolves once every title has been saved or dropped, including titles started meanwhile. */
+  async settled(): Promise<void> {
+    while (this.pending.size) await Promise.allSettled([...this.pending]);
+  }
+
   async close(): Promise<void> {
     this.controller.abort('shutdown');
 
-    await Promise.allSettled([...this.pending]);
+    await this.settled();
   }
 }
 
@@ -57,59 +59,52 @@ export function startRunTitle(
   sessions: WebSessionStore,
   titles: RunTitles,
   titler?: ChatTitler,
-): Promise<string | undefined> {
+): PendingTitle | undefined {
   const selection = run.record.selection;
   const turn = titleTurn(messages);
-  if (!titler || !selection || !turn) return Promise.resolve(undefined);
+  if (!titler || !selection || !turn) return undefined;
 
   const naming = async () => {
-    if (!await sessions.claimTitleTurn(run.record.chatId, turn)) return undefined;
+    if (!await wantsTitle(sessions, run.record.chatId, turn)) return undefined;
 
     return titler(messages, selection, titles.signal);
   };
 
-  return titles.track(naming().catch((error: unknown) => {
+  const title = titles.track(naming().catch((error: unknown) => {
     if (!titles.signal.aborted) console.error('chat title failed:', error);
 
     return undefined;
   }));
+
+  return { turn, title };
 }
 
-/**
- * A completed reply waits briefly so its title usually lands in the same save;
- * a stopped or failed one is saved at once.
- */
-export async function settleTitle(pending: Promise<string | undefined>, wait: boolean): Promise<SettledTitle> {
-  if (!wait) return { late: pending };
+/** Saves the title once it arrives; call after the reply is saved. */
+export function applyRunTitle(sessions: WebSessionStore, run: SearchRun, pending: PendingTitle | undefined, titles: RunTitles): void {
+  if (!pending) return;
 
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const grace = new Promise<'late'>((resolve) => {
-    timer = setTimeout(() => resolve('late'), TITLE_GRACE_MS);
-  });
-
-  const first = await Promise.race([pending.then((title) => ({ title })), grace]);
-  clearTimeout(timer);
-
-  return first === 'late' ? { late: pending } : first;
-}
-
-/** Saves a title that arrived after its reply; call once the reply is saved. */
-export function applyLateTitle(sessions: WebSessionStore, run: SearchRun, settled: SettledTitle, titles: RunTitles): void {
-  if (!settled.late) return;
-
-  const saving = settled.late.then((title) => (title ? sessions.retitle(run.record.chatId, title, run.record.id) : undefined));
+  const saving = pending.title.then((title) => title
+    ? sessions.retitle(run.record.chatId, title, run.record.id, pending.turn)
+    : undefined);
 
   void titles.track(saving).catch((error: unknown) => console.error('chat title save failed:', error));
 }
 
+/** A renamed chat, a branch, or a turn already titled keeps its title. */
+async function wantsTitle(sessions: WebSessionStore, chatId: string, turn: number): Promise<boolean> {
+  const meta = await sessions.meta(chatId);
+
+  return !meta?.titleEdited && !meta?.parentId && (meta?.titledTurn ?? 0) < turn;
+}
+
 /** The question count to title now, or 0 when this turn is not titled. */
 function titleTurn(messages: readonly UIMessage[]): number {
-  const turns = messages.filter((message) => message.role === 'user').length;
-  if (!TITLE_TURNS.has(turns)) return 0;
+  const questions = messages.filter((message) => message.role === 'user');
+  if (!TITLE_TURNS.has(questions.length)) return 0;
 
-  // Attachments alone leave nothing to name the chat from.
-  if (!titleTranscript(messages)) return 0;
+  // A chat opened with only an attachment keeps its title.
+  if (!titleTranscript(questions.slice(0, 1))) return 0;
 
   // A short first question already reads as a title; the third turn still renames it.
-  return turns === 1 && isShortQuestion(messages) ? 0 : turns;
+  return questions.length === 1 && isShortQuestion(messages) ? 0 : questions.length;
 }

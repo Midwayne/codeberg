@@ -4,18 +4,17 @@ import type { LearningService } from '../../core/learning/service.js';
 import type { WebSessionStore } from '../sessions/store.js';
 import type { SearchRun } from './types.js';
 
-/** A `title` named by the model replaces the saved one; a renamed chat keeps its own. */
-export async function saveRunSession(sessions: WebSessionStore, run: SearchRun, learning?: LearningService, title?: string) {
+export async function saveRunSession(sessions: WebSessionStore, run: SearchRun, learning?: LearningService) {
   const messages = await runMessages(run);
   const existing = await sessions.load(run.record.chatId);
   // An older recovered run cannot overwrite a newer turn or resurrect a deleted chat.
   if (!existing || existing.serverRunId !== run.record.id) return;
-  if (sameMessages(existing.messages, messages) && (!title || title === existing.title)) return;
+  if (sameMessages(existing.messages, messages)) return;
 
   const record = await sessions.upsert({
     id: run.record.chatId,
     // A chat created without a title is named by its first question until the model names it.
-    title: title ?? (existing.title === 'New chat' ? titleFromMessages(messages) : existing.title),
+    title: existing.title === 'New chat' ? titleFromMessages(messages) : existing.title,
     messages,
     serverRunId: run.record.id,
     responded: true,

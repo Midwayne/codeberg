@@ -11,7 +11,7 @@ export interface WebSessionRecord {
   title: string;
   /** Set by a rename so later message saves keep the chosen title. */
   titleEdited?: boolean;
-  /** The latest question count the model was asked to title, so a regenerated turn is not titled again. */
+  /** The latest question count the model titled, so a regenerated turn is not titled again. */
   titledTurn?: number;
   createdAt: number;
   updatedAt: number;

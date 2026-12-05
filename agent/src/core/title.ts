@@ -57,13 +57,21 @@ function messageText(message: UIMessage): string {
 
 /** A model's title reply as a sidebar title; undefined when nothing usable is left. */
 export function titleFromReply(reply: string): string | undefined {
-  const firstLine = reply.trim().split('\n')[0] ?? '';
+  // Some providers return their reasoning inline; an unclosed block never reached the answer.
+  const visible = reply.replace(/<think>[\s\S]*?<\/think>/gi, '');
+  if (/<think>/i.test(visible)) return undefined;
 
-  // Markdown first, then a `Title:` label, then whatever markup wrapped the label.
-  const clean = firstLine
-    .replace(/^[\s"'`*#_]+/, '')
-    .replace(/^title\s*:\s*/i, '')
-    .replace(/^[\s"'`*#_]+|[\s"'`*_.!?:;,]+$/g, '');
+  const line = visible.split('\n').map(cleanTitleLine).find((text) => text && !text.endsWith(':')) ?? '';
+  const clean = line.replace(/[\s"'`*_.!?:;,]+$/, '');
 
   return clean ? titleFromText(clean, '') : undefined;
+}
+
+/** Strips markdown and a `Title:` label; a line still ending in a colon is a preamble such as "Here's a title:". */
+function cleanTitleLine(line: string): string {
+  return line
+    .trim()
+    .replace(/^[\s"'`*#_]+/, '')
+    .replace(/^title\s*:\s*/i, '')
+    .replace(/^[\s"'`*#_]+|[\s"'`*_]+$/g, '');
 }

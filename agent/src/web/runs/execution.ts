@@ -7,7 +7,7 @@ import { settleInterruptedEvents } from './terminal.js';
 import { saveRunSession } from './persistence.js';
 import { notify, publish } from './stream.js';
 import type { ChatGenerator, SearchRun } from './types.js';
-import { applyLateTitle, RunTitles, settleTitle, startRunTitle, type ChatTitler } from './titling.js';
+import { applyRunTitle, RunTitles, startRunTitle, type ChatTitler, type PendingTitle } from './titling.js';
 
 export interface RunServices {
   learning?: LearningService;
@@ -30,7 +30,7 @@ export async function executeRun(run: SearchRun, generate: ChatGenerator, sessio
   } };
   await chatScope.run(join(sessions.dir, run.record.chatId), () => toolJournal.run(context, async () => {
     let generation: Awaited<ReturnType<ChatGenerator>> | undefined;
-    let title: Promise<string | undefined> = Promise.resolve(undefined);
+    let title: PendingTitle | undefined;
     try {
       const messages = await run.journal.history(run.record);
       title = startRunTitle(run, messages, sessions, titles, services.titler);
@@ -54,9 +54,9 @@ export async function executeRun(run: SearchRun, generate: ChatGenerator, sessio
         run.record.finishedAt = Date.now();
         await run.journal.save(run.record);
         await run.journal.close();
-        const settled = await settleTitle(title, run.record.status === 'completed');
-        await saveRunSession(sessions, run, services.learning, settled.title);
-        applyLateTitle(sessions, run, settled, titles);
+        await saveRunSession(sessions, run, services.learning);
+        // The reply is saved and announced without waiting; its title follows in its own save.
+        applyRunTitle(sessions, run, title, titles);
       } finally {
         await generation?.close?.();
         notify(run);

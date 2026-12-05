@@ -30,6 +30,12 @@ describe('titleFromReply', () => {
     expect(titleFromReply('**Title:** Fix login redirect')).toBe('Fix login redirect');
   });
 
+  it('skips inline reasoning and a preamble line', () => {
+    expect(titleFromReply('<think>\nThe user asks about login.\n</think>\nLogin Bug Fix')).toBe('Login Bug Fix');
+    expect(titleFromReply("Here's a title:\n\nLogin Bug Fix")).toBe('Login Bug Fix');
+    expect(titleFromReply('<think>still thinking')).toBeUndefined();
+  });
+
   it('returns undefined when the reply has no title', () => {
     expect(titleFromReply('  "" \n')).toBeUndefined();
   });

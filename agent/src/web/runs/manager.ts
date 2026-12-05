@@ -85,6 +85,11 @@ export class SearchRuns {
     return this.stops.stop(this, this.admissions.get(chatId), chatId, id, byRequest);
   }
 
+  /** Resolves once every pending chat title has been saved or dropped. */
+  titlesSettled(): Promise<void> {
+    return this.titles.settled();
+  }
+
   async close(): Promise<void> {
     this.closed = true;
     await this.schedules.close();

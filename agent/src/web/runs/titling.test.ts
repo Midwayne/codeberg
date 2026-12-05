@@ -41,14 +41,16 @@ function user(id: string, text: string): UIMessage {
   return { id, role: 'user', parts: [{ type: 'text', text }] };
 }
 
-async function turn(sessions: WebSessionStore, messages: UIMessage[]) {
+/** Runs one turn; unless `settle` is false, also waits for its title to be saved or dropped. */
+async function turn(sessions: WebSessionStore, messages: UIMessage[], settle = true) {
   const run = await runs!.admit({ chatId: 'chat', requestId: crypto.randomUUID(), messages, selection });
   await run.done;
+  if (settle) await runs!.titlesSettled();
 
   return (await sessions.load('chat'))!.messages;
 }
 
-it('names the chat on its first and third turns and saves the title with the reply', async () => {
+it('names the chat on its first and third turns', async () => {
   const sessions = new WebSessionStore(directory);
   const titler = vi.fn<ChatTitler>(async (messages) => `Title after ${messages.length} messages`);
   runs = new SearchRuns(sessions, async () => ({ stream: reply() }), { titler });
@@ -107,7 +109,7 @@ it('saves the reply without waiting for a slow title, then applies the title', a
   const titler = vi.fn<ChatTitler>(() => new Promise((resolve) => { finish = resolve; }));
   runs = new SearchRuns(sessions, async () => ({ stream: reply() }), { titler });
 
-  await turn(sessions, [user('u1', LONG)]);
+  await turn(sessions, [user('u1', LONG)], false);
   expect((await sessions.meta('chat'))?.title).toBe(LONG);
 
   finish('Login redirect failure');
@@ -129,7 +131,7 @@ it('saves a failed reply at once and still names the chat', async () => {
   const run = await runs.admit({ chatId: 'chat', requestId: 'r', messages: [user('u1', LONG)], selection });
   await run.done;
 
-  // No grace wait for a failed reply, and the failure does not cancel the title.
+  // A failed reply is saved at once, and the failure does not cancel the title.
   expect(Date.now() - started).toBeLessThan(1_000);
   await vi.waitFor(() => expect(signal).toBeDefined());
   expect(signal?.aborted).toBe(false);
@@ -149,6 +151,7 @@ it('leaves branches and attachment-only questions to their own titles', async ()
   const screenshot: UIMessage = { id: 'f', role: 'user',
     parts: [{ type: 'file', mediaType: 'image/png', url: 'data:image/png;base64,AA==' }] };
   await runs.admit({ chatId: 'other', requestId: 'r', messages: [screenshot], selection }).then((run) => run.done);
+  await runs.titlesSettled();
 
   expect(titler).not.toHaveBeenCalled();
   expect((await sessions.meta('chat'))?.title).toBe('Source (branch)');
@@ -160,8 +163,8 @@ it('drops a late title once a newer turn has started', async () => {
   const titler = vi.fn<ChatTitler>(() => new Promise((resolve) => { finish = resolve; }));
   runs = new SearchRuns(sessions, async () => ({ stream: reply() }), { titler });
 
-  const history = await turn(sessions, [user('u1', LONG)]);
-  await turn(sessions, [...history, user('u2', 'and logout?')]);
+  const history = await turn(sessions, [user('u1', LONG)], false);
+  await turn(sessions, [...history, user('u2', 'and logout?')], false);
 
   finish('Stale title');
   await new Promise((resolve) => setTimeout(resolve, 50));
@@ -178,6 +181,7 @@ it('asks for one title per turn when an answer is regenerated', async () => {
   const regenerated = await runs!.admit({ chatId: 'chat', requestId: 'again', messages: [user('u1', LONG)],
     selection, trigger: 'regenerate-message' });
   await regenerated.done;
+  await runs!.titlesSettled();
 
   expect(regenerated.record.status).toBe('completed');
   expect(titler).toHaveBeenCalledOnce();
@@ -192,10 +196,43 @@ it('aborts and waits for pending titles when the runs close', async () => {
   }));
   runs = new SearchRuns(sessions, async () => ({ stream: reply() }), { titler });
 
-  await turn(sessions, [user('u1', LONG)]);
+  await turn(sessions, [user('u1', LONG)], false);
   await runs.close();
   runs = undefined;
 
   expect(signal?.aborted).toBe(true);
   expect((await sessions.meta('chat'))?.title).toBe(LONG);
+});
+
+it('asks again on a regenerated turn when the first title failed', async () => {
+  const sessions = new WebSessionStore(directory);
+  const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const titler = vi.fn<ChatTitler>()
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce('Login redirect failure');
+  runs = new SearchRuns(sessions, async () => ({ stream: reply() }), { titler });
+
+  await turn(sessions, [user('u1', LONG)]);
+  const regenerated = await runs.admit({ chatId: 'chat', requestId: 'again', messages: [user('u1', LONG)],
+    selection, trigger: 'regenerate-message' });
+  await regenerated.done;
+  await runs.titlesSettled();
+
+  expect(titler).toHaveBeenCalledTimes(2);
+  expect((await sessions.meta('chat'))?.title).toBe('Login redirect failure');
+  error.mockRestore();
+});
+
+it('keeps an attachment-first chat untitled by the model on its third question', async () => {
+  const sessions = new WebSessionStore(directory);
+  const titler = vi.fn<ChatTitler>(async () => 'Model name');
+  runs = new SearchRuns(sessions, async () => ({ stream: reply() }), { titler });
+  const screenshot: UIMessage = { id: 'f', role: 'user',
+    parts: [{ type: 'file', mediaType: 'image/png', url: 'data:image/png;base64,AA==' }] };
+
+  let history = await turn(sessions, [screenshot]);
+  history = await turn(sessions, [...history, user('u2', LONG)]);
+  await turn(sessions, [...history, user('u3', 'now fix both of them please')]);
+
+  expect(titler).not.toHaveBeenCalled();
 });
