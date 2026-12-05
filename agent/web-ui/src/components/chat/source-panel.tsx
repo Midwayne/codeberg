@@ -5,6 +5,7 @@ import { SourceLines } from './source-lines';
 import { SourceSkeleton } from './source-skeleton';
 import { alsoInNotice, pastEndNotice } from './source-notices';
 import { useSourceSelection } from './source-selection';
+import { ResizeHandle, usePanelWidth } from '../resize-handle';
 import { useCitedSource, type CitedSource, type CitedSourceState } from './use-cited-source';
 import { citationRange, type Citation } from '../../lib/citations';
 import { useCopied } from '../../lib/use-copied';
@@ -23,6 +24,7 @@ function OpenSourcePanel({ citation, onClose }: OpenSourcePanelProps) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const range = citationRange(citation);
   const state = useCitedSource(citation, range.start);
+  const resize = usePanelWidth('source');
 
   // Focus follows each newly opened citation so Escape and the close button are one key away.
   useEffect(() => closeRef.current?.focus({ preventScroll: true }), [citation.source]);
@@ -31,8 +33,11 @@ function OpenSourcePanel({ citation, onClose }: OpenSourcePanelProps) {
     <aside
       aria-label="Source"
       onKeyDown={(event) => event.key === 'Escape' && onClose()}
-      className="activity-panel absolute inset-y-0 right-0 z-40 flex w-[min(40rem,100%)] flex-col border-l border-border bg-background shadow-xl lg:static lg:z-auto lg:shadow-none"
+      style={resize.style}
+      className="activity-panel absolute inset-y-0 right-0 z-40 flex w-[min(40rem,100%)] flex-col border-l border-border bg-background shadow-xl lg:relative lg:z-auto lg:w-[var(--panel-width)] lg:max-w-[50vw] lg:shrink-0 lg:shadow-none"
     >
+      <ResizeHandle {...resize.handle} label="Resize source panel" from="lg" />
+
       <SourcePanelHeader citation={citation} state={state} closeRef={closeRef} onClose={onClose} />
 
       <SourceBody state={state} range={range} name={citation.path.split('/').at(-1) ?? citation.path} />

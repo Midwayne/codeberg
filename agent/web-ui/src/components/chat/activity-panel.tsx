@@ -7,6 +7,7 @@ import { useActivitySelection } from './activity-selection';
 import { Part, isActivityPart } from './message-body';
 import { ToolViewRouter } from './tool-views';
 import { useRetainedScroll } from './use-retained-scroll';
+import { ResizeHandle, usePanelWidth } from '../resize-handle';
 import { markerId, userPromptText } from '../../lib/message-rail';
 import { isScheduledFollowUp } from '@agent/core/schedules/messages';
 import type { AnyPart, ToolView } from './message';
@@ -21,6 +22,7 @@ export function ActivityPanel({ messages, hidden = false }: ActivityPanelProps) 
   const { panelId, openKey, close } = useActivitySelection();
   const closeRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
+  const resize = usePanelWidth('activity');
 
   const selected = openKey ? selectedReply(messages, openKey) : undefined;
 
@@ -46,8 +48,11 @@ export function ActivityPanel({ messages, hidden = false }: ActivityPanelProps) 
       hidden={hidden}
       inert={hidden}
       onKeyDown={(event) => event.key === 'Escape' && close()}
-      className="activity-panel absolute inset-y-0 right-0 z-40 flex w-[min(26rem,100%)] flex-col border-l border-border bg-background shadow-xl lg:static lg:z-auto lg:shadow-none"
+      style={resize.style}
+      className="activity-panel absolute inset-y-0 right-0 z-40 flex w-[min(26rem,100%)] flex-col border-l border-border bg-background shadow-xl lg:relative lg:z-auto lg:w-[var(--panel-width)] lg:max-w-[50vw] lg:shrink-0 lg:shadow-none"
     >
+      <ResizeHandle {...resize.handle} label="Resize activity panel" from="lg" />
+
       <ActivityPanelHeader title={title} running={running} prompt={selected.prompt} closeRef={closeRef} onClose={close} />
 
       <ActivitySteps parts={parts} listRef={listRef} />

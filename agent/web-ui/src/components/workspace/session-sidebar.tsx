@@ -3,6 +3,7 @@ import { SidebarHeader } from './sidebar-header';
 import { SidebarMenu, SidebarDelete } from './sidebar-actions';
 import { SessionRow } from './session-row';
 import { SidebarRename } from './rename-chat-dialog';
+import { ResizeHandle, usePanelWidth } from '../resize-handle';
 
 import type { SessionSummary } from '../../lib/sessions';
 
@@ -18,12 +19,17 @@ export function SessionSidebar(props: SessionSidebarProps) {
 type SessionSidebarViewProps = ReturnType<typeof useSessionSidebar>;
 
 function SessionSidebarView(state: SessionSidebarViewProps) {
+  const resize = usePanelWidth('sidebar');
+
   return (
     <aside
       id="chat-sidebar"
-      className="flex min-h-0 w-full flex-1 flex-col md:w-64 md:flex-none md:border-r"
+      style={resize.style}
+      className="relative flex min-h-0 w-full flex-1 flex-col md:w-[var(--panel-width)] md:max-w-[35vw] md:flex-none md:border-r"
       aria-label="Chats"
     >
+      <ResizeHandle {...resize.handle} label="Resize chats sidebar" from="md" />
+
       <SidebarHeader state={state} />
 
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">

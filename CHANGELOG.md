@@ -6,6 +6,10 @@ are in the git history.
 
 ## [Unreleased]
 
+### Added
+
+- Drag the edge of the chats sidebar, Activity panel, or Source panel to resize it.
+
 ### Changed
 
 - Answers are shorter and formatted for easier reading, with code, tables, and lists where they help.
