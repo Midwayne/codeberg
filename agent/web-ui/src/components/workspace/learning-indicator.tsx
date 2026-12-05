@@ -6,14 +6,29 @@ import './learning-indicator.css';
 const DESCRIPTION = 'Learning your preferences';
 
 const CENTER = { x: 25, y: 23 };
-const RAY_COUNT = 10;
+/*
+ * Evenly matched rods look machine-made, so each rod, clockwise from the top,
+ * has its own tilt (degrees), distance from the centre, length, and thickness
+ * in the 48-unit box. The values are fixed so the icon never jitters.
+ */
+const ROD_SHAPES = [
+  { tilt: 0, start: 17.6, length: 5, width: 2.9 },
+  { tilt: 4, start: 18.4, length: 3.4, width: 2.4 },
+  { tilt: -3, start: 17.8, length: 4.4, width: 2.7 },
+  { tilt: 5, start: 18.6, length: 3, width: 2.3 },
+  { tilt: -2, start: 18, length: 4, width: 2.6 },
+  { tilt: 3, start: 18.2, length: 4.6, width: 2.8 },
+  { tilt: -5, start: 18.6, length: 3.2, width: 2.4 },
+  { tilt: 2, start: 17.8, length: 4.2, width: 2.7 },
+  { tilt: -4, start: 18.4, length: 3.6, width: 2.5 },
+  { tilt: 3, start: 17.6, length: 3, width: 2.3 },
+];
 
-/* Half the rod's thickness, in the 48-unit box, for its cross-wise shading. */
-const ROD_RADIUS = 1.4;
+/* The glow is this much wider than its rod. */
+const HALO_EXTRA = 2.2;
 
-/* Short rods all around the brain, clockwise from the top. */
-const RAYS = Array.from({ length: RAY_COUNT }, (_, index) => {
-  const angle = ((index * 360) / RAY_COUNT - 90) * (Math.PI / 180);
+const RAYS = ROD_SHAPES.map(({ tilt, start, length, width }, index) => {
+  const angle = ((index * 360) / ROD_SHAPES.length - 90 + tilt) * (Math.PI / 180);
 
   const point = (radius: number, sideways = 0) => ({
     x: round(CENTER.x + radius * Math.cos(angle) - sideways * Math.sin(angle)),
@@ -21,7 +36,15 @@ const RAYS = Array.from({ length: RAY_COUNT }, (_, index) => {
   });
 
   // The shading runs across the rod, from one side of its middle to the other.
-  return { from: point(18), to: point(22), side: point(20, -ROD_RADIUS), otherSide: point(20, ROD_RADIUS) };
+  const middle = start + length / 2;
+
+  return {
+    from: point(start),
+    to: point(start + length),
+    width,
+    side: point(middle, -width / 2),
+    otherSide: point(middle, width / 2),
+  };
 });
 
 /**
@@ -61,10 +84,12 @@ function LearningRays() {
         ))}
       </defs>
 
-      {RAYS.map(({ from, to }, index) => (
+      {RAYS.map(({ from, to, width }, index) => (
         <g key={index} className="learning-ray" style={{ '--ray': index } as CSSProperties}>
-          <line className="learning-ray-halo" x1={from.x} y1={from.y} x2={to.x} y2={to.y} filter={`url(#${id}-glow)`} />
-          <line className="learning-ray-rod" x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke={`url(#${id}-rod-${index})`} />
+          <line className="learning-ray-halo" x1={from.x} y1={from.y} x2={to.x} y2={to.y} strokeWidth={width + HALO_EXTRA}
+            filter={`url(#${id}-glow)`} />
+          <line className="learning-ray-rod" x1={from.x} y1={from.y} x2={to.x} y2={to.y} strokeWidth={width}
+            stroke={`url(#${id}-rod-${index})`} />
         </g>
       ))}
     </svg>
