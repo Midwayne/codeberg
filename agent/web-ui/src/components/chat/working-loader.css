@@ -1,23 +1,36 @@
 .working-loader {
   /* easeInOutQuint: a quick launch and a firm landing, with a rest between moves. */
   --loader-ease: cubic-bezier(0.83, 0, 0.17, 1);
-  --loader-line: color-mix(in oklab, var(--foreground) 70%, transparent);
-  --loader-base: color-mix(in oklab, var(--foreground) 12%, var(--background));
-  --loader-light: color-mix(in oklab, var(--foreground) 22%, var(--background));
-  --loader-mid: color-mix(in oklab, var(--foreground) 45%, var(--background));
-  --loader-dark: color-mix(in oklab, var(--foreground) 68%, var(--background));
+  --loader-line: var(--loader-color);
+  --loader-base: color-mix(in oklab, var(--loader-color) 20%, var(--background));
+  --loader-light: color-mix(in oklab, var(--loader-color) 35%, var(--background));
+  --loader-mid: color-mix(in oklab, var(--loader-color) 70%, var(--background));
   --loader-view: rotateX(-35deg) rotateY(45deg);
-  --cube-size: 0.75rem;
+  --cube-size: 0.875rem;
 
   position: relative;
   display: inline-block;
-  width: 1.25rem;
-  height: 1.25rem;
+  width: 1.5rem;
+  height: 1.5rem;
   flex-shrink: 0;
   perspective: 6rem;
 }
 
-/* Shared 3D scene: a camera tilt, then boxes built from six faces around their center. */
+/*
+ * The WebGL solid is shaded from the theme's loader colors (see loaderTokens).
+ * The renderer reads them back from these two properties, which the browser
+ * resolves to plain colors whatever syntax the theme used; the outline never shows.
+ */
+.working-loader-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  color: var(--loader-color);
+  outline: none;
+  outline-color: var(--loader-accent);
+}
+
+/* The fallback cube: a camera tilt, then a box built from six faces around its center. */
 .loader-view {
   position: absolute;
   inset: 0;
@@ -58,60 +71,3 @@
 .loader-face[data-face='left'] { transform: rotateY(-90deg) translateZ(var(--cube-half)); }
 .loader-face[data-face='top'] { transform: rotateX(90deg) translateZ(var(--cube-half)); }
 .loader-face[data-face='bottom'] { transform: rotateX(-90deg) translateZ(var(--cube-half)); }
-
-/* Roll: a one-color cube tips over its front edge while sliding back, so it rolls in place. */
-.working-loader[data-loader='roll'] {
-  --cube-size: 0.625rem;
-  --loader-view: rotateX(-25deg) rotateY(-30deg);
-}
-
-.working-loader[data-loader='roll'] .loader-face { background: var(--loader-mid); }
-.working-loader[data-loader='roll'] .loader-box { transform-origin: 100% 100%; }
-
-/* Bounce: a ball drops and squashes inside a turning glass cube. */
-.working-loader[data-loader='bounce'] .loader-face {
-  background: color-mix(in oklab, var(--foreground) 8%, transparent);
-  backface-visibility: visible;
-}
-
-.loader-ball {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 0.25rem;
-  height: 0.25rem;
-  margin: -0.125rem 0 0 -0.125rem;
-  border-radius: 50%;
-  corner-shape: round;
-  background: var(--loader-dark);
-}
-
-/* Burst: eight cubes start as one and spread along their diagonals. */
-.working-loader[data-loader='burst'] {
-  --cube-size: 0.3125rem;
-  --gap: calc(var(--cube-size) / 2);
-}
-
-.working-loader[data-loader='burst'] .loader-box {
-  transform: translate3d(calc(var(--x) * var(--gap)), calc(var(--y) * var(--gap)), calc(var(--z) * var(--gap)));
-}
-
-/* Twist and stack: three isometric plates that rotate in turn, or fold together and fan out. */
-.loader-plates {
-  position: absolute;
-  inset: 0.1875rem;
-}
-
-.loader-plate {
-  --y: calc((var(--i) - 1) * 0.25rem);
-
-  position: absolute;
-  inset: 0.125rem;
-  border: 1px solid var(--loader-line);
-  border-radius: 1.5px;
-  transform: translateY(var(--y)) rotateX(60deg) rotateZ(45deg);
-}
-
-.loader-plate[data-plate='0'] { z-index: 3; background: var(--loader-light); }
-.loader-plate[data-plate='1'] { z-index: 2; background: var(--loader-mid); }
-.loader-plate[data-plate='2'] { z-index: 1; background: var(--loader-dark); }

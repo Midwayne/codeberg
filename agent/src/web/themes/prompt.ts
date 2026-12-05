@@ -26,6 +26,7 @@ Shape:
     "background", "foreground", "surface", "raised", "popover",
     "mutedForeground", "primary", "primaryForeground", "destructive", "border", "link"
   },
+  "loader": null | { "color": color, "accent": color },
   "parts": null | {
     "header" | "sidebar" | "composer" | "bubble" | "code": {
       "background": color, "text": color, "border": color,
@@ -73,6 +74,11 @@ Rules:
 - parts restyle one area on its own: header is the top bar, sidebar the chat list, composer the message box,
   bubble the user's messages, code the code blocks. Leave a part out to follow the palette; only set what
   the request asks for or what gives the theme character.
+- loader colors the small 3D shape that turns beside "Thinking…" while a reply is on its way: color is its body,
+  accent the highlight it blends in as it moves (a glowing core, the top plate, drops as they part). Both
+  sit on background, so give them clear contrast with it. Leave loader null to use a mid-tone of foreground
+  with a primary accent; set it when the request names loader colors or the theme has a signature accent,
+  for example a neon body with a contrasting glow.
 - The backdrop sits behind the chat text, so keep it dim: glows and bands mostly 0.05-0.25; small
   particles such as stars or snow may be brighter.
 - Messages and the composer sit in a center column. The app fades every layer to a fifth of its strength

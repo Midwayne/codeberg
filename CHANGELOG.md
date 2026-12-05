@@ -8,6 +8,8 @@ are in the git history.
 
 ### Added
 
+- The working loader is a lit 3D shape that changes each turn: a morphing solid, a twisting column, merging drops, spinning rings, bursting cubes, or twisting plates.
+- Themes color the working loader, and custom themes can choose its body and accent colors.
 - Chats are named automatically after the first answer and renamed after the third question.
 - **Settings → Usage** shows cached input separately from input, by activity, model, and request, and the CSV export adds cache read and write columns at the end.
 - Dictate a message with the microphone button in the composer instead of typing; it runs on your device when the browser can, downloading the speech model in the background.

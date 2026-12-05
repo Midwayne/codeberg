@@ -29,6 +29,20 @@ export function paletteTokens(palette: Palette): Record<string, string> {
   };
 }
 
+/* A mid-tone between text and page reads on light and dark themes alike. */
+const LOADER_DEFAULTS = {
+  color: 'color-mix(in oklab, var(--foreground) 62%, var(--background))',
+  accent: 'color-mix(in oklab, var(--primary) 80%, var(--background))',
+};
+
+/** The working loader's body and accent colors, defaulting to the palette. */
+export function loaderTokens(theme: Theme): Record<string, string> {
+  return {
+    'loader-color': theme.loader?.color ?? LOADER_DEFAULTS.color,
+    'loader-accent': theme.loader?.accent ?? LOADER_DEFAULTS.accent,
+  };
+}
+
 /** Typefaces and their letter spacing, corner radius, and text size. */
 export function styleTokens(theme: Theme): Record<string, string> {
   const tracking = fontTracking(theme.body ?? 'sans', theme.heading ?? 'sans');

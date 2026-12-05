@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { loaderTokens } from './theme-tokens';
 import { applyTheme, FONT_STACKS, loadTheme, setTheme, THEMES, THEME_STORAGE_KEY } from './themes';
 
 describe('themes', () => {
@@ -133,9 +134,9 @@ describe('themes', () => {
     for (const theme of THEMES) {
       properties.clear();
       applyTheme(theme.id);
-      // 20 palette, 7 style, and 4 per part; a part radius adds one more each.
+      // 20 palette, 7 style, 4 per part, and 2 loader; a part radius adds one more each.
       const radii = [...properties.keys()].filter((key) => key.endsWith('-radius') && key !== '--radius');
-      expect(properties.size - radii.length).toBe(47);
+      expect(properties.size - radii.length).toBe(49);
       expect([...properties.values()].every(Boolean)).toBe(true);
       expect(root.style.colorScheme).toBe(theme.colorScheme);
     }
@@ -158,5 +159,14 @@ describe('themes', () => {
     expect(properties.has('--bubble-radius')).toBe(false);
     expect(root.dataset.partRadius).toBe('');
   });
-});
 
+  it('colors the loader from the theme, falling back to the palette for any color it leaves out', () => {
+    const graphite = THEMES[0];
+    const fallback = loaderTokens(graphite);
+    const themed = loaderTokens({ ...graphite, loader: { color: '#46d9ff' } });
+
+    expect(themed['loader-color']).toBe('#46d9ff');
+    expect(themed['loader-accent']).toBe(fallback['loader-accent']);
+    expect(fallback['loader-accent']).toContain('var(--primary)');
+  });
+});

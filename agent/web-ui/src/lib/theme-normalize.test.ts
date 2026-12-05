@@ -70,6 +70,16 @@ describe('generated theme validation', () => {
     expect(typeof backdrop === 'object' && backdrop.layers.map((layer) => layer.animation)).toEqual(['none', 'none', 'shoot']);
   });
 
+  it('keeps loader colors opaque and visible on the page, and drops a loader with no usable color', () => {
+    const dark = { background: '#101010', foreground: '#f0f0f0' };
+    const theme = normalizeTheme({ palette: dark, loader: { color: '#46d9ff80', accent: '#151515' } }, options);
+
+    expect(theme.loader?.color).toBe('#46d9ff');
+    expect(contrast(theme.loader!.accent!, '#101010')).toBeGreaterThanOrEqual(3);
+
+    expect(normalizeTheme({ palette: dark, loader: { color: 'teal' } }, options).loader).toBeUndefined();
+  });
+
   it('styles parts on their own with readable text, and drops what does not apply', () => {
     const theme = normalizeTheme({
       code: 'typewriter',

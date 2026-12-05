@@ -1,4 +1,4 @@
-import type { RGB } from './learning-brain-motion';
+import type { RGB } from '../../lib/css-color';
 import { BRAIN_FRAGMENT, BRAIN_VERTEX } from './learning-brain-shader';
 
 /* Half the visible width, in world units; matches VIEW in the shader. */

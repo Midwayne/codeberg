@@ -1,7 +1,7 @@
 import { applyBackdrop } from './backdrop';
 import { customThemes, isCustomThemeId, subscribeOtherTabThemes } from './custom-themes';
 import { DEFAULT_THEME_ID, type Theme, THEMES, type ThemeId } from './theme-palettes';
-import { paletteTokens, partTokens, radiusParts, styleTokens } from './theme-tokens';
+import { loaderTokens, paletteTokens, partTokens, radiusParts, styleTokens } from './theme-tokens';
 import { THEME_PARTS } from './theme-types';
 
 export { FONT_STACKS } from './theme-fonts';
@@ -80,7 +80,7 @@ export function applyTheme(id: ThemeId): void {
 
 /* Sets every token a theme defines and clears part radii it no longer sets. */
 function applyTokens(root: HTMLElement, theme: Theme): void {
-  const tokens = { ...paletteTokens(theme.palette), ...styleTokens(theme), ...partTokens(theme) };
+  const tokens = { ...paletteTokens(theme.palette), ...styleTokens(theme), ...partTokens(theme), ...loaderTokens(theme) };
 
   for (const part of THEME_PARTS) {
     if (!(`${part}-radius` in tokens)) root.style.removeProperty(`--${part}-radius`);

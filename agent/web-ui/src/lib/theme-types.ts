@@ -162,6 +162,16 @@ export interface Theme {
   backdrop?: BackdropScene | CustomBackdrop;
   /** How the app changes into this theme; defaults to reveal. */
   transition?: ThemeTransition;
+  /** Working loader colors; default to a foreground mid-tone with a primary accent. */
+  loader?: LoaderStyle;
+}
+
+/** Colors for the working loader; anything left out follows the palette. */
+export interface LoaderStyle {
+  /** The solid's body color. */
+  color?: string;
+  /** The highlight each loader blends in as it moves, such as the gyro's core. */
+  accent?: string;
 }
 
 export type CustomThemeId = `custom-${string}`;

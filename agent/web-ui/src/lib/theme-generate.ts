@@ -32,6 +32,7 @@ export function themeForPrompt(theme: Theme) {
     palette: theme.palette,
     backdrop: theme.backdrop ?? null,
     parts: theme.parts ?? null,
+    loader: theme.loader ?? null,
   };
 }
 

@@ -6,14 +6,13 @@ import { WorkingStatus } from './working-status';
 
 const question: UIMessage = { id: 'question', role: 'user', parts: [{ type: 'text', text: 'Where is chunking?' }] };
 
-it('shows the cube loader while waiting and hides it once response text is visible', () => {
+it('shows the first loader while waiting and hides it once response text is visible', () => {
   const submitted = renderToStaticMarkup(<WorkingStatus status="submitted" messages={[]} />);
   const writing: UIMessage[] = [{ id: 'answer', role: 'assistant', parts: [{ type: 'text', text: 'Hello', state: 'streaming' }] }];
 
   expect(submitted).toContain('role="status"');
   expect(submitted).toContain('class="sr-only">Working…');
-  expect(submitted).toContain('data-loader="cube"');
-  expect(submitted.match(/class="loader-face"/g)).toHaveLength(6);
+  expect(submitted).toContain('data-loader="morph"');
   expect(submitted).toContain('data-phase="waiting"');
   expect(submitted).toContain('Thinking…');
 

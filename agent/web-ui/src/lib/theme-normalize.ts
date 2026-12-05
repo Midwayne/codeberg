@@ -1,5 +1,6 @@
 import { choice, clamp, normalizeBackdrop } from './backdrop-normalize';
 import { contrast, easeToward, ensureContrast, hexColor, mix, opaque, readableOn, sameKind } from './color';
+import { normalizeLoader } from './loader-normalize';
 import { normalizeParts } from './parts-normalize';
 import {
   CODE_FONTS,
@@ -39,6 +40,7 @@ export function normalizeTheme(value: unknown, options: NormalizeOptions): Custo
   const sky = typeof backdrop === 'object' && backdrop.sky ? [backdrop.sky.from, backdrop.sky.to] : [];
 
   const parts = normalizeParts(raw.parts, palette, sky);
+  const loader = normalizeLoader(raw.loader, palette);
 
   return {
     id: options.id,
@@ -55,6 +57,7 @@ export function normalizeTheme(value: unknown, options: NormalizeOptions): Custo
     palette,
     ...(backdrop ? { backdrop } : {}),
     ...(parts ? { parts } : {}),
+    ...(loader ? { loader } : {}),
   };
 }
 

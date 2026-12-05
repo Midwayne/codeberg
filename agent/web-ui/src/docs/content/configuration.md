@@ -131,6 +131,7 @@ To edit, choose the pencil on a theme, describe the change, and **Apply change**
 | Scene | An animated program, such as koi or a neon grid |
 | Moments | Effects on send, reply finished or failed, new chat |
 | Transition | Reveal from your click, blur, wipe, or fade |
+| Working loader | Body and accent color of the 3D shape shown while a reply is on its way |
 :::
 
 ::: details Cost, safety, and limits
@@ -141,6 +142,32 @@ To edit, choose the pencil on a theme, describe the change, and **Apply change**
 - Up to 12 themes per browser; they are not shared between browsers. If storage is blocked, changes last until reload.
 - If creation fails, check the chat model under **Models**, or reword the description.
 :::
+
+### Color the working loader
+
+While a reply is on its way, a small 3D shape turns beside the status text. Each turn of a chat shows a different one: a morphing solid, a twisting column, merging drops, spinning rings, bursting cubes, and twisting plates. Every theme colors it:
+
+| Color | Used for | Default |
+| --- | --- | --- |
+| Body | The solid itself | A mid-tone between the theme's text and background |
+| Accent | The part that lights up as it moves: the drops as they part, the rings as they flip, the top plate | The theme's button color |
+
+So most themes need nothing extra. To choose the colors yourself, name them when you create or edit a theme:
+
+```text
+make the loader electric cyan with a hot pink accent
+```
+
+```text
+keep everything, but give the loader a soft gold body and an amber glow
+```
+
+Tips:
+
+- To recolor only the loader, use the pencil on one of your themes, or turn on **Start from** *theme* to build on a built-in one. The rest of the theme stays as it is.
+- Pick an accent that differs clearly from the body, or the motion highlight is hard to see.
+- Codeberg keeps both colors visible against the background: a color too close to the page is nudged toward the text color, and transparency is dropped.
+- With reduced motion the loader holds still in its opening pose. Browsers without WebGL show a simple cube in the body color.
 
 ## Development env files
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { cycleTime, readColor, REST_YAW, yawAt } from './learning-brain-motion';
+import { readColor } from '../../lib/css-color';
+import { cycleTime, REST_YAW, yawAt } from './learning-brain-motion';
 import { createBrainRenderer } from './learning-brain-renderer';
 import { FlatBrain } from './learning-brain-shape';
 

@@ -1,5 +1,3 @@
-export type RGB = [number, number, number];
-
 /* At rest the brain is turned a little toward the viewer, so its depth shows. */
 export const REST_YAW = -0.45;
 
@@ -29,14 +27,4 @@ export function cycleTime(art: Element | null): number | null {
   const time = cycle?.currentTime;
 
   return typeof time === 'number' ? time : null;
-}
-
-/** Resolves an element's text color to sRGB channels from 0 to 1, whatever color syntax the theme uses. */
-export function readColor(element: Element, probe: CanvasRenderingContext2D): RGB {
-  probe.clearRect(0, 0, 1, 1);
-  probe.fillStyle = getComputedStyle(element).color;
-  probe.fillRect(0, 0, 1, 1);
-
-  const [red = 0, green = 0, blue = 0] = probe.getImageData(0, 0, 1, 1).data;
-  return [red / 255, green / 255, blue / 255];
 }
