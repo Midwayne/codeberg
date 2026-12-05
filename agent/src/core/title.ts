@@ -61,13 +61,23 @@ function messageText(message: UIMessage): string {
     .join(' ');
 }
 
-/** A model's title reply as a sidebar title; undefined when nothing usable is left. */
+/**
+ * A model's title reply as a sidebar title; undefined when nothing usable is left.
+ * The title is asked for inside `<title>` tags; the last complete one wins.
+ */
 export function titleFromReply(reply: string): string | undefined {
   // Some providers return their reasoning inline; an unclosed block never reached the answer.
   const visible = reply.replace(/<(think|thinking|reasoning)>[\s\S]*?<\/\1>/gi, '');
   if (/<(think|thinking|reasoning)>/i.test(visible)) return undefined;
 
-  const line = visible.split('\n').map(cleanTitleLine).find((text) => text && !isPreamble(text)) ?? '';
+  const tagged = [...visible.matchAll(/<title>([\s\S]*?)<\/title>/gi)].at(-1)?.[1];
+
+  // A model that ignored the tags: the first line that is not a preamble.
+  const lines = tagged === undefined
+    ? visible.replace(/<\/?title>/gi, '').split('\n')
+    : [tagged.replace(/\s+/g, ' ')];
+
+  const line = lines.map(cleanTitleLine).find((text) => text && !isPreamble(text)) ?? '';
   const clean = line.replace(/[\s"'`*_.!?:;,]+$/, '');
 
   return clean ? titleFromText(clean, '') : undefined;

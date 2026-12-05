@@ -22,6 +22,16 @@ describe('titleFromText', () => {
 });
 
 describe('titleFromReply', () => {
+  it('reads the title from the last <title> tag, ignoring text around it', () => {
+    expect(titleFromReply("Sure! Here's one:\n<title>Login redirect loop</title>\nHope that helps.")).toBe('Login redirect loop');
+    expect(titleFromReply('<title>Draft</title> or better: <title>SSO login\nloop</title>')).toBe('SSO login loop');
+    expect(titleFromReply('<think>maybe <title>Wrong</title></think><title>Right one</title>')).toBe('Right one');
+  });
+
+  it('falls back to the first line when the tags are incomplete', () => {
+    expect(titleFromReply('<title>Login redirect loop')).toBe('Login redirect loop');
+  });
+
   it('strips labels, quotes, and trailing punctuation a model adds', () => {
     expect(titleFromReply('Title: "Fix login redirect loop."\nextra')).toBe('Fix login redirect loop');
   });
