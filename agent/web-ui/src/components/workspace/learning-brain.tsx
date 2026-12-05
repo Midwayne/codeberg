@@ -1,76 +1,73 @@
-import { useId, type CSSProperties } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
-import { BrainLighting, CEREBELLUM, CEREBRUM, FOLIA, STEM, SULCI } from './learning-brain-shape';
+import { cycleTime, readColor, REST_YAW, yawAt } from './learning-brain-motion';
+import { createBrainRenderer } from './learning-brain-renderer';
+import { FlatBrain } from './learning-brain-shape';
 
-/* The brain is about four-fifths as wide as it is long: slices half a pixel apart in depth. */
-const SLICE_COUNT = 23;
-const HALF_DEPTH = 5.5;
+const SIZE = 24;
 
-/* The cerebellum and brainstem sit near the middle, so only the inner slices draw them. */
-const CEREBELLUM_DEPTH = 3.5;
-const STEM_DEPTH = 1.2;
+/* Theme changes are rare, so the color is re-read only this often (in frames). */
+const COLOR_EVERY = 30;
 
-/* Slices draw at four times their size and scale down, so they stay sharp while they turn. */
-const SLICE_PIXELS = 96;
-
-/*
- * Each slice is the side outline at one depth. Slices shrink toward the front
- * and back so the stack rounds off like a solid, and nearer slices are lighter
- * so the rim reads as shadow.
+/**
+ * A solid brain rendered in WebGL, so it keeps its shape from every side as
+ * it turns. Without WebGL it falls back to a flat side view.
  */
-const SLICES = Array.from({ length: SLICE_COUNT }, (_, index) => {
-  const depth = -HALF_DEPTH + (index * 2 * HALF_DEPTH) / (SLICE_COUNT - 1);
-  const roundness = Math.sqrt(1 - (depth / (HALF_DEPTH + 1)) ** 2);
-
-  return {
-    depth: round(depth),
-    scale: round(0.84 + 0.16 * roundness),
-    ...tone((depth + HALF_DEPTH) / (2 * HALF_DEPTH)),
-  };
-});
-
-/** A shaded brain built from depth slices, so it looks solid when it turns. */
 export function LearningBrain() {
-  const lighting = `learning-light-${useId().replace(/:/g, '')}`;
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [flat, setFlat] = useState(false);
+
+  useEffect(() => {
+    if (!canvas.current) return;
+
+    return animateBrain(canvas.current, () => setFlat(true));
+  }, []);
 
   return (
     <span className="learning-brain">
-      <BrainLighting id={lighting} />
-      {SLICES.map(({ depth, scale, light, dark }) => (
-        <svg
-          key={depth}
-          className="learning-brain-slice"
-          viewBox="0 0 48 48"
-          width={SLICE_PIXELS}
-          height={SLICE_PIXELS}
-          style={{ '--depth': `${depth}px`, '--scale': scale, '--light': light, '--dark': dark } as CSSProperties}
-        >
-          <g filter={`url(#${lighting})`}>
-            {Math.abs(depth) <= STEM_DEPTH && <path className="learning-brain-stem" d={STEM} />}
-            {Math.abs(depth) <= CEREBELLUM_DEPTH && <Cerebellum />}
-            <path className="learning-brain-mass" d={CEREBRUM} />
-            {SULCI.map((sulcus) => <path key={sulcus} className="learning-brain-fold" d={sulcus} />)}
-          </g>
-        </svg>
-      ))}
+      {flat ? <FlatBrain /> : <canvas ref={canvas} className="learning-brain-canvas" />}
     </span>
   );
 }
 
-function Cerebellum() {
-  return (
-    <>
-      <path className="learning-brain-mass learning-brain-cerebellum" d={CEREBELLUM} />
-      {FOLIA.map((folium) => <path key={folium} className="learning-brain-fold learning-brain-folium" d={folium} />)}
-    </>
-  );
-}
+/** Draws the brain whenever its turn or color changes; returns a cleanup. */
+function animateBrain(canvas: HTMLCanvasElement, onFail: () => void): (() => void) | undefined {
+  // Twice the screen's pixels, scaled down, so fine grooves don't sparkle as it turns.
+  const scale = 2 * Math.max(1, Math.round(window.devicePixelRatio || 1));
+  canvas.width = SIZE * scale;
+  canvas.height = SIZE * scale;
 
-/* Nearer slices (toward 1) mix in white; farther ones (toward 0) mix in black. */
-function tone(nearness: number): { light: string; dark: string } {
-  return { light: `${Math.round(55 * nearness)}%`, dark: `${Math.round(30 * (1 - nearness))}%` };
-}
+  const renderer = createBrainRenderer(canvas);
+  const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  if (!renderer || !probe) {
+    onFail();
+    return undefined;
+  }
 
-function round(value: number): number {
-  return Math.round(value * 100) / 100;
+  const art = canvas.closest('.learning-art');
+  let frame = 0;
+  let request = 0;
+  let base = readColor(canvas, probe);
+  let drawn = '';
+
+  const tick = () => {
+    if (frame++ % COLOR_EVERY === 0) base = readColor(canvas, probe);
+
+    const time = cycleTime(art);
+    const yaw = time === null ? REST_YAW : yawAt(time);
+    const key = `${yaw.toFixed(4)} ${base.join(' ')}`;
+
+    if (key !== drawn) renderer.draw(yaw, base);
+    drawn = key;
+    request = requestAnimationFrame(tick);
+  };
+
+  canvas.addEventListener('webglcontextlost', onFail);
+  tick();
+
+  return () => {
+    cancelAnimationFrame(request);
+    canvas.removeEventListener('webglcontextlost', onFail);
+    renderer.dispose();
+  };
 }

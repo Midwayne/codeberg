@@ -1,8 +1,8 @@
-/* How far the rods have lit, from 0 (none) to 10 (all); registered so it animates smoothly. */
+/* How far the rods have lit, from 0 (none) to 4 (all); registered so it animates smoothly. */
 @property --learning-lit {
   syntax: '<number>';
   inherits: true;
-  initial-value: 10;
+  initial-value: 4;
 }
 
 .learning-art {
@@ -10,7 +10,6 @@
   display: block;
   width: 24px;
   height: 24px;
-  perspective: 60px;
 
   /*
    * A mid-tone between the header's text and background, so the icon reads on
@@ -20,10 +19,11 @@
   --learning-base: color-mix(in oklab, currentColor 60%, var(--header-bg, var(--background)));
 }
 
+/* The rods only fan over the top, so brain and rods sit 2px low to centre the group in the box. */
 .learning-brain,
 .learning-rays {
   position: absolute;
-  inset: 0;
+  inset: 2px 0 -2px;
 }
 
 /* The outer rods' glow reaches past the icon's box. */
@@ -31,24 +31,20 @@
   overflow: visible;
 }
 
-/* The slices share one 3D space, turning about the brain's vertical centre line. */
-.learning-brain {
-  transform-style: preserve-3d;
-  transform-origin: 12.5px 11.5px;
+/* The canvas is centred on the brain's centre (12.5px, 11.5px), which the rods fan around. */
+.learning-brain-canvas {
+  display: block;
+  width: 24px;
+  height: 24px;
+  color: var(--learning-base);
+  transform: translate(0.5px, -0.5px);
 }
 
-/*
- * Each slice is drawn 96px wide and scaled to a quarter, about the brain's
- * centre (50px, 46px), which lands on the art's centre (12.5px, 11.5px).
- */
-.learning-brain-slice {
-  --slice-fill: color-mix(in oklab, color-mix(in oklab, var(--learning-base), white var(--light)), black var(--dark));
+.learning-brain-flat {
+  --slice-fill: color-mix(in oklab, var(--learning-base), white 25%);
 
   position: absolute;
-  top: 0;
-  left: 0;
-  transform-origin: 50px 46px;
-  transform: translate(-37.5px, -34.5px) translateZ(var(--depth)) scale(calc(var(--scale) * 0.25));
+  inset: 0;
 }
 
 .learning-brain-mass {
@@ -109,8 +105,9 @@
 }
 
 /*
- * One 4.2 s cycle: the rods light clockwise and stay lit, hold, go dark
- * together, then the brain spins once. It signals ongoing work rather than
+ * One 4.2 s cycle: the rods light left to right and stay lit, hold, go dark
+ * together, then the brain spins once (learning-brain-motion.ts follows this
+ * cycle). It signals ongoing work rather than
  * animating a change the user asked for, so like the chat loader it keeps
  * moving after keyboard input. With reduced motion every rod stays lit.
  */
@@ -118,19 +115,10 @@
   .learning-art {
     animation: learning-light 4.2s linear infinite;
   }
-
-  .learning-brain {
-    animation: learning-spin 4.2s infinite;
-  }
 }
 
 @keyframes learning-light {
   0% { --learning-lit: 0; }
-  47%, 55% { --learning-lit: 10; }
+  47%, 55% { --learning-lit: 4; }
   56%, 100% { --learning-lit: -1; }
-}
-
-@keyframes learning-spin {
-  0%, 57% { transform: rotateY(0deg); animation-timing-function: ease-in-out; }
-  92%, 100% { transform: rotateY(360deg); }
 }

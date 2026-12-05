@@ -1,5 +1,7 @@
+import { useId } from 'react';
+
 /*
- * A side-view brain facing left, in a 48-unit box centred near (25, 23):
+ * The fallback where WebGL is unavailable: a side-view brain facing left, in a 48-unit box centred near (25, 23):
  * frontal lobe on the left, temporal lobe bulging below, occipital lobe at
  * the back, with the cerebellum and brainstem tucked underneath.
  */
@@ -58,6 +60,24 @@ export function BrainLighting({ id }: { id: string }) {
         <feComposite in="shaded" in2="ridges" operator="arithmetic" k2="1" k3="1" result="lit" />
         <feComposite in="lit" in2="SourceAlpha" operator="in" />
       </filter>
+    </svg>
+  );
+}
+
+/** The side view alone, lit like a relief, for browsers without WebGL. */
+export function FlatBrain() {
+  const lighting = `learning-light-${useId().replace(/:/g, '')}`;
+
+  return (
+    <svg className="learning-brain-flat" viewBox="0 0 48 48" width={24} height={24}>
+      <BrainLighting id={lighting} />
+      <g filter={`url(#${lighting})`}>
+        <path className="learning-brain-stem" d={STEM} />
+        <path className="learning-brain-mass learning-brain-cerebellum" d={CEREBELLUM} />
+        {FOLIA.map((folium) => <path key={folium} className="learning-brain-fold learning-brain-folium" d={folium} />)}
+        <path className="learning-brain-mass" d={CEREBRUM} />
+        {SULCI.map((sulcus) => <path key={sulcus} className="learning-brain-fold" d={sulcus} />)}
+      </g>
     </svg>
   );
 }
