@@ -112,7 +112,7 @@ Trace this HTTP route to its database query. Cite each file and symbol.
 - Answer — The model writes the answer with numbered citations to files and lines. Expand any tool result to see the evidence.
 :::
 
-Type `/` for commands such as `/enhance`. A small pulsing brain shows the model is thinking, and a status line such as **Searching the code** shows which tool it is using. Expand tool results to see the evidence, and check cited source before acting on an answer.
+Type `/` for commands such as `/enhance`. A status line such as **Searching the code** shows what the agent is doing. Expand tool results to see the evidence, and check cited source before acting on an answer.
 
 ::: cards
 - [Chats](/docs/chats) — Branch, recover, and run work in the background.
