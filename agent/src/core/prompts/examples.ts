@@ -55,16 +55,17 @@ Search the index for the schema this repository defines: migrations, models, and
 export const DATA_SOURCE_EXAMPLE = `<example>
 <question>Where do account balances come from?</question>
 <answer>
-Account balances are read from the Postgres \`balances\` table by accounts-api, but the source of truth is ledger-worker, which consumes \`transactions\` events off Kafka and upserts the rolled-up balance.
+Account balances are read from the Postgres \`balances\` table by accounts-api, but the **source of truth is ledger-worker**. It consumes \`transactions\` events from Kafka and upserts the rolled-up balance.
 
 Source map:
-- Entry point: BalanceController.getBalance [accounts-api/src/controller/BalanceController.java:22-40]
-- Read path: BalanceRepository.findByAccountId -> SELECT on \`balances\` [accounts-api/src/repo/BalanceRepository.java:15-31]
-- Write path / producer: TransactionConsumer -> LedgerService.applyTransaction upserts the balance [ledger-worker/src/kafka/TransactionConsumer.java:18-44] [ledger-worker/src/service/LedgerService.java:50-78]
-- Storage: Postgres \`balances\` table [ledger-worker/src/db/migrations/V3__balances.sql:1-12]
-- Other readers: reporting-api reads the same table but never writes it [reporting-api/src/repo/BalanceRepository.java:10-24]
-- Gaps: the producer of the \`transactions\` events is outside the retrieved code.
-- Confidence: High
+- **Entry point:** \`BalanceController.getBalance\` [accounts-api/src/controller/BalanceController.java:22-40]
+- **Read path:** \`BalanceRepository.findByAccountId\` runs a \`SELECT\` on \`balances\` [accounts-api/src/repo/BalanceRepository.java:15-31]
+- **Write path / producer:** \`TransactionConsumer\` calls \`LedgerService.applyTransaction\`, which upserts the balance [ledger-worker/src/kafka/TransactionConsumer.java:18-44] [ledger-worker/src/service/LedgerService.java:50-78]
+- **Storage:** Postgres \`balances\` table [ledger-worker/src/db/migrations/V3__balances.sql:1-12]
+- **Other readers:** reporting-api reads the same table but never writes it [reporting-api/src/repo/BalanceRepository.java:10-24]
+- **Gaps:** the producer of the \`transactions\` events is outside the retrieved code.
+
+**Confidence:** High
 </answer>
 </example>`;
 

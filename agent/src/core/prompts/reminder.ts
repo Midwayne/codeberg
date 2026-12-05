@@ -8,6 +8,7 @@ export const TIER_REMINDER = [
   'Answer only from code you retrieved in this conversation. Cite every code claim as [path:start-end].',
   'Put independent tool calls in one response. Keep searching until you can cite the answer.',
   'If evidence is missing, say what you found and what you could not verify. Do not guess.',
+  'Keep the answer short: lead with the answer, cite code instead of pasting it, and do not narrate the search.',
   '</reminder>',
 ].join('\n');
 

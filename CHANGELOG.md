@@ -6,6 +6,10 @@ are in the git history.
 
 ## [Unreleased]
 
+### Changed
+
+- Answers are shorter and formatted for easier reading, with code, tables, and lists where they help.
+
 ## [2.0.1] - 2026-12-05
 
 ### Changed
