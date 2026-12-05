@@ -2,6 +2,8 @@ import { generateText, jsonSchema, stepCountIs, streamText, tool } from 'ai';
 import type { LanguageModelV4CallOptions } from '@ai-sdk/provider';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { parseExtractionResponse } from '../../core/learning/knowledge-response.js';
+import { EXTRACTION_SYSTEM } from '../../core/learning/knowledge-prompt.js';
 import { CHAT_TITLE_SYSTEM } from '../../core/prompts/chat-title.js';
 import { registerBuiltinProviders } from '../builtin.js';
 import { demoFailure } from './answer.js';
@@ -97,6 +99,32 @@ describe('demo thinking pause', () => {
 
     expect(usual).toBeGreaterThan(0);
     expect(long).toBeGreaterThan(usual * 5);
+  });
+});
+
+describe('demo learning', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('takes seconds over knowledge extraction, then saves nothing', async () => {
+    vi.useFakeTimers();
+
+    let raw: string | undefined;
+    void generateText({
+      model: demoModel('agent', 20),
+      system: `${EXTRACTION_SYSTEM}\nOnly use these enabled categories: architecture.`,
+      prompt: '{"question":"Where is chunking?"}',
+    }).then((result) => {
+      raw = result.text;
+    });
+
+    // The header polls learning every 2 s, so the work must outlast a poll.
+    await vi.advanceTimersByTimeAsync(2_500);
+    expect(raw).toBeUndefined();
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(parseExtractionResponse(raw!)).toMatchObject({ action: 'none' });
   });
 });
 

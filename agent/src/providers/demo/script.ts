@@ -1,5 +1,6 @@
 import type { LanguageModelV4CallOptions, LanguageModelV4Content, LanguageModelV4Prompt } from '@ai-sdk/provider';
 
+import { EXTRACTION_SYSTEM } from '../../core/learning/knowledge-prompt.js';
 import { CHAT_TITLE_SYSTEM } from '../../core/prompts/chat-title.js';
 import { titleFromText } from '../../core/title.js';
 import { demoAnswer, demoFailure } from './answer.js';
@@ -16,6 +17,15 @@ const FALLBACK_KEYWORD = 'chunk';
  */
 const THINK_BEATS = 75;
 const LONG_THINK_BEATS = 500;
+
+/*
+ * Knowledge extraction works for about 5 s at the default delay, so the header's
+ * learning indicator, which polls every 2 s, has time to show.
+ */
+const LEARNING_BEATS = 250;
+
+/** A valid extraction reply that saves nothing, so the learning job completes. */
+const NO_KNOWLEDGE = JSON.stringify({ action: 'none', reason: 'The demo agent has nothing to learn.' });
 
 /** What the scripted model does on one call: content to stream, or an error to raise. */
 export type DemoTurn =
@@ -36,6 +46,8 @@ export function demoTurn(options: LanguageModelV4CallOptions): DemoTurn {
 
     return text(`<title>${titleFromText(newest.replace(/^- /, ''), 'Demo chat')}</title>`);
   }
+
+  if (isLearningRequest(options.prompt)) return text(NO_KNOWLEDGE, LEARNING_BEATS);
 
   if (/\bfail\b/i.test(question)) return { kind: 'error', message: demoFailure() };
 
@@ -74,8 +86,8 @@ function answerWith(question: string, toolOutput: string | undefined): DemoTurn 
   return { kind: 'content', content, finish: 'stop', thinkBeats: thinkBeats(question) };
 }
 
-function text(value: string): DemoTurn {
-  return { kind: 'content', content: [{ type: 'text', text: value }], finish: 'stop', thinkBeats: 0 };
+function text(value: string, beats = 0): DemoTurn {
+  return { kind: 'content', content: [{ type: 'text', text: value }], finish: 'stop', thinkBeats: beats };
 }
 
 function thinkBeats(question: string): number {
@@ -85,6 +97,11 @@ function thinkBeats(question: string): number {
 /** Only the chat titler's own prompt, so another prompt that mentions `<title>` still gets a chat reply. */
 function isTitleRequest(prompt: LanguageModelV4Prompt): boolean {
   return prompt.some((message) => message.role === 'system' && message.content === CHAT_TITLE_SYSTEM);
+}
+
+/** Background knowledge extraction, queued after an answer is rated Solved or Mostly correct. */
+function isLearningRequest(prompt: LanguageModelV4Prompt): boolean {
+  return prompt.some((message) => message.role === 'system' && message.content.startsWith(EXTRACTION_SYSTEM));
 }
 
 function lastUserText(prompt: LanguageModelV4Prompt): string {

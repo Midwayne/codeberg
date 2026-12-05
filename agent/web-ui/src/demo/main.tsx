@@ -19,7 +19,7 @@ import './style.css';
 
 const params = new URL(location.href).searchParams;
 const delay = Number(params.get('delay') ?? 1500);
-const learning = params.get('learning') === 'working';
+const learning = params.get('learning') !== 'idle';
 installDemoApi(Number.isFinite(delay) ? Math.max(0, Math.min(5000, delay)) : 1500, learning);
 applyTheme(loadTheme());
 const stopThemeOrigin = trackThemeOrigin();

@@ -24,6 +24,9 @@ export function demoModel(modelId: string, delayMs = demoDelay(process.env)): La
     async doGenerate(options) {
       const turn = settled(demoTurn(options));
 
+      // Background work such as learning takes a while, like a real model call.
+      await pause(delayMs * turn.thinkBeats, options.abortSignal);
+
       return { content: turn.content, finishReason: finishOf(turn), usage: usageOf(turn.content), warnings: [] };
     },
 
@@ -59,8 +62,8 @@ function streamTurn(turn: DemoTurn, delayMs: number, signal?: AbortSignal): Read
 
         controller.enqueue(part);
 
-        // The model thinks for a while once reasoning opens, then writes it out.
-        if (part.type === 'reasoning-start' && turn.kind === 'content') await pause(delayMs * turn.thinkBeats, signal);
+        // The model thinks for a while once reasoning opens (or before plain text), then writes it out.
+        if (opensTurn(part) && turn.kind === 'content') await pause(delayMs * turn.thinkBeats, signal);
 
         if (part.type === 'text-delta' || part.type === 'reasoning-delta') await pause(delayMs, signal);
       }
@@ -68,6 +71,10 @@ function streamTurn(turn: DemoTurn, delayMs: number, signal?: AbortSignal): Read
       controller.close();
     },
   });
+}
+
+function opensTurn(part: LanguageModelV4StreamPart): boolean {
+  return part.type === 'reasoning-start' || (part.type === 'text-start' && part.id === 'demo-0');
 }
 
 function partsOf(turn: DemoTurn): LanguageModelV4StreamPart[] {

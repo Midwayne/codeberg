@@ -190,12 +190,16 @@ other states:
 | `think` | About 10 seconds of thinking instead of 1.5, to study the thinking state |
 | `fail` | The model fails, showing the error state |
 
+To see the header's learning indicator, rate an answer that searched the project
+(not `plain`) **Solved** or **Mostly correct**. That queues knowledge extraction,
+which the demo agent works on for about 5 seconds and then saves nothing.
+
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `CODEBERG_DEMO_HOME` | `build/demo-home` | Demo data directory |
 | `CODEBERG_DEMO_PROJECT` | repository root | Project directory added on start |
 | `CODEBERG_DEMO_PORT` | `48190` | UI port; the daemon and API use the next two |
-| `CODEBERG_DEMO_DELAY_MS` | `20` | Pause between streamed chunks, 0–1000; thinking time scales with it |
+| `CODEBERG_DEMO_DELAY_MS` | `20` | Pause between streamed chunks, 0–1000; thinking and learning time scale with it |
 
 Each run rebuilds the core, daemon, and agent incrementally, and installs the
 npm packages if they are missing. Server logs are in `build/demo-home/logs`. To change agent
