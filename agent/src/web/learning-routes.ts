@@ -2,7 +2,6 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { routeDreaming } from './dreaming-routes.js';
 import { getFeedback, postFeedback } from './learning/feedback-routes.js';
 import { LEARNING_PATH } from './learning/paths.js';
-import { routeMemory } from './learning/memory-routes.js';
 import { routePortable } from './learning/portable-routes.js';
 import { routeExport } from './learning/export-routes.js';
 import { reviewExample } from './learning/review-routes.js';
@@ -25,7 +24,6 @@ type SectionRoute = (
 const SECTIONS: [string, SectionRoute][] = [
   ['evaluations', routeEvaluations],
   ['dreaming', routeDreaming],
-  ['memory', routeMemory],
   ['portable', routePortable],
   ['export', routeExport],
   ['codebase', routeCodebase],

@@ -110,7 +110,7 @@ A tool start with no saved outcome may have run; check outside effects before re
 
 ## A rated answer was not saved to memory
 
-Check **Settings → Learning → Saved memory** for queued saves and errors. Usually a newer retry is unrated or no learning model is set. See [Why an answer was not saved](/docs/knowledge#why-an-answer-was-not-saved).
+Usually a newer retry of the question is unrated, or no learning model is set in **Models**. See [Why an answer was not saved](/docs/knowledge#why-an-answer-was-not-saved).
 
 ## Find logs
 

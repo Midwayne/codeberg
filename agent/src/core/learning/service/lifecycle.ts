@@ -63,7 +63,7 @@ async function recoverOutages(state: LearningServiceState): Promise<void> {
   if (await state.queue.recoverAfterOutage()) wakeWorker(state);
 }
 
-/** Failures are logged and listed in Saved memory until the step next succeeds. */
+/** Failures are logged and tracked as problems until the step next succeeds. */
 function settle(state: LearningServiceState, step: Step): Promise<void> {
   return step.run().then(
     () => {

@@ -30,7 +30,7 @@ export interface ProfileUpdate {
 
 export const MAX_PROFILE_NOTES = 40;
 
-/** Newest notes added to each chat's system prompt; the rest stay listed in Saved memory. */
+/** Newest notes added to each chat's system prompt; the rest are kept but not shown to chats. */
 export const MAX_PROMPT_NOTES = 24;
 
 export const MAX_STATEMENT_CHARS = 240;

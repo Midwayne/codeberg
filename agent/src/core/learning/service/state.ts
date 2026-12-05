@@ -119,7 +119,7 @@ export class LearningServiceState {
   /** The consolidation decision revision the memory pack last followed. */
   seenDecisionRevision = 0;
 
-  /** Background steps that failed on their last run, by step name, for Saved memory. */
+  /** Background steps that failed on their last run, by step name. */
   readonly problems = new Map<string, string>();
 
   /** Serializes manual consolidation requests so double clicks queue one run. */

@@ -4,7 +4,6 @@ import { KnowledgeSettings } from './learning-knowledge';
 import { CodebaseLearningsSettings } from './learning-codebase';
 import { PortableSettings } from './learning-portable';
 import { ProfileSettings } from './learning-profile';
-import { MemoryPanel } from './memory-panel';
 import { Toggle } from './learning-controls';
 import { useLearningSettingsPanel } from '../lib/use-learning-settings';
 import { DreamingPanel } from './dreaming';
@@ -46,7 +45,6 @@ function LearningSettingsPanelView({
       {settings && <LearningCost settings={settings} />}
       <LearningSettingsError error={error} settings={settings} setRetry={setRetry} />
       <LearningSettingsContent settings={settings} error={error} busy={busy} change={change} />
-      {settings && <MemoryPanel key={`memory-${project?.id ?? 'default'}`} />}
       {settings && <DreamingPanel key={project?.id ?? 'default'} enabled={settings.enabled && settings.knowledge} />}
       {settings && (
         <p role="status" className="min-h-5 text-xs text-muted-foreground">

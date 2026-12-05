@@ -118,7 +118,7 @@ export class LearningService {
     return knowledgeIndex(this.state);
   }
 
-  /** Problems a user should see in Saved memory, such as a failing background step. */
+  /** Current problems with background learning, such as a failing background step. */
   problems(): string[] {
     return learningProblems(this.state);
   }

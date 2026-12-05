@@ -61,11 +61,13 @@ The agent saves it at once and confirms; say `forget that` or correct it to chan
 - `remember` needs no learning model. Notes from rating reasons need **Record chats and feedback** and a learning model.
 :::
 
-## See what is saved
+## Change what is saved
 
-**Settings → Learning → Saved memory** lists notes and findings with their status, saves in progress, and errors such as a missing learning model. **Remove** deletes a note.
+Ask the agent what it remembers about how you work, and say `forget that` or correct a note to change it. Findings about the codebase update themselves as the code changes.
 
-It also lists background steps that keep failing, such as checking findings against the code, and clears each once it works again. If the learning settings file cannot be read, or a switch in it has an invalid value, learning is paused, your switches return to their defaults, and Saved memory says so; the unreadable file is kept beside it as `settings.json.corrupt-…`. Unreadable note files are set aside the same way.
+::: details When saved files cannot be read
+If the learning settings file cannot be read, or a switch in it has an invalid value, learning is paused and your switches return to their defaults; the unreadable file is kept beside it as `settings.json.corrupt-…`. Unreadable note files are set aside the same way.
+:::
 
 ## Share memory with other agents
 
@@ -201,7 +203,7 @@ A **Solved** answer is nearly always saved. When it is not:
 | A newer retry of the same question is unrated or rated lower | Rate the latest answer |
 | Its finding went stale; old answers are not re-saved | Ask again and rate the new answer |
 | No learning model, switch off, or every category off | Check **Models** and **Settings → Learning** |
-| The learning model request failed | See **Saved memory**; it retries automatically, and after an outage it tries again later, waiting 1 hour, then 2, 4, 8 and 16 |
+| The learning model request failed | It retries automatically, and after an outage it tries again later, waiting 1 hour, then 2, 4, 8 and 16 |
 
 A **Mostly correct** answer is skipped when nothing can be quoted from the files consulted. A learning model with a larger context quotes more reliably.
 

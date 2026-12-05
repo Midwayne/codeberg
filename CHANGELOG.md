@@ -26,7 +26,6 @@ are in the git history.
 - Turn on **Codebase learnings** in **Settings → Learning**: Codeberg studies the project's code before you ask and gives chats the notes.
 - Download approved training data as JSONL from **Training**.
 - See automatic evaluation results, with scores and who judged them, in **Training**.
-- **Saved memory** lists background learning steps that keep failing, until they work again.
 - Applied knowledge consolidation reports show when they are no longer in effect.
 - Opt in to keep a memory pack for agents that cannot read the codebase: plain facts about data, APIs, fields, concepts, and procedures, written as Codeberg learns and ported from existing knowledge.
 - Click a citation in an answer to open the cited file beside the chat with the cited lines highlighted.
@@ -102,6 +101,7 @@ are in the git history.
 
 ### Removed
 
+- The **Saved memory** list in **Settings → Learning**; ask the agent in chat to forget or correct a note.
 - The **Add MCP server** form in Settings; add servers in an `mcp.json` file as the MCP servers guide describes.
 - The **Write a skill** form in Settings; write a `SKILL.md` file or import one, as the Skills guide describes.
 - The `codeberg-ask` and `codeberg-search` terminal commands and `codeberg learning`; use the browser app, and download training data from **Training**.

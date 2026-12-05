@@ -33,7 +33,7 @@ const STEPS: Record<string, { label: string; retry: string }> = {
 export const SETTINGS_RESET_MESSAGE =
   'Learning settings could not be read, so learning was paused and your choices were reset to defaults. The unreadable file is kept beside it as settings.json.corrupt-…. Review the switches above and turn learning back on.';
 
-/** Plain-language problems for Saved memory; each clears once its cause is resolved. */
+/** Plain-language problems with background learning; each clears once its cause is resolved. */
 export function learningProblems(state: LearningServiceState): string[] {
   const steps = [...state.problems].map(([name, error]) => {
     const step = STEPS[name] ?? {
