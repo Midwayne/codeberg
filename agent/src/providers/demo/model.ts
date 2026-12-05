@@ -59,7 +59,10 @@ function streamTurn(turn: DemoTurn, delayMs: number, signal?: AbortSignal): Read
 
         controller.enqueue(part);
 
-        if (part.type === 'text-delta' || part.type === 'reasoning-delta') await pause(delayMs);
+        // The model thinks for a while once reasoning opens, then writes it out.
+        if (part.type === 'reasoning-start' && turn.kind === 'content') await pause(delayMs * turn.thinkBeats, signal);
+
+        if (part.type === 'text-delta' || part.type === 'reasoning-delta') await pause(delayMs, signal);
       }
 
       controller.close();
@@ -112,6 +115,17 @@ function usageOf(content: LanguageModelV4Content[]): LanguageModelV4Usage {
   };
 }
 
-function pause(ms: number): Promise<void> {
-  return ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
+/** Waits `ms`, ending early when the reply is stopped so a long think does not hold the stream. */
+function pause(ms: number, signal?: AbortSignal): Promise<void> {
+  if (ms <= 0 || signal?.aborted) return Promise.resolve();
+
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal?.addEventListener('abort', done, { once: true });
+  });
 }

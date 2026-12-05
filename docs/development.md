@@ -178,14 +178,16 @@ settings, and projects work as usual and are kept in `build/demo-home`, apart
 from `~/.codeberg`. Provider API keys are removed from the demo's environment.
 Ctrl+C stops every process it started.
 
-The demo agent greps the project through the daemon, then streams reasoning and a
-markdown answer that quotes the result. Put these words in a message to reach
+The demo agent thinks for about 1.5 seconds, showing the thinking indicator, greps
+the project through the daemon, then streams reasoning and a markdown answer that
+quotes the result. Put these words in a message to reach
 other states:
 
 | Word | Result |
 |------|--------|
 | `long` | A reply long enough to scroll |
 | `plain` | No tool call |
+| `think` | About 10 seconds of thinking instead of 1.5, to study the thinking state |
 | `fail` | The model fails, showing the error state |
 
 | Variable | Default | Purpose |
@@ -193,7 +195,7 @@ other states:
 | `CODEBERG_DEMO_HOME` | `build/demo-home` | Demo data directory |
 | `CODEBERG_DEMO_PROJECT` | repository root | Project directory added on start |
 | `CODEBERG_DEMO_PORT` | `48190` | UI port; the daemon and API use the next two |
-| `CODEBERG_DEMO_DELAY_MS` | `20` | Pause between streamed chunks, 0–1000 |
+| `CODEBERG_DEMO_DELAY_MS` | `20` | Pause between streamed chunks, 0–1000; thinking time scales with it |
 
 Each run rebuilds the core, daemon, and agent incrementally, and installs the
 npm packages if they are missing. Server logs are in `build/demo-home/logs`. To change agent

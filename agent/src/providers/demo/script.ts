@@ -9,9 +9,17 @@ const DEMO_TOOL = 'grep';
 
 const FALLBACK_KEYWORD = 'chunk';
 
+/*
+ * How long the model thinks before reasoning text streams, in stream delays, so
+ * the UI's thinking state stays visible: about 1.5 s, or 10 s when asked to
+ * "think", at the default 20 ms delay. A zero delay keeps every turn instant.
+ */
+const THINK_BEATS = 75;
+const LONG_THINK_BEATS = 500;
+
 /** What the scripted model does on one call: content to stream, or an error to raise. */
 export type DemoTurn =
-  | { kind: 'content'; content: LanguageModelV4Content[]; finish: 'stop' | 'tool-calls' }
+  | { kind: 'content'; content: LanguageModelV4Content[]; finish: 'stop' | 'tool-calls'; thinkBeats: number }
   | { kind: 'error'; message: string };
 
 /**
@@ -54,7 +62,7 @@ function searchFor(question: string): DemoTurn {
     },
   ];
 
-  return { kind: 'content', content, finish: 'tool-calls' };
+  return { kind: 'content', content, finish: 'tool-calls', thinkBeats: thinkBeats(question) };
 }
 
 function answerWith(question: string, toolOutput: string | undefined): DemoTurn {
@@ -63,11 +71,15 @@ function answerWith(question: string, toolOutput: string | undefined): DemoTurn 
     { type: 'text', text: demoAnswer(question, toolOutput) },
   ];
 
-  return { kind: 'content', content, finish: 'stop' };
+  return { kind: 'content', content, finish: 'stop', thinkBeats: thinkBeats(question) };
 }
 
 function text(value: string): DemoTurn {
-  return { kind: 'content', content: [{ type: 'text', text: value }], finish: 'stop' };
+  return { kind: 'content', content: [{ type: 'text', text: value }], finish: 'stop', thinkBeats: 0 };
+}
+
+function thinkBeats(question: string): number {
+  return /\bthink\b/i.test(question) ? LONG_THINK_BEATS : THINK_BEATS;
 }
 
 /** Only the chat titler's own prompt, so another prompt that mentions `<title>` still gets a chat reply. */

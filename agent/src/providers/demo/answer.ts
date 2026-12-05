@@ -64,6 +64,7 @@ function tipsSection(): string {
     '### Try these',
     '- Include **long** for a reply that scrolls.',
     '- Include **plain** to skip the tool call.',
+    '- Include **think** to watch the thinking state for about 10 seconds.',
     '- Include **fail** to see the error state.',
   ].join('\n');
 }

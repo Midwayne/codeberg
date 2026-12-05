@@ -1,5 +1,6 @@
 import { generateText, jsonSchema, stepCountIs, streamText, tool } from 'ai';
-import { describe, expect, it, vi } from 'vitest';
+import type { LanguageModelV4CallOptions } from '@ai-sdk/provider';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { CHAT_TITLE_SYSTEM } from '../../core/prompts/chat-title.js';
 import { registerBuiltinProviders } from '../builtin.js';
@@ -59,6 +60,43 @@ describe('demo model', () => {
 
     expect(errors).toHaveLength(1);
     expect((errors[0] as Error).message).toBe(demoFailure());
+  });
+});
+
+describe('demo thinking pause', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Fake milliseconds between the reasoning opening and its first text. */
+  async function thinkingTime(question: string): Promise<number> {
+    const options = { prompt: [{ role: 'user', content: [{ type: 'text', text: question }] }] } as LanguageModelV4CallOptions;
+    const reader = (await demoModel('agent', 10).doStream(options)).stream.getReader();
+
+    while ((await reader.read()).value?.type !== 'reasoning-start') { /* read up to the reasoning */ }
+
+    let arrived = false;
+    void reader.read().then(() => {
+      arrived = true;
+    });
+
+    let waited = 0;
+    while (!arrived) {
+      await vi.advanceTimersByTimeAsync(50);
+      waited += 50;
+    }
+
+    return waited;
+  }
+
+  it('thinks before reasoning streams, and much longer when asked to think', async () => {
+    vi.useFakeTimers();
+
+    const usual = await thinkingTime('How does indexing work');
+    const long = await thinkingTime('think about indexing');
+
+    expect(usual).toBeGreaterThan(0);
+    expect(long).toBeGreaterThan(usual * 5);
   });
 });
 
