@@ -68,9 +68,9 @@ export class WebSessionStore {
     return rename(this.state, id, title);
   }
 
-  /** A model-written title from run `runId` for its `turn`th question; a later rename still replaces it. */
-  retitle(id: string, title: string, runId: string, turn: number): Promise<WebSessionRecord | null> {
-    return retitle(this.state, id, title, runId, turn);
+  /** A title from run `runId`, made from the questions fingerprinted as `questions`; a later rename still replaces it. */
+  retitle(id: string, title: string, runId: string, questions: string): Promise<WebSessionRecord | null> {
+    return retitle(this.state, id, title, runId, questions);
   }
 
   load(id: string): Promise<WebSessionRecord | null> {

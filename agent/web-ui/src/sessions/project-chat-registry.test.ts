@@ -102,7 +102,7 @@ it('isolates identical chat ids between projects', () => {
   expect(chatB.disposed).toBe(false);
 });
 
-it('re-lists chats once more after saves settle, so a title saved after the reply shows', () => {
+it('re-lists chats until the title limit after the last save, so a late title shows', () => {
   vi.useFakeTimers();
   const project = new ProjectChats();
   const listener = vi.fn();
@@ -112,8 +112,10 @@ it('re-lists chats once more after saves settle, so a title saved after the repl
   project.persisted();
   expect(listener).toHaveBeenCalledTimes(2);
 
-  vi.advanceTimersByTime(TITLE_REFRESH_MS);
-  expect(listener).toHaveBeenCalledTimes(3);
+  // The second save restarted the schedule rather than adding to it.
+  vi.advanceTimersByTime(TITLE_REFRESH_MS.at(-1)!);
+  expect(listener).toHaveBeenCalledTimes(2 + TITLE_REFRESH_MS.length);
+  expect(TITLE_REFRESH_MS.at(-1)).toBeGreaterThan(20_000);
 
   project.dispose();
   vi.useRealTimers();

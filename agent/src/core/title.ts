@@ -1,5 +1,8 @@
 import type { UIMessage } from 'ai';
 
+/** Longest title, ellipsis included. */
+const TITLE_CHARS = 60;
+
 /** Build a short session title from free-form text. */
 export function titleFromText(text: string, empty = 'New chat'): string {
   const clean = text.replace(/\s+/g, ' ').trim();
@@ -7,7 +10,7 @@ export function titleFromText(text: string, empty = 'New chat'): string {
     return empty;
   }
 
-  return clean.length > 60 ? `${clean.slice(0, 59)}…` : clean;
+  return clean.length > TITLE_CHARS ? `${clean.slice(0, TITLE_CHARS - 1)}…` : clean;
 }
 
 /** Title a chat by the text of its first user message. */
@@ -40,12 +43,15 @@ export function titleTranscript(messages: readonly UIMessage[]): string {
     .join('\n');
 }
 
-/** True when a first question is already a short title, so no model call is needed. */
+/** True when a first question already reads as a whole title, so no model call is needed. */
 export function isShortQuestion(messages: readonly UIMessage[]): boolean {
   const first = messages.find((message) => message.role === 'user');
   const text = first ? messageText(first).trim() : '';
 
-  return text !== '' && !text.includes('\n') && text.split(/\s+/).length <= SHORT_QUESTION_WORDS;
+  if (!text || text.includes('\n')) return false;
+
+  // Longer text would be cut off with an ellipsis by `titleFromText`.
+  return text.split(/\s+/).length <= SHORT_QUESTION_WORDS && text.length <= TITLE_CHARS;
 }
 
 function messageText(message: UIMessage): string {

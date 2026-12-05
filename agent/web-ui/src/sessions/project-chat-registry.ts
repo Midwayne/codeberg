@@ -1,17 +1,18 @@
 import type { WorkspaceChat } from './workspace-chat';
 
 /*
- * The server names a chat in its own save a few seconds after the reply, so
- * the sidebar re-lists once more after the last save settles.
+ * The server names a chat in its own save up to 20 seconds after the reply, so
+ * the sidebar re-lists a few more times after the last save. Each save already
+ * re-lists at once, so restarting the schedule on every save loses nothing.
  */
-export const TITLE_REFRESH_MS = 4_000;
+export const TITLE_REFRESH_MS = [2_000, 6_000, 12_000, 21_000];
 
 /** A project owns its live chats independently of any mounted workspace view. */
 export class ProjectChats {
   readonly chats = new Map<string, WorkspaceChat>();
   active?: WorkspaceChat;
   private listeners = new Set<() => void>();
-  private followUp?: ReturnType<typeof setTimeout>;
+  private followUps: ReturnType<typeof setTimeout>[] = [];
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -24,12 +25,12 @@ export class ProjectChats {
   persisted = () => {
     this.notify();
 
-    clearTimeout(this.followUp);
-    this.followUp = setTimeout(this.notify, TITLE_REFRESH_MS);
+    this.cancelFollowUps();
+    this.followUps = TITLE_REFRESH_MS.map((delay) => setTimeout(this.notify, delay));
   };
 
   dispose() {
-    clearTimeout(this.followUp);
+    this.cancelFollowUps();
     this.chats.forEach((chat) => chat.dispose());
     this.chats.clear();
     this.active = undefined;
@@ -39,6 +40,11 @@ export class ProjectChats {
   private notify = () => {
     this.listeners.forEach((listener) => listener());
   };
+
+  private cancelFollowUps() {
+    this.followUps.forEach((timer) => clearTimeout(timer));
+    this.followUps = [];
+  }
 }
 
 /** Retained above the project-keyed React tree, including while another project is open. */

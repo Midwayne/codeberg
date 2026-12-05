@@ -13,14 +13,15 @@ export async function retitle(
   id: string,
   title: string,
   runId: string,
-  turn: number,
+  questions: string,
 ): Promise<WebSessionRecord | null> {
   return serial(state, id, async () => {
     const record = await load(state, id);
     if (!record || record.titleEdited || record.serverRunId !== runId) return record;
+    if (record.title === title && record.titledQuestions === questions) return record;
 
-    // The turn is recorded only once its title is saved, so a failed title can be asked for again.
-    const updated = { ...record, title, titledTurn: Math.max(turn, record.titledTurn ?? 0) };
+    // The questions are recorded only once their title is saved, so a failed title can be asked for again.
+    const updated = { ...record, title, titledQuestions: questions };
     await write(state, updated);
 
     return updated;

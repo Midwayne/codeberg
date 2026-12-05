@@ -1,6 +1,8 @@
 import type { UIMessage } from 'ai';
 
-import { isShortQuestion, titleTranscript } from '../../core/title.js';
+import { hash } from '../../core/message-fingerprint.js';
+import { isShortQuestion, titleFromMessages, titleTranscript } from '../../core/title.js';
+import { isTimeout } from '../themes/service.js';
 import type { ResolvedModelSelection } from '../chat-routes.js';
 import type { WebSessionStore } from '../sessions/store.js';
 import type { SearchRun } from './types.js';
@@ -15,8 +17,8 @@ export type ChatTitler = (
 /* The first turn names the chat; the third renames it once the topic has settled. */
 const TITLE_TURNS = new Set([1, 3]);
 
-/** A title request for the chat's `turn`th question. */
-export type PendingTitle = { turn: number; title: Promise<string | undefined> };
+/** A title on its way, for the questions fingerprinted as `questions`. */
+export type PendingTitle = { questions: string; title: Promise<string | undefined>; cancel: () => void };
 
 /**
  * Title requests outlive their replies, so the run manager owns them: closing
@@ -50,8 +52,8 @@ export class RunTitles {
 }
 
 /**
- * Starts naming the chat alongside the reply. Stopping the reply does not
- * cancel the title; only closing `titles` does. Never rejects.
+ * Starts naming the chat alongside the reply. A short first question names it
+ * without a model call. Never rejects; `cancel` or closing `titles` stops it.
  */
 export function startRunTitle(
   run: SearchRun,
@@ -61,50 +63,75 @@ export function startRunTitle(
   titler?: ChatTitler,
 ): PendingTitle | undefined {
   const selection = run.record.selection;
-  const turn = titleTurn(messages);
-  if (!titler || !selection || !turn) return undefined;
+  if (!titler || !selection || !titleTurn(messages)) return undefined;
+
+  const questions = hash(titleTranscript(messages));
+  const controller = new AbortController();
+  const signal = AbortSignal.any([titles.signal, controller.signal]);
 
   const naming = async () => {
-    if (!await wantsTitle(sessions, run.record.chatId, turn)) return undefined;
+    if (!await wantsTitle(sessions, run.record.chatId, questions)) return undefined;
 
-    return titler(messages, selection, titles.signal);
+    if (isShortQuestion(messages) && messages.filter((message) => message.role === 'user').length === 1) {
+      return titleFromMessages(messages);
+    }
+
+    return titler(messages, selection, signal);
   };
 
   const title = titles.track(naming().catch((error: unknown) => {
-    if (!titles.signal.aborted) console.error('chat title failed:', error);
+    reportTitleFailure(error, signal);
 
     return undefined;
   }));
 
-  return { turn, title };
+  return { questions, title, cancel: () => controller.abort('cancelled') };
 }
 
-/** Saves the title once it arrives; call after the reply is saved. */
+/**
+ * Saves the title once it arrives; call after the reply is saved. A failed or
+ * interrupted reply cancels its title, so the turn is named when it is retried.
+ */
 export function applyRunTitle(sessions: WebSessionStore, run: SearchRun, pending: PendingTitle | undefined, titles: RunTitles): void {
   if (!pending) return;
 
+  if (run.record.status !== 'completed' && run.record.status !== 'stopped') {
+    pending.cancel();
+
+    return;
+  }
+
   const saving = pending.title.then((title) => title
-    ? sessions.retitle(run.record.chatId, title, run.record.id, pending.turn)
+    ? sessions.retitle(run.record.chatId, title, run.record.id, pending.questions)
     : undefined);
 
   void titles.track(saving).catch((error: unknown) => console.error('chat title save failed:', error));
 }
 
-/** A renamed chat, a branch, or a turn already titled keeps its title. */
-async function wantsTitle(sessions: WebSessionStore, chatId: string, turn: number): Promise<boolean> {
+/** A renamed chat, a branch, or questions already titled keep their title. */
+async function wantsTitle(sessions: WebSessionStore, chatId: string, questions: string): Promise<boolean> {
   const meta = await sessions.meta(chatId);
 
-  return !meta?.titleEdited && !meta?.parentId && (meta?.titledTurn ?? 0) < turn;
+  return !meta?.titleEdited && !meta?.parentId && meta?.titledQuestions !== questions;
 }
 
-/** The question count to title now, or 0 when this turn is not titled. */
-function titleTurn(messages: readonly UIMessage[]): number {
+/** True on the first and third questions, unless the chat opened with only an attachment. */
+function titleTurn(messages: readonly UIMessage[]): boolean {
   const questions = messages.filter((message) => message.role === 'user');
-  if (!TITLE_TURNS.has(questions.length)) return 0;
+  if (!TITLE_TURNS.has(questions.length)) return false;
 
-  // A chat opened with only an attachment keeps its title.
-  if (!titleTranscript(questions.slice(0, 1))) return 0;
+  return titleTranscript(questions.slice(0, 1)) !== '';
+}
 
-  // A short first question already reads as a title; the third turn still renames it.
-  return questions.length === 1 && isShortQuestion(messages) ? 0 : questions.length;
+/** A timed-out or cancelled title is expected and only noted; anything else is an error. */
+function reportTitleFailure(error: unknown, signal: AbortSignal): void {
+  if (signal.aborted) return;
+
+  if (isTimeout(error)) {
+    console.warn('chat title skipped: the model took too long');
+
+    return;
+  }
+
+  console.error('chat title failed:', error);
 }

@@ -51,12 +51,12 @@ describe('titleTranscript', () => {
 
     expect(transcript).toBe('- why does login fail?\n- and logout?');
   });
-});
 
-it('sends up to 300 characters of each question', () => {
-  const long = `${'context '.repeat(20)}the SSO redirect loops`;
+  it('sends the first 300 characters of each question, past the 60-character title cut', () => {
+    const long = `${'context '.repeat(50)}the SSO redirect loops`;
 
-  expect(titleTranscript([{ id: 'u', role: 'user', parts: [{ type: 'text', text: long }] }])).toBe(`- ${long}`);
+    expect(titleTranscript([{ id: 'u', role: 'user', parts: [{ type: 'text', text: long }] }])).toBe(`- ${long.slice(0, 300)}`);
+  });
 });
 
 describe('isShortQuestion', () => {
@@ -64,6 +64,10 @@ describe('isShortQuestion', () => {
 
   it('accepts a one-line question of up to six words', () => {
     expect(isShortQuestion(ask('why does login fail?'))).toBe(true);
+  });
+
+  it('rejects a few long words that would be cut off as a title', () => {
+    expect(isShortQuestion(ask('explain /home/user/codeberg/core/src/chunker/treesitter_language_registry.c please'))).toBe(false);
   });
 
   it('rejects long, multi-line, or empty questions', () => {

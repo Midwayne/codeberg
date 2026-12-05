@@ -11,8 +11,8 @@ export interface WebSessionRecord {
   title: string;
   /** Set by a rename so later message saves keep the chosen title. */
   titleEdited?: boolean;
-  /** The latest question count the model titled, so a regenerated turn is not titled again. */
-  titledTurn?: number;
+  /** Fingerprint of the questions the current title was made from; the same questions are not titled again. */
+  titledQuestions?: string;
   createdAt: number;
   updatedAt: number;
   messages: UIMessage[];

@@ -46,7 +46,7 @@ export async function upsert(
       archived: existing?.archived === true,
       // Browser saves resend the derived title; a rename outranks it.
       ...(existing?.titleEdited ? { title: existing.title, titleEdited: true } : {}),
-      ...(existing?.titledTurn ? { titledTurn: existing.titledTurn } : {}),
+      ...(existing?.titledQuestions ? { titledQuestions: existing.titledQuestions } : {}),
     };
 
     await write(state, record);

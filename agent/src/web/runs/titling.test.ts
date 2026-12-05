@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { UIMessage, UIMessageChunk } from 'ai';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { titleFromText } from '../../core/title.js';
+import { titleFromText, titleTranscript } from '../../core/title.js';
 import { WebSessionStore } from '../sessions/store.js';
 import { SearchRuns } from './manager.js';
 import type { ChatTitler } from './titling.js';
@@ -116,28 +116,72 @@ it('saves the reply without waiting for a slow title, then applies the title', a
   await vi.waitFor(async () => expect((await sessions.meta('chat'))?.title).toBe('Login redirect failure'));
 });
 
-it('saves a failed reply at once and still names the chat', async () => {
+it('cancels the title of a failed reply and names the chat when the turn is retried', async () => {
   const sessions = new WebSessionStore(directory);
   let signal: AbortSignal | undefined;
-  let finish: (title: string) => void = () => undefined;
-  const titler = vi.fn<ChatTitler>((_messages, _selection, titleSignal) => {
-    signal = titleSignal;
+  const titler = vi.fn<ChatTitler>(async (_messages, _selection, titleSignal) => {
+    signal ??= titleSignal;
+    await new Promise((resolve) => setTimeout(resolve, 20));
 
-    return new Promise((resolve) => { finish = resolve; });
+    return 'Login redirect failure';
   });
-  runs = new SearchRuns(sessions, async () => { throw new Error('provider down'); }, { titler });
+  let fail = true;
+  runs = new SearchRuns(sessions, async () => {
+    if (fail) throw new Error('provider down');
+
+    return { stream: reply() };
+  }, { titler });
 
   const started = Date.now();
-  const run = await runs.admit({ chatId: 'chat', requestId: 'r', messages: [user('u1', LONG)], selection });
-  await run.done;
+  const failed = await runs.admit({ chatId: 'chat', requestId: 'r', messages: [user('u1', LONG)], selection });
+  await failed.done;
+  await runs.titlesSettled();
 
-  // A failed reply is saved at once, and the failure does not cancel the title.
+  // The failed reply is saved at once, and its title is cancelled rather than saved.
   expect(Date.now() - started).toBeLessThan(1_000);
-  await vi.waitFor(() => expect(signal).toBeDefined());
-  expect(signal?.aborted).toBe(false);
+  expect(signal?.aborted).toBe(true);
+  expect((await sessions.meta('chat'))?.title).not.toBe('Login redirect failure');
 
-  finish('Login redirect failure');
-  await vi.waitFor(async () => expect((await sessions.meta('chat'))?.title).toBe('Login redirect failure'));
+  fail = false;
+  const retried = await runs.admit({ chatId: 'chat', requestId: 'again', messages: [user('u1', LONG)],
+    selection, trigger: 'regenerate-message' });
+  await retried.done;
+  await runs.titlesSettled();
+
+  expect((await sessions.meta('chat'))?.title).toBe('Login redirect failure');
+});
+
+it('keeps naming a chat whose reply the user stopped', async () => {
+  const sessions = new WebSessionStore(directory);
+  const titler = vi.fn<ChatTitler>(async () => 'Login redirect failure');
+  runs = new SearchRuns(sessions, async () => ({ stream: new ReadableStream<UIMessageChunk>({ start(controller) {
+    controller.enqueue({ type: 'start', messageId: 'answer' });
+  } }) }), { titler });
+
+  const run = await runs.admit({ chatId: 'chat', requestId: 'r', messages: [user('u1', LONG)], selection });
+  await vi.waitFor(() => expect(titler).toHaveBeenCalled());
+  await runs.stop('chat', run.record.id);
+  await run.done;
+  await runs.titlesSettled();
+
+  expect(run.record.status).toBe('stopped');
+  expect((await sessions.meta('chat'))?.title).toBe('Login redirect failure');
+});
+
+it('names the chat again when its first question is replaced', async () => {
+  const sessions = new WebSessionStore(directory);
+  const titler = vi.fn<ChatTitler>(async (messages) => `About ${titleTranscript(messages).slice(2, 12)}`);
+  runs = new SearchRuns(sessions, async () => ({ stream: reply() }), { titler });
+
+  await turn(sessions, [user('u1', LONG)]);
+
+  // The browser replaces a chat no server run owns, e.g. after its run history was cleared.
+  const record = (await sessions.load('chat'))!;
+  await sessions.save({ ...record, serverRunId: undefined, messages: [] });
+  await turn(sessions, [user('u2', 'how do I rotate the JWT signing key here')]);
+
+  expect(titler).toHaveBeenCalledTimes(2);
+  expect((await sessions.meta('chat'))?.title).toBe('About how do I r');
 });
 
 it('leaves branches and attachment-only questions to their own titles', async () => {
@@ -201,7 +245,7 @@ it('aborts and waits for pending titles when the runs close', async () => {
   runs = undefined;
 
   expect(signal?.aborted).toBe(true);
-  expect((await sessions.meta('chat'))?.title).toBe(LONG);
+  expect((await sessions.meta('chat'))?.title).not.toBe('Login redirect failure');
 });
 
 it('asks again on a regenerated turn when the first title failed', async () => {
@@ -235,4 +279,19 @@ it('keeps an attachment-first chat untitled by the model on its third question',
   await turn(sessions, [...history, user('u3', 'now fix both of them please')]);
 
   expect(titler).not.toHaveBeenCalled();
+});
+
+it('notes a timed-out title as a warning, not an error', async () => {
+  const sessions = new WebSessionStore(directory);
+  const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const titler = vi.fn<ChatTitler>(async () => { throw new DOMException('chat title timed out', 'TimeoutError'); });
+  runs = new SearchRuns(sessions, async () => ({ stream: reply() }), { titler });
+
+  await turn(sessions, [user('u1', LONG)]);
+
+  expect(warn).toHaveBeenCalledOnce();
+  expect(error).not.toHaveBeenCalled();
+  error.mockRestore();
+  warn.mockRestore();
 });
