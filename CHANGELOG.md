@@ -6,6 +6,8 @@ are in the git history.
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-05
+
 ### Added
 
 - Turn an MCP server off for a project in **Settings → MCP servers** without removing its configuration.
