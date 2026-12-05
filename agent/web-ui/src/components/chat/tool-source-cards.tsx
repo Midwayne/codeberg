@@ -66,8 +66,8 @@ function SourceCard({ hit }: SourceCardProps) {
       </div>
       {hit.symbol && <div className="px-3 pt-2 font-mono text-xs text-muted-foreground">{hit.symbol}</div>}
       {hit.snippet && (
-        <div className="px-3 py-2 text-xs">
-          <Response>{`\`\`\`${lang}\n${hit.snippet}\n\`\`\``}</Response>
+        <div className="px-3 py-2">
+          <Response className="text-sm">{`\`\`\`${lang}\n${hit.snippet}\n\`\`\``}</Response>
         </div>
       )}
     </div>

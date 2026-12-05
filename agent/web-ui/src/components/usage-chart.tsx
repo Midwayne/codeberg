@@ -31,7 +31,7 @@ export function UsageChart({ report }: { report: UsageReport }) {
         <svg viewBox={`0 0 ${chartWidth} 220`} className="w-full" role="group" aria-label={`Daily ${metric} tokens chart`}>
           {[0, 0.5, 1].map((fraction) => <g key={fraction}>
             <line x1="62" x2={chartWidth - 8} y1={175 - fraction * 155} y2={175 - fraction * 155} className="stroke-border" />
-            <text x="52" y={179 - fraction * 155} textAnchor="end" className="fill-muted-foreground text-[11px]">{formatTokens(maximum * fraction)}</text>
+            <text x="52" y={179 - fraction * 155} textAnchor="end" className="fill-muted-foreground text-[0.6875rem]">{formatTokens(maximum * fraction)}</text>
           </g>)}
           {days.map((day, index) => <DayBar key={day.date} day={day} index={index} count={days.length} maximum={maximum}
             metric={metric} chartWidth={chartWidth} active={active?.date === day.date} onActive={setActive} />)}
@@ -60,7 +60,7 @@ function DayBar({ day, index, count, maximum, metric, chartWidth, active, onActi
         className={active ? 'fill-foreground' : 'fill-primary/60'} />
       <rect x={x} y="20" width={width} height="155" fill="transparent" />
       {index % Math.ceil(count / (chartWidth < 640 ? 3 : 6)) === 0 && <text x={x + width / 2} y="204" textAnchor="middle"
-        className="fill-muted-foreground text-[11px]">{day.date.slice(5)}</text>}
+        className="fill-muted-foreground text-[0.6875rem]">{day.date.slice(5)}</text>}
     </g>
   );
 }

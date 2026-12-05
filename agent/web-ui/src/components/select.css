@@ -78,7 +78,7 @@
     transition: color 120ms ease, background-color 120ms ease;
   }
 
-  /* Providers read as faint captions over their models, like a docs sidebar. */
+  /* Providers read as small captions over their models, like a docs sidebar. */
   .ui-select optgroup {
     padding-top: 0.5rem;
     color: var(--muted-foreground);

@@ -8,10 +8,11 @@
  * Answer prose stays near 75 characters a line, the range Figma's typography
  * guide recommends (WCAG's strictest level caps it at 80). An average letter
  * of the system sans is about 0.46em wide, so 35em holds about 75; monospaced
- * themes get about 58. Code blocks and tables keep the full column so code
- * wraps no more than before.
+ * themes get about 58. Only text is capped, never a list or quote that holds a
+ * code block or table, so code keeps the full column at any depth.
  */
-.answer-text :is(p, blockquote, [data-streamdown='ordered-list'], [data-streamdown='unordered-list'], [data-streamdown^='heading-']) {
+.answer-text :is(p, [data-streamdown^='heading-']),
+.answer-text :is([data-streamdown='list-item'], [data-streamdown='blockquote']):not(:has(pre, table)) {
   max-width: 35em;
 }
 

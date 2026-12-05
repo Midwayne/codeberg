@@ -62,7 +62,7 @@ function SleepDetails({ view }: { view: SleepView }) {
     <div className="mx-auto mt-2 max-w-prose space-y-1 rounded-lg border border-border bg-card/40 px-3 py-2 leading-5">
       {due && <p>Wakes at {due}{view.detail ? `, ${view.detail}` : ''}.</p>}
       {view.prompt && <p className="whitespace-pre-wrap text-foreground/80 [overflow-wrap:anywhere]">{view.prompt}</p>}
-      <p className="text-[11px]">Cancel the wake-up from Scheduled runs in the header.</p>
+      <p className="text-[0.6875rem]">Cancel the wake-up from Scheduled runs in the header.</p>
     </div>
   );
 }

@@ -45,7 +45,7 @@ are in the git history.
 - Answers and your messages use larger 16px text, and answer paragraphs keep to a comfortable line length.
 - Links in the Parchment and Ember themes are easier to read.
 - Captions, hints, menus, and secondary labels are easier to read, especially in light themes.
-- Small badges and labels are slightly larger.
+- Small badges and labels are slightly larger, and a custom theme's text size now applies to them too.
 - Long paragraphs in settings, docs, and What's new keep a comfortable line length.
 - Cards, buttons, and panels use smooth continuous corners like Apple's, in browsers that support them.
 - **Settings** has a calmer layout: sections are grouped in a text sidebar, the title shows where you are, and switches sit in tidy cards.

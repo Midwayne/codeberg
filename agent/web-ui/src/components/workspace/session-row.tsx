@@ -9,7 +9,7 @@ export function SessionRow({ s, state }: SessionRowProps) {
     <li
       key={s.id}
       className={cn(
-        'group/sess flex items-center gap-0.5 rounded-md pr-1 text-sm transition-colors hover:bg-accent md:text-[13px]',
+        'group/sess flex items-center gap-0.5 rounded-md pr-1 text-sm transition-colors hover:bg-accent md:text-[0.8125rem]',
         s.id === state.currentId && 'bg-accent',
       )}
     >
@@ -21,7 +21,7 @@ export function SessionRow({ s, state }: SessionRowProps) {
         title={s.title}
       >
         <SessionTitle s={s} state={state} />
-        <span className="mt-1 block truncate text-xs text-muted-foreground md:mt-0 md:text-[11px] md:leading-4">
+        <span className="mt-1 block truncate text-xs text-muted-foreground md:mt-0 md:text-[0.6875rem] md:leading-4">
           {timeAgo(s.updatedAt)} · {s.turns} turn{s.turns === 1 ? '' : 's'}
         </span>
       </button>

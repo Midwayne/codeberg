@@ -24,8 +24,8 @@ export function FileContent({ part }: FileContentProps) {
         </span>
       }
     >
-      <div className="text-xs">
-        <Response>{`\`\`\`${lang}\n${content}\n\`\`\``}</Response>
+      <div>
+        <Response className="text-sm">{`\`\`\`${lang}\n${content}\n\`\`\``}</Response>
       </div>
     </Collapsible>
   );
