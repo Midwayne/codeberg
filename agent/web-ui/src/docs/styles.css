@@ -177,6 +177,7 @@
 
 .docs-prose pre {
   max-width: 100%;
+  position: relative;
   overflow-x: auto;
   font-size: 0.8125rem;
   line-height: 1.7;

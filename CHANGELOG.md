@@ -90,6 +90,7 @@ are in the git history.
 
 ### Fixed
 
+- The **Models** panel, **Training review**, and other scrolling panels no longer keep scrolling into empty space past their content.
 - Browser Use tasks on Anthropic models now count prompt-cache writes as input, so their usage and spend are no longer low.
 - A large tool result opened in the activity panel no longer makes the panel scroll endlessly; long result lists show 25 at a time.
 - Clicking generate again while a consolidation report is being made no longer starts a second one.

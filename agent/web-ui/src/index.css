@@ -157,6 +157,21 @@
   input, textarea {
     caret-color: var(--primary);
   }
+
+  /*
+   * A scroll box must contain its absolutely positioned descendants (sr-only
+   * labels, select chevrons). Otherwise they anchor to an outer box, stay put
+   * while the content scrolls, and stretch that box's scroll range, so the
+   * view keeps scrolling into empty space. Utilities such as `absolute` or
+   * `sticky` sit in a later layer and still win.
+   */
+  :where(
+    .overflow-auto, .overflow-scroll,
+    .overflow-x-auto, .overflow-x-scroll,
+    .overflow-y-auto, .overflow-y-scroll
+  ) {
+    position: relative;
+  }
   ::selection {
     background-color: color-mix(in oklch, var(--primary) 25%, var(--background));
     color: var(--foreground);
