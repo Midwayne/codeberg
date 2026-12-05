@@ -10,8 +10,14 @@
   display: block;
   width: 24px;
   height: 24px;
-  color: var(--foreground);
   perspective: 60px;
+
+  /*
+   * A mid-tone between the header's text and background, so the icon reads on
+   * any theme. Light comes from mixing in white and shadow from black, which
+   * shade the same way on light and dark headers.
+   */
+  --learning-base: color-mix(in oklab, currentColor 60%, var(--header-bg, var(--background)));
 }
 
 .learning-brain,
@@ -36,6 +42,8 @@
  * centre (50px, 46px), which lands on the art's centre (12.5px, 11.5px).
  */
 .learning-brain-slice {
+  --slice-fill: color-mix(in oklab, color-mix(in oklab, var(--learning-base), white var(--light)), black var(--dark));
+
   position: absolute;
   top: 0;
   left: 0;
@@ -44,16 +52,16 @@
 }
 
 .learning-brain-mass {
-  fill: color-mix(in oklab, currentColor var(--shade), var(--background));
+  fill: var(--slice-fill);
 }
 
 .learning-brain-cerebellum {
-  fill: color-mix(in oklab, currentColor calc(var(--shade) - 12%), var(--background));
+  fill: color-mix(in oklab, var(--slice-fill), black 15%);
 }
 
 .learning-brain-stem {
   fill: none;
-  stroke: color-mix(in oklab, currentColor var(--shade), var(--background));
+  stroke: var(--slice-fill);
   stroke-width: 2.4;
   stroke-linecap: round;
 }
@@ -61,26 +69,26 @@
 /* Grooves are darker than the surface around them. */
 .learning-brain-fold {
   fill: none;
-  stroke: color-mix(in oklab, currentColor calc(var(--shade) - 30%), var(--background));
+  stroke: color-mix(in oklab, var(--slice-fill), black 40%);
   stroke-width: 1.4;
   stroke-linecap: round;
 }
 
 /* Rods are lit from the upper left: a bright line along one side, shadow on the other. */
 .learning-rod-edge {
-  stop-color: color-mix(in oklab, currentColor 55%, var(--background));
+  stop-color: color-mix(in oklab, var(--learning-base), white 25%);
 }
 
 .learning-rod-shine {
-  stop-color: currentColor;
+  stop-color: color-mix(in oklab, var(--learning-base), white 75%);
 }
 
 .learning-rod-shadow {
-  stop-color: color-mix(in oklab, currentColor 25%, var(--background));
+  stop-color: color-mix(in oklab, var(--learning-base), black 35%);
 }
 
 .learning-ray-halo {
-  stroke: currentColor;
+  stroke: color-mix(in oklab, var(--learning-base), white 55%);
 }
 
 /* Rod `--ray` is lit once the count passes it; unlit rods stay faint. */

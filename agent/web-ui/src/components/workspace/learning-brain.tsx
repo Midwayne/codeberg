@@ -40,7 +40,7 @@ const SLICES = Array.from({ length: SLICE_COUNT }, (_, index) => {
   return {
     depth: round(depth),
     scale: round(0.72 + 0.28 * roundness),
-    shade: Math.round(38 + 50 * ((depth + HALF_DEPTH) / (2 * HALF_DEPTH))),
+    ...tone((depth + HALF_DEPTH) / (2 * HALF_DEPTH)),
   };
 });
 
@@ -48,14 +48,14 @@ const SLICES = Array.from({ length: SLICE_COUNT }, (_, index) => {
 export function LearningBrain() {
   return (
     <span className="learning-brain">
-      {SLICES.map(({ depth, scale, shade }) => (
+      {SLICES.map(({ depth, scale, light, dark }) => (
         <svg
           key={depth}
           className="learning-brain-slice"
           viewBox="0 0 48 48"
           width={SLICE_PIXELS}
           height={SLICE_PIXELS}
-          style={{ '--depth': `${depth}px`, '--scale': scale, '--shade': `${shade}%` } as CSSProperties}
+          style={{ '--depth': `${depth}px`, '--scale': scale, '--light': light, '--dark': dark } as CSSProperties}
         >
           <path className="learning-brain-mass" d={CEREBRUM} />
           {Math.abs(depth) <= CEREBELLUM_DEPTH && <path className="learning-brain-mass learning-brain-cerebellum" d={CEREBELLUM} />}
@@ -65,6 +65,11 @@ export function LearningBrain() {
       ))}
     </span>
   );
+}
+
+/* Nearer slices (toward 1) mix in white; farther ones (toward 0) mix in black. */
+function tone(nearness: number): { light: string; dark: string } {
+  return { light: `${Math.round(55 * nearness)}%`, dark: `${Math.round(30 * (1 - nearness))}%` };
 }
 
 function round(value: number): number {
