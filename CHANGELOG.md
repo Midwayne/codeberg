@@ -6,6 +6,8 @@ are in the git history.
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-06
+
 ### Added
 
 - Drag the edge of the chats sidebar, Activity panel, or Source panel to resize it.
