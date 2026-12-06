@@ -1,13 +1,16 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"codeberg.org/codeberg/launcher/internal/bootstrap"
 	"codeberg.org/codeberg/launcher/internal/config"
 	"codeberg.org/codeberg/launcher/internal/console"
+	"codeberg.org/codeberg/launcher/internal/control"
 	"codeberg.org/codeberg/launcher/internal/registry"
 	"codeberg.org/codeberg/launcher/internal/run"
 	"codeberg.org/codeberg/launcher/internal/update"
@@ -35,9 +38,12 @@ func cmdRun(args []string) error {
 		return err
 	}
 
-	_, prebuilt := c.ResolveRoot()
-	stopUpdateCheck := update.Start(version, prebuilt, term)
-	defer stopUpdateCheck()
+	updates, bridge, err := startUpdates(c, term)
+	if err != nil {
+		return err
+	}
+	defer updates.Close()
+	defer bridge.Close()
 
 	if err := resolveRoots(c); err != nil {
 		return err
@@ -46,7 +52,57 @@ func cmdRun(args []string) error {
 		return err
 	}
 
-	return run.Run(c, term)
+	err = run.Run(c, term, run.Updates{URL: bridge.URL, Token: bridge.Token,
+		Restart: updates.Restarts(), Restarted: consumeRestartMarker()})
+	if errors.Is(err, run.ErrRestart) {
+		return restartInto(updates, bridge, term, args)
+	}
+
+	return err
+}
+
+// updateInterval is how often a long-running session looks for a release.
+const updateInterval = 6 * time.Hour
+
+// consumeRestartMarker reports whether an in-app restart started this
+// launcher, and clears the marker so the processes it starts do not inherit it.
+func consumeRestartMarker() bool {
+	restarted := os.Getenv(update.RestartedEnv) == "1"
+	_ = os.Unsetenv(update.RestartedEnv)
+
+	return restarted
+}
+
+// startUpdates checks for releases in the background, downloading them when
+// this installation can update itself, and serves that state to the browser.
+func startUpdates(c *config.Config, term *console.Terminal) (*update.Manager, *control.Server, error) {
+	_, prebuilt := c.ResolveRoot()
+
+	updates := update.ForInstall(version, prebuilt)
+	updates.OnChange(update.Notices(term))
+
+	bridge, err := control.Listen(updates.Handler())
+	if err != nil {
+		updates.Close()
+
+		return nil, nil, fmt.Errorf("starting update control: %w", err)
+	}
+
+	updates.Every(updateInterval)
+
+	return updates, bridge, nil
+}
+
+// restartInto replaces this launcher with the updated release. Everything
+// this run started has already stopped.
+func restartInto(updates *update.Manager, bridge *control.Server, term *console.Terminal, args []string) error {
+	status := updates.Status()
+	fmt.Fprintf(term, "\n› restarting into Codeberg %s…\n\n", status.Latest)
+
+	bridge.Close()
+	updates.Close()
+
+	return fmt.Errorf("restart into %s failed: %w (run codeberg again)", status.Latest, updates.Exec(args))
 }
 
 // writeStarterFiles creates template config files on first run so there is an

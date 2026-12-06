@@ -62,11 +62,16 @@ To roll back, run the installer with the previous `CODEBERG_VERSION`.
 Configuration, projects, chats, indexes, and model downloads stay in
 `CODEBERG_HOME` (default `~/.codeberg`). The installer does not change that data.
 
-The launcher checks the same `releases/latest` URL in the background once per
-launch and prints a terminal notice for a newer stable version. It never blocks
-startup or installs an update; failed checks are silent and time out after two
-seconds. Version comparisons use numeric major, minor, and patch components.
-Prerelease tags and unstamped development builds skip notifications. Source
+The launcher checks the same `releases/latest` URL in the background at startup
+and every six hours. It never blocks startup. For an installer-managed release it
+downloads the matching asset and `SHA256SUMS`, verifies the checksum, unpacks into
+a new `releases/` directory, runs its `codeberg version`, and swaps the command
+link, the same steps as `install.sh`. The app then offers **Restart to update**;
+otherwise the next launch uses the new release. Failed checks and downloads keep
+the current version and appear in **Settings → Updates**. Source checkouts and
+other layouts are only told the update command. Version comparisons use numeric
+major, minor, and patch components.
+Prerelease tags and unstamped development builds skip checks. Source
 installs through `launcher/install.sh` stamp the launcher from `VERSION`; direct
 `go build` commands produce `dev` unless `-ldflags "-X main.version=vX.Y.Z"` is set.
 

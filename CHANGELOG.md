@@ -9,6 +9,8 @@ are in the git history.
 ### Added
 
 - Drag the edge of the chats sidebar, Activity panel, or Source panel to resize it.
+- Update from the app: new versions download in the background, and **Restart to update** switches to them.
+- Settings → Updates shows the installed version, download progress, and a Check for updates button.
 
 ### Changed
 

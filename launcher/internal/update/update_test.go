@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestNewerStableVersion(t *testing.T) {
@@ -39,82 +38,36 @@ func TestNewerStableVersion(t *testing.T) {
 	}
 }
 
-func TestNoticeFollowsLatestReleaseRedirect(t *testing.T) {
-	for _, prebuilt := range []bool{true, false} {
-		t.Run(map[bool]string{true: "prebuilt", false: "source"}[prebuilt], func(t *testing.T) {
-			server := releaseServer(t, "v1.10.0", http.StatusOK)
-			var out bytes.Buffer
+func TestLatestReleaseFollowsRedirect(t *testing.T) {
+	server := releaseServer(t, "v1.10.0", http.StatusOK)
 
-			notify(context.Background(), server.Client(), server.URL+"/releases", "v1.9.0", prebuilt, &out)
+	if got := latestRelease(context.Background(), server.Client(), server.URL+"/releases"); got != "v1.10.0" {
+		t.Fatalf("latestRelease = %q, want v1.10.0", got)
+	}
+}
 
-			message := out.String()
-			for _, text := range []string{"update available", "v1.9.0", "v1.10.0", releasesURL + "/tag/v1.10.0"} {
-				if !strings.Contains(message, text) {
-					t.Fatalf("notice missing %q: %s", text, message)
-				}
-			}
+func TestLatestReleaseIgnoresFailedResponses(t *testing.T) {
+	for _, status := range []int{http.StatusNotFound, http.StatusTooManyRequests, http.StatusInternalServerError} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			server := releaseServer(t, "v1.2.4", status)
 
-			instruction := "./launcher/update.sh"
-			if prebuilt {
-				instruction = releasesURL + "/latest/download/install.sh | sh"
-			}
-			if !strings.Contains(message, instruction) || !strings.Contains(message, "Stop Codeberg") {
-				t.Fatalf("missing upgrade instructions: %s", message)
+			if got := latestRelease(context.Background(), server.Client(), server.URL+"/releases"); got != "" {
+				t.Fatalf("latestRelease = %q, want empty", got)
 			}
 		})
 	}
 }
 
-func TestNoNoticeForUnavailableOrUnchangedRelease(t *testing.T) {
-	for _, tc := range []struct {
-		tag    string
-		status int
-	}{
-		{"v1.2.3", http.StatusOK},
-		{"v1.2.2", http.StatusOK},
-		{"v1.2.4-rc.1", http.StatusOK},
-		{"not-a-version", http.StatusOK},
-		{"v1.2.4", http.StatusNotFound},
-		{"v1.2.4", http.StatusTooManyRequests},
-		{"v1.2.4", http.StatusInternalServerError},
-	} {
-		t.Run(tc.tag+"/"+http.StatusText(tc.status), func(t *testing.T) {
-			server := releaseServer(t, tc.tag, tc.status)
-			var out bytes.Buffer
-
-			notify(context.Background(), server.Client(), server.URL+"/releases", "v1.2.3", true, &out)
-
-			if out.Len() != 0 {
-				t.Fatalf("unexpected notice: %s", &out)
-			}
-		})
-	}
-}
-
-func TestCheckFailureIsSilent(t *testing.T) {
+func TestLatestReleaseIgnoresUnreachableServer(t *testing.T) {
 	server := releaseServer(t, "v1.2.4", http.StatusOK)
 	server.Close()
-	var out bytes.Buffer
 
-	notify(context.Background(), server.Client(), server.URL+"/releases", "v1.2.3", true, &out)
-
-	if out.Len() != 0 {
-		t.Fatalf("network failure printed a notice: %s", &out)
+	if got := latestRelease(context.Background(), server.Client(), server.URL+"/releases"); got != "" {
+		t.Fatalf("latestRelease = %q, want empty", got)
 	}
 }
 
-func TestDevelopmentBuildDoesNotContactReleaseServer(t *testing.T) {
-	var out bytes.Buffer
-
-	// A nil client would panic if the check made a network request.
-	notify(context.Background(), nil, "http://unused", "dev", false, &out)
-
-	if out.Len() != 0 {
-		t.Fatalf("development build printed a notice: %s", &out)
-	}
-}
-
-func TestUnexpectedReleaseRedirectIsSilent(t *testing.T) {
+func TestUnexpectedReleaseRedirectIsIgnored(t *testing.T) {
 	for _, destination := range []string{
 		"/another-repo/releases/tag/v1.2.4",
 		"/releases/latest",
@@ -130,50 +83,31 @@ func TestUnexpectedReleaseRedirectIsSilent(t *testing.T) {
 				w.WriteHeader(http.StatusOK)
 			}))
 			t.Cleanup(server.Close)
-			var out bytes.Buffer
 
-			notify(context.Background(), server.Client(), server.URL+"/releases", "v1.2.3", true, &out)
-
-			if out.Len() != 0 {
-				t.Fatalf("unexpected redirect printed a notice: %s", &out)
+			if got := latestRelease(context.Background(), server.Client(), server.URL+"/releases"); got != "" {
+				t.Fatalf("latestRelease = %q, want empty", got)
 			}
 		})
 	}
 }
 
-func TestBackgroundCheckDoesNotBlockStartupAndCanBeCancelled(t *testing.T) {
-	requested := make(chan struct{})
-	cancelled := make(chan struct{})
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		close(requested)
-		<-r.Context().Done()
-		close(cancelled)
-	}))
-	t.Cleanup(server.Close)
-	started := make(chan context.CancelFunc, 1)
+func TestNoticesAnnounceEachUpdateOnce(t *testing.T) {
+	var out bytes.Buffer
+	notify := Notices(&out)
 
-	go func() {
-		started <- start("v1.2.3", true, &bytes.Buffer{}, server.Client(), server.URL)
-	}()
+	notify(Status{State: StateDownloading, Current: "v1.2.3", Latest: "v1.2.4"})
+	notify(Status{State: StateReady, Current: "v1.2.3", Latest: "v1.2.4"})
+	notify(Status{State: StateReady, Current: "v1.2.3", Latest: "v1.2.4"})
 
-	select {
-	case cancel := <-started:
-		defer cancel()
-
-		select {
-		case <-requested:
-		case <-time.After(time.Second):
-			t.Fatal("update check did not start")
-		}
-		cancel()
-	case <-time.After(time.Second):
-		t.Fatal("update check blocked startup")
+	if strings.Count(out.String(), "v1.2.4 is downloaded") != 1 {
+		t.Fatalf("ready notice should print exactly once: %q", out.String())
 	}
 
-	select {
-	case <-cancelled:
-	case <-time.After(time.Second):
-		t.Fatal("update check did not cancel its request")
+	out.Reset()
+	notify(Status{State: StateAvailable, Current: "v1.2.3", Latest: "v1.2.5", Command: sourceCommand})
+
+	if !strings.Contains(out.String(), "v1.2.3 → v1.2.5") || !strings.Contains(out.String(), sourceCommand) {
+		t.Fatalf("manual notice missing versions or command: %q", out.String())
 	}
 }
 

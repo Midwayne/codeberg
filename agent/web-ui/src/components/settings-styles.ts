@@ -14,6 +14,7 @@ export const sections = [
   { id: 'usage', label: 'Usage', shortLabel: 'Usage', group: 'System' },
   { id: 'resources', label: 'Resource usage', shortLabel: 'Resources', group: 'System' },
   { id: 'cleanup', label: 'Free up resources', shortLabel: 'Cleanup', group: 'System' },
+  { id: 'updates', label: 'Updates', shortLabel: 'Updates', group: 'System' },
 ] as const satisfies readonly { id: string; label: string; shortLabel: string; group: (typeof sectionGroups)[number] }[];
 
 export const labels: Record<CleanupCategory, string> = {

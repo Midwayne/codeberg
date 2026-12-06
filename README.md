@@ -38,8 +38,9 @@ Semantic search tools are omitted in this mode.
 Indexing runs in the background; you can start chatting and searching files
 while it finishes.
 
-Stop Codeberg and re-run the installer to upgrade. Configuration, chats, and
-indexes stay in `~/.codeberg`.
+New releases download in the background; choose **Restart to update** in the
+app to switch. You can also stop Codeberg and re-run the installer. Configuration,
+chats, and indexes stay in `~/.codeberg`.
 
 [Developer setup](docs/development.md)
 · [Setup and usage](agent/web-ui/src/docs/content/getting-started.md)

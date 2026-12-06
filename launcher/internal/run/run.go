@@ -18,7 +18,8 @@ import (
 
 // Run boots the daemon, waits for health, runs the browser UI, and cleans up.
 // Launcher status goes to term; the browser UI keeps writing to the terminal.
-func Run(c *config.Config, term *console.Terminal) error {
+// It returns ErrRestart, with everything stopped, when the UI asks to restart.
+func Run(c *config.Config, term *console.Terminal, updates Updates) error {
 	// root is where the binaries and agent live (a prebuilt dist or the source
 	// checkout's build tree); it is also the working directory for both children.
 	root, _ := c.ResolveRoot()
@@ -62,8 +63,7 @@ func Run(c *config.Config, term *console.Terminal) error {
 	// the daemon and let the deferred teardown finish.
 	defer stopOnSIGTERM(stop)()
 
-	announceReady(term, c)
-	err = runFrontEnd(frontEnd{node: node, root: root, script: artifacts.WebScript}, frontEndEnv(c, search), logs)
+	err = serveBrowser(c, term, frontEnd{node: node, root: root, script: artifacts.WebScript}, search, logs, updates)
 
 	stop()
 	return frontEndResult(err)
@@ -107,12 +107,15 @@ func watchExit(cmd *exec.Cmd) <-chan struct{} {
 
 // announceReady prints the browser URL and opens it once the web server
 // accepts connections — best effort, since it binds a moment after node starts.
-func announceReady(term *console.Terminal, c *config.Config) {
+func announceReady(term *console.Terminal, c *config.Config, open bool) {
 	if c.Verbose {
 		fmt.Fprintln(term)
 	}
 
 	fmt.Fprint(term, readyMessage(fmt.Sprintf("http://127.0.0.1:%s", c.WebPort)))
 
-	go openBrowserWhenReady(c.WebPort)
+	// After an in-app restart the open page reconnects by itself.
+	if open {
+		go openBrowserWhenReady(c.WebPort)
+	}
 }

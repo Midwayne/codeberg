@@ -1,6 +1,7 @@
 import { lazy, useRef, useState } from 'react';
 import { Settings2 } from 'lucide-react';
 import { DocsLink } from './docs-link';
+import { UpdateButton } from '../update/update-button';
 import { LoadingSuspense } from './loading-suspense';
 import { OnboardingMark } from './onboarding-mark';
 import { useRecordFirstRun } from '../whats-new/whats-new';
@@ -29,6 +30,7 @@ export function NoProjects({ onAdd }: { onAdd: () => void }) {
             <Settings2 className="size-4" aria-hidden="true" />Settings
           </button>
           <DocsLink />
+          <UpdateButton />
         </div>
       </header>
       {settingsOpen ? <LoadingSuspense label="Loading settings…" className="min-h-0 flex-1">

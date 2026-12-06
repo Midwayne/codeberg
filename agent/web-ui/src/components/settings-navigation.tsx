@@ -13,6 +13,7 @@ import { ResourceUsagePanel } from './resource-usage';
 import { CleanupPanel } from './cleanup';
 import { ModelUsagePanel } from './model-usage';
 import { ScheduledRunsPanel } from './scheduled-runs';
+import { UpdatesPanel } from '../update/updates-panel';
 
 type SettingsSection = (typeof sections)[number]['id'];
 
@@ -77,6 +78,7 @@ export function SettingsPanels({ section, onLearningSaved }: SettingsPanelsProps
               {id === 'usage' && <ModelUsagePanel />}
               {id === 'resources' && <ResourceUsagePanel />}
               {id === 'cleanup' && <CleanupPanel />}
+              {id === 'updates' && <UpdatesPanel />}
             </>
           )}
         </div>

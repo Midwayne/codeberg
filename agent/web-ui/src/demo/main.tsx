@@ -5,6 +5,7 @@ import { applyTheme, loadTheme } from '../lib/themes';
 import { trackThemeOrigin } from '../lib/theme-transition';
 import { trackMotionInput } from '../lib/motion-input';
 import { installDemoApi } from './api';
+import { DEMO_UPDATE_STATES, setDemoUpdate } from './update';
 import '@/index.css';
 import '@/motion.css';
 import '@/loading.css';
@@ -20,6 +21,8 @@ import './style.css';
 const params = new URL(location.href).searchParams;
 const delay = Number(params.get('delay') ?? 1500);
 const learning = params.get('learning') !== 'idle';
+const update = DEMO_UPDATE_STATES.find((state) => state === params.get('update')) ?? 'current';
+setDemoUpdate(update);
 installDemoApi(Number.isFinite(delay) ? Math.max(0, Math.min(5000, delay)) : 1500, learning);
 applyTheme(loadTheme());
 const stopThemeOrigin = trackThemeOrigin();
@@ -38,6 +41,13 @@ function Demo() {
             onChange={(event) => reloadWith('learning', event.currentTarget.value)}>
             <option value="idle">Idle</option>
             <option value="working">Working</option>
+          </select>
+        </label>
+        <label className="flex items-center gap-2">
+          Update
+          <select aria-label="Update" defaultValue={update} className="rounded-xs border border-border bg-background p-1"
+            onChange={(event) => reloadWith('update', event.currentTarget.value)}>
+            {DEMO_UPDATE_STATES.map((state) => <option key={state} value={state}>{state}</option>)}
           </select>
         </label>
         <label className="flex items-center gap-2">

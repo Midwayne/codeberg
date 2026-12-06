@@ -6,6 +6,7 @@ import { scheduleDemoResponse } from './schedules';
 import { sourceDemoResponse } from './sources';
 import { themeDemoResponse } from './themes';
 import { transcriptChat, transcriptSession } from './transcript';
+import { updateDemoResponse } from './update';
 
 /** Only the demo entry installs this transport; real UI builds use the server. */
 export function installDemoApi(delay: number, learningWorking = false): void {
@@ -40,7 +41,7 @@ function demoResponse(url: URL, init?: RequestInit): Response {
   const theme = themeDemoResponse(url, init);
   if (theme) return theme;
 
-  const source = sourceDemoResponse(url) ?? extensionToggleResponse(url, init);
+  const source = sourceDemoResponse(url) ?? extensionToggleResponse(url, init) ?? updateDemoResponse(url, init);
   if (source) return source;
 
   const body = typeof init?.body === 'string' ? JSON.parse(init.body) : {};

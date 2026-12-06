@@ -2,6 +2,7 @@ import { GraduationCap, PanelLeft, Search, Settings2, SlidersHorizontal } from '
 
 import { IconButton } from '../ui';
 import { DocsLink } from '../docs-link';
+import { UpdateButton } from '../../update/update-button';
 import { ChatScheduledRunsButton } from './chat-scheduled-runs';
 import { LearningIndicator } from './learning-indicator';
 
@@ -34,6 +35,7 @@ export function WorkspaceHeader({ state }: WorkspaceHeaderProps) {
         <ModelsButton state={state} />
         <SettingsButton state={state} />
         <DocsLink />
+        <UpdateButton />
       </div>
     </header>
   );

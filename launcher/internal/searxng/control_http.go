@@ -1,15 +1,12 @@
 package searxng
 
 import (
-	"crypto/rand"
-	"crypto/subtle"
-	"encoding/hex"
 	"encoding/json"
 	"io"
-	"net"
 	"net/http"
 	"strings"
-	"time"
+
+	"codeberg.org/codeberg/launcher/internal/control"
 )
 
 // ControlServer is a private loopback bridge for the browser server. Its random
@@ -17,40 +14,29 @@ import (
 type ControlServer struct {
 	URL        string
 	Token      string
-	server     *http.Server
+	server     *control.Server
 	controller *Controller
 }
 
 func ListenControl(controller *Controller) (*ControlServer, error) {
-	secret := make([]byte, 32)
-	if _, err := rand.Read(secret); err != nil {
-		return nil, err
-	}
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	bridge := &ControlServer{controller: controller}
+
+	server, err := control.Listen(http.HandlerFunc(bridge.handle))
 	if err != nil {
 		return nil, err
 	}
 
-	control := &ControlServer{URL: "http://" + listener.Addr().String(),
-		Token: hex.EncodeToString(secret), controller: controller}
-	control.server = &http.Server{Handler: http.HandlerFunc(control.handle), ReadHeaderTimeout: 5 * time.Second}
-	go func() { _ = control.server.Serve(listener) }()
+	bridge.server, bridge.URL, bridge.Token = server, server.URL, server.Token
 
-	return control, nil
+	return bridge, nil
 }
 
 func (c *ControlServer) Close() {
-	_ = c.server.Close()
+	c.server.Close()
 	c.controller.Close()
 }
 
 func (c *ControlServer) handle(w http.ResponseWriter, r *http.Request) {
-	token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if r.Header.Get("Origin") != "" || subtle.ConstantTimeCompare([]byte(token), []byte(c.Token)) != 1 {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
-
-		return
-	}
 	if r.URL.Path != "/" {
 		http.NotFound(w, r)
 

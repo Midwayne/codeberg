@@ -123,7 +123,26 @@ Type `/` for commands such as `/enhance`. A status line such as **Searching the 
 
 ## Update
 
-Stop Codeberg, re-run the installer, restart, and reload open tabs. Settings and models in `~/.codeberg` are kept. Codeberg prints a notice at startup when a newer stable release exists, and shows [What's new](/docs/whats-new) once after an update.
+Codeberg looks for a new release when it starts and every six hours, and downloads it in the background. When it is ready, **Restart to update** appears in the header.
+
+1. Select **Restart to update**, or open **Settings → Updates**.
+2. Choose **Restart now**. Codeberg stops, starts the new version, and the page reloads by itself, then shows [What's new](/docs/whats-new).
+
+Choose **Later** to keep working; the new version starts the next time you run `codeberg`. Restarting stops any answer that is still being written. Chats, projects, settings, and models in `~/.codeberg` are kept.
+
+::: details Source checkouts, terminal updates, and limits
+- In-app download and restart work for copies installed with the installer script on macOS or Linux x64.
+- A source checkout shows **Update available** with the command to run instead. Stop Codeberg, run it from the checkout, then start Codeberg again:
+
+```sh
+git pull && ./launcher/update.sh
+```
+
+- You can always update from the terminal: stop Codeberg, re-run the installer, start it again, and reload open tabs.
+- Downloads are verified against the release checksum. A failed or interrupted download keeps the current version; **Settings → Updates** shows the error and **Try again**.
+- Each update keeps earlier versions in the install directory. To roll back, run the installer with `CODEBERG_VERSION` set to the earlier release.
+- An offline check never blocks startup. Development builds do not check for updates.
+:::
 
 ::: details Pin a version or change install paths
 Replace the example tag with a published release:
@@ -139,5 +158,5 @@ curl -fsSL https://github.com/Midwayne/codeberg/releases/latest/download/install
 | `CODEBERG_INSTALL_DIR` | `~/.local/share/codeberg` |
 | `CODEBERG_BIN_DIR` | `~/.local/bin` |
 
-Custom paths must be absolute. Previous packages stay in the install directory. An offline or failed update check never blocks startup.
+Custom paths must be absolute. Previous packages stay in the install directory.
 :::

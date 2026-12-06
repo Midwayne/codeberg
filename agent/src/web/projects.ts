@@ -4,6 +4,7 @@ import { handle } from './projects/routing.js';
 import { ProjectRequestRouterState } from './projects/state.js';
 import type { SetupStatus } from './setup/status.js';
 import type { ToolSettingsStore } from './tools/settings.js';
+import type { UpdateControl } from './update/control.js';
 import { restoreScheduledProjects } from './projects/scheduled.js';
 
 export class ProjectRequestRouter {
@@ -33,6 +34,8 @@ export interface ProjectRouterOptions {
   extensions?: (req: IncomingMessage, res: ServerResponse, project: Project) => Promise<void>;
   openConfigDirectory?: (path: string) => Promise<void>;
   tools?: ToolSettingsStore;
+  /** The launcher's update bridge; defaults to the one named in the environment. */
+  updates?: UpdateControl;
   /** Reports whether chat can start; servers without a check are treated as ready. */
   setup?: () => Promise<SetupStatus>;
 }

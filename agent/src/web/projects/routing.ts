@@ -6,6 +6,7 @@ import type { Project } from '../../core/projects.js';
 import { projectDataHome } from '../../core/projects.js';
 import { sameOrigin, sendJson, sendText } from '../http.js';
 import { routeToolSettings } from '../tools/routes.js';
+import { routeUpdate, UPDATE_PATHS } from '../update/routes.js';
 import { servePage } from '../server/routes.js';
 import { deleteProject, trackRequest } from './delete.js';
 import { openConfig, pickDirectory, projects, renameProject } from './catalog.js';
@@ -40,6 +41,9 @@ export async function route(
   res.setHeader('Cache-Control', 'no-store');
   if (!url.pathname.startsWith('/api/'))
     return servePage(req, res, { title: state.options.title ?? 'Codeberg', staticRoot: state.options.staticRoot }, url.pathname);
+
+  if ((UPDATE_PATHS as readonly string[]).includes(url.pathname))
+    return routeUpdate(req, res, state.updates, url.pathname);
 
   switch (url.pathname) {
     case '/api/settings/tools':

@@ -4,6 +4,7 @@ import type { Project, ProjectCatalog } from '../../core/projects.js';
 import { projectDataHome } from '../../core/projects.js';
 import type { ProjectRouterOptions } from '../projects.js';
 import { ToolSettingsStore } from '../tools/settings.js';
+import { UpdateControl } from '../update/control.js';
 
 export class ProjectRequestRouterState {
   catalog: ProjectCatalog;
@@ -11,6 +12,8 @@ export class ProjectRequestRouterState {
   readonly home: string;
 
   readonly tools: ToolSettingsStore;
+
+  readonly updates: UpdateControl;
 
   readonly handlers = new Map<string, ReturnType<ProjectRouterOptions['build']>>();
 
@@ -22,6 +25,7 @@ export class ProjectRequestRouterState {
     this.catalog = options.catalog;
     this.home = resolve(options.home ?? codebergHome());
     this.tools = options.tools ?? new ToolSettingsStore({ home: this.home });
+    this.updates = options.updates ?? new UpdateControl();
   }
 
   projectInfo = (project: Project) => ({

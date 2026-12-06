@@ -85,6 +85,17 @@ The switch alone opens no browser, and `CODEBERG_WEB_USE=false` blocks it. See [
 
 A failed download or checksum keeps the previous version.
 
+## An update does not finish
+
+| Situation | Fix |
+| --- | --- |
+| **Settings → Updates** says **Couldn’t update** | Check your connection, then choose **Try again**. The current version keeps running. |
+| The page says Codeberg hasn’t come back | Check the terminal where you ran `codeberg`. If it stopped, run `codeberg` again, then choose **Reload page**. |
+| **Updates are off for this copy** | Development builds and servers started without the `codeberg` command do not update in the app. Update from the terminal. |
+| The error names a folder it cannot write to | The install or command directory is read-only. Stop Codeberg and re-run the installer. |
+
+See [Update](/docs/getting-started#update) for terminal updates and rollback.
+
 ## A port or browser does not work
 
 Defaults are UI **48088** and daemon **48080**. Stop the other process or pick free ports:
@@ -93,7 +104,7 @@ Defaults are UI **48088** and daemon **48080**. Stop the other process or pick f
 codeberg --web-port 48090 --port 48081
 ```
 
-If the browser does not open, use the URL in the terminal. After upgrading, restart and reload tabs. For separate agent runs, match `CODEBERG_DAEMON_URL` to the daemon.
+If the browser does not open, use the URL in the terminal. After updating from the terminal, restart and reload tabs. For separate agent runs, match `CODEBERG_DAEMON_URL` to the daemon.
 
 ## A search disconnects or a chat is busy
 

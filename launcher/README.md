@@ -54,19 +54,28 @@ uses bundled ONNX without Python, and `--no-vector`
 skips embedding setup and semantic tools.
 
 The installer links `~/.local/bin/codeberg` to a versioned directory under
-`~/.local/share/codeberg/releases`. Stop Codeberg and re-run it to upgrade.
+`~/.local/share/codeberg/releases`. Updates install from the app (below), or stop
+Codeberg and re-run it.
 Previous packages and `~/.codeberg` data are retained. Override install locations
 with `CODEBERG_INSTALL_DIR` and `CODEBERG_BIN_DIR` (absolute paths), or pin a
 release with `CODEBERG_VERSION`; set variables on `sh` in the command above.
 See [release packaging](../docs/releases.md) for details and current limitations.
 
-On startup, `codeberg` checks GitHub's latest published release in the background.
-If a newer stable version is available, it prints a terminal notice with the
-release link and upgrade instructions. Startup continues immediately; offline,
-failed, or slow checks are silently skipped after a two-second timeout. This is
-a notice only: Codeberg does not download or install updates automatically.
-The check runs once per launch, not continuously during a session. Development
-builds without a stamped stable version skip the check.
+`codeberg` checks GitHub's latest published release in the background when it
+starts and every six hours, without delaying startup. For an installer-managed
+release (`~/.local/bin/codeberg` linking into `…/releases/<release>/bin`), a newer
+stable version is downloaded, checked against `SHA256SUMS`, unpacked beside the
+running release, and the command link is switched to it, exactly as the installer
+does. The browser UI then offers **Restart to update**: the launcher stops the web
+server and daemon, replaces itself with the new release (same arguments and
+terminal), and the open page reloads without opening a new tab. Without a restart,
+the next `codeberg` run uses the new version. A failed download keeps the current
+version and is reported in **Settings → Updates**.
+
+Source checkouts and other layouts are never changed automatically: the UI and
+terminal show the update command instead. Development builds without a stamped
+stable version skip the check. The browser server reaches the launcher through a
+private loopback bridge whose random token is passed only in its environment.
 
 ## Install from source (developer workflow)
 
