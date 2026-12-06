@@ -16,11 +16,17 @@ package main
 import (
 	"fmt"
 	"os"
+
+	"codeberg.org/codeberg/launcher/internal/update"
 )
 
 var version = "dev"
 
 func main() {
+	// Before anything that can wait, such as a first-run prompt, so another
+	// instance does not prune the release this one runs from.
+	update.KeepLeases()
+
 	if err := dispatch(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "codeberg: "+err.Error())
 		os.Exit(1)

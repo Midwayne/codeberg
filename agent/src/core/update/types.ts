@@ -27,11 +27,15 @@ export interface UpdateStatus {
   command?: string;
   message?: string;
   checkedAt?: string;
+  /** While an update is ready: a check is running. */
+  checking?: boolean;
+  /** While an update is ready: a newer release downloading to replace it. */
+  next?: string;
 }
 
 const RELEASE_NOTES = 'https://github.com/Midwayne/codeberg/releases/tag/';
 
-const OPTIONAL_STRINGS = ['latest', 'command', 'message', 'checkedAt'] as const;
+const OPTIONAL_STRINGS = ['latest', 'command', 'message', 'checkedAt', 'next'] as const;
 
 export function isUpdateStatus(value: unknown): value is UpdateStatus {
   const input = value as Partial<Record<keyof UpdateStatus, unknown>> | null;
@@ -47,6 +51,8 @@ export function isUpdateStatus(value: unknown): value is UpdateStatus {
   // Release notes open in a new tab, so only this project's release pages are accepted.
   if (input.notesUrl !== undefined && (typeof input.notesUrl !== 'string' || !input.notesUrl.startsWith(RELEASE_NOTES)))
     return false;
+
+  if (input.checking !== undefined && typeof input.checking !== 'boolean') return false;
 
   return OPTIONAL_STRINGS.every((key) => input[key] === undefined || typeof input[key] === 'string');
 }

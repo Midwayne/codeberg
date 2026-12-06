@@ -26,7 +26,9 @@ func ListenControl(controller *Controller) (*ControlServer, error) {
 		return nil, err
 	}
 
-	bridge.server, bridge.URL, bridge.Token = server, server.URL, server.Token
+	bridge.server = server
+	bridge.URL = server.URL
+	bridge.Token = server.Token
 
 	return bridge, nil
 }

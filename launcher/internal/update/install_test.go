@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 const testPlatform = "linux-x64"
@@ -104,14 +105,23 @@ func TestInstallVerifiesUnpacksAndSwitchesCommand(t *testing.T) {
 	installer := installFixture(t, "v1.1.0", releaseArchive(t, ""), "")
 	var progress []float64
 
-	err := installer.Install(context.Background(), "v1.1.0", func(done float64) { progress = append(progress, done) })
+	launcher, err := installer.Install(context.Background(), "v1.1.0", func(done float64) { progress = append(progress, done) })
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	target := linkTarget(t, installer.Link)
+	if launcher != target {
+		t.Fatalf("Install returned %s, but the command points at %s", launcher, target)
+	}
+
 	if !strings.Contains(target, "/v1.1.0-"+testPlatform+"-") || missingReleaseFile(filepath.Dir(filepath.Dir(target))) != "" {
 		t.Fatalf("command points at %s, want a complete v1.1.0 release", target)
+	}
+
+	// Another instance's pruning must leave the pending restart alone.
+	if !leased(releaseOf(target), time.Now()) {
+		t.Fatal("the installed release is not leased")
 	}
 
 	if len(progress) == 0 || progress[len(progress)-1] != 1 {
@@ -129,7 +139,7 @@ func TestInstallKeepsCurrentReleaseOnBadDownload(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			before := linkTarget(t, installer.Link)
 
-			if err := installer.Install(context.Background(), "v1.1.0", func(float64) {}); err == nil {
+			if _, err := installer.Install(context.Background(), "v1.1.0", func(float64) {}); err == nil {
 				t.Fatal("bad release was installed")
 			}
 
@@ -155,12 +165,84 @@ func TestInstallReusesCompleteEarlierInstall(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := installer.Install(context.Background(), "v1.1.0", func(float64) {}); err != nil {
+	if _, err := installer.Install(context.Background(), "v1.1.0", func(float64) {}); err != nil {
 		t.Fatal(err)
 	}
 
 	if target := linkTarget(t, installer.Link); target != filepath.Join(existing, "bin", "codeberg") {
 		t.Fatalf("command points at %s, want the earlier install", target)
+	}
+
+	if !leased(existing, time.Now()) {
+		t.Fatal("the reused release is not leased")
+	}
+}
+
+func TestInstallWaitsForPruningBeforeChoosingARelease(t *testing.T) {
+	installer := installFixture(t, "v1.1.0", nil, "")
+	existing := filepath.Join(installer.Releases, "v1.1.0-"+testPlatform+"-prior")
+	if err := unpackForTest(existing, releaseArchive(t, "")); err != nil {
+		t.Fatal(err)
+	}
+
+	payload := filepath.Join(t.TempDir(), "payload")
+	if err := unpackForTest(payload, releaseArchive(t, "")); err != nil {
+		t.Fatal(err)
+	}
+
+	steps := map[string]func() error{
+		"reuse": func() error {
+			_, err := installer.reuse(context.Background(), "v1.1.0")
+			return err
+		},
+		"download": func() error {
+			_, err := installer.place(context.Background(), payload, filepath.Join(installer.Releases, "v1.1.0-"+testPlatform+"-new"))
+			return err
+		},
+	}
+
+	for name, step := range steps {
+		t.Run(name, func(t *testing.T) {
+			// Pruning holds the lock while it claims releases.
+			unlock, err := lockReleases(context.Background(), installer.Releases)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer unlock()
+
+			done := make(chan error, 1)
+			go func() { done <- step() }()
+
+			select {
+			case <-done:
+				t.Fatal("a release was chosen while pruning held the lock")
+			case <-time.After(100 * time.Millisecond):
+			}
+
+			unlock()
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestInstallReusesAReleaseItCannotMark(t *testing.T) {
+	installer := installFixture(t, "v1.1.0", nil, "")
+	installer.Client = nil // any download would panic
+
+	// Unpacked by another user or with sudo: readable, not writable.
+	existing := filepath.Join(installer.Releases, "v1.1.0-"+testPlatform+"-prior")
+	if err := unpackForTest(existing, releaseArchive(t, "")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(existing, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(existing, 0o755) })
+
+	if _, err := installer.Install(context.Background(), "v1.1.0", func(float64) {}); err != nil {
+		t.Fatalf("reusing a read-only release failed: %v", err)
 	}
 }
 
@@ -182,6 +264,23 @@ func TestLocateRequiresInstallerLayoutAndMatchingLink(t *testing.T) {
 
 	if _, _, ok := locate(exe, []string{other}); ok {
 		t.Fatal("a link to another binary was accepted")
+	}
+
+	// Another instance moved the link to a newer release in the same place.
+	newer := filepath.Join(filepath.Dir(filepath.Dir(filepath.Dir(exe))), "v1.1.0-"+testPlatform+"-new", "bin")
+	if err := os.MkdirAll(newer, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(newer, "codeberg"), nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	moved := filepath.Join(t.TempDir(), "codeberg")
+	if err := os.Symlink(filepath.Join(newer, "codeberg"), moved); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, link, ok := locate(exe, []string{moved}); !ok || link != moved {
+		t.Fatal("a link moved to a sibling release was not accepted")
 	}
 
 	if _, _, ok := locate("/usr/local/bin/codeberg", []string{installer.Link}); ok {
@@ -206,4 +305,18 @@ func unpackForTest(dir string, archive []byte) error {
 	}
 
 	return unpack(context.Background(), path, dir)
+}
+
+func TestInstallGoesAheadWhereTheReleasesLockIsUnavailable(t *testing.T) {
+	installer := installFixture(t, "v1.1.0", releaseArchive(t, ""), "")
+
+	// A directory named like the lock file makes it impossible to open, as a
+	// file system without flock would refuse it.
+	if err := os.Mkdir(filepath.Join(installer.Releases, ".lock"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := installer.Install(context.Background(), "v1.1.0", func(float64) {}); err != nil {
+		t.Fatalf("an unavailable lock failed the update: %v", err)
+	}
 }

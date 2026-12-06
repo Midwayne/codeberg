@@ -89,9 +89,9 @@ A failed download or checksum keeps the previous version.
 
 | Situation | Fix |
 | --- | --- |
-| **Settings → Updates** says **Couldn’t update** | Check your connection, then choose **Try again**. The current version keeps running. |
+| **Settings → Updates** says **Update failed** | Check your connection, then choose **Try again**. The current version keeps running. |
 | The page says Codeberg hasn’t come back | Check the terminal where you ran `codeberg`. If it stopped, run `codeberg` again, then choose **Reload page**. |
-| **Updates are off for this copy** | Development builds and servers started without the `codeberg` command do not update in the app. Update from the terminal. |
+| **Updates are off** | Development builds and servers started without the `codeberg` command do not update in the app. Update from the terminal. |
 | The error names a folder it cannot write to | The install or command directory is read-only. Stop Codeberg and re-run the installer. |
 
 See [Update](/docs/getting-started#update) for terminal updates and rollback.

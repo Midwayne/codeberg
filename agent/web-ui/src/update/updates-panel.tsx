@@ -21,8 +21,7 @@ export function UpdatesPanelView({ snapshot, check, restart }: UseUpdate) {
       <div className="space-y-2">
         <h2 id="updates-settings-heading" className="settings-panel-heading text-lg font-semibold">Updates</h2>
         <p className="max-w-prose text-sm leading-6 text-muted-foreground">
-          Codeberg looks for new versions when it starts and every few hours, and downloads them in the
-          background. Nothing changes until you restart.
+          New versions download in the background and apply on restart.
         </p>
       </div>
 
@@ -52,6 +51,7 @@ type UpdateActionsProps = Pick<UseUpdate, 'check' | 'restart'> & { status?: Upda
 
 function UpdateActions({ status, checking, check, restart }: UpdateActionsProps) {
   const ready = status?.state === 'ready';
+  const busy = checking || Boolean(status?.checking || status?.next);
   const notes = status?.state === 'ready' || status?.state === 'available' || status?.state === 'downloading';
 
   if (!ready && !notes && !canCheck(status)) return null;
@@ -65,8 +65,8 @@ function UpdateActions({ status, checking, check, restart }: UpdateActionsProps)
         </button>
       )}
       {canCheck(status) && (
-        <button type="button" onClick={() => void check()} disabled={checking} className={buttonClass}>
-          {checking ? 'Checking…' : status?.state === 'error' ? 'Try again' : 'Check for updates'}
+        <button type="button" onClick={() => void check()} disabled={busy} className={buttonClass}>
+          {busy ? 'Checking…' : status?.state === 'error' ? 'Try again' : 'Check for updates'}
         </button>
       )}
       {notes && status?.notesUrl && <ReleaseNotesLink href={status.notesUrl} version={status.latest} />}

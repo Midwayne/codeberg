@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import type { UpdateStatus } from '@agent/core/update/types.js';
 import { buttonClass } from '../components/button-styles';
 import { Dialog } from '../components/dialog';
+import { MANUAL_STEPS } from './copy';
 import { ReleaseNotesLink, UpdateCommand } from './update-parts';
 
 type UpdateDialogProps = {
@@ -32,13 +33,13 @@ export function UpdateDialog({ status, error, busy, onClose, onRestart }: Update
         <div className="min-w-0">
           <h2 className="text-lg font-semibold">{ready ? 'Update ready' : 'Update available'}</h2>
           <p className="mt-1 text-sm leading-6 text-muted-foreground">
-            Codeberg {status.latest} {ready ? 'is downloaded and verified.' : 'is out.'} You have {status.current}.
+            {status.latest} {ready ? 'is downloaded.' : 'is out.'} You have {status.current}.
           </p>
         </div>
       </header>
 
       <div className="space-y-3 px-5 py-4 text-sm leading-6">
-        {ready ? <ReadyBody /> : <ManualBody command={status.command} />}
+        {ready ? <ReadyBody /> : <ManualBody command={status.command} message={status.message} />}
         {error && <p role="alert" className="text-xs leading-5 text-destructive">{error}</p>}
       </div>
 
@@ -57,25 +58,14 @@ export function UpdateDialog({ status, error, busy, onClose, onRestart }: Update
 }
 
 function ReadyBody() {
-  return (
-    <>
-      <p>Restart to start using it — it takes a few seconds and this page reloads by itself. Your chats, projects, and settings are kept.</p>
-      <p className="text-xs leading-5 text-muted-foreground">
-        Restarting stops any answer that is still being written. Choose Later and it starts the next time you open Codeberg.
-      </p>
-    </>
-  );
+  return <p className="text-muted-foreground">Restarting stops any answer in progress.</p>;
 }
 
-function ManualBody({ command }: { command?: string }) {
+function ManualBody({ command, message }: { command?: string; message?: string }) {
   return (
-    <ol className="list-decimal space-y-2 pl-5">
-      <li>Stop Codeberg with Ctrl+C in the terminal where it runs.</li>
-      <li className="space-y-2">
-        <span>Run:</span>
-        {command && <UpdateCommand command={command} />}
-      </li>
-      <li>Start Codeberg again.</li>
-    </ol>
+    <>
+      <p className="text-muted-foreground">{message || MANUAL_STEPS}</p>
+      {command && <UpdateCommand command={command} />}
+    </>
   );
 }

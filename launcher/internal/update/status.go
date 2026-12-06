@@ -8,7 +8,7 @@ const (
 	StateCurrent     = "current"     // newest release is installed
 	StateAvailable   = "available"   // newer release; this install updates by hand
 	StateDownloading = "downloading" // fetching and verifying a newer release
-	StateReady       = "ready"       // installed; used by the next start
+	StateReady       = "ready"       // installed; used by the next start or a restart
 	StateError       = "error"
 )
 
@@ -23,4 +23,9 @@ type Status struct {
 	Command   string  `json:"command,omitempty"`
 	Message   string  `json:"message,omitempty"`
 	CheckedAt string  `json:"checkedAt,omitempty"`
+
+	// While an update is ready: a check is running, or a newer release is
+	// downloading to replace it. The ready one stays available to restart.
+	Checking bool   `json:"checking,omitempty"`
+	Next     string `json:"next,omitempty"`
 }

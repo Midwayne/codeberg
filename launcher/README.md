@@ -69,13 +69,32 @@ running release, and the command link is switched to it, exactly as the installe
 does. The browser UI then offers **Restart to update**: the launcher stops the web
 server and daemon, replaces itself with the new release (same arguments and
 terminal), and the open page reloads without opening a new tab. Without a restart,
-the next `codeberg` run uses the new version. A failed download keeps the current
-version and is reported in **Settings → Updates**.
+the next `codeberg` run uses the new version. Checks continue while an update
+waits; a newer release downloads behind it and replaces it once verified, and
+the waiting one stays available to restart into until then. A failed or stalled download keeps the
+current version and is reported in **Settings → Updates**. A download has no
+overall time limit but fails after a minute without data. Quitting mid-download
+removes its staging files, and staging untouched for an hour, as after a
+crash, is removed at the next start. Once an update is installed, and in the
+background at each start, releases other than the running one and the one the
+command points at are removed, unless a running process uses them or one was
+needed within the last hour. A running launcher renews a `.last-used` file in
+its release, and in one it will restart into, every five minutes; the installer
+writes one too. A release without one, from before leases, gets an hour from
+when cleanup first sees it. Quitting stops a removal; the next start finishes
+it. On a network file system (NFS, SMB, FUSE), where Codeberg on another
+machine may share the releases, no release is removed.
+
+A version installed with `CODEBERG_VERSION`, as for a rollback, is pinned in
+`releases/.pinned`: the launcher shows newer releases with the installer command
+instead of installing them, until the installer runs for the latest release.
 
 Source checkouts and other layouts are never changed automatically: the UI and
 terminal show the update command instead. Development builds without a stamped
 stable version skip the check. The browser server reaches the launcher through a
-private loopback bridge whose random token is passed only in its environment.
+private loopback bridge whose random token is passed only in its environment;
+the server removes it from its own environment at startup, so tools and MCP
+servers it starts never see it.
 
 ## Install from source (developer workflow)
 

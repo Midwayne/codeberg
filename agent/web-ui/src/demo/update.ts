@@ -18,16 +18,18 @@ export function setDemoUpdate(state: UpdateState): void {
     ...(state !== 'current' && { notesUrl: NOTES }),
     ...(state === 'downloading' && { progress: 0.42 }),
     ...(state === 'available' && { command: 'git pull && ./launcher/update.sh' }),
-    ...(state === 'error' && { message: 'Download failed: connection reset. The current version is kept.' }),
+    ...(state === 'error' && { message: 'Download failed: connection reset.' }),
   };
 }
 
-/** The restart answers once with a failure, as the real server goes away, then comes back. */
+/** The restart answers once with a failure, as the real server goes away, then comes back updated. */
 export function updateDemoResponse(url: URL, init?: RequestInit): Response | undefined {
   if (url.pathname === '/api/update') {
     if (!restarting) return Response.json(status);
 
+    // The server comes back on the version it restarted into.
     restarting = false;
+    status = { state: 'current', current: status.latest ?? status.current, latest: status.latest, automatic: true };
 
     return new Response('restarting', { status: 503 });
   }

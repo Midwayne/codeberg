@@ -24,17 +24,30 @@ func (m *Manager) Handler() http.Handler {
 		writeStatus(w, http.StatusOK, m.Check())
 	})
 
-	mux.HandleFunc("POST /restart", func(w http.ResponseWriter, _ *http.Request) {
-		if err := m.RequestRestart(); errors.Is(err, ErrNotReady) {
+	mux.HandleFunc("POST /restart", func(w http.ResponseWriter, r *http.Request) {
+		switch err := m.RequestRestart(requestedVersion(r)); {
+		case errors.Is(err, ErrNotReady):
 			http.Error(w, "No update is ready yet.", http.StatusConflict)
-
-			return
+		case errors.Is(err, ErrChanged):
+			http.Error(w, "A different update is ready. Check it, then restart.", http.StatusConflict)
+		default:
+			writeStatus(w, http.StatusAccepted, m.Status())
 		}
-
-		writeStatus(w, http.StatusAccepted, m.Status())
 	})
 
 	return mux
+}
+
+// requestedVersion is the version the page showed when Restart was clicked,
+// or "" when the request names none.
+func requestedVersion(r *http.Request) string {
+	var body struct {
+		Version string `json:"version"`
+	}
+
+	_ = json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body)
+
+	return body.Version
 }
 
 func writeStatus(w http.ResponseWriter, code int, status Status) {

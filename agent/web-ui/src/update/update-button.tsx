@@ -31,7 +31,7 @@ export function UpdateButtonView({ snapshot, restart }: UseUpdate) {
       {visible && (
         <button type="button" ref={button} onClick={() => setOpen(true)}
           aria-label={ready ? `Restart to update to ${status.latest}` : `Update available: ${status.latest}`}
-          title={ready ? 'An update is downloaded — restart to use it' : 'A new version of Codeberg is available'}
+          title={ready ? `Restart to update to ${status.latest}` : `${status.latest} is available`}
           className={ready
             ? 'ml-1 inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 sm:h-9 md:h-8'
             : 'ml-1 inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full border border-border px-3 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:h-9 md:h-8'}>

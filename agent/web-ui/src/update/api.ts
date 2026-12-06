@@ -14,9 +14,9 @@ export async function checkForUpdate(): Promise<UpdateStatus> {
   return validStatus(await readJson<unknown>(response, 'Could not check for updates.'));
 }
 
-/** Asks the launcher to restart into the downloaded release. */
-export async function requestRestart(): Promise<UpdateStatus> {
-  const response = await fetch(`${UPDATE_PATH}/restart`, jsonInit('POST', {}));
+/** Asks the launcher to restart into `version`, the downloaded release this page shows. */
+export async function requestRestart(version?: string): Promise<UpdateStatus> {
+  const response = await fetch(`${UPDATE_PATH}/restart`, jsonInit('POST', { version }));
 
   return validStatus(await readJson<unknown>(response, 'Could not restart Codeberg.'));
 }

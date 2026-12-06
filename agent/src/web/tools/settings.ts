@@ -9,6 +9,7 @@ import { errorMessage } from '../../core/errors.js';
 import { HttpError } from '../../core/http-error.js';
 import { envEnabled } from '../../core/env-flag.js';
 import { proactiveBudget } from '../../core/proactive/config.js';
+import { launcherControls } from '../launcher-controls.js';
 
 const KEYS = ['webSearch', 'browserUse', 'browserVision', 'proactive'] as const;
 
@@ -31,12 +32,14 @@ export class ToolSettingsError extends HttpError {
 /** One global preference; no model or selected project is required. */
 export class ToolSettingsStore {
   private readonly env: NodeJS.ProcessEnv;
+  private readonly controls: NodeJS.ProcessEnv;
   private readonly path: string;
   private readonly fetch: typeof fetch;
   private writing: Promise<unknown> = Promise.resolve();
 
   constructor(options: { home?: string; env?: NodeJS.ProcessEnv; fetch?: typeof fetch } = {}) {
     this.env = options.env ?? process.env;
+    this.controls = options.env ?? launcherControls();
     this.path = join(options.home ?? codebergHome(this.env), 'tool-settings.json');
     this.fetch = options.fetch ?? globalThis.fetch;
   }
@@ -119,7 +122,7 @@ export class ToolSettingsStore {
     const preferences = await this.preference();
     const webSearch = config.enabled && preferences.webSearch;
     const browserUse = config.enabled && preferences.browserUse;
-    const managed = Boolean(this.env.CODEBERG_SEARCH_CONTROL_URL);
+    const managed = Boolean(this.controls.CODEBERG_SEARCH_CONTROL_URL);
     const provider = config.searxngUrl ? 'external' : managed ? 'managed' : 'unavailable';
     const worker = managed ? await this.control(webSearch && provider === 'managed').catch(searchControlError) : undefined;
     const controlFailed = worker?.status === 'error' && (!webSearch || provider === 'managed');
@@ -133,9 +136,9 @@ export class ToolSettingsStore {
   }
 
   private async control(enabled: boolean): Promise<SearchStatus> {
-    const response = await this.fetch(this.env.CODEBERG_SEARCH_CONTROL_URL!, {
+    const response = await this.fetch(this.controls.CODEBERG_SEARCH_CONTROL_URL!, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.env.CODEBERG_SEARCH_CONTROL_TOKEN ?? ''}` },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.controls.CODEBERG_SEARCH_CONTROL_TOKEN ?? ''}` },
       body: JSON.stringify({ enabled }),
       // Leave time for the settings response before the UI's 20-second deadline.
       signal: AbortSignal.timeout(5000),

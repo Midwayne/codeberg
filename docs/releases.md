@@ -54,11 +54,17 @@ curl -fsSL https://github.com/Midwayne/codeberg/releases/latest/download/install
   CODEBERG_VERSION=v0.1.2 CODEBERG_INSTALL_DIR="$HOME/apps/codeberg" sh
 ```
 
-Stop the running app before upgrading, then repeat the installer. It retains old
-release directories so running processes can finish and rollback stays possible.
-Restart Codeberg after the installer finishes and reload existing Codeberg browser
-tabs so they load the updated UI code.
-To roll back, run the installer with the previous `CODEBERG_VERSION`.
+Stop the running app before upgrading, then repeat the installer. It leaves old
+release directories in place so running processes can finish; the next `codeberg`
+start removes those no Codeberg has used for an hour, keeping the one it runs
+and the one the command points at. Nothing is removed when the install
+directory is on a network file system. The in-app updater does the same once an update is
+installed. Restart Codeberg after the installer finishes and reload existing
+Codeberg browser tabs so they load the updated UI code.
+To roll back, run the installer with the previous `CODEBERG_VERSION`; it downloads
+that release again. A version chosen this way is pinned (`releases/.pinned`): the
+app shows newer releases with the installer command but does not install them.
+Running the installer without `CODEBERG_VERSION` removes the pin.
 Configuration, projects, chats, indexes, and model downloads stay in
 `CODEBERG_HOME` (default `~/.codeberg`). The installer does not change that data.
 
@@ -67,8 +73,10 @@ and every six hours. It never blocks startup. For an installer-managed release i
 downloads the matching asset and `SHA256SUMS`, verifies the checksum, unpacks into
 a new `releases/` directory, runs its `codeberg version`, and swaps the command
 link, the same steps as `install.sh`. The app then offers **Restart to update**;
-otherwise the next launch uses the new release. Failed checks and downloads keep
-the current version and appear in **Settings → Updates**. Source checkouts and
+otherwise the next launch uses the new release. Checks continue while an update
+waits, and a newer release replaces it. Failed checks and downloads keep the
+current version and appear in **Settings → Updates**; a download fails only after
+a minute without data, never on total time. Source checkouts and
 other layouts are only told the update command. Version comparisons use numeric
 major, minor, and patch components.
 Prerelease tags and unstamped development builds skip checks. Source

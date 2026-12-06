@@ -94,15 +94,21 @@ func startUpdates(c *config.Config, term *console.Terminal) (*update.Manager, *c
 }
 
 // restartInto replaces this launcher with the updated release. Everything
-// this run started has already stopped.
+// this run started has already stopped. The version is read after Close, so
+// the message names the release Exec starts.
 func restartInto(updates *update.Manager, bridge *control.Server, term *console.Terminal, args []string) error {
-	status := updates.Status()
-	fmt.Fprintf(term, "\n› restarting into Codeberg %s…\n\n", status.Latest)
-
 	bridge.Close()
 	updates.Close()
 
-	return fmt.Errorf("restart into %s failed: %w (run codeberg again)", status.Latest, updates.Exec(args))
+	// Asked to quit while this run was stopping: stay stopped.
+	if !run.ProceedWithRestart() {
+		return nil
+	}
+
+	installed := updates.Installed()
+	fmt.Fprintf(term, "\n› restarting into Codeberg %s…\n\n", installed)
+
+	return fmt.Errorf("restart into %s failed: %w (run codeberg again)", installed, updates.Exec(args))
 }
 
 // writeStarterFiles creates template config files on first run so there is an

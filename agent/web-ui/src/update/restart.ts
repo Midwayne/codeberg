@@ -10,9 +10,11 @@ type WaitOptions = {
 };
 
 /**
- * Resolves once the restarted server answers: with a different version, or
- * after it has been unreachable at least once (it went down and came back).
- * Rejects after the timeout so the page can offer a manual reload.
+ * Resolves once the restarted server answers with a different version. The
+ * old server can still answer while it shuts down, so going quiet is not
+ * enough; only when the old version is unknown does a server that went down
+ * and came back count. Rejects after the timeout so the page can offer a
+ * manual reload.
  */
 export async function waitForRestart({ from, load, signal, intervalMs = 1000, timeoutMs = 180_000 }: WaitOptions) {
   const deadline = Date.now() + timeoutMs;
@@ -23,7 +25,9 @@ export async function waitForRestart({ from, load, signal, intervalMs = 1000, ti
 
     try {
       const status = await load(AbortSignal.any([signal, AbortSignal.timeout(intervalMs * 3)]));
-      if (wentDown || (status.current && status.current !== from)) return;
+      const restarted = from ? Boolean(status.current) && status.current !== from : wentDown;
+
+      if (restarted) return;
     } catch (error) {
       if (signal.aborted) throw error;
 

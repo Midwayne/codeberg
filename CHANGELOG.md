@@ -11,15 +11,20 @@ are in the git history.
 - Drag the edge of the chats sidebar, Activity panel, or Source panel to resize it.
 - Update from the app: new versions download in the background, and **Restart to update** switches to them.
 - Settings → Updates shows the installed version, download progress, and a Check for updates button.
+- Older versions are removed once no Codeberg has used them for an hour.
+- A version installed with `CODEBERG_VERSION`, as for a rollback, stays until you run the installer for the latest.
 
 ### Changed
 
 - Answers are shorter and formatted for easier reading, with code, tables, and lists where they help.
 - Pin counts, the context meter, the active message marker, and the selected search scope use your theme's color.
+- Update checks continue while an update waits for a restart, and a newer release replaces it once downloaded.
+- A slow update download keeps going; one that receives nothing for a minute fails and is retried later.
 
 ### Fixed
 
 - Pinned message previews stay inside the list and no longer show markdown symbols or citations.
+- Closing the terminal or stopping Codeberg with SIGTERM now shuts it down cleanly, unless it runs under nohup.
 
 ## [2.0.1] - 2026-12-05
 

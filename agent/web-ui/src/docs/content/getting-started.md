@@ -140,7 +140,9 @@ git pull && ./launcher/update.sh
 
 - You can always update from the terminal: stop Codeberg, re-run the installer, start it again, and reload open tabs.
 - Downloads are verified against the release checksum. A failed or interrupted download keeps the current version; **Settings → Updates** shows the error and **Try again**.
-- Each update keeps earlier versions in the install directory. To roll back, run the installer with `CODEBERG_VERSION` set to the earlier release.
+- Once a new version is installed, older versions are removed from the install directory once no Codeberg has used them for an hour. Nothing is removed when the install directory is on a network drive. To roll back, run the installer with `CODEBERG_VERSION` set to the earlier release; it downloads that version again. Codeberg then stays on it: newer versions show with the update command instead of installing. Run the installer without `CODEBERG_VERSION` to update again.
+- If a newer release comes out before you restart, Codeberg downloads it in the background. Once it is ready, **Restart now** switches to it instead. Until then **Restart now** starts the update you already have; if the newer download fails, **Settings → Updates** says so.
+- A slow download keeps going; one that receives nothing for a minute fails and is retried at the next check.
 - An offline check never blocks startup. Development builds do not check for updates.
 :::
 

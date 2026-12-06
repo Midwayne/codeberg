@@ -94,6 +94,8 @@ cp "$TEST_ASSETS/${url##*/}" "$out"
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotEqual(command.resolve(), first)
         self.assertTrue(first.exists())
+        # A running Codeberg's cleanup skips a freshly leased release.
+        self.assertTrue((command.resolve().parent.parent / ".last-used").exists())
         self.assertEqual(config.read_text(), "existing config")
 
     def test_bad_checksum_preserves_existing_command(self):
@@ -114,6 +116,15 @@ cp "$TEST_ASSETS/${url##*/}" "$out"
         self.tool("uname", "#!/bin/sh\necho Windows\n")
         self.assertNotEqual(self.install().returncode, 0)
         self.assertFalse(self.prefix.exists())
+
+    def test_chosen_version_stays_until_the_latest_is_installed(self):
+        self.assertEqual(self.install().returncode, 0)
+        pin = self.prefix / "releases" / ".pinned"
+        self.assertEqual(pin.read_text().strip(), "v1.2.3")
+        self.env.pop("CODEBERG_VERSION")
+        result = self.install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(pin.exists())
 
     def test_latest_release_is_resolved_and_pinned(self):
         self.env.pop("CODEBERG_VERSION")

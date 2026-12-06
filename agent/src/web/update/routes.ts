@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { requireJsonMutation, sameOrigin, sendJson, sendText } from '../http.js';
+import { readJson, requireJsonMutation, sameOrigin, sendJson, sendText } from '../http.js';
 import { HttpError } from '../../core/http-error.js';
 import { errorMessage } from '../../core/errors.js';
 import type { UpdateControl } from './control.js';
@@ -26,7 +26,10 @@ export async function routeUpdate(req: IncomingMessage, res: ServerResponse, con
 
     if (path === '/api/update/check') return sendJson(res, 200, await control.check());
 
-    return sendJson(res, 202, await control.restart());
+    const body = await readJson(req);
+    const version = typeof body?.version === 'string' ? body.version : undefined;
+
+    return sendJson(res, 202, await control.restart(version));
   } catch (error) {
     return sendJson(res, error instanceof HttpError ? error.status : 503,
       { error: errorMessage(error, 'Update service unavailable. Retry.') });

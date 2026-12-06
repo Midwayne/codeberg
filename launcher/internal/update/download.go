@@ -20,7 +20,7 @@ const maxSumsBytes = 64 << 10
 // listed for asset, as the installer does.
 func expectedSum(ctx context.Context, client *http.Client, url, asset string) (string, error) {
 	var sums bytes.Buffer
-	if err := fetch(ctx, client, url, &limitedWriter{w: &sums, left: maxSumsBytes}, nil); err != nil {
+	if err := fetch(ctx, client, url, &limitedWriter{w: &sums, limit: maxSumsBytes}, nil); err != nil {
 		return "", err
 	}
 
@@ -65,8 +65,12 @@ func downloadFile(ctx context.Context, client *http.Client, url, path string, pr
 	return hex.EncodeToString(hash.Sum(nil)), nil
 }
 
-// fetch streams one GitHub release download into w.
+// fetch streams one GitHub release download into w. It fails when nothing
+// arrives for stallTimeout, however long the whole download takes.
 func fetch(ctx context.Context, client *http.Client, url string, w io.Writer, progress func(float64)) error {
+	ctx, touch, stop := watchStall(ctx)
+	defer stop()
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return err
@@ -75,7 +79,7 @@ func fetch(ctx context.Context, client *http.Client, url string, w io.Writer, pr
 
 	response, err := client.Do(req)
 	if err != nil {
-		return err
+		return stallCause(ctx, err)
 	}
 	defer response.Body.Close()
 
@@ -83,14 +87,14 @@ func fetch(ctx context.Context, client *http.Client, url string, w io.Writer, pr
 		return fmt.Errorf("%s returned %s", url, response.Status)
 	}
 
-	reader := io.Reader(response.Body)
+	reader := io.Reader(&activityReader{r: response.Body, touch: touch})
 	if progress != nil && response.ContentLength > 0 {
-		reader = &progressReader{r: response.Body, total: response.ContentLength, report: progress}
+		reader = &progressReader{r: reader, total: response.ContentLength, report: progress}
 	}
 
 	_, err = io.Copy(w, reader)
 
-	return err
+	return stallCause(ctx, err)
 }
 
 // progressReader reports whole-percent steps so listeners are not flooded.
@@ -114,17 +118,19 @@ func (p *progressReader) Read(buffer []byte) (int, error) {
 	return n, err
 }
 
+// limitedWriter refuses to write more than limit bytes in total.
 type limitedWriter struct {
-	w    io.Writer
-	left int64
+	w       io.Writer
+	limit   int64
+	written int64
 }
 
 func (l *limitedWriter) Write(data []byte) (int, error) {
-	if int64(len(data)) > l.left {
-		return 0, fmt.Errorf("response exceeds %d bytes", maxSumsBytes)
+	if l.written+int64(len(data)) > l.limit {
+		return 0, fmt.Errorf("response exceeds %d bytes", l.limit)
 	}
 
-	l.left -= int64(len(data))
+	l.written += int64(len(data))
 
 	return l.w.Write(data)
 }

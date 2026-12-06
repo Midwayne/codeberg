@@ -20,6 +20,8 @@ import (
 // Launcher status goes to term; the browser UI keeps writing to the terminal.
 // It returns ErrRestart, with everything stopped, when the UI asks to restart.
 func Run(c *config.Config, term *console.Terminal, updates Updates) error {
+	absorbBrokenPipes()
+
 	// root is where the binaries and agent live (a prebuilt dist or the source
 	// checkout's build tree); it is also the working directory for both children.
 	root, _ := c.ResolveRoot()
@@ -58,15 +60,9 @@ func Run(c *config.Config, term *console.Terminal, updates Updates) error {
 		return err
 	}
 
-	// The browser UI shares this terminal's process group: SIGINT (Ctrl-C)
-	// reaches the child and exits it. SIGTERM means "shut down", so we stop
-	// the daemon and let the deferred teardown finish.
-	defer stopOnSIGTERM(stop)()
+	fe := frontEnd{node: node, root: root, script: artifacts.WebScript}
 
-	err = serveBrowser(c, term, frontEnd{node: node, root: root, script: artifacts.WebScript}, search, logs, updates)
-
-	stop()
-	return frontEndResult(err)
+	return serveUntilStopped(c, term, fe, search, logs, updates, stop)
 }
 
 // checkRunnable verifies the built components exist, creates the index

@@ -1,0 +1,31 @@
+const CONTROL_KEYS = [
+  'CODEBERG_SEARCH_CONTROL_URL',
+  'CODEBERG_SEARCH_CONTROL_TOKEN',
+  'CODEBERG_UPDATE_CONTROL_URL',
+  'CODEBERG_UPDATE_CONTROL_TOKEN',
+] as const;
+
+let controls: NodeJS.ProcessEnv | undefined;
+
+/**
+ * Removes the launcher's control-bridge addresses and tokens from `env` and
+ * returns them, so shells, MCP servers, and other processes started from
+ * `env` cannot stop or restart Codeberg.
+ */
+export function takeLauncherControls(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const taken: NodeJS.ProcessEnv = {};
+
+  for (const key of CONTROL_KEYS) {
+    taken[key] = env[key];
+    delete env[key];
+  }
+
+  return taken;
+}
+
+/** This server's control-bridge settings, taken out of `process.env` on first use. */
+export function launcherControls(): NodeJS.ProcessEnv {
+  controls ??= takeLauncherControls(process.env);
+
+  return controls;
+}

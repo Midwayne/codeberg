@@ -26,6 +26,7 @@ fi
 
 base=https://github.com/Midwayne/codeberg/releases
 version=${CODEBERG_VERSION:-}
+pinned=${CODEBERG_VERSION:+1}
 prefix=${CODEBERG_INSTALL_DIR:-$HOME/.local/share/codeberg}
 bindir=${CODEBERG_BIN_DIR:-$HOME/.local/bin}
 case "$prefix" in /*) ;; *) fail 'CODEBERG_INSTALL_DIR must be absolute' ;; esac
@@ -86,6 +87,9 @@ for file in libexec/agent/dist/web.js libexec/agent/web-ui/dist/index.html; do
 done
 "$stage/bin/codeberg" version || fail 'release cannot run on this system'
 
+# Leased, so a running Codeberg cleaning up old releases keeps this one
+# until the command points at it.
+: > "$stage/.last-used"
 release="$prefix/releases/$version-$platform-${stage##*.}"
 mv "$stage" "$release"
 stage=
@@ -94,6 +98,15 @@ rm -f "$link"
 ln -s "$release/bin/codeberg" "$link"
 mv -f "$link" "$bindir/codeberg"
 link=
+
+# A version chosen on purpose, as for a rollback, is kept: Codeberg shows newer
+# releases but does not install them until this runs again for the latest.
+if [ -n "$pinned" ]; then
+    printf '%s\n' "$version" > "$prefix/releases/.pinned"
+    printf 'Codeberg stays on %s. To update later, run this installer without CODEBERG_VERSION.\n' "$version"
+else
+    rm -f "$prefix/releases/.pinned"
+fi
 
 printf '✓ installed %s\n' "$bindir/codeberg"
 case ":$PATH:" in

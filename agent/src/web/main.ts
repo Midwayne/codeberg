@@ -10,6 +10,7 @@ import { codebergHome } from '../core/paths.js';
 import { migrateProjectData, projectEnvironment, type ProjectCatalog } from '../core/projects.js';
 import { defaultProviders } from '../providers/index.js';
 import { ExtensionStore } from './extensions.js';
+import { launcherControls } from './launcher-controls.js';
 import { ModelSettingsStore } from './model-selection/settings.js';
 import { ProjectRequestRouter } from './projects.js';
 import { setupNotice, startupTitle, webEntry } from './startup.js';
@@ -43,6 +44,9 @@ const DEFAULT_PORT = 48088;
 const HOST = '127.0.0.1';
 
 async function main(): Promise<void> {
+  // Before anything starts a child process that would inherit them.
+  launcherControls();
+
   process.env.CODEBERG_LOG_DIR ??= join(codebergHome(), 'logs');
   const entry = webEntry();
 

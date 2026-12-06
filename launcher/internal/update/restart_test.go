@@ -8,7 +8,7 @@ import (
 
 func TestExecKeepsArgumentsAndMarksTheRestart(t *testing.T) {
 	if os.Getenv("CODEBERG_EXEC_HELPER") == "1" {
-		m := &Manager{link: "/bin/sh"}
+		m := &Manager{target: "/bin/sh"}
 		err := m.Exec([]string{"-c", `printf '%s|%s' "$` + RestartedEnv + `" "$1"`, "sh", "--root"})
 
 		// Exec returns only when it fails.
@@ -30,6 +30,6 @@ func TestExecKeepsArgumentsAndMarksTheRestart(t *testing.T) {
 
 func TestExecRefusesWithoutAnInstalledUpdate(t *testing.T) {
 	if err := (&Manager{}).Exec(nil); err != ErrNotReady {
-		t.Fatalf("Exec without a link = %v, want ErrNotReady", err)
+		t.Fatalf("Exec without an installed release = %v, want ErrNotReady", err)
 	}
 }

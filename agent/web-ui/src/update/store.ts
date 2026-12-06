@@ -41,6 +41,8 @@ export class UpdateStore {
   private readonly deps: UpdateDependencies;
   private poll?: Poll;
   private stopRestart = new AbortController();
+  /** A refused restart's reason outlasts polls; every other error clears on the next status. */
+  private keepError = false;
 
   constructor(deps: Partial<UpdateDependencies> = {}) {
     this.deps = { ...defaults, ...deps };
@@ -81,9 +83,12 @@ export class UpdateStore {
     const from = this.snapshot.status?.current ?? '';
     this.set({ restart: 'requesting', error: '' });
     try {
-      await this.deps.restart();
+      await this.deps.restart(this.snapshot.status?.latest);
     } catch (error) {
+      // A refusal may mean a newer update replaced this one; show the current state.
       this.set({ restart: 'idle', error: message(error, 'Could not restart Codeberg.') });
+      this.keepError = true;
+      this.poll?.wake();
 
       return;
     }
@@ -111,9 +116,9 @@ export class UpdateStore {
     this.poll = startPoll({
       load: (signal) => this.deps.load(signal),
       done: (status) => {
-        this.set({ status, error: '' });
+        this.set(this.keepError ? { status } : { status, error: '' });
 
-        return status.state === 'checking' || status.state === 'downloading' ? ACTIVE_MS : IDLE_MS;
+        return working(status) ? ACTIVE_MS : IDLE_MS;
       },
       fail: (error) => {
         this.set({ error: message(error, 'Update status unavailable.') });
@@ -125,9 +130,16 @@ export class UpdateStore {
   }
 
   private set(change: Partial<UpdateSnapshot>) {
+    if (change.error !== undefined) this.keepError = false;
+
     this.snapshot = { ...this.snapshot, ...change };
     for (const listener of this.listeners) listener();
   }
+}
+
+/** Whether the launcher is checking or downloading, including behind a ready update. */
+function working(status: UpdateStatus): boolean {
+  return status.state === 'checking' || status.state === 'downloading' || Boolean(status.checking || status.next);
 }
 
 function message(error: unknown, fallback: string): string {

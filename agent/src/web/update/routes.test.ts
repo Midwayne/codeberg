@@ -51,18 +51,22 @@ it('reports updates as unsupported when no launcher started the server', async (
   expect(bridge).not.toHaveBeenCalled();
 });
 
-it('forwards checks and restarts, keeping the launcher refusal when nothing is ready', async () => {
+it('forwards checks, the restart version the page showed, and the launcher refusal', async () => {
   bridge.mockResolvedValueOnce(Response.json({ ...ready, state: 'checking' }));
   expect(await (await post('/check')).json()).toMatchObject({ state: 'checking' });
   expect(String(bridge.mock.calls[0]![0])).toBe('http://127.0.0.1:40001/check');
 
-  bridge.mockResolvedValueOnce(new Response('No update is ready yet.', { status: 409 }));
+  bridge.mockResolvedValueOnce(new Response('A different update is ready. Check it, then restart.\n', { status: 409 }));
   const refused = await post('/restart');
   expect(refused.status).toBe(409);
-  expect(await refused.json()).toEqual({ error: 'No update is ready yet.' });
+  expect(await refused.json()).toEqual({ error: 'A different update is ready. Check it, then restart.' });
 
   bridge.mockResolvedValueOnce(Response.json(ready, { status: 202 }));
-  expect((await post('/restart')).status).toBe(202);
+  const accepted = await fetch(base + '/restart', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version: 'v2.1.0' }),
+  });
+  expect(accepted.status).toBe(202);
+  expect(bridge.mock.calls.at(-1)![1]?.body).toBe('{"version":"v2.1.0"}');
 });
 
 it('refuses cross-site and non-JSON restarts without reaching the launcher', async () => {

@@ -3,6 +3,9 @@ import { timeAgo } from '../lib/utils';
 
 export type UpdateTone = 'busy' | 'ok' | 'action' | 'error' | 'muted';
 
+/** How to apply an update this installation cannot apply itself. */
+export const MANUAL_STEPS = 'Stop Codeberg, run this, then start it again.';
+
 export type UpdateCopy = { title: string; detail: string; tone: UpdateTone };
 
 /** What the Updates panel says for each launcher state. */
@@ -14,26 +17,21 @@ export function describeUpdate(status: UpdateStatus | undefined, installed: stri
 
   switch (status.state) {
     case 'unsupported':
-      return { title: 'Updates are off for this copy', tone: 'muted',
-        detail: status.message ?? 'Development builds don’t check for updates. Install a release to get them.' };
+      return { title: 'Updates are off', detail: status.message ?? 'Development builds don’t update in the app.', tone: 'muted' };
     case 'idle':
-      return { title: 'Not checked yet', detail: 'Codeberg looks for updates shortly after it starts.', tone: 'muted' };
+      return { title: 'Not checked yet', detail: '', tone: 'muted' };
     case 'checking':
       return { title: 'Checking for updates…', detail: '', tone: 'busy' };
     case 'current':
-      return { title: 'You’re up to date', tone: 'ok',
-        detail: `${current} is the latest version.${checked(status.checkedAt)}` };
+      return { title: `${current} is the latest version`, detail: checked(status.checkedAt), tone: 'ok' };
     case 'downloading':
-      return { title: `Downloading ${latest}…`, tone: 'busy',
-        detail: 'Keep working — you’ll be asked to restart when it’s ready.' };
+      return { title: `Downloading ${latest}…`, detail: '', tone: 'busy' };
     case 'ready':
-      return { title: `${latest} is ready to install`, tone: 'action',
-        detail: 'Restart to finish updating. Chats, projects, and settings are kept. If you don’t, it starts the next time you open Codeberg.' };
+      return { title: `${latest} is ready`, detail: readyDetail(status), tone: 'action' };
     case 'available':
-      return { title: `${latest} is available`, tone: 'action',
-        detail: 'This copy of Codeberg is updated from the terminal. Stop Codeberg, run this, then start it again:' };
+      return { title: `${latest} is available`, detail: status.message || MANUAL_STEPS, tone: 'action' };
     case 'error':
-      return { title: 'Couldn’t update', detail: status.message ?? 'Try again in a moment.', tone: 'error' };
+      return { title: 'Update failed', detail: status.message ?? '', tone: 'error' };
     default:
       return status.state satisfies never;
   }
@@ -41,7 +39,15 @@ export function describeUpdate(status: UpdateStatus | undefined, installed: stri
 
 /** Whether a manual "Check for updates" makes sense right now. */
 export function canCheck(status: UpdateStatus | undefined): boolean {
-  return ['idle', 'current', 'available', 'error'].includes(status?.state ?? '');
+  return ['idle', 'current', 'available', 'ready', 'error'].includes(status?.state ?? '');
+}
+
+/** A newer download or a failed one is worth more than the restart hint. */
+function readyDetail(status: UpdateStatus): string {
+  if (status.next) return `Downloading ${status.next}…`;
+  if (status.checking) return 'Checking for updates…';
+
+  return status.message || 'Restart to apply it.';
 }
 
 function checked(at: string | undefined): string {
@@ -50,5 +56,5 @@ function checked(at: string | undefined): string {
 
   const ago = timeAgo(time);
 
-  return ago === 'just now' ? ' Checked just now.' : /\d$/.test(ago) ? ` Checked ${ago}.` : ` Checked ${ago} ago.`;
+  return ago === 'just now' ? 'Checked just now' : /\d$/.test(ago) ? `Checked ${ago}` : `Checked ${ago} ago`;
 }
