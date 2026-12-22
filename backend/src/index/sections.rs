@@ -47,7 +47,7 @@ impl Sections<'_> {
                 start_line: line,
                 end_line: line + count - 1,
                 body: part.into(),
-                vector: vec![],
+                vector: Arc::default(),
                 calls: vec![],
             });
             remaining = tail;

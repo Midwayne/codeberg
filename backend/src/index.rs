@@ -30,7 +30,7 @@ struct Chunk {
     #[serde(skip)]
     body: String,
     #[serde(skip)]
-    vector: Vec<f32>,
+    vector: Arc<[f32]>,
     #[serde(skip)]
     calls: Vec<(String, usize)>,
 }
@@ -94,7 +94,7 @@ impl Index {
                     next.next_id += 1;
                     chunk.id = next.next_id;
                     if let Some(worker) = &self.worker {
-                        chunk.vector = worker.lock().unwrap().embed(&chunk.body, false)?;
+                        chunk.vector = worker.lock().unwrap().document(&chunk.body)?;
                     }
                 }
                 next.files.insert(
@@ -106,6 +106,9 @@ impl Index {
                     }),
                 );
             }
+        }
+        if let Some(worker) = &self.worker {
+            worker.lock().unwrap().cache.save()?;
         }
         Ok(next)
     }
@@ -279,7 +282,7 @@ fn collect(chunks: &mut Vec<Chunk>, repo: &Repo, path: &Path, data: &str, root: 
                 start_line: node.start_position().row + 1,
                 end_line: node.end_position().row + 1,
                 body: data[node.byte_range()].into(),
-                vector: vec![],
+                vector: Arc::default(),
                 calls: vec![],
             });
         }
