@@ -18,7 +18,16 @@ impl WorkerConfig {
     pub fn from_env() -> io::Result<Option<Self>> {
         use std::env::var;
         let model = var("CBERG_MODEL").unwrap_or_default();
-        if model.is_empty() || matches!(var("CODEBERG_VECTOR").as_deref(), Ok("false" | "0")) {
+        if model.is_empty()
+            || matches!(
+                var("CODEBERG_VECTOR")
+                    .unwrap_or_default()
+                    .trim()
+                    .to_ascii_lowercase()
+                    .as_str(),
+                "false" | "0" | "off" | "no"
+            )
+        {
             return Ok(None);
         }
         let backend = var("CBERG_EMBED_BACKEND").unwrap_or_default();

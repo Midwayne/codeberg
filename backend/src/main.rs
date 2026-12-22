@@ -9,12 +9,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some(path) => std::path::PathBuf::from(path),
         None => std::path::PathBuf::from(std::env::var("HOME")?).join(".codeberg"),
     };
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
     let app = codeberg_d::startup(&home, &roots, worker)?;
     let app = codeberg_d::monitor(app, &home)?;
-    let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
+
     eprintln!("Listening on {}", listener.local_addr()?);
     axum::serve(listener, app)
         .with_graceful_shutdown(async {
+            #[cfg(unix)]
+            {
+                use tokio::signal::unix::{signal, SignalKind};
+                let mut term = signal(SignalKind::terminate()).expect("SIGTERM handler");
+                tokio::select! {_=term.recv()=>{},_=tokio::signal::ctrl_c()=>{}}
+            }
+            #[cfg(not(unix))]
             let _ = tokio::signal::ctrl_c().await;
         })
         .await?;
