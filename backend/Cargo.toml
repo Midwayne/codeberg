@@ -30,3 +30,7 @@ tempfile = "3"
 tower = {version = "0.5", features = ["util"]}
 sysinfo = {version="0.37",default-features=false,features=["system","disk"]}
 usearch = {version="=2.25.3",default-features=false}
+ureq = { version = "2.12", features = ["json"] }
+postgres = "0.19"
+native-tls = "0.2"
+postgres-native-tls = "0.5"
