@@ -2,7 +2,17 @@ use super::*;
 use std::path::Path;
 use tree_sitter::{Language, Node, Parser};
 
-pub struct Index(Vec<Chunk>);
+#[derive(Default)]
+pub struct Index {
+    files: std::collections::BTreeMap<PathBuf, Arc<Source>>,
+    next_id: u64,
+}
+
+struct Source {
+    stamp: std::time::SystemTime,
+    size: u64,
+    chunks: Vec<Chunk>,
+}
 
 #[derive(Serialize)]
 struct Chunk {
@@ -18,8 +28,11 @@ struct Chunk {
 }
 
 impl Index {
-    pub fn new(repos: &[Repo]) -> std::io::Result<Self> {
-        let mut chunks = Vec::new();
+    pub fn refresh(&self, repos: &[Repo]) -> std::io::Result<Self> {
+        let mut next = Self {
+            next_id: self.next_id,
+            ..Default::default()
+        };
         let mut parsers = HashMap::new();
         for repo in repos {
             for entry in files::walk(&repo.root, repos, None).flatten() {
@@ -30,6 +43,20 @@ impl Index {
                 let Some(language) = language(ext) else {
                     continue;
                 };
+                let Ok(meta) = entry.metadata() else { continue };
+                if !meta.is_file() {
+                    continue;
+                }
+                let stamp = meta.modified()?;
+                let size = meta.len();
+                if let Some(old) = self
+                    .files
+                    .get(path)
+                    .filter(|f| f.stamp == stamp && f.size == size)
+                {
+                    next.files.insert(path.into(), old.clone());
+                    continue;
+                }
                 let Ok(data) = files::read(path) else {
                     continue;
                 };
@@ -39,15 +66,32 @@ impl Index {
                     .map_err(std::io::Error::other)?;
                 if let Some(tree) = parser.parse(&data, None) {
                     let rel = path.strip_prefix(&repo.root).unwrap();
+                    let mut chunks = Vec::new();
                     collect(&mut chunks, repo, rel, &data, tree.root_node());
+                    for chunk in &mut chunks {
+                        next.next_id += 1;
+                        chunk.id = next.next_id;
+                    }
+                    next.files.insert(
+                        path.into(),
+                        Arc::new(Source {
+                            stamp,
+                            size,
+                            chunks,
+                        }),
+                    );
                 }
             }
         }
-        Ok(Self(chunks))
+        Ok(next)
     }
 
     pub fn count(&self, key: &str) -> usize {
-        self.0.iter().filter(|c| c.repo == key).count()
+        self.files
+            .values()
+            .flat_map(|f| &f.chunks)
+            .filter(|c| c.repo == key)
+            .count()
     }
 
     pub fn query(&self, name: &str, a: &Value) -> Result<Value> {
@@ -55,28 +99,30 @@ impl Index {
         let symbol = string(a, "name");
         let kind = string(a, "kind");
         let mut hits = Vec::new();
-        for c in &self.0 {
+        for c in self.files.values().flat_map(|f| &f.chunks) {
             if !repo.is_empty() && c.repo != repo {
                 continue;
             }
             if !kind.is_empty() && kind != c.kind && !(name == "search_graph" && kind == "symbol") {
                 continue;
             }
-            match name{
- "get_chunk" if a["id"]==c.id=>{
- let mut value=c.hit();
- value.as_object_mut().unwrap().remove("score");
- value["body"]=json!(c.body);
- value["truncated"]=json!(false);
- return Ok(value)
- }
- "file_outline" if c.path==Path::new(string(a,"path"))=>hits.push(c.hit()),
- "find_symbol" if c.symbol.eq_ignore_ascii_case(symbol)=>hits.push(c.hit()),
- "search_graph" if c.symbol==symbol&&c.path.starts_with(string(a,"path_prefix"))=>{
- hits.push(json!({"repo":c.repo,"id":c.id,"path":c.path,"name":c.symbol,"qname":c.symbol,"kind":c.kind,"start_line":c.start_line,"end_line":c.end_line}))
- }
- _=>{}
- }
+            match name {
+                "get_chunk" if a["id"] == c.id => {
+                    let mut value = c.hit();
+                    value.as_object_mut().unwrap().remove("score");
+                    value["body"] = json!(c.body);
+                    value["truncated"] = json!(false);
+                    return Ok(value);
+                }
+                "file_outline" if c.path == Path::new(string(a, "path")) => hits.push(c.hit()),
+                "find_symbol" if c.symbol.eq_ignore_ascii_case(symbol) => hits.push(c.hit()),
+                "search_graph"
+                    if c.symbol == symbol && c.path.starts_with(string(a, "path_prefix")) =>
+                {
+                    hits.push(c.graph_node())
+                }
+                _ => {}
+            }
             if name != "file_outline" && hits.len() >= number(a, "limit", 20) {
                 break;
             }
@@ -89,6 +135,14 @@ impl Index {
 }
 
 impl Chunk {
+    fn graph_node(&self) -> Value {
+        let mut v = json!(self);
+        v.as_object_mut().unwrap().remove("symbol");
+        v["name"] = json!(self.symbol);
+        v["qname"] = json!(self.symbol);
+        v
+    }
+
     fn hit(&self) -> Value {
         let mut v = json!(self);
         v["score"] = json!(1.0);
@@ -116,7 +170,7 @@ fn language(ext: &str) -> Option<Language> {
     )
 }
 
-fn definition(node: Node) -> Option<(&'static str, Node<'_>)> {
+fn definition(node: Node<'_>) -> Option<(&'static str, Node<'_>)> {
     let kind = match node.kind() {
         "function_definition"
         | "function_declaration"
@@ -167,7 +221,7 @@ fn collect(chunks: &mut Vec<Chunk>, repo: &Repo, path: &Path, data: &str, root: 
         let node = cursor.node();
         if let Some((kind, name)) = definition(node) {
             chunks.push(Chunk {
-                id: chunks.len() as u64 + 1,
+                id: 0,
                 repo: repo.key.clone(),
                 path: path.into(),
                 symbol: data[name.byte_range()].into(),

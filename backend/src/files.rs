@@ -81,18 +81,29 @@ pub fn run(repos: &[Repo], name: &str, a: &Value) -> Result<Value> {
     let path = resolve(&repo.root, rel)?;
     match name {
         "grep" | "glob" => scan(repos, repo, name, a),
-        "tree" | "list_dir" => {
+        "read_file" => window::read(&path, a),
+        "list_dir" => {
+            let mut entries = fs::read_dir(path)?.collect::<std::io::Result<Vec<_>>>()?;
+            entries.sort_by_key(|e| e.file_name());
+            let mut result = vec![];
+            for e in entries {
+                result.push(json!({"name":e.file_name().to_string_lossy(),"is_dir":e.file_type()?.is_dir()}));
+            }
+            Ok(Value::Array(result))
+        }
+        "tree" => {
             if !path.is_dir() {
                 return Err(INVALID);
             }
-            let list = name == "list_dir";
-            let depth = if list { 1 } else { number(a, "max_depth", 3) };
             let mut result = vec![];
+            let depth = number(a, "max_depth", 3);
             for entry in walk(&path, repos, Some(depth)).skip(1).take(2000) {
                 let e = entry.map_err(|_| Error(500, "IO_ERROR"))?;
-                let dir = e.path().is_dir();
-                result.push(if list{json!({"name":e.file_name().to_string_lossy(),"is_dir":dir})}
- else{json!({"path":e.path().strip_prefix(&repo.root).unwrap(),"depth":e.depth(),"is_dir":dir})});
+                result.push(json!({
+                "path":e.path().strip_prefix(&repo.root).unwrap(),
+                "depth":e.depth(),
+                "is_dir":e.path().is_dir()
+                }));
             }
             Ok(Value::Array(result))
         }
@@ -112,30 +123,14 @@ fn text(data: &str, name: &str, a: &Value) -> Result<Value> {
             let from = if name == "head" { 0 } else { lines.len() - n };
             Ok(json!({"content":lines[from..from+n].join("\n"),"lines":n}))
         }
-        "read_file" => {
-            let total = lines.len() + usize::from(data.is_empty() || data.ends_with('\n'));
-            let start = number(a, "start_line", 1).min(total);
-            let end = number(a, "end_line", total).clamp(start, total);
-            let content = data
-                .split('\n')
-                .skip(start - 1)
-                .take(end - start + 1)
-                .collect::<Vec<_>>()
-                .join("\n");
-            let cut = content.floor_char_boundary(65536.min(content.len()));
-            let mut result = json!({"content":&content[..cut],"start_line":start,"end_line":end,"total_lines":total});
-            if cut < content.len() {
-                result["truncated"] = json!(true)
-            }
-            Ok(result)
-        }
         _ => Err(MISSING),
     }
 }
 
 fn scan(repos: &[Repo], repo: &Repo, name: &str, a: &Value) -> Result<Value> {
     let grep = name == "grep";
-    let limit = number(a, "limit", if grep { 200 } else { 500 });
+    let max = if grep { 200 } else { 500 };
+    let limit = number(a, "limit", max).min(max);
     let pattern = string(a, "pattern");
     if pattern.is_empty() {
         return Err(INVALID);
@@ -166,7 +161,9 @@ fn scan(repos: &[Repo], repo: &Repo, name: &str, a: &Value) -> Result<Value> {
         .filter(|e| e.path().is_file())
     {
         let path = e.path().strip_prefix(&repo.root).unwrap();
-        if !filter.is_match(path) && (glob.contains('/') || !filter.is_match(e.file_name())) {
+        if !filter.is_match(path)
+            && (!grep || glob.contains('/') || !filter.is_match(e.file_name()))
+        {
             continue;
         }
         if let Some(re) = &re {
