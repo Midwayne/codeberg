@@ -15,6 +15,7 @@ pub struct Index {
 struct Source {
     stamp: std::time::SystemTime,
     size: u64,
+    file: Option<Chunk>,
     chunks: Vec<Chunk>,
 }
 
@@ -33,6 +34,10 @@ struct Chunk {
     vector: Arc<[f32]>,
     #[serde(skip)]
     calls: Vec<(String, usize)>,
+    #[serde(skip)]
+    parent: Option<usize>,
+    #[serde(skip)]
+    occurrence: usize,
 }
 
 impl Index {
@@ -50,6 +55,7 @@ impl Index {
                     continue;
                 };
                 let language = language(ext);
+                let code = language.is_some();
                 if language.is_none()
                     && !matches!(
                         ext,
@@ -90,16 +96,42 @@ impl Index {
                 } else {
                     sections::parse(repo, rel, &data, ext)
                 };
+                let mut occurrences = HashMap::new();
                 for chunk in &mut chunks {
+                    let count = occurrences
+                        .entry((chunk.kind, chunk.symbol.clone()))
+                        .or_insert(0);
+                    chunk.occurrence = *count;
+                    *count += 1;
                     next.next_id += 1;
                     chunk.id = next.next_id;
                     if let Some(worker) = &self.worker {
                         chunk.vector = worker.lock().unwrap().document(&chunk.body)?;
                     }
                 }
+                let file = if code {
+                    next.next_id += 1;
+                    Some(Chunk {
+                        id: next.next_id,
+                        repo: repo.key.clone(),
+                        path: rel.into(),
+                        symbol: rel.file_name().unwrap().to_string_lossy().into_owned(),
+                        kind: "file",
+                        start_line: 0,
+                        end_line: 0,
+                        body: String::new(),
+                        vector: Arc::default(),
+                        calls: vec![],
+                        parent: None,
+                        occurrence: 0,
+                    })
+                } else {
+                    None
+                };
                 next.files.insert(
                     path.into(),
                     Arc::new(Source {
+                        file,
                         stamp,
                         size,
                         chunks,
@@ -132,7 +164,12 @@ impl Index {
             number(a, "limit", 20).min(64)
         };
         let mut hits = Vec::new();
-        for c in self.files.values().flat_map(|f| &f.chunks) {
+        for c in self.files.values().flat_map(|f| {
+            f.file
+                .iter()
+                .filter(|_| name == "search_graph" && kind != "symbol")
+                .chain(&f.chunks)
+        }) {
             if !repo.is_empty() && c.repo != repo {
                 continue;
             }
@@ -178,7 +215,24 @@ impl Chunk {
         let mut v = json!(self);
         v.as_object_mut().unwrap().remove("symbol");
         v["name"] = json!(self.symbol);
-        v["qname"] = json!(self.symbol);
+        let kind = match self.kind {
+            "function" => 1,
+            "method" => 2,
+            "class" => 3,
+            "struct" => 4,
+            "interface" => 5,
+            _ => 0,
+        };
+        v["qname"] = if self.kind == "file" {
+            json!(self.path)
+        } else {
+            json!(format!(
+                "{}::{kind}::{}#{}",
+                self.path.display(),
+                self.symbol,
+                self.occurrence
+            ))
+        };
         v
     }
 
@@ -272,6 +326,7 @@ fn collect(chunks: &mut Vec<Chunk>, repo: &Repo, path: &Path, data: &str, root: 
             }
         }
         if let Some((kind, name)) = definition(node) {
+            let parent = scopes.last().map(|&(_, index)| index);
             scopes.push((node.end_byte(), chunks.len()));
             chunks.push(Chunk {
                 id: 0,
@@ -284,6 +339,8 @@ fn collect(chunks: &mut Vec<Chunk>, repo: &Repo, path: &Path, data: &str, root: 
                 body: data[node.byte_range()].into(),
                 vector: Arc::default(),
                 calls: vec![],
+                parent,
+                occurrence: 0,
             });
         }
         if cursor.goto_first_child() {

@@ -49,6 +49,8 @@ impl Sections<'_> {
                 body: part.into(),
                 vector: Arc::default(),
                 calls: vec![],
+                parent: None,
+                occurrence: 0,
             });
             remaining = tail;
             line += count;

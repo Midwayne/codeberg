@@ -40,7 +40,7 @@ func TestRustTools(t *testing.T) {
 	ws := workspace.New([]workspace.RepoInfo{{Key: "fixture", Root: root}}, "fixture")
 	reg := tools.WithVectorSearch(ws, nil, false)
 	cmd := exec.CommandContext(t.Context(), bin)
-	cmd.Env = append(os.Environ(), "CODEBERG_VECTOR=false", "CODEBERG_HTTP_PORT=0", "CODEBERG_ROOTS=fixture\t"+root)
+	cmd.Env = append(os.Environ(), "CODEBERG_HOME="+t.TempDir(), "CODEBERG_VECTOR=false", "CODEBERG_HTTP_PORT=0", "CODEBERG_ROOTS=fixture\t"+root)
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
 		t.Fatal(err)

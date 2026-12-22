@@ -487,3 +487,25 @@ async fn resource_history_and_client_validation() {
     )
     .await;
 }
+
+#[tokio::test]
+async fn startup_roots_have_project_routes_and_stable_ids() {
+    let home = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let roots = format!("app\t{}", dir.path().display());
+    let app = codeberg_d::startup(home.path(), &roots, None).unwrap();
+    let cat = request(&app, "/projects", Value::Null, 200).await;
+    let id = cat["defaultId"].as_str().unwrap();
+    assert_eq!(id.len(), 18);
+    let route = format!("/projects/{id}/health");
+    assert_eq!(
+        request(&app, &route, Value::Null, 200).await["repos"][0]["key"],
+        "app"
+    );
+    drop(app);
+    let app = codeberg_d::catalog(home.path(), None).unwrap();
+    assert_eq!(
+        request(&app, "/projects", Value::Null, 200).await["defaultId"],
+        id
+    );
+}

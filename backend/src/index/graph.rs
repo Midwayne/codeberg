@@ -29,6 +29,7 @@ pub(super) fn call(node: Node, data: &str) -> Option<(String, usize)> {
 }
 
 struct Edge<'a> {
+    kind: &'static str,
     src: &'a Chunk,
     dst: &'a Chunk,
     line: usize,
@@ -39,7 +40,7 @@ impl Edge<'_> {
         let (s, d) = (self.src, self.dst);
         json!({
         "src_repo":s.repo,"dst_repo":d.repo,"src":s.id,"dst":d.id,
-        "kind":"calls","resolution":"name","confidence":0.5,"line":self.line,
+        "kind":self.kind,"resolution":"textual","confidence":if self.kind!="calls"{1.0}else if s.path==d.path{0.9}else{0.75},"line":self.line,
         "src_name":s.symbol,"dst_name":d.symbol,"src_path":s.path,"dst_path":d.path
         })
     }
@@ -64,10 +65,40 @@ impl Index {
                 !matches!(c.kind, "section" | "window" | "key") && (key.is_empty() || c.repo == key)
             })
             .collect();
-        let graph = Graph::new(nodes);
+        let mut graph = Graph::new(nodes);
+        for source in self.files.values() {
+            let Some(file) = &source.file else { continue };
+            if !key.is_empty() && key != file.repo {
+                continue;
+            }
+            graph.nodes.push(file);
+            for dst in source.chunks.iter().rev() {
+                graph.edges.push(Edge {
+                    src: file,
+                    dst,
+                    kind: "defines",
+                    line: dst.start_line,
+                });
+                if let Some(i) = dst.parent {
+                    graph.edges.push(Edge {
+                        src: &source.chunks[i],
+                        dst,
+                        kind: "contains",
+                        line: dst.start_line,
+                    });
+                }
+            }
+        }
         match name {
             "detect_changes" => graph.changes(a, repos),
-            "get_architecture" => Ok(graph.architecture(a)),
+            "get_architecture" => Ok(graph.architecture(
+                a,
+                if key.is_empty() && repos.len() == 1 {
+                    &repos[0].key
+                } else {
+                    key
+                },
+            )),
             "trace_path" => graph.trace(a),
             "find_references" => graph.references(a, repos),
             _ => Err(MISSING),
@@ -88,6 +119,7 @@ impl<'a> Graph<'a> {
             for (target, line) in &src.calls {
                 if let Some(&Some(dst)) = defs.get(&(&src.repo, target)) {
                     edges.push(Edge {
+                        kind: "calls",
                         src,
                         dst,
                         line: *line,
@@ -99,7 +131,11 @@ impl<'a> Graph<'a> {
     }
 
     fn trace(&self, a: &Value) -> Result<Value> {
-        if !matches!(string(a, "edge_kind"), "" | "calls" | "all") {
+        let kind = match string(a, "edge_kind") {
+            "" => "calls",
+            other => other,
+        };
+        if !matches!(kind, "contains" | "defines" | "calls" | "all") {
             return Err(Error(501, "NOT_IMPLEMENTED"));
         }
         let direction = string(a, "direction");
@@ -121,7 +157,11 @@ impl<'a> Graph<'a> {
         let mut hops = vec![];
         for depth in 1..=number(a, "max_depth", 2).min(2) {
             let mut next = HashSet::new();
-            for edge in &self.edges {
+            for edge in self
+                .edges
+                .iter()
+                .filter(|e| kind == "all" || kind == e.kind)
+            {
                 let (s, d) = (edge.src.id, edge.dst.id);
                 let target = if direction != "in" && frontier.contains(&s) {
                     d
@@ -146,9 +186,9 @@ impl<'a> Graph<'a> {
         Ok(Value::Array(hops))
     }
 
-    fn architecture(&self, a: &Value) -> Value {
+    fn architecture(&self, a: &Value, repo: &str) -> Value {
         let mut degree = HashMap::new();
-        for e in &self.edges {
+        for e in self.edges.iter().filter(|e| e.kind == "calls") {
             for id in [e.src.id, e.dst.id] {
                 *degree.entry(id).or_insert(0usize) += 1;
             }
@@ -171,11 +211,16 @@ impl<'a> Graph<'a> {
                 };
                 *languages.entry(lang.to_owned()).or_insert(0usize) += 1;
             }
+            if n.kind == "file" {
+                continue;
+            }
             let d = degree.get(&n.id).copied().unwrap_or_default();
             let item =
                 json!({"repo":n.repo,"name":n.symbol,"path":n.path,"kind":n.kind,"degree":d});
             if matches!(n.symbol.as_str(), "main" | "Main" | "ServeHTTP" | "Handler") {
-                entries.push(item.clone())
+                let mut entry = item.clone();
+                entry["degree"] = json!(0);
+                entries.push(entry)
             }
             if d > 0 {
                 hubs.push(item)
@@ -188,7 +233,7 @@ impl<'a> Graph<'a> {
             .map(|(lang, count)| json!({"lang":lang,"files":count}))
             .collect();
         langs.sort_by_key(|l| std::cmp::Reverse(l["files"].as_u64()));
-        json!({"repo":string(a,"repo"),"nodes":self.nodes.len()+files.len(),"refs":self.edges.len(),"languages":langs,"hubs":hubs,"entrypoints":entries})
+        json!({"repo":repo,"nodes":self.nodes.len(),"refs":self.edges.iter().filter(|e|e.kind!="defines").count(),"languages":langs,"hubs":hubs,"entrypoints":entries})
     }
 
     fn references(&self, a: &Value, repos: &[Repo]) -> Result<Value> {
@@ -202,7 +247,11 @@ impl<'a> Graph<'a> {
         for edge in self
             .edges
             .iter()
-            .filter(|e| e.dst.symbol == symbol && e.dst.path.starts_with(string(a, "path_prefix")))
+            .filter(|e| {
+                e.kind == "calls"
+                    && e.dst.symbol == symbol
+                    && e.dst.path.starts_with(string(a, "path_prefix"))
+            })
             .take(limit)
         {
             seen.insert((edge.src.repo.clone(), edge.src.path.clone(), edge.line));

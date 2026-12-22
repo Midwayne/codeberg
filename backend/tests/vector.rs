@@ -91,6 +91,7 @@ fn identical_bodies_embed_once_across_files_and_restarts() {
     let run = |model: &str| {
         let mut child = Command::new(env!("CARGO_BIN_EXE_codeberg-d"))
             .env("CODEBERG_ROOTS", format!("repo\t{}", dir.path().display()))
+            .env("CODEBERG_HOME", cache.path())
             .env("CODEBERG_HTTP_PORT", "0")
             .env("CODEBERG_VECTOR", "true")
             .env("CBERG_MODEL", model)
