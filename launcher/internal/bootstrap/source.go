@@ -19,7 +19,7 @@ type component struct {
 
 // sourceComponents lists what a source checkout builds, in build order.
 func sourceComponents(c *config.Config, force bool) []component {
-	a := config.LocateArtifacts(c.Repo)
+	a := c.BackendArtifacts(c.Repo)
 
 	// The React SPA served by codeberg-web.
 	webUIIndex := filepath.Join(c.Repo, "agent", "web-ui", "dist", "index.html")
@@ -29,15 +29,7 @@ func sourceComponents(c *config.Config, force bool) []component {
 	builtInDbmcp := c.DbmcpUse && c.DbmcpBin == ""
 
 	return []component{
-		{
-			// `make build-daemon` builds the core first if needed, then the Go
-			// daemon — so one target covers codeberg-d and cberg-index.
-			label:   "core + daemon",
-			target:  "build-daemon",
-			enabled: true,
-			needed:  force || !exists(a.DaemonBin) || !exists(a.IndexBin) || needsONNXBuild(c, a.IndexBin),
-			after:   func() error { return ensureONNX(c, a.IndexBin, force) },
-		},
+		backendComponent(c, a, force),
 		{label: "agent", target: "build-agent", enabled: true, needed: force || !exists(a.WebScript)},
 		{label: "agent (web UI)", target: "build-web-ui", enabled: true, needed: force || !exists(webUIIndex)},
 		{label: "database MCP (dbmcp)", target: "build-dbmcp", enabled: builtInDbmcp, needed: builtInDbmcp && (force || !exists(a.DbmcpBin))},
@@ -53,7 +45,7 @@ func buildSource(c *config.Config, force bool) error {
 	// Node, or ONNX runtime otherwise surfaces as an opaque mid-build failure.
 	// Skip the check when nothing needs (re)building: an up-to-date tree already
 	// proved the toolchain works, so don't gate a plain run on it.
-	if anyNeeded(components) {
+	if anyNeeded(components) && !c.RustBackend() {
 		if err := ensureBuildDeps(os.Stderr, c.Vector && c.EmbedBackend == "onnx"); err != nil {
 			return err
 		}
@@ -101,4 +93,15 @@ func anyNeeded(components []component) bool {
 	}
 
 	return false
+}
+
+func backendComponent(c *config.Config, a config.Artifacts, force bool) component {
+	if c.RustBackend() {
+		return component{label: "Rust backend", target: "build-rust", enabled: true, needed: force || !exists(a.DaemonBin)}
+	}
+	return component{
+		label: "core + daemon", target: "build-daemon", enabled: true,
+		needed: force || !exists(a.DaemonBin) || !exists(a.IndexBin) || needsONNXBuild(c, a.IndexBin),
+		after:  func() error { return ensureONNX(c, a.IndexBin, force) },
+	}
 }

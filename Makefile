@@ -41,7 +41,7 @@ DBMCP      := $(ROOT)/third_party/multi-db-mcp-server
 DBMCP_BIN  := $(ROOT)/build/dbmcp
 
 .PHONY: build-core build test bench clean rebuild submodules help check core-lint set-version \
-        build-daemon daemon-test daemon-lint daemon-check launcher-lint launcher-check build-agent build-web-ui build-dbmcp update-dbmcp \
+        build-rust build-daemon daemon-test daemon-lint daemon-check launcher-lint launcher-check build-agent build-web-ui build-dbmcp update-dbmcp \
         agent-test agent-check dist format \
         run-core run-index run-daemon run-agent-web demo gen-walk-skip
 
@@ -49,6 +49,7 @@ help:
 	@echo "Codeberg targets:"
 	@echo "  Build"
 	@echo "    make build-core           Configure and compile libcodeberg + cberg-index"
+	@echo "    make build-rust           Build unified Rust backend with ONNX support"
 	@echo "    make build-daemon         Build Go codeberg-d (pure Go, no CGO)"
 	@echo "    make build-agent          Install deps and build the agent"
 	@echo "    make build-dbmcp          Build the built-in multi-db MCP server (build/dbmcp)"
@@ -131,6 +132,9 @@ check: core-lint build-core test
 format:
 	chmod +x scripts/format.sh
 	./scripts/format.sh
+
+build-rust:
+	cargo build --locked --release --all-features --target-dir "$(ROOT)/target"
 
 build-daemon: build-core
 	./scripts/build-daemon.sh

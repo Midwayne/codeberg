@@ -10,6 +10,8 @@ It works really well with the setup I have at my workplace.
 Click to watch a 22-second UI walkthrough with sample data: chat, model settings,
 MCP servers, skills, and training review.
 
+Developers can [try the unified Rust backend](backend/README.md) from this branch.
+
 ## Install
 
 Supports **macOS 14+ (Apple Silicon or Intel)** and **Linux x64 with glibc

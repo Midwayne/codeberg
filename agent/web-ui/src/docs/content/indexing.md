@@ -31,6 +31,10 @@ Semantic tools (`search_code`, `hybrid_search`, `search_bundle`) are removed. `g
 The launcher checks whether the indexer supports ONNX and rebuilds it when needed. macOS can install ONNX Runtime with Homebrew; on Linux, install it and export `ONNXRUNTIME_ROOT` to its prefix before restarting. If ONNX is still missing, Codeberg starts without semantic search and prints steps; `codeberg build --vector --embedding jina-onnx` shows the error.
 :::
 
+::: details Try the Rust backend from source
+With Rust, a C/C++ compiler and the source launcher installed, run `make build-rust` in the checkout. Start that launcher with `CODEBERG_BACKEND=rust CODEBERG_HOME="$(mktemp -d)" codeberg --no-vector`. The temporary home keeps your usual projects separate. Graph results and pipeline options can differ in this preview. See `backend/README.md` in the checkout for dependencies, semantic search and compatibility checks.
+:::
+
 ## Follow callers and references
 
 The graph tracks calls, imports, inheritance, and type members in **Go, TypeScript, JavaScript, C, Python, Java, Kotlin, Rust, and Ruby**. Markdown, YAML, TOML, and JSON are searchable but have no graph. No embedding model is needed.
