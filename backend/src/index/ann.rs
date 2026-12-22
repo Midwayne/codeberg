@@ -1,15 +1,20 @@
+pub(in crate::index) mod remote;
 use super::*;
 use std::io;
 use usearch::{IndexOptions, MetricKind, ScalarKind};
 
 pub(super) struct Neighbors {
-    engine: usearch::Index,
+    engine: Engine,
     // Locations refer only to immutable sources in this snapshot.
     locations: HashMap<u64, (Arc<Source>, usize)>,
 }
 
+enum Engine {
+    Local(usearch::Index),
+    Remote(Box<remote::Remote>),
+}
 impl Neighbors {
-    pub(super) fn build(snapshot: &Index) -> io::Result<Option<Arc<Self>>> {
+    pub(super) fn build(snapshot: &Index, repos: &[Repo]) -> io::Result<Option<Arc<Self>>> {
         let mut locations = HashMap::new();
         for source in snapshot.files.values() {
             for (i, c) in source.chunks.iter().enumerate() {
@@ -20,6 +25,12 @@ impl Neighbors {
             return Ok(None);
         };
         let dimensions = source.chunks[*i].vector.len();
+        if let Some(remote) = remote::Remote::publish(snapshot, dimensions, repos)? {
+            return Ok(Some(Arc::new(Self {
+                engine: Engine::Remote(Box::new(remote)),
+                locations,
+            })));
+        }
         let quantization = match std::env::var("CBERG_INDEX_QUANT").as_deref() {
             Ok("f32") => ScalarKind::F32,
             Ok("i8" | "") | Err(_) => ScalarKind::I8,
@@ -59,7 +70,10 @@ impl Neighbors {
                 .add(chunk.id, chunk.vector.as_ref())
                 .map_err(io::Error::other)?;
         }
-        Ok(Some(Arc::new(Self { engine, locations })))
+        Ok(Some(Arc::new(Self {
+            engine: Engine::Local(engine),
+            locations,
+        })))
     }
 
     pub(super) fn search(
@@ -71,8 +85,23 @@ impl Neighbors {
             let (source, i) = self.locations.get(id)?;
             source.chunks.get(*i)
         };
-        let found = self
-            .engine
+        let engine = match &self.engine {
+            Engine::Local(engine) => engine,
+            Engine::Remote(remote) => {
+                let allowed: Vec<_> = self
+                    .locations
+                    .keys()
+                    .filter(|id| chunk(id).is_some_and(&filter))
+                    .copied()
+                    .collect();
+                let hits = remote.nearest(vector, &allowed)?;
+                return Ok(hits
+                    .into_iter()
+                    .filter_map(|(id, score)| chunk(&id).filter(|c| filter(c)).map(|c| (score, c)))
+                    .collect());
+            }
+        };
+        let found = engine
             .filtered_search(vector, 64, |id| chunk(&id).is_some_and(&filter))
             .map_err(|_| Error(500, "IO_ERROR"))?;
         Ok(found

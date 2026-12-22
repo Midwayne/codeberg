@@ -117,7 +117,7 @@ async fn health(State(s): State<Arc<Backend>>) -> Json<Value> {
         .map(|r| r["chunks"].as_u64().unwrap() as usize)
         .sum();
     Json(
-        json!({"status":if s.index.failed(){"error"}else{"ok"},"pid":std::process::id(),"ready":ready&&!repos.is_empty(),"indexing":s.index.indexing(),"vectors_enabled":s.index.vectors,"chunks":count,"repos":repos,"version":include_str!("../../VERSION").trim()}),
+        json!({"status":if s.index.failed(){"error"}else{"ok"},"pid":std::process::id(),"ready":ready&&!repos.is_empty(),"indexing":s.index.indexing(),"index_backend":index::backend_name(),"vectors_enabled":s.index.vectors,"chunks":count,"repos":repos,"version":include_str!("../../VERSION").trim()}),
     )
 }
 

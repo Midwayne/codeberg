@@ -160,7 +160,7 @@ impl Index {
             next.neighbors = if unchanged {
                 self.neighbors.clone()
             } else {
-                ann::Neighbors::build(&next)?
+                ann::Neighbors::build(&next, repos)?
             };
             worker.lock().unwrap().cache.save()?;
         }
@@ -383,4 +383,8 @@ fn collect(
             }
         }
     }
+}
+
+pub(crate) fn backend_name() -> &'static str {
+    ann::remote::backend()
 }
