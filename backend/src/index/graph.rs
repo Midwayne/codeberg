@@ -1,4 +1,5 @@
 mod changes;
+pub(super) mod imports;
 use super::*;
 use std::collections::{BTreeMap, HashSet};
 
@@ -40,7 +41,7 @@ impl Edge<'_> {
         let (s, d) = (self.src, self.dst);
         json!({
         "src_repo":s.repo,"dst_repo":d.repo,"src":s.id,"dst":d.id,
-        "kind":self.kind,"resolution":"textual","confidence":if self.kind!="calls"{1.0}else if s.path==d.path{0.9}else{0.75},"line":self.line,
+        "kind":self.kind,"resolution":if s.repo!=d.repo{"import"}else{"textual"},"confidence":if s.repo!=d.repo{0.95}else if self.kind!="calls"{1.0}else if s.path==d.path{0.9}else{0.75},"line":self.line,
         "src_name":s.symbol,"dst_name":d.symbol,"src_path":s.path,"dst_path":d.path
         })
     }
@@ -54,6 +55,7 @@ struct Graph<'a> {
 impl Index {
     pub fn graph(&self, name: &str, a: &Value, repos: &[Repo]) -> Result<Value> {
         let key = string(a, "repo");
+        let scoped = name == "get_architecture";
         if !key.is_empty() && !repos.iter().any(|r| r.key == key) {
             return Err(MISSING);
         }
@@ -62,13 +64,14 @@ impl Index {
             .values()
             .flat_map(|f| &f.chunks)
             .filter(|c| {
-                !matches!(c.kind, "section" | "window" | "key") && (key.is_empty() || c.repo == key)
+                !matches!(c.kind, "section" | "window" | "key")
+                    && (!scoped || key.is_empty() || c.repo == key)
             })
             .collect();
         let mut graph = Graph::new(nodes);
         for source in self.files.values() {
             let Some(file) = &source.file else { continue };
-            if !key.is_empty() && key != file.repo {
+            if scoped && !key.is_empty() && key != file.repo {
                 continue;
             }
             graph.nodes.push(file);
@@ -88,6 +91,9 @@ impl Index {
                     });
                 }
             }
+        }
+        if !scoped {
+            graph.link_imports(self, repos);
         }
         match name {
             "detect_changes" => graph.changes(a, repos),
@@ -135,7 +141,7 @@ impl<'a> Graph<'a> {
             "" => "calls",
             other => other,
         };
-        if !matches!(kind, "contains" | "defines" | "calls" | "all") {
+        if !matches!(kind, "contains" | "defines" | "calls" | "imports" | "all") {
             return Err(Error(501, "NOT_IMPLEMENTED"));
         }
         let direction = string(a, "direction");
@@ -146,7 +152,9 @@ impl<'a> Graph<'a> {
             .nodes
             .iter()
             .filter(|n| {
-                n.symbol == string(a, "name") && n.path.starts_with(string(a, "path_prefix"))
+                (string(a, "repo").is_empty() || n.repo == string(a, "repo"))
+                    && n.symbol == string(a, "name")
+                    && n.path.starts_with(string(a, "path_prefix"))
             })
             .map(|n| n.id)
             .collect();
@@ -249,6 +257,7 @@ impl<'a> Graph<'a> {
             .iter()
             .filter(|e| {
                 e.kind == "calls"
+                    && (string(a, "repo").is_empty() || e.dst.repo == string(a, "repo"))
                     && e.dst.symbol == symbol
                     && e.dst.path.starts_with(string(a, "path_prefix"))
             })

@@ -17,6 +17,7 @@ pub struct Index {
 struct Source {
     stamp: std::time::SystemTime,
     size: u64,
+    imports: graph::imports::Imports,
     file: Option<Chunk>,
     chunks: Vec<Chunk>,
 }
@@ -84,6 +85,7 @@ impl Index {
                     continue;
                 };
                 let rel = path.strip_prefix(&repo.root).unwrap();
+                let mut imports = graph::imports::Imports::default();
                 let mut chunks = if let Some(language) = language {
                     let parser = parsers.entry(ext.to_owned()).or_insert_with(Parser::new);
                     parser
@@ -93,7 +95,14 @@ impl Index {
                         continue;
                     };
                     let mut chunks = Vec::new();
-                    collect(&mut chunks, repo, rel, &data, tree.root_node());
+                    collect(
+                        &mut chunks,
+                        repo,
+                        rel,
+                        &data,
+                        tree.root_node(),
+                        &mut imports,
+                    );
                     chunks
                 } else {
                     sections::parse(repo, rel, &data, ext)
@@ -133,6 +142,7 @@ impl Index {
                 next.files.insert(
                     path.into(),
                     Arc::new(Source {
+                        imports,
                         file,
                         stamp,
                         size,
@@ -320,11 +330,20 @@ fn definition(node: Node<'_>) -> Option<(&'static str, Node<'_>)> {
     Some((kind, name))
 }
 
-fn collect(chunks: &mut Vec<Chunk>, repo: &Repo, path: &Path, data: &str, root: Node) {
+fn collect(
+    chunks: &mut Vec<Chunk>,
+    repo: &Repo,
+    path: &Path,
+    data: &str,
+    root: Node,
+    imports: &mut graph::imports::Imports,
+) {
+    let ext = path.extension().unwrap().to_str().unwrap();
     let mut cursor = root.walk();
     let mut scopes = vec![];
     loop {
         let node = cursor.node();
+        imports.observe(node, data, ext);
         while scopes
             .last()
             .is_some_and(|&(end, _)| node.start_byte() >= end)

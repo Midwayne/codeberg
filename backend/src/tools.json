@@ -190,7 +190,7 @@
   },
   {
     "name": "trace_path",
-    "description": "Trace syntactic calls within a repository. Select direction in for callers or out for callees. Ambiguous targets are omitted.",
+    "description": "Trace syntactic calls, imports, definitions and membership across configured roots. Select direction in for callers or out for callees. Ambiguous targets are omitted.",
     "schema": {
       "type": "object",
       "additionalProperties": false,
@@ -279,7 +279,7 @@
   },
   {
     "name": "find_references",
-    "description": "Find same-repository calls and additional lexical references. Results are partial.",
+    "description": "Find incoming calls and additional lexical references. Results are partial.",
     "schema": {
       "type": "object",
       "additionalProperties": false,
