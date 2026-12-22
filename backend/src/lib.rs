@@ -2,7 +2,7 @@ mod resources;
 pub use resources::monitor;
 mod cache;
 mod projects;
-pub use projects::catalog;
+pub use projects::{catalog, startup};
 mod worker;
 pub use worker::WorkerConfig;
 mod files;
@@ -67,22 +67,7 @@ pub fn app(config: &str) -> std::io::Result<Router> {
     with_worker(config, None)
 }
 pub fn with_worker(config: &str, worker: Option<WorkerConfig>) -> std::io::Result<Router> {
-    let mut repos: Vec<Repo> = vec![];
-    for line in config.lines().filter(|s| !s.is_empty()) {
-        let (key, path) = line
-            .split_once('\t')
-            .ok_or(std::io::ErrorKind::InvalidInput)?;
-        let root = std::fs::canonicalize(path)?;
-        if key.is_empty() || !root.is_dir() || repos.iter().any(|r| r.key == key || r.root == root)
-        {
-            return Err(std::io::ErrorKind::InvalidInput.into());
-        }
-        repos.push(Repo {
-            key: key.into(),
-            root,
-        });
-    }
-
+    let repos = parse_roots(config)?;
     let mut tools: Vec<Value> = serde_json::from_str(include_str!("tools.json"))?;
     if worker.is_none() {
         tools.retain(|t| !matches!(string(t, "name"), "search" | "hybrid_search"))
@@ -228,4 +213,24 @@ fn validate(args: &Value, schema: &Value) -> Result<()> {
         }
     }
     Ok(())
+}
+
+fn parse_roots(config: &str) -> std::io::Result<Vec<Repo>> {
+    let mut repos: Vec<Repo> = vec![];
+    for line in config.lines().filter(|s| !s.is_empty()) {
+        let (key, path) = line
+            .split_once('\t')
+            .ok_or(std::io::ErrorKind::InvalidInput)?;
+        let root = std::fs::canonicalize(path)?;
+        if key.is_empty() || !root.is_dir() || repos.iter().any(|r| r.key == key || r.root == root)
+        {
+            return Err(std::io::ErrorKind::InvalidInput.into());
+        }
+        repos.push(Repo {
+            key: key.into(),
+            root,
+        });
+    }
+
+    Ok(repos)
 }

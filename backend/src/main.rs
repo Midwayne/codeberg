@@ -9,11 +9,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some(path) => std::path::PathBuf::from(path),
         None => std::path::PathBuf::from(std::env::var("HOME")?).join(".codeberg"),
     };
-    let app = if roots.is_empty() {
-        codeberg_d::catalog(&home, worker)?
-    } else {
-        codeberg_d::with_worker(&roots, worker)?
-    };
+    let app = codeberg_d::startup(&home, &roots, worker)?;
     let app = codeberg_d::monitor(app, &home)?;
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
     eprintln!("Listening on {}", listener.local_addr()?);

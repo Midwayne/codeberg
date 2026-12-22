@@ -1,0 +1,98 @@
+"""Run both daemons on an isolated fixture. Numeric IDs are local to a run."""
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+
+
+def capture(binary, home, root):
+    home.mkdir()
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    env = dict(
+        os.environ,
+        CODEBERG_HOME=str(home),
+        CODEBERG_VECTOR="false",
+        CODEBERG_HTTP_PORT=str(port),
+        CODEBERG_ROOTS=f"repo\t{root}",
+        CBERG_INDEX_BIN=str(Path("core/build/bin/cberg-index").resolve()),
+        CBERG_SOCKET=str(home / "socket"),
+        CBERG_INDEX_PATH=str(home / "idx"),
+    )
+
+    def request(route, data=None):
+        body = json.dumps(data).encode() if data else None
+        with urllib.request.urlopen(
+            f"http://127.0.0.1:{port}/{route}", body, timeout=5
+        ) as response:
+            return json.load(response)
+
+    def tool(tool_name, **args):
+        return request("tools/call", {"name": tool_name, "args": args})["result"]
+
+    proc = subprocess.Popen([binary], env=env)
+    try:
+        for _ in range(150):
+            if proc.poll() is not None:
+                raise RuntimeError("daemon exited during bootstrap")
+            try:
+                health = request("health")
+                if health.get("ready"):
+                    break
+            except OSError:
+                pass
+            time.sleep(0.1)
+        else:
+            raise TimeoutError("indexing timed out")
+
+        project = request("projects")["defaultId"]
+        result = {"project": project, "health": request(f"projects/{project}/health")["repos"]}
+        for file in ("example.go", "example.py", "README.md"):
+            result[file] = tool("file_outline", path=file, repo="repo")
+        result["lookup"] = tool("find_symbol", name="add")
+        result["chunk"] = tool("get_chunk", repo="repo", id=result["lookup"][0]["id"])
+        result["graph"] = tool("search_graph", name="Add")
+        result["file"] = tool("search_graph", name="example.go")
+        result["calls"] = tool("trace_path", name="Main", direction="out")
+        result["members"] = tool("trace_path", name="Thing", edge_kind="contains")
+        result["definitions"] = tool("trace_path", name="example.go", edge_kind="defines")
+        result["refs"] = tool("find_references", symbol="Add")
+        return result
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+
+
+def normalize(value):
+    if isinstance(value, dict):
+        return {k: normalize(v) for k, v in value.items() if k not in ("id", "src", "dst")}
+    if isinstance(value, list):
+        return [normalize(item) for item in value]
+    return value
+
+
+def main():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / "repo"
+        root.mkdir()
+        (root / "example.go").write_text(
+            "package app\nfunc Add(a,b int) int { return a+b }\nfunc Main(){ Add(1,2) }\n"
+        )
+        (root / "example.py").write_text("class Thing:\n    def method(self):\n        return 0\n")
+        (root / "README.md").write_text("# Intro\n## Install\nHello\n")
+        legacy = normalize(capture(sys.argv[1], Path(tmp) / "legacy", root))
+        rust = normalize(capture(sys.argv[2], Path(tmp) / "rust", root))
+        for key, expected in legacy.items():
+            if rust[key] != expected:
+                raise AssertionError(f"{key}: {rust[key]} != {expected}")
+        print(f"{len(legacy)} comparisons passed")
+
+
+if __name__ == "__main__":
+    main()

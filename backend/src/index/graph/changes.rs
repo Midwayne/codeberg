@@ -110,7 +110,7 @@ impl Graph<'_> {
         }
         for _ in 0..number(a, "depth", 2).min(2) {
             let prev = seen.clone();
-            for e in &self.edges {
+            for e in self.edges.iter().filter(|e| e.kind == "calls") {
                 if seen.len() >= limit {
                     break;
                 }
