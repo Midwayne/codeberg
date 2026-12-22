@@ -67,12 +67,19 @@ pub fn app(config: &str) -> std::io::Result<Router> {
     with_worker(config, None)
 }
 pub fn with_worker(config: &str, worker: Option<WorkerConfig>) -> std::io::Result<Router> {
+    build_router(config, worker, false)
+}
+fn build_router(
+    config: &str,
+    worker: Option<WorkerConfig>,
+    background: bool,
+) -> std::io::Result<Router> {
     let repos = parse_roots(config)?;
     let mut tools: Vec<Value> = serde_json::from_str(include_str!("tools.json"))?;
     if worker.is_none() {
         tools.retain(|t| !matches!(string(t, "name"), "search" | "hybrid_search"))
     }
-    let index = watch::LiveIndex::new(&repos, worker)?;
+    let index = watch::LiveIndex::new(&repos, worker, background)?;
     let state = Arc::new(Backend {
         repos,
         tools,
@@ -90,18 +97,19 @@ pub fn with_worker(config: &str, worker: Option<WorkerConfig>) -> std::io::Resul
 }
 
 async fn health(State(s): State<Arc<Backend>>) -> Json<Value> {
-    let snapshot = s.index.snapshot.read().unwrap();
+    let snapshot = s.index.snapshot.read().unwrap().clone();
+    let ready = s.index.ready();
     let repos: Vec<_> = s
         .repos
         .iter()
-        .map(|r| json!({"key":r.key,"ready":true,"chunks":snapshot.count(&r.key)}))
+        .map(|r| json!({"key":r.key,"ready":ready,"chunks":snapshot.count(&r.key)}))
         .collect();
     let count: usize = repos
         .iter()
         .map(|r| r["chunks"].as_u64().unwrap() as usize)
         .sum();
     Json(
-        json!({"status":"ok","pid":std::process::id(),"ready":!repos.is_empty(),"indexing":false,"vectors_enabled":snapshot.worker.is_some(),"chunks":count,"repos":repos,"version":include_str!("../../VERSION").trim()}),
+        json!({"status":if s.index.failed(){"error"}else{"ok"},"pid":std::process::id(),"ready":ready&&!repos.is_empty(),"indexing":s.index.indexing(),"vectors_enabled":s.index.vectors,"chunks":count,"repos":repos,"version":include_str!("../../VERSION").trim()}),
     )
 }
 
@@ -127,6 +135,9 @@ async fn search(
     "k":q.get("k").and_then(|v|v.parse::<usize>().ok()).unwrap_or(10),
     "min_score":q.get("min_score").and_then(|v|v.parse::<f32>().ok()).unwrap_or_default()
     });
+    if !s.index.ready() {
+        return Err(Error(503, "NOT_READY"));
+    }
     let hits = tokio::task::spawn_blocking(move || {
         s.index
             .snapshot
@@ -171,7 +182,25 @@ impl Backend {
         let empty = json!({});
         let a = req.get("args").unwrap_or(&empty);
         validate(a, &tool["schema"])?;
+        if !self.index.ready()
+            && matches!(
+                name,
+                "find_symbol"
+                    | "get_chunk"
+                    | "file_outline"
+                    | "search_graph"
+                    | "trace_path"
+                    | "get_architecture"
+                    | "detect_changes"
+                    | "search"
+            )
+        {
+            return Err(Error(503, "NOT_READY"));
+        }
         match name {
+            "hybrid_search" if !self.index.ready() => {
+                self.index.snapshot.read().unwrap().lexical(a, &self.repos)
+            }
             "search" | "hybrid_search" => {
                 self.index
                     .snapshot
