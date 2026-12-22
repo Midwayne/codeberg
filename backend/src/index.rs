@@ -1,3 +1,4 @@
+mod ann;
 mod graph;
 mod search;
 mod sections;
@@ -9,6 +10,7 @@ use tree_sitter::{Language, Node, Parser};
 pub struct Index {
     files: std::collections::BTreeMap<PathBuf, Arc<Source>>,
     next_id: u64,
+    neighbors: Option<Arc<ann::Neighbors>>,
     pub worker: Option<Arc<std::sync::Mutex<worker::Worker>>>,
 }
 
@@ -140,6 +142,16 @@ impl Index {
             }
         }
         if let Some(worker) = &self.worker {
+            let unchanged = self.next_id == next.next_id
+                && self.files.len() == next.files.len()
+                && self.files.iter().all(|(path, source)| {
+                    next.files.get(path).is_some_and(|f| Arc::ptr_eq(f, source))
+                });
+            next.neighbors = if unchanged {
+                self.neighbors.clone()
+            } else {
+                ann::Neighbors::build(&next)?
+            };
             worker.lock().unwrap().cache.save()?;
         }
         Ok(next)
