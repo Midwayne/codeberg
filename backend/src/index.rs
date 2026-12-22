@@ -1,4 +1,5 @@
 mod graph;
+mod search;
 mod sections;
 use super::*;
 use std::path::Path;
@@ -8,6 +9,7 @@ use tree_sitter::{Language, Node, Parser};
 pub struct Index {
     files: std::collections::BTreeMap<PathBuf, Arc<Source>>,
     next_id: u64,
+    pub worker: Option<Arc<std::sync::Mutex<worker::Worker>>>,
 }
 
 struct Source {
@@ -28,6 +30,8 @@ struct Chunk {
     #[serde(skip)]
     body: String,
     #[serde(skip)]
+    vector: Vec<f32>,
+    #[serde(skip)]
     calls: Vec<(String, usize)>,
 }
 
@@ -35,6 +39,7 @@ impl Index {
     pub fn refresh(&self, repos: &[Repo]) -> std::io::Result<Self> {
         let mut next = Self {
             next_id: self.next_id,
+            worker: self.worker.clone(),
             ..Default::default()
         };
         let mut parsers = HashMap::new();
@@ -88,6 +93,9 @@ impl Index {
                 for chunk in &mut chunks {
                     next.next_id += 1;
                     chunk.id = next.next_id;
+                    if let Some(worker) = &self.worker {
+                        chunk.vector = worker.lock().unwrap().embed(&chunk.body, false)?;
+                    }
                 }
                 next.files.insert(
                     path.into(),
@@ -271,6 +279,7 @@ fn collect(chunks: &mut Vec<Chunk>, repo: &Repo, path: &Path, data: &str, root: 
                 start_line: node.start_position().row + 1,
                 end_line: node.end_position().row + 1,
                 body: data[node.byte_range()].into(),
+                vector: vec![],
                 calls: vec![],
             });
         }

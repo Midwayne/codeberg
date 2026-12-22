@@ -9,6 +9,80 @@
     }
   },
   {
+    "name": "search",
+    "description": "Semantic vector search over indexed code chunks. Returns path, symbol, lines, score, and snippet.",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "natural-language search query"
+        },
+        "k": {
+          "type": "integer",
+          "description": "max results (default 10)"
+        },
+        "repo": {
+          "type": "string",
+          "description": "restrict to one repo key"
+        },
+        "path_glob": {
+          "type": "string",
+          "description": "rg-style glob on chunk paths, e.g. daemon/** or *.go (matches at any depth)"
+        },
+        "kind": {
+          "type": "string",
+          "description": "chunk kind: function, method, class, struct, interface, window, section, key"
+        },
+        "min_score": {
+          "type": "number",
+          "description": "minimum similarity score (0-1)"
+        }
+      },
+      "required": [
+        "query"
+      ]
+    }
+  },
+  {
+    "name": "hybrid_search",
+    "description": "Fuse semantic chunks with independent exact-text matches and bounded context for top hits. Lexical-only hits have id=0; use read_file for more context.",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "natural-language search query"
+        },
+        "k": {
+          "type": "integer",
+          "description": "max results (default 8)"
+        },
+        "repo": {
+          "type": "string",
+          "description": "restrict to one repo key"
+        },
+        "path_glob": {
+          "type": "string",
+          "description": "rg-style glob on chunk paths, e.g. daemon/** or *.go (matches at any depth)"
+        },
+        "kind": {
+          "type": "string",
+          "description": "chunk kind: function, method, class, struct, interface, window, section, key; lexical lines must belong to an indexed chunk of this kind"
+        },
+        "min_score": {
+          "type": "number",
+          "description": "minimum vector similarity score (0-1); lexical matches are independent"
+        }
+      },
+      "required": [
+        "query"
+      ]
+    }
+  },
+  {
     "name": "get_chunk",
     "description": "Fetch a full indexed chunk (repo + id) when search_code's bounded body is absent or truncated. Prefer this over read_file for indexed chunks.",
     "schema": {

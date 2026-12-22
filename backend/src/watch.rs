@@ -11,7 +11,7 @@ pub struct LiveIndex {
 }
 
 impl LiveIndex {
-    pub fn new(repos: &[Repo]) -> std::io::Result<Self> {
+    pub fn new(repos: &[Repo], config: Option<WorkerConfig>) -> std::io::Result<Self> {
         let (tx, rx) = mpsc::sync_channel(1);
         let mut watcher =
             notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
@@ -28,7 +28,13 @@ impl LiveIndex {
         }
 
         let repos = repos.to_owned();
-        let snapshot = Arc::new(RwLock::new(index::Index::default().refresh(&repos)?));
+        let mut initial = index::Index::default();
+        if let Some(config) = config {
+            initial.worker = Some(Arc::new(std::sync::Mutex::new(worker::Worker::start(
+                config,
+            )?)))
+        }
+        let snapshot = Arc::new(RwLock::new(initial.refresh(&repos)?));
         let current = snapshot.clone();
         std::thread::Builder::new()
             .name("codeberg-watch".into())

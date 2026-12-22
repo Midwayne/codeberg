@@ -1,3 +1,5 @@
+mod worker;
+pub use worker::WorkerConfig;
 mod files;
 mod index;
 mod watch;
@@ -57,6 +59,9 @@ impl IntoResponse for Error {
 }
 
 pub fn app(config: &str) -> std::io::Result<Router> {
+    with_worker(config, None)
+}
+pub fn with_worker(config: &str, worker: Option<WorkerConfig>) -> std::io::Result<Router> {
     let mut repos: Vec<Repo> = vec![];
     for line in config.lines().filter(|s| !s.is_empty()) {
         let (key, path) = line
@@ -73,8 +78,11 @@ pub fn app(config: &str) -> std::io::Result<Router> {
         });
     }
 
-    let tools = serde_json::from_str(include_str!("tools.json"))?;
-    let index = watch::LiveIndex::new(&repos)?;
+    let mut tools: Vec<Value> = serde_json::from_str(include_str!("tools.json"))?;
+    if worker.is_none() {
+        tools.retain(|t| !matches!(string(t, "name"), "search" | "hybrid_search"))
+    }
+    let index = watch::LiveIndex::new(&repos, worker)?;
     let state = Arc::new(Backend {
         repos,
         tools,
@@ -103,25 +111,42 @@ async fn health(State(s): State<Arc<Backend>>) -> Json<Value> {
         .map(|r| r["chunks"].as_u64().unwrap() as usize)
         .sum();
     Json(
-        json!({"status":"ok","pid":std::process::id(),"ready":!repos.is_empty(),"indexing":false,"vectors_enabled":false,"chunks":count,"repos":repos,"version":include_str!("../../VERSION").trim()}),
+        json!({"status":"ok","pid":std::process::id(),"ready":!repos.is_empty(),"indexing":false,"vectors_enabled":snapshot.worker.is_some(),"chunks":count,"repos":repos,"version":include_str!("../../VERSION").trim()}),
     )
 }
 
-async fn search(Query(q): Query<HashMap<String, String>>) -> Error {
+async fn search(
+    State(s): State<Arc<Backend>>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Result<Json<Value>> {
     if q.get("q").is_none_or(String::is_empty) {
-        return Error(400, "MISSING_QUERY");
+        return Err(Error(400, "MISSING_QUERY"));
     }
     if q.get("k")
         .is_some_and(|v| !v.is_empty() && v.parse::<i64>().unwrap_or(0) <= 0)
     {
-        return Error(400, "INVALID_K");
+        return Err(Error(400, "INVALID_K"));
     }
     if q.get("min_score")
         .is_some_and(|v| !v.is_empty() && v.parse::<f32>().is_err())
     {
-        return Error(400, "INVALID_MIN_SCORE");
+        return Err(Error(400, "INVALID_MIN_SCORE"));
     }
-    Error(501, "NOT_IMPLEMENTED")
+    let args = json!({
+    "query":q["q"],"repo":q.get("repo"),"kind":q.get("kind"),"path_glob":q.get("path_glob"),
+    "k":q.get("k").and_then(|v|v.parse::<usize>().ok()).unwrap_or(10),
+    "min_score":q.get("min_score").and_then(|v|v.parse::<f32>().ok()).unwrap_or_default()
+    });
+    let hits = tokio::task::spawn_blocking(move || {
+        s.index
+            .snapshot
+            .read()
+            .unwrap()
+            .search(&args, &s.repos, false)
+    })
+    .await
+    .map_err(|_| Error(500, "INTERNAL"))??;
+    Ok(Json(json!({"results":hits})))
 }
 
 async fn call(State(s): State<Arc<Backend>>, bytes: Bytes) -> Result<Json<Value>> {
@@ -157,6 +182,13 @@ impl Backend {
         let a = req.get("args").unwrap_or(&empty);
         validate(a, &tool["schema"])?;
         match name {
+            "search" | "hybrid_search" => {
+                self.index
+                    .snapshot
+                    .read()
+                    .unwrap()
+                    .search(a, &self.repos, name == "hybrid_search")
+            }
             "repos" => Ok(json!(self.repos)),
             "find_symbol" | "get_chunk" | "file_outline" | "search_graph" => {
                 self.index.snapshot.read().unwrap().query(name, a)
@@ -182,6 +214,7 @@ fn validate(args: &Value, schema: &Value) -> Result<()> {
         let valid = match string(&schema["properties"][key], "type") {
             "string" => v.is_string(),
             "integer" => v.is_u64(),
+            "number" => v.is_number(),
             "boolean" => v.is_boolean(),
             _ => false,
         };
