@@ -1,0 +1,74 @@
+[
+  [
+    "go",
+    "go_run",
+    "cross.go",
+    "package api\nimport db \"example.com/storage\"\nfunc go_run() { db.Save() }\n",
+    "main.go",
+    "package storage\nfunc Save() { Write() }\nfunc Write() {}\n"
+  ],
+  [
+    "typescript",
+    "ts_run",
+    "main.ts",
+    "import { save as persist } from '@quality/storage';\nexport function ts_run() { persist(); }\n",
+    "src/index.ts",
+    "export function save() {}\n"
+  ],
+  [
+    "javascript",
+    "js_run",
+    "main.js",
+    "import { save } from '../storage/source.js';\nexport function js_run() { save(); }\n",
+    "source.js",
+    "export function save() {}\n"
+  ],
+  [
+    "c",
+    "c_run",
+    "main.c",
+    "#include \"../storage/save.h\"\nvoid c_run(void) { save(); }\n",
+    "save.h",
+    "static inline void save(void) {}\n"
+  ],
+  [
+    "python",
+    "python_run",
+    "main.py",
+    "from storage.api import save\ndef python_run():\n    save()\n",
+    "storage/api.py",
+    "def save():\n    pass\n"
+  ],
+  [
+    "java",
+    "java_run",
+    "Main.java",
+    "import storage.Store;\nclass Main { static void java_run() { Store.save(); } }\n",
+    "src/storage/Store.java",
+    "package storage;\npublic class Store { public static void save() {} }\n"
+  ],
+  [
+    "kotlin",
+    "kotlin_run",
+    "main.kt",
+    "import storage.save\nfun kotlin_run() { save() }\n",
+    "src/storage/Store.kt",
+    "package storage\nfun save() {}\n"
+  ],
+  [
+    "rust",
+    "rust_run",
+    "src/main.rs",
+    "use storage::save;\nfn rust_run() { save(); }\n",
+    "src/lib.rs",
+    "pub fn save() {}\n"
+  ],
+  [
+    "ruby",
+    "ruby_run",
+    "main.rb",
+    "require_relative '../storage/lib/storage'\ndef ruby_run\n  Storage.save()\nend\n",
+    "lib/storage.rb",
+    "module Storage\n  def self.save\n  end\nend\n"
+  ]
+]

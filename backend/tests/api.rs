@@ -523,3 +523,57 @@ async fn picker_validates_method_origin_and_initial_path_before_launch() {
         .unwrap();
     assert_eq!(app.oneshot(req).await.unwrap().status(), 403);
 }
+
+// Same positive and decoy providers as core/cmd/cberg-index/test/test_workspace_graph.c.
+#[tokio::test]
+async fn imports_select_the_provider_across_project_roots() {
+    let tmp = tempfile::tempdir().unwrap();
+    let put = |repo: &str, file: &str, body: &str| {
+        let path = tmp.path().join(repo).join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, body).unwrap();
+    };
+    let mut config = String::new();
+    for key in ["api", "storage", "decoy"] {
+        put(key, "go.mod", &format!("module example.com/{key}\n"));
+        config.push_str(&format!("{key}\t{}\n", tmp.path().join(key).display()));
+    }
+    put(
+        "storage",
+        "package.json",
+        r#"{"name":"@quality/storage","exports":"./src/index.ts"}"#,
+    );
+    put("storage", "Cargo.toml", "[package]\nname = \"storage\"\n");
+    let rows: Vec<[String; 6]> = serde_json::from_str(include_str!("cross.json")).unwrap();
+    assert_eq!(rows.len(), 9);
+    for [lang, _, path, src, target, body] in &rows {
+        put("api", path, src);
+        put("storage", target, body);
+        match lang.as_str() {
+            "python" => put("decoy", "other/api.py", body),
+            "java" | "kotlin" => put(
+                "decoy",
+                target,
+                &body.replace("package storage", "package other"),
+            ),
+            _ => put("decoy", target, body),
+        }
+    }
+    let app = codeberg_d::app(&config).unwrap();
+    let mut failures = vec![];
+    for [lang, caller, path, _, target, _] in rows {
+        let hops = call(
+            &app,
+            "trace_path",
+            json!({"repo":"api","name":caller,"path_prefix":path,"direction":"out","max_depth":1}),
+        )
+        .await;
+        if hops.as_array().unwrap().len() != 1
+            || hops[0]["dst_repo"] != "storage"
+            || hops[0]["dst_path"] != target
+        {
+            failures.push((lang, hops));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:?}");
+}
