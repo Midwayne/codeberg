@@ -230,6 +230,36 @@
     }
   },
   {
+    "name": "detect_changes",
+    "description": "Review likely code impact of a Git diff in one repository. Direct symbols overlap changed lines; transitive symbols are nearby callers/callees and may be in other configured roots. Risk labels describe graph proximity, not confirmed breakage or complete impact. Defaults to HEAD~1...HEAD and two relationship steps. If the Git range fails, compares the working tree with HEAD and reports fallback/diff_spec. Verify source and relevant tests. Requires Git; embeddings are not required.",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repo": {
+          "type": "string",
+          "description": "repository whose Git diff to inspect; required when the workspace has no default repo; related graph symbols can be in other configured roots"
+        },
+        "base": {
+          "type": "string",
+          "description": "git base ref (default HEAD~1)"
+        },
+        "head": {
+          "type": "string",
+          "description": "git head ref (default HEAD)"
+        },
+        "depth": {
+          "type": "integer",
+          "description": "graph hop depth for blast radius (default 2)"
+        },
+        "limit": {
+          "type": "integer",
+          "description": "max symbols to report (default 40)"
+        }
+      }
+    }
+  },
+  {
     "name": "get_architecture",
     "description": "Get an initial map of an unfamiliar codebase: indexed graph size, language mix, call hubs (symbols with many incoming/outgoing calls), and candidate entrypoints. Omit repo to summarize all configured roots, or select one repo. Results retain repo keys. Entrypoints are name-based guesses, not verified application boundaries. Follow up with search_graph, trace_path, and source reads. Works without embeddings after parsing.",
     "schema": {
@@ -469,6 +499,56 @@
       },
       "required": [
         "path"
+      ]
+    }
+  },
+  {
+    "name": "sed",
+    "description": "Apply a read-only sed script to a file's text (piped via stdin).",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repo": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string",
+          "description": "repo-relative path"
+        },
+        "script": {
+          "type": "string",
+          "description": "sed script (read-only commands only)"
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "suppress automatic printing (sed -n)"
+        }
+      },
+      "required": [
+        "path",
+        "script"
+      ]
+    }
+  },
+  {
+    "name": "pipe",
+    "description": "Run a read-only pipeline over the repo in ONE call, chaining rg/grep with text filters (head, tail, wc, sort, uniq, cut, tr, nl, cat, paste, sed) using '|'. The first stage searches repo files; later stages filter stdin. No shell is invoked: redirection, command substitution, ';' and '&' are rejected, and paths cannot escape the repo. Prefer this over several grep/read_file calls.",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "type": "string",
+          "description": "read-only pipeline, e.g. \"rg -l TODO --glob '*.go' | head -20\". Stages joined by | ; no shell is run, so > < ; & $() and backticks are rejected."
+        },
+        "repo": {
+          "type": "string",
+          "description": "repo key (default root)"
+        }
+      },
+      "required": [
+        "command"
       ]
     }
   },

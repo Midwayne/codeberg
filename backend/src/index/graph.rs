@@ -1,3 +1,4 @@
+mod changes;
 use super::*;
 use std::collections::{BTreeMap, HashSet};
 
@@ -65,6 +66,7 @@ impl Index {
             .collect();
         let graph = Graph::new(nodes);
         match name {
+            "detect_changes" => graph.changes(a, repos),
             "get_architecture" => Ok(graph.architecture(a)),
             "trace_path" => graph.trace(a),
             "find_references" => graph.references(a, repos),

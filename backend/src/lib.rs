@@ -195,7 +195,7 @@ impl Backend {
             "find_symbol" | "get_chunk" | "file_outline" | "search_graph" => {
                 self.index.snapshot.read().unwrap().query(name, a)
             }
-            "trace_path" | "get_architecture" | "find_references" => self
+            "detect_changes" | "trace_path" | "get_architecture" | "find_references" => self
                 .index
                 .snapshot
                 .read()
