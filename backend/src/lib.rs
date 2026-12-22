@@ -1,3 +1,5 @@
+mod projects;
+pub use projects::catalog;
 mod worker;
 pub use worker::WorkerConfig;
 mod files;
@@ -17,7 +19,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Clone, serde::Deserialize)]
 struct Repo {
     key: String,
     root: PathBuf,

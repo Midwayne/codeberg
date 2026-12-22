@@ -25,6 +25,6 @@ tree-sitter-ruby = "0.23"
 tree-sitter-kotlin-ng = "1"
 notify = "8"
 
-[dev-dependencies]
+sha2 = "0.10"
 tempfile = "3"
 tower = {version = "0.5", features = ["util"]}
