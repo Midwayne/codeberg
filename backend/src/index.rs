@@ -1,3 +1,5 @@
+mod graph;
+mod sections;
 use super::*;
 use std::path::Path;
 use tree_sitter::{Language, Node, Parser};
@@ -25,6 +27,8 @@ struct Chunk {
     end_line: usize,
     #[serde(skip)]
     body: String,
+    #[serde(skip)]
+    calls: Vec<(String, usize)>,
 }
 
 impl Index {
@@ -40,7 +44,13 @@ impl Index {
                 let Some(ext) = path.extension().and_then(|s| s.to_str()) else {
                     continue;
                 };
-                let Some(language) = language(ext) else {
+                let language = language(ext);
+                if language.is_none()
+                    && !matches!(
+                        ext,
+                        "markdown" | "md" | "json" | "toml" | "yaml" | "yml" | "txt"
+                    )
+                {
                     continue;
                 };
                 let Ok(meta) = entry.metadata() else { continue };
@@ -60,27 +70,33 @@ impl Index {
                 let Ok(data) = files::read(path) else {
                     continue;
                 };
-                let parser = parsers.entry(ext.to_owned()).or_insert_with(Parser::new);
-                parser
-                    .set_language(&language)
-                    .map_err(std::io::Error::other)?;
-                if let Some(tree) = parser.parse(&data, None) {
-                    let rel = path.strip_prefix(&repo.root).unwrap();
+                let rel = path.strip_prefix(&repo.root).unwrap();
+                let mut chunks = if let Some(language) = language {
+                    let parser = parsers.entry(ext.to_owned()).or_insert_with(Parser::new);
+                    parser
+                        .set_language(&language)
+                        .map_err(std::io::Error::other)?;
+                    let Some(tree) = parser.parse(&data, None) else {
+                        continue;
+                    };
                     let mut chunks = Vec::new();
                     collect(&mut chunks, repo, rel, &data, tree.root_node());
-                    for chunk in &mut chunks {
-                        next.next_id += 1;
-                        chunk.id = next.next_id;
-                    }
-                    next.files.insert(
-                        path.into(),
-                        Arc::new(Source {
-                            stamp,
-                            size,
-                            chunks,
-                        }),
-                    );
+                    chunks
+                } else {
+                    sections::parse(repo, rel, &data, ext)
+                };
+                for chunk in &mut chunks {
+                    next.next_id += 1;
+                    chunk.id = next.next_id;
                 }
+                next.files.insert(
+                    path.into(),
+                    Arc::new(Source {
+                        stamp,
+                        size,
+                        chunks,
+                    }),
+                );
             }
         }
         Ok(next)
@@ -98,6 +114,12 @@ impl Index {
         let repo = string(a, "repo");
         let symbol = string(a, "name");
         let kind = string(a, "kind");
+        let needle = symbol.to_ascii_lowercase();
+        let limit = if name == "file_outline" {
+            256
+        } else {
+            number(a, "limit", 20).min(64)
+        };
         let mut hits = Vec::new();
         for c in self.files.values().flat_map(|f| &f.chunks) {
             if !repo.is_empty() && c.repo != repo {
@@ -115,19 +137,25 @@ impl Index {
                     return Ok(value);
                 }
                 "file_outline" if c.path == Path::new(string(a, "path")) => hits.push(c.hit()),
-                "find_symbol" if c.symbol.eq_ignore_ascii_case(symbol) => hits.push(c.hit()),
+                "find_symbol"
+                    if !needle.is_empty() && c.symbol.to_ascii_lowercase().contains(&needle) =>
+                {
+                    hits.push(c.hit())
+                }
                 "search_graph"
-                    if c.symbol == symbol && c.path.starts_with(string(a, "path_prefix")) =>
+                    if !matches!(c.kind, "section" | "key" | "window")
+                        && c.symbol == symbol
+                        && c.path.starts_with(string(a, "path_prefix")) =>
                 {
                     hits.push(c.graph_node())
                 }
                 _ => {}
             }
-            if name != "file_outline" && hits.len() >= number(a, "limit", 20) {
+            if hits.len() >= limit {
                 break;
             }
         }
-        if name == "get_chunk" {
+        if name == "get_chunk" || (name == "file_outline" && hits.is_empty()) {
             return Err(MISSING);
         }
         Ok(Value::Array(hits))
@@ -217,9 +245,23 @@ fn definition(node: Node<'_>) -> Option<(&'static str, Node<'_>)> {
 
 fn collect(chunks: &mut Vec<Chunk>, repo: &Repo, path: &Path, data: &str, root: Node) {
     let mut cursor = root.walk();
+    let mut scopes = vec![];
     loop {
         let node = cursor.node();
+        while scopes
+            .last()
+            .is_some_and(|&(end, _)| node.start_byte() >= end)
+        {
+            scopes.pop();
+        }
+        if let Some((_, parent)) = scopes.last().copied() {
+            if let Some(call) = graph::call(node, data) {
+                let owner: &mut Chunk = &mut chunks[parent];
+                owner.calls.push(call);
+            }
+        }
         if let Some((kind, name)) = definition(node) {
+            scopes.push((node.end_byte(), chunks.len()));
             chunks.push(Chunk {
                 id: 0,
                 repo: repo.key.clone(),
@@ -229,6 +271,7 @@ fn collect(chunks: &mut Vec<Chunk>, repo: &Repo, path: &Path, data: &str, root: 
                 start_line: node.start_position().row + 1,
                 end_line: node.end_position().row + 1,
                 body: data[node.byte_range()].into(),
+                calls: vec![],
             });
         }
         if cursor.goto_first_child() {
