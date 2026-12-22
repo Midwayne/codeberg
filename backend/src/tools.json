@@ -1,0 +1,358 @@
+[
+  {
+    "name": "repos",
+    "description": "List the indexed repositories (key + root). Pass a key as `repo` to other tools.",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    }
+  },
+  {
+    "name": "grep",
+    "description": "Case-sensitive exact text or regex search over real files; returns repo/path/line matches.",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pattern": {
+          "type": "string",
+          "description": "literal text or regex to search for"
+        },
+        "literal": {
+          "type": "boolean",
+          "description": "fixed-string match (default false = regex)"
+        },
+        "repo": {
+          "type": "string",
+          "description": "repo key (see the repos tool; default = the single indexed repo)"
+        },
+        "path_glob": {
+          "type": "string",
+          "description": "restrict to files matching this glob"
+        },
+        "limit": {
+          "type": "integer",
+          "description": "max matches"
+        }
+      },
+      "required": [
+        "pattern"
+      ]
+    }
+  },
+  {
+    "name": "glob",
+    "description": "Find files by glob pattern (supports **).",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pattern": {
+          "type": "string",
+          "description": "glob, supports **"
+        },
+        "repo": {
+          "type": "string",
+          "description": "repo key (default root)"
+        },
+        "limit": {
+          "type": "integer",
+          "description": "max files"
+        }
+      },
+      "required": [
+        "pattern"
+      ]
+    }
+  },
+  {
+    "name": "read_file",
+    "description": "Read a file, optionally a line range. Use for surrounding context, imports,",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repo": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string",
+          "description": "repo-relative path"
+        },
+        "start_line": {
+          "type": "integer",
+          "description": "1-based start (omit for top)"
+        },
+        "end_line": {
+          "type": "integer",
+          "description": "1-based inclusive end (omit for end)"
+        }
+      },
+      "required": [
+        "path"
+      ]
+    }
+  },
+  {
+    "name": "list_dir",
+    "description": "List a directory's immediate entries.",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repo": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string",
+          "description": "repo-relative dir (omit for root)"
+        }
+      }
+    }
+  },
+  {
+    "name": "tree",
+    "description": "Recursive directory tree of a repo subpath (bounded depth).",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repo": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string",
+          "description": "repo-relative subpath (omit for root)"
+        },
+        "max_depth": {
+          "type": "integer",
+          "description": "recursion depth (default 3)"
+        }
+      }
+    }
+  },
+  {
+    "name": "head",
+    "description": "Read head of a file",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repo": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string",
+          "description": "repo-relative path"
+        },
+        "lines": {
+          "type": "integer",
+          "description": "number of requested lines (default 20)"
+        }
+      },
+      "required": [
+        "path"
+      ]
+    }
+  },
+  {
+    "name": "tail",
+    "description": "Read tail of a file",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repo": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string",
+          "description": "repo-relative path"
+        },
+        "lines": {
+          "type": "integer",
+          "description": "number of requested lines (default 20)"
+        }
+      },
+      "required": [
+        "path"
+      ]
+    }
+  },
+  {
+    "name": "wc",
+    "description": "Count lines, words and bytes of a file.",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repo": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string",
+          "description": "repo-relative path"
+        }
+      },
+      "required": [
+        "path"
+      ]
+    }
+  },
+  {
+    "name": "get_chunk",
+    "description": "Fetch a full indexed chunk (repo + id) when search_code's bounded body is absent or truncated.",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repo": {
+          "type": "string",
+          "description": "repo key from search results"
+        },
+        "id": {
+          "type": "integer",
+          "description": "chunk id from search results"
+        }
+      },
+      "required": [
+        "repo",
+        "id"
+      ]
+    }
+  },
+  {
+    "name": "find_symbol",
+    "description": "Exact symbol lookup in the chunk index (case-insensitive) for known function, class, or type names.",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "symbol name to find"
+        },
+        "repo": {
+          "type": "string",
+          "description": "restrict to one repo key"
+        },
+        "kind": {
+          "type": "string",
+          "description": "chunk kind: function, method, class, struct, interface, window, section, key"
+        },
+        "limit": {
+          "type": "integer",
+          "description": "max results (default 20)"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    }
+  },
+  {
+    "name": "file_outline",
+    "description": "List indexed chunks (functions, classes, etc.) in a file with line ranges.",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repo": {
+          "type": "string",
+          "description": "repo key"
+        },
+        "path": {
+          "type": "string",
+          "description": "file path relative to repo root"
+        }
+      },
+      "required": [
+        "repo",
+        "path"
+      ]
+    }
+  },
+  {
+    "name": "search_graph",
+    "description": "Locate a known symbol in the source-code graph before following its relationships.",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "exact, case-sensitive symbol name or file basename; use grep for unknown names"
+        },
+        "repo": {
+          "type": "string",
+          "description": "repository key from repos; omitted searches all roots configured together"
+        },
+        "kind": {
+          "type": "string",
+          "description": "node category: file, function, method, class, struct, interface, module; symbol selects any code-symbol category"
+        },
+        "path_prefix": {
+          "type": "string",
+          "description": "component-aware path prefix (foo matches foo/bar, not foobar)"
+        },
+        "limit": {
+          "type": "integer",
+          "description": "max results (default 20)"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    }
+  },
+  {
+    "name": "git_log",
+    "description": "Recent commits (hash, author, date, subject) for a repo or path.",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repo": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string",
+          "description": "restrict history to this path (optional)"
+        },
+        "limit": {
+          "type": "integer",
+          "description": "max commits (default 20)"
+        }
+      }
+    }
+  },
+  {
+    "name": "git_blame",
+    "description": "Per-line authorship for a file or line range.",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repo": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string",
+          "description": "repo-relative file path"
+        },
+        "start_line": {
+          "type": "integer",
+          "description": "1-based start line (optional)"
+        },
+        "end_line": {
+          "type": "integer",
+          "description": "1-based end line (optional)"
+        }
+      },
+      "required": [
+        "path"
+      ]
+    }
+  }
+]

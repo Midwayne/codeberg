@@ -1,0 +1,184 @@
+mod files;
+mod index;
+
+use axum::{
+    body::Bytes,
+    extract::{Query, State},
+    http::StatusCode,
+    response::{IntoResponse, Response},
+    routing::{get, post},
+    Json, Router,
+};
+use serde::Serialize;
+use serde_json::{json, Value};
+use std::{collections::HashMap, path::PathBuf, sync::Arc};
+
+#[derive(Serialize)]
+struct Repo {
+    key: String,
+    root: PathBuf,
+}
+
+struct Backend {
+    repos: Vec<Repo>,
+    tools: Vec<Value>,
+    index: index::Index,
+}
+
+#[derive(Debug)]
+struct Error(u16, &'static str);
+type Result<T> = std::result::Result<T, Error>;
+const INVALID: Error = Error(400, "INVALID_ARGS");
+const MISSING: Error = Error(404, "NOT_FOUND");
+const FORBIDDEN: Error = Error(403, "FORBIDDEN");
+
+impl From<std::io::Error> for Error {
+    fn from(e: std::io::Error) -> Self {
+        match e.kind() {
+            std::io::ErrorKind::NotFound => MISSING,
+            std::io::ErrorKind::PermissionDenied => FORBIDDEN,
+            _ => Error(500, "IO_ERROR"),
+        }
+    }
+}
+
+impl IntoResponse for Error {
+    fn into_response(self) -> Response {
+        (
+            StatusCode::from_u16(self.0).unwrap(),
+            Json(
+                json!({"ok":false,"code":self.1,"message":self.1.to_lowercase().replace('_'," ")}),
+            ),
+        )
+            .into_response()
+    }
+}
+
+pub fn app(config: &str) -> std::io::Result<Router> {
+    let mut repos: Vec<Repo> = vec![];
+    for line in config.lines().filter(|s| !s.is_empty()) {
+        let (key, path) = line
+            .split_once('\t')
+            .ok_or(std::io::ErrorKind::InvalidInput)?;
+        let root = std::fs::canonicalize(path)?;
+        if key.is_empty() || !root.is_dir() || repos.iter().any(|r| r.key == key || r.root == root)
+        {
+            return Err(std::io::ErrorKind::InvalidInput.into());
+        }
+        repos.push(Repo {
+            key: key.into(),
+            root,
+        });
+    }
+
+    let tools = serde_json::from_str(include_str!("tools.json"))?;
+    let index = index::Index::new(&repos)?;
+    let state = Arc::new(Backend {
+        repos,
+        tools,
+        index,
+    });
+    Ok(Router::new()
+        .route("/health", get(health))
+        .route(
+            "/tools",
+            get(|State(s): State<Arc<Backend>>| async move { Json(json!({"tools":s.tools})) }),
+        )
+        .route("/tools/call", post(call))
+        .route("/search", get(search))
+        .with_state(state))
+}
+
+async fn health(State(s): State<Arc<Backend>>) -> Json<Value> {
+    let repos: Vec<_> = s
+        .repos
+        .iter()
+        .map(|r| json!({"key":r.key,"ready":true,"chunks":s.index.count(&r.key)}))
+        .collect();
+    let count: usize = repos
+        .iter()
+        .map(|r| r["chunks"].as_u64().unwrap() as usize)
+        .sum();
+    Json(
+        json!({"status":"ok","pid":std::process::id(),"ready":!repos.is_empty(),"indexing":false,"vectors_enabled":false,"chunks":count,"repos":repos,"version":include_str!("../../VERSION").trim()}),
+    )
+}
+
+async fn search(Query(q): Query<HashMap<String, String>>) -> Error {
+    if q.get("q").is_none_or(String::is_empty) {
+        return Error(400, "MISSING_QUERY");
+    }
+    if q.get("k")
+        .is_some_and(|v| !v.is_empty() && v.parse::<i64>().unwrap_or(0) <= 0)
+    {
+        return Error(400, "INVALID_K");
+    }
+    if q.get("min_score")
+        .is_some_and(|v| !v.is_empty() && v.parse::<f32>().is_err())
+    {
+        return Error(400, "INVALID_MIN_SCORE");
+    }
+    Error(501, "NOT_IMPLEMENTED")
+}
+
+async fn call(State(s): State<Arc<Backend>>, bytes: Bytes) -> Result<Json<Value>> {
+    let request: Value = serde_json::from_slice(&bytes).map_err(|_| Error(400, "INVALID_JSON"))?;
+    let result = tokio::task::spawn_blocking(move || s.run(&request))
+        .await
+        .map_err(|_| Error(500, "INTERNAL"))??;
+    Ok(Json(json!({"result":result})))
+}
+
+fn string<'a>(args: &'a Value, key: &str) -> &'a str {
+    args[key].as_str().unwrap_or_default()
+}
+fn number(args: &Value, key: &str, default: usize) -> usize {
+    args[key]
+        .as_u64()
+        .filter(|v| *v > 0)
+        .map_or(default, |v| v as usize)
+}
+
+impl Backend {
+    fn run(&self, req: &Value) -> Result<Value> {
+        let name = string(req, "name");
+        if name.is_empty() {
+            return Err(Error(400, "MISSING_NAME"));
+        }
+        let tool = self
+            .tools
+            .iter()
+            .find(|t| t["name"] == name)
+            .ok_or(MISSING)?;
+        let empty = json!({});
+        let a = req.get("args").unwrap_or(&empty);
+        validate(a, &tool["schema"])?;
+        match name {
+            "repos" => Ok(json!(self.repos)),
+            "find_symbol" | "get_chunk" | "file_outline" | "search_graph" => {
+                self.index.query(name, a)
+            }
+            _ => files::run(&self.repos, name, a),
+        }
+    }
+}
+
+fn validate(args: &Value, schema: &Value) -> Result<()> {
+    for key in schema["required"].as_array().into_iter().flatten() {
+        if args[key.as_str().unwrap()].is_null() {
+            return Err(INVALID);
+        }
+    }
+    for (key, v) in args.as_object().ok_or(INVALID)? {
+        let valid = match string(&schema["properties"][key], "type") {
+            "string" => v.is_string(),
+            "integer" => v.is_u64(),
+            "boolean" => v.is_boolean(),
+            _ => false,
+        };
+        if !valid {
+            return Err(INVALID);
+        }
+    }
+    Ok(())
+}
