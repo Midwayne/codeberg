@@ -1,3 +1,5 @@
+mod resources;
+pub use resources::monitor;
 mod cache;
 mod projects;
 pub use projects::catalog;
