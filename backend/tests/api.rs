@@ -109,3 +109,120 @@ async fn rejects_escape_and_invalid_requests() {
         "NOT_FOUND"
     );
 }
+
+#[tokio::test]
+async fn watcher_removes_deleted_symbols_and_never_reuses_their_ids() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("lib.rs");
+    fs::write(&path, "fn old() {}").unwrap();
+    let app = codeberg_d::app(&format!("a\t{}", root.path().display())).unwrap();
+    let old = call(&app, "find_symbol", json!({"name":"old"})).await;
+    assert_eq!(old[0]["symbol"], "old");
+
+    fs::write(&path, "fn new() {}").unwrap();
+    for symbol in ["new", "gone"] {
+        for _ in 0..60 {
+            let hits = call(&app, "find_symbol", json!({"name":"new"})).await;
+            if hits.as_array().unwrap().is_empty() == (symbol == "gone") {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        let hits = call(&app, "find_symbol", json!({"name":"new"})).await;
+        assert_eq!(hits.as_array().unwrap().is_empty(), symbol == "gone");
+        if symbol == "new" {
+            fs::remove_file(&path).unwrap();
+        }
+    }
+    request(
+        &app,
+        "/tools/call",
+        json!({"name":"get_chunk","args":{"repo":"a","id":old[0]["id"]}}),
+        404,
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn indexes_each_supported_grammar() {
+    let root = tempfile::tempdir().unwrap();
+    for (ext, code) in [
+        ("py", "def test(): pass"),
+        ("go", "package x\nfunc test() {}"),
+        ("rs", "fn test() {}"),
+        ("java", "class Example { void test() {} }"),
+        ("kt", "fun test() {}"),
+        ("c", "int test(void) {return 0;}"),
+        ("js", "function test() {}"),
+        ("ts", "function test(): void {}"),
+        ("tsx", "const test = () => <div />;"),
+        ("rb", "def test\nend"),
+    ] {
+        fs::write(root.path().join(format!("sample.{ext}")), code).unwrap();
+    }
+    let app = codeberg_d::app(&format!("a\t{}", root.path().display())).unwrap();
+    let hits = call(&app, "find_symbol", json!({"name":"test"})).await;
+    assert_eq!(hits.as_array().unwrap().len(), 10, "{hits}");
+}
+
+#[tokio::test]
+async fn read_file_streams_past_raw_limit_and_clamps_at_eof() {
+    let root = tempfile::tempdir().unwrap();
+    fs::write(
+        root.path().join("f"),
+        format!("{}\nlast", "a".repeat(5 * 1024 * 1024)),
+    )
+    .unwrap();
+    let app = codeberg_d::app(&format!("a\t{}", root.path().display())).unwrap();
+    let first = call(&app, "read_file", json!({"path":"f"})).await;
+    assert_eq!(first["content"].as_str().unwrap().len(), 65536);
+    assert_eq!(first["truncated"], true);
+    assert_eq!(first["total_lines"], 2);
+    let last = call(&app, "read_file", json!({"path":"f","start_line":42})).await;
+    assert_eq!(
+        last,
+        json!({"content":"last","start_line":2,"end_line":2,"total_lines":2})
+    );
+}
+
+#[tokio::test]
+async fn directory_and_glob_scope() {
+    let root = tempfile::tempdir().unwrap();
+    fs::create_dir(root.path().join("vendor")).unwrap();
+    fs::create_dir(root.path().join("src")).unwrap();
+    fs::write(root.path().join("src/x.rs"), "needle\n".repeat(205)).unwrap();
+    let app = codeberg_d::app(&format!("a\t{}", root.path().display())).unwrap();
+
+    assert_eq!(
+        call(&app, "list_dir", json!({}))
+            .await
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert_eq!(
+        call(&app, "tree", json!({"max_depth":1})).await,
+        json!([{"path":"src","depth":1,"is_dir":true}])
+    );
+    assert_eq!(
+        call(&app, "glob", json!({"pattern":"*.rs"})).await,
+        json!([])
+    );
+    assert_eq!(
+        call(&app, "glob", json!({"pattern":"**/*.rs"})).await,
+        json!([{"repo":"a","path":"src/x.rs"}])
+    );
+    assert_eq!(
+        call(
+            &app,
+            "grep",
+            json!({"pattern":"needle","limit":999,"path_glob":"*.rs"})
+        )
+        .await
+        .as_array()
+        .unwrap()
+        .len(),
+        200
+    );
+}

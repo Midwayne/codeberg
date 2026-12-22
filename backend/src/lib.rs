@@ -1,5 +1,7 @@
 mod files;
 mod index;
+mod watch;
+mod window;
 
 use axum::{
     body::Bytes,
@@ -13,7 +15,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 struct Repo {
     key: String,
     root: PathBuf,
@@ -22,7 +24,7 @@ struct Repo {
 struct Backend {
     repos: Vec<Repo>,
     tools: Vec<Value>,
-    index: index::Index,
+    index: watch::LiveIndex,
 }
 
 #[derive(Debug)]
@@ -72,7 +74,7 @@ pub fn app(config: &str) -> std::io::Result<Router> {
     }
 
     let tools = serde_json::from_str(include_str!("tools.json"))?;
-    let index = index::Index::new(&repos)?;
+    let index = watch::LiveIndex::new(&repos)?;
     let state = Arc::new(Backend {
         repos,
         tools,
@@ -90,10 +92,11 @@ pub fn app(config: &str) -> std::io::Result<Router> {
 }
 
 async fn health(State(s): State<Arc<Backend>>) -> Json<Value> {
+    let snapshot = s.index.snapshot.read().unwrap();
     let repos: Vec<_> = s
         .repos
         .iter()
-        .map(|r| json!({"key":r.key,"ready":true,"chunks":s.index.count(&r.key)}))
+        .map(|r| json!({"key":r.key,"ready":true,"chunks":snapshot.count(&r.key)}))
         .collect();
     let count: usize = repos
         .iter()
@@ -156,7 +159,7 @@ impl Backend {
         match name {
             "repos" => Ok(json!(self.repos)),
             "find_symbol" | "get_chunk" | "file_outline" | "search_graph" => {
-                self.index.query(name, a)
+                self.index.snapshot.read().unwrap().query(name, a)
             }
             _ => files::run(&self.repos, name, a),
         }
