@@ -23,26 +23,21 @@ impl Index {
             .build()
             .map_err(|_| INVALID)?
             .compile_matcher();
-        let mut candidates = vec![];
-        for c in self.files.values().flat_map(|f| &f.chunks) {
-            if (!repo.is_empty() && repo != c.repo) || (!kind.is_empty() && kind != c.kind) {
-                continue;
-            }
-            if !glob.is_match(&c.path)
-                && (pattern.contains('/') || !glob.is_match(c.path.file_name().unwrap()))
-            {
-                continue;
-            }
-            let score = vector
-                .iter()
-                .zip(c.vector.iter())
-                .map(|(x, y)| x * y)
-                .sum::<f32>();
-            if score >= threshold {
-                candidates.push((score, c))
-            }
-        }
-        candidates.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let Some(neighbors) = &self.neighbors else {
+            return if hybrid {
+                self.lexical(a, repos)
+            } else {
+                Ok(json!([]))
+            };
+        };
+        let mut candidates = neighbors.search(&vector, |c| {
+            (repo.is_empty() || repo == c.repo)
+                && (kind.is_empty() || kind == c.kind)
+                && (glob.is_match(&c.path)
+                    || (!pattern.contains('/')
+                        && c.path.file_name().is_some_and(|name| glob.is_match(name))))
+        })?;
+        candidates.retain(|(score, _)| *score >= threshold);
         rank::reorder(&mut candidates, query);
         let hits = candidates
             .into_iter()

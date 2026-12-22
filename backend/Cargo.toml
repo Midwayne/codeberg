@@ -29,3 +29,4 @@ sha2 = "0.10"
 tempfile = "3"
 tower = {version = "0.5", features = ["util"]}
 sysinfo = {version="0.37",default-features=false,features=["system","disk"]}
+usearch = {version="=2.25.3",default-features=false}

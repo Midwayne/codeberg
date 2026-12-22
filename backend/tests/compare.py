@@ -10,7 +10,7 @@ import time
 import urllib.request
 
 
-def capture(binary, home, root):
+def capture(binary, home, root, mode):
     home.mkdir()
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -18,7 +18,11 @@ def capture(binary, home, root):
     env = dict(
         os.environ,
         CODEBERG_HOME=str(home),
-        CODEBERG_VECTOR="false",
+        CODEBERG_VECTOR="false" if mode=="off" else "true",
+        CBERG_MODEL=str(Path("core/test/embed_worker_mock.py").resolve()),
+        CBERG_EMBED_WORKER=str(Path("core/test/embed_worker_mock.py").resolve()),
+        CBERG_EMBED_BACKEND="mlx",
+        CBERG_INDEX_QUANT="i8" if mode=="off" else mode,
         CODEBERG_HTTP_PORT=str(port),
         CODEBERG_ROOTS=f"repo\t{root}",
         CBERG_INDEX_BIN=str(Path("core/build/bin/cberg-index").resolve()),
@@ -43,7 +47,7 @@ def capture(binary, home, root):
                 raise RuntimeError("daemon exited during bootstrap")
             try:
                 health = request("health")
-                if health.get("ready"):
+                if health.get("ready") and not health.get("indexing"):
                     break
             except OSError:
                 pass
@@ -63,6 +67,9 @@ def capture(binary, home, root):
         result["members"] = tool("trace_path", name="Thing", edge_kind="contains")
         result["definitions"] = tool("trace_path", name="example.go", edge_kind="defines")
         result["refs"] = tool("find_references", symbol="Add")
+        if mode != "off":
+            result["semantic"] = request("search?q=Add&kind=function&k=2")
+            result["hybrid"] = tool("hybrid_search", query="Add", k=2)
         return result
     finally:
         proc.terminate()
@@ -74,7 +81,7 @@ def normalize(value):
         return {k: normalize(v) for k, v in value.items() if k not in ("id", "src", "dst")}
     if isinstance(value, list):
         return [normalize(item) for item in value]
-    return value
+    return round(value, 5) if isinstance(value, float) else value
 
 
 def main():
@@ -86,12 +93,13 @@ def main():
         )
         (root / "example.py").write_text("class Thing:\n    def method(self):\n        return 0\n")
         (root / "README.md").write_text("# Intro\n## Install\nHello\n")
-        legacy = normalize(capture(sys.argv[1], Path(tmp) / "legacy", root))
-        rust = normalize(capture(sys.argv[2], Path(tmp) / "rust", root))
-        for key, expected in legacy.items():
-            if rust[key] != expected:
-                raise AssertionError(f"{key}: {rust[key]} != {expected}")
-        print(f"{len(legacy)} comparisons passed")
+        for mode in ("off", "i8", "f32"):
+            legacy = normalize(capture(sys.argv[1], Path(tmp) / f"legacy-{mode}", root, mode))
+            rust = normalize(capture(sys.argv[2], Path(tmp) / f"rust-{mode}", root, mode))
+            for key, expected in legacy.items():
+                if rust[key] != expected:
+                    raise AssertionError(f"{key}: {rust[key]} != {expected}")
+            print(f"{mode} passed {len(legacy)} comparisons")
 
 
 if __name__ == "__main__":
