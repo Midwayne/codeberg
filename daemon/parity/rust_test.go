@@ -40,7 +40,7 @@ func TestRustTools(t *testing.T) {
 	ws := workspace.New([]workspace.RepoInfo{{Key: "fixture", Root: root}}, "fixture")
 	reg := tools.WithVectorSearch(ws, nil, false)
 	cmd := exec.CommandContext(t.Context(), bin)
-	cmd.Env = append(os.Environ(), "CODEBERG_HTTP_PORT=0", "CODEBERG_ROOTS=fixture\t"+root)
+	cmd.Env = append(os.Environ(), "CODEBERG_VECTOR=false", "CODEBERG_HTTP_PORT=0", "CODEBERG_ROOTS=fixture\t"+root)
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -56,7 +56,22 @@ func TestRustTools(t *testing.T) {
 	base := "http://" + strings.TrimSpace(strings.TrimPrefix(line, "Listening on "))
 	client := http.Client{Timeout: 5 * time.Second}
 
+	t.Run("registered tools", func(t *testing.T) {
+		res, err := client.Get(base + "/tools")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var got struct{ Tools []tools.Spec }
+		if err := json.NewDecoder(res.Body).Decode(&got); err != nil {
+			t.Fatal(err)
+		}
+		compareSpecs(t, got.Tools, reg.List())
+	})
+
 	for name, args := range map[string]string{
+		"pipe":  `{"command":"rg absent | wc -l"}`,
+		"sed":   `{"path":"sample.txt","script":"2,3p","quiet":true}`,
 		"repos": `{}`, "list_dir": `{}`, "tree": `{}`, "glob": `{"pattern":"**/*.txt"}`,
 		"read_file": `{"path":"sample.txt","start_line":2}`,
 		"grep":      `{"pattern":"needle"}`, "wc": `{"path":"sample.txt"}`,
@@ -86,5 +101,36 @@ func TestRustTools(t *testing.T) {
 				t.Fatalf("Rust %v, Go %v", got, expected)
 			}
 		})
+	}
+}
+
+func TestAllRustSchemas(t *testing.T) {
+	data, err := os.ReadFile("../../backend/src/tools.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var specs []tools.Spec
+	if err := json.Unmarshal(data, &specs); err != nil {
+		t.Fatal(err)
+	}
+	compareSpecs(t, specs, tools.Default(nil, nil).List())
+}
+
+func compareSpecs(t *testing.T, got, want []tools.Spec) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("Rust has %d tools, Go has %d", len(got), len(want))
+	}
+	for i, spec := range want {
+		var left, right any
+		if err := json.Unmarshal(got[i].Schema, &left); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(spec.Schema, &right); err != nil {
+			t.Fatal(err)
+		}
+		if got[i].Name != spec.Name || !reflect.DeepEqual(left, right) {
+			t.Errorf("schema mismatch at %d: %s vs %s", i, got[i].Name, spec.Name)
+		}
 	}
 }

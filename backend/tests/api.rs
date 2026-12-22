@@ -367,3 +367,86 @@ async fn catalog_isolates_routes_persists_and_rediscovers() {
         .unwrap();
     assert_eq!(app.oneshot(req).await.unwrap().status(), 403);
 }
+
+#[tokio::test]
+async fn read_only_pipelines_and_sed() {
+    let root = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("a.go"), "package main\n// TODO\n").unwrap();
+    let app = codeberg_d::app(&format!("a\t{}", root.path().display())).unwrap();
+    let result = call(
+        &app,
+        "pipe",
+        json!({"command":"rg -l TODO --glob '*.go' | head -1"}),
+    )
+    .await;
+    assert_eq!(result["stdout"], "a.go\n");
+    assert_eq!(result["exit_codes"], json!([0, 0]));
+    let no_hits = call(&app, "pipe", json!({"command":"rg absent | wc -l"})).await;
+    assert_eq!(no_hits["stdout"], "0\n");
+    assert_eq!(no_hits["exit_codes"], json!([1, 0]));
+
+    let result = call(
+        &app,
+        "sed",
+        json!({"path":"a.go","quiet":true,"script":"2p"}),
+    )
+    .await;
+    assert_eq!(result["content"], "// TODO\n");
+    for command in [
+        "rg a > file",
+        "rg --pre sh x",
+        "rg a | sort -o file",
+        "rg a | sed 's/a/b/w file'",
+        "rg a | head /etc/passwd",
+        "rg a; echo x",
+    ] {
+        request(
+            &app,
+            "/tools/call",
+            json!({"name":"pipe","args":{"command":command}}),
+            400,
+        )
+        .await;
+    }
+    request(
+        &app,
+        "/tools/call",
+        json!({"name":"sed","args":{"path":"a.go","script":"1{w file}"}}),
+        400,
+    )
+    .await;
+    assert!(!root.path().join("file").exists());
+}
+
+#[tokio::test]
+async fn diff_hunks_separate_direct_and_indirect_changes() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("lib.rs");
+    fs::write(&file, "fn a() { b(); }\nfn b() {}\n").unwrap();
+    for args in [
+        vec!["init", "-q"],
+        vec!["add", "lib.rs"],
+        vec![
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.org",
+            "commit",
+            "-qm",
+            "fixture",
+        ],
+    ] {
+        assert!(std::process::Command::new("git")
+            .current_dir(root.path())
+            .args(args)
+            .status()
+            .unwrap()
+            .success());
+    }
+    fs::write(&file, "fn a() { b(); }\nfn b() { return; }\n").unwrap();
+    let app = codeberg_d::app(&format!("a\t{}", root.path().display())).unwrap();
+    let changes = call(&app, "detect_changes", json!({})).await;
+    assert_eq!(changes["fallback"], "working-tree-vs-HEAD");
+    assert_eq!(changes["direct"][0]["name"], "b");
+    assert_eq!(changes["indirect"][0]["name"], "a");
+}

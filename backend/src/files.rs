@@ -1,3 +1,4 @@
+mod pipeline;
 use super::*;
 use std::{
     fs,
@@ -80,6 +81,8 @@ pub fn run(repos: &[Repo], name: &str, a: &Value) -> Result<Value> {
     let rel = string(a, "path");
     let path = resolve(&repo.root, rel)?;
     match name {
+        "pipe" => pipeline::run(repo, a),
+        "sed" => pipeline::sed(&read(&path)?, a),
         "grep" | "glob" => scan(repos, repo, name, a),
         "read_file" => window::read(&path, a),
         "list_dir" => {
