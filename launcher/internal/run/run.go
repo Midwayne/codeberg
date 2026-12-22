@@ -25,7 +25,7 @@ func Run(c *config.Config, term *console.Terminal, updates Updates) error {
 	// root is where the binaries and agent live (a prebuilt dist or the source
 	// checkout's build tree); it is also the working directory for both children.
 	root, _ := c.ResolveRoot()
-	artifacts := config.LocateArtifacts(root)
+	artifacts := c.BackendArtifacts(root)
 
 	node, err := checkRunnable(c, artifacts)
 	if err != nil {

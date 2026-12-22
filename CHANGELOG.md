@@ -6,6 +6,10 @@ are in the git history.
 
 ## [Unreleased]
 
+### Added
+
+- Source checkouts can try the unified Rust backend with `CODEBERG_BACKEND=rust`.
+
 ## [2.1.0] - 2026-12-06
 
 ### Added

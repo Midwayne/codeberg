@@ -54,7 +54,7 @@ func autodetectDist() string {
 // A populated Dist wins — its three artifacts must all exist — otherwise we fall
 // back to the source checkout (Repo), which may itself be "" if none was found.
 func (c *Config) ResolveRoot() (root string, prebuilt bool) {
-	if c.Dist != "" {
+	if c.Dist != "" && !c.RustBackend() {
 		a := LocateArtifacts(c.Dist)
 		if fileExists(a.DaemonBin) && fileExists(a.IndexBin) && fileExists(a.WebScript) {
 			return c.Dist, true
@@ -88,4 +88,19 @@ func (c *Config) DbmcpSpecFile() (path string, found bool) {
 		}
 	}
 	return filepath.Join(c.Home, "spec.yml"), false
+}
+
+// RustBackend selects the unified binary in a source checkout.
+func (c *Config) RustBackend() bool {
+	return os.Getenv("CODEBERG_BACKEND") == "rust"
+}
+
+// BackendArtifacts keeps both build products available for parity tests.
+func (c *Config) BackendArtifacts(root string) Artifacts {
+	a := LocateArtifacts(root)
+	if c.RustBackend() {
+		a.DaemonBin = filepath.Join(root, "target", "release", "codeberg-d")
+		a.IndexBin = ""
+	}
+	return a
 }
