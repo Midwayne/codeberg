@@ -226,3 +226,94 @@ async fn directory_and_glob_scope() {
         200
     );
 }
+
+#[tokio::test]
+async fn sections_respect_fences_and_top_level_keys() {
+    let root = tempfile::tempdir().unwrap();
+    let cases = [
+        (
+            "doc.md",
+            "# Intro\n~~~\n# Hidden\n~~~\n## C# ###\n",
+            vec!["Intro", "Intro > C#"],
+        ),
+        (
+            "test.toml",
+            "version = 1\n[server.http]\nport = 7\n[[peers]]\n",
+            vec!["", "server.http", "peers"],
+        ),
+        (
+            "test.yml",
+            "server:\n  port: 7\n'client': true\n",
+            vec!["server", "client"],
+        ),
+        (
+            "test.json",
+            r#"{"a": {"inner": true}, "b": [3,4]}"#,
+            vec!["a", "b"],
+        ),
+        ("list.json", "[]", vec![""]),
+    ];
+    for (file, data, _) in &cases {
+        fs::write(root.path().join(file), data).unwrap();
+    }
+    let app = codeberg_d::app(&format!("a\t{}", root.path().display())).unwrap();
+    for (file, _, expected) in cases {
+        let hits = call(&app, "file_outline", json!({"repo":"a","path":file})).await;
+        let names: Vec<_> = hits
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|h| h["symbol"].as_str().unwrap())
+            .collect();
+        assert_eq!(names, expected, "{file}");
+    }
+    assert_eq!(
+        call(&app, "search_graph", json!({"name":"Intro"})).await,
+        json!([])
+    );
+}
+
+#[tokio::test]
+async fn graph_distinguishes_calls_from_text_and_follows_two_hops() {
+    let root = tempfile::tempdir().unwrap();
+    fs::write(
+        root.path().join("main.rs"),
+        "fn main() { mid(); }\nfn mid() { leaf(); }\nfn leaf() {}\n// leaf()\n",
+    )
+    .unwrap();
+    let app = codeberg_d::app(&format!("a\t{}", root.path().display())).unwrap();
+
+    let hops = call(&app, "trace_path", json!({"name":"leaf","direction":"in"})).await;
+    assert_eq!(hops[0]["src_name"], "mid");
+    assert_eq!(hops[0]["line"], 2);
+    assert_eq!(hops[1]["src_name"], "main");
+    assert_eq!(hops[1]["depth"], 2);
+
+    let refs = call(&app, "find_references", json!({"symbol":"leaf"})).await;
+    assert_eq!(refs["source"], "graph+grep");
+    assert_eq!(refs["graph"].as_array().unwrap().len(), 1);
+    assert_eq!(refs["matches"].as_array().unwrap().len(), 2);
+
+    let arch = call(&app, "get_architecture", json!({})).await;
+    assert_eq!(arch["hubs"][0]["name"], "mid");
+    assert_eq!(arch["hubs"][0]["degree"], 2);
+    assert_eq!(arch["entrypoints"][0]["name"], "main");
+}
+
+#[tokio::test]
+async fn partial_symbol_lookup_and_missing_outline() {
+    let root = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("x.rs"), "fn ParseConfig() {}").unwrap();
+    let app = codeberg_d::app(&format!("a\t{}", root.path().display())).unwrap();
+    assert_eq!(
+        call(&app, "find_symbol", json!({"name":"config"})).await[0]["symbol"],
+        "ParseConfig"
+    );
+    request(
+        &app,
+        "/tools/call",
+        json!({"name":"file_outline","args":{"repo":"a","path":"missing"}}),
+        404,
+    )
+    .await;
+}

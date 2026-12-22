@@ -1,0 +1,246 @@
+use super::*;
+use std::collections::{BTreeMap, HashSet};
+
+pub(super) fn call(node: Node, data: &str) -> Option<(String, usize)> {
+    let mut target = match node.kind() {
+        "call_expression" | "call" => node
+            .child_by_field_name("function")
+            .or_else(|| node.child_by_field_name("method"))
+            .or_else(|| node.named_child(0))?,
+        "method_invocation" => node.child_by_field_name("name")?,
+        _ => return None,
+    };
+    while let Some(child) = target
+        .child_by_field_name("field")
+        .or_else(|| target.child_by_field_name("property"))
+        .or_else(|| target.child_by_field_name("attribute"))
+        .or_else(|| target.child_by_field_name("name"))
+    {
+        target = child;
+    }
+    if !target.kind().ends_with("identifier") {
+        return None;
+    }
+    Some((
+        data[target.byte_range()].into(),
+        node.start_position().row + 1,
+    ))
+}
+
+struct Edge<'a> {
+    src: &'a Chunk,
+    dst: &'a Chunk,
+    line: usize,
+}
+
+impl Edge<'_> {
+    fn value(&self) -> Value {
+        let (s, d) = (self.src, self.dst);
+        json!({
+        "src_repo":s.repo,"dst_repo":d.repo,"src":s.id,"dst":d.id,
+        "kind":"calls","resolution":"name","confidence":0.5,"line":self.line,
+        "src_name":s.symbol,"dst_name":d.symbol,"src_path":s.path,"dst_path":d.path
+        })
+    }
+}
+
+struct Graph<'a> {
+    nodes: Vec<&'a Chunk>,
+    edges: Vec<Edge<'a>>,
+}
+
+impl Index {
+    pub fn graph(&self, name: &str, a: &Value, repos: &[Repo]) -> Result<Value> {
+        let key = string(a, "repo");
+        if !key.is_empty() && !repos.iter().any(|r| r.key == key) {
+            return Err(MISSING);
+        }
+        let nodes: Vec<_> = self
+            .files
+            .values()
+            .flat_map(|f| &f.chunks)
+            .filter(|c| {
+                !matches!(c.kind, "section" | "window" | "key") && (key.is_empty() || c.repo == key)
+            })
+            .collect();
+        let graph = Graph::new(nodes);
+        match name {
+            "get_architecture" => Ok(graph.architecture(a)),
+            "trace_path" => graph.trace(a),
+            "find_references" => graph.references(a, repos),
+            _ => Err(MISSING),
+        }
+    }
+}
+
+impl<'a> Graph<'a> {
+    fn new(nodes: Vec<&'a Chunk>) -> Self {
+        let mut defs = HashMap::new();
+        for &node in &nodes {
+            defs.entry((&node.repo, &node.symbol))
+                .and_modify(|d| *d = None)
+                .or_insert(Some(node));
+        }
+        let mut edges = vec![];
+        for &src in &nodes {
+            for (target, line) in &src.calls {
+                if let Some(&Some(dst)) = defs.get(&(&src.repo, target)) {
+                    edges.push(Edge {
+                        src,
+                        dst,
+                        line: *line,
+                    });
+                }
+            }
+        }
+        Self { nodes, edges }
+    }
+
+    fn trace(&self, a: &Value) -> Result<Value> {
+        if !matches!(string(a, "edge_kind"), "" | "calls" | "all") {
+            return Err(Error(501, "NOT_IMPLEMENTED"));
+        }
+        let direction = string(a, "direction");
+        if !matches!(direction, "" | "both" | "in" | "out") {
+            return Err(INVALID);
+        }
+        let mut frontier: HashSet<_> = self
+            .nodes
+            .iter()
+            .filter(|n| {
+                n.symbol == string(a, "name") && n.path.starts_with(string(a, "path_prefix"))
+            })
+            .map(|n| n.id)
+            .collect();
+        if frontier.len() > 1 {
+            return Err(INVALID);
+        }
+        let mut seen = frontier.clone();
+        let mut hops = vec![];
+        for depth in 1..=number(a, "max_depth", 2).min(2) {
+            let mut next = HashSet::new();
+            for edge in &self.edges {
+                let (s, d) = (edge.src.id, edge.dst.id);
+                let target = if direction != "in" && frontier.contains(&s) {
+                    d
+                } else if direction != "out" && frontier.contains(&d) {
+                    s
+                } else {
+                    continue;
+                };
+                if !seen.insert(target) {
+                    continue;
+                }
+                next.insert(target);
+                let mut hop = edge.value();
+                hop["depth"] = json!(depth);
+                hops.push(hop);
+                if hops.len() >= number(a, "limit", 64).min(256) {
+                    return Ok(Value::Array(hops));
+                }
+            }
+            frontier = next;
+        }
+        Ok(Value::Array(hops))
+    }
+
+    fn architecture(&self, a: &Value) -> Value {
+        let mut degree = HashMap::new();
+        for e in &self.edges {
+            for id in [e.src.id, e.dst.id] {
+                *degree.entry(id).or_insert(0usize) += 1;
+            }
+        }
+        let mut languages = BTreeMap::new();
+        let mut files = HashSet::new();
+        let mut hubs = vec![];
+        let mut entries = vec![];
+        for &n in &self.nodes {
+            if files.insert((&n.repo, &n.path)) {
+                let ext = n.path.extension().unwrap().to_string_lossy();
+                let lang = match ext.as_ref() {
+                    "rs" => "rust",
+                    "py" => "python",
+                    "rb" => "ruby",
+                    "ts" | "tsx" => "typescript",
+                    "js" | "jsx" => "javascript",
+                    "kt" => "kotlin",
+                    other => other,
+                };
+                *languages.entry(lang.to_owned()).or_insert(0usize) += 1;
+            }
+            let d = degree.get(&n.id).copied().unwrap_or_default();
+            let item =
+                json!({"repo":n.repo,"name":n.symbol,"path":n.path,"kind":n.kind,"degree":d});
+            if matches!(n.symbol.as_str(), "main" | "Main" | "ServeHTTP" | "Handler") {
+                entries.push(item.clone())
+            }
+            if d > 0 {
+                hubs.push(item)
+            }
+        }
+        hubs.sort_by_key(|h| std::cmp::Reverse(h["degree"].as_u64()));
+        hubs.truncate(number(a, "hub_limit", 10));
+        let mut langs: Vec<_> = languages
+            .into_iter()
+            .map(|(lang, count)| json!({"lang":lang,"files":count}))
+            .collect();
+        langs.sort_by_key(|l| std::cmp::Reverse(l["files"].as_u64()));
+        json!({"repo":string(a,"repo"),"nodes":self.nodes.len()+files.len(),"refs":self.edges.len(),"languages":langs,"hubs":hubs,"entrypoints":entries})
+    }
+
+    fn references(&self, a: &Value, repos: &[Repo]) -> Result<Value> {
+        let symbol = string(a, "symbol");
+        if symbol.is_empty() {
+            return Err(INVALID);
+        }
+        let limit = number(a, "limit", 50).min(200);
+        let mut seen = HashSet::new();
+        let mut graph = vec![];
+        for edge in self
+            .edges
+            .iter()
+            .filter(|e| e.dst.symbol == symbol && e.dst.path.starts_with(string(a, "path_prefix")))
+            .take(limit)
+        {
+            seen.insert((edge.src.repo.clone(), edge.src.path.clone(), edge.line));
+            graph.push(edge.value());
+        }
+        let mut matches = vec![];
+        let mut full = graph.len() >= limit;
+        for repo in repos
+            .iter()
+            .filter(|r| string(a, "repo").is_empty() || r.key == string(a, "repo"))
+        {
+            if full {
+                break;
+            }
+            let opts = json!({"repo":repo.key,"pattern":format!(r"\b{}\b",regex::escape(symbol)),"limit":limit,"path_glob":string(a,"path_glob")});
+            let hits = files::run(repos, "grep", &opts)?;
+            for hit in hits.as_array().unwrap() {
+                if !seen.insert((
+                    repo.key.clone(),
+                    PathBuf::from(string(hit, "path")),
+                    number(hit, "line", 0),
+                )) {
+                    continue;
+                }
+                matches.push(hit.clone());
+                if graph.len() + matches.len() >= limit {
+                    full = true;
+                    break;
+                }
+            }
+        }
+        let source = if graph.is_empty() {
+            "grep"
+        } else if matches.is_empty() {
+            "graph"
+        } else {
+            "graph+grep"
+        };
+        Ok(
+            json!({"graph":graph,"matches":matches,"partial":true,"limit_reached":full,"source":source}),
+        )
+    }
+}
