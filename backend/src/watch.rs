@@ -93,8 +93,18 @@ impl LiveIndex {
                         }
                     }
                     first = false;
-                    if rx.recv().is_err() {
-                        return;
+                    loop {
+                        match rx.recv_timeout(Duration::from_secs(1)) {
+                            Ok(()) => break,
+                            Err(mpsc::RecvTimeoutError::Disconnected) => return,
+                            Err(mpsc::RecvTimeoutError::Timeout) => {
+                                if let Some(worker) = &current.read().unwrap().worker {
+                                    if let Ok(mut worker) = worker.try_lock() {
+                                        worker.unload_idle()
+                                    }
+                                }
+                            }
+                        }
                     }
                     std::thread::sleep(Duration::from_millis(100));
                     if matches!(rx.try_recv(), Err(mpsc::TryRecvError::Disconnected)) {

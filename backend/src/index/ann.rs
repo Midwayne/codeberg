@@ -14,22 +14,25 @@ enum Engine {
     Remote(Box<remote::Remote>),
 }
 impl Neighbors {
-    pub(super) fn build(snapshot: &Index, repos: &[Repo]) -> io::Result<Option<Arc<Self>>> {
+    pub(super) fn build(
+        snapshot: &Index,
+        repos: &[Repo],
+        dimensions: usize,
+    ) -> io::Result<Option<Arc<Self>>> {
         let mut locations = HashMap::new();
         for source in snapshot.files.values() {
             for (i, c) in source.chunks.iter().enumerate() {
                 locations.insert(c.id, (source.clone(), i));
             }
         }
-        let Some((source, i)) = locations.values().next() else {
-            return Ok(None);
-        };
-        let dimensions = source.chunks[*i].vector.len();
         if let Some(remote) = remote::Remote::publish(snapshot, dimensions, repos)? {
             return Ok(Some(Arc::new(Self {
                 engine: Engine::Remote(Box::new(remote)),
                 locations,
             })));
+        }
+        if locations.is_empty() {
+            return Ok(None);
         }
         let quantization = match std::env::var("CBERG_INDEX_QUANT").as_deref() {
             Ok("f32") => ScalarKind::F32,

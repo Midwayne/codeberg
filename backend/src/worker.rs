@@ -1,3 +1,5 @@
+#[cfg(feature = "onnx")]
+mod onnx;
 use crate::cache::Cache;
 use sha2::{Digest, Sha256};
 use std::{
@@ -30,16 +32,29 @@ impl WorkerConfig {
         {
             return Ok(None);
         }
-        let backend = var("CBERG_EMBED_BACKEND").unwrap_or_default();
+        let backend = var("CBERG_EMBED_BACKEND")
+            .ok()
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "onnx".into());
         if !matches!(
             backend.as_str(),
-            "mlx" | "llama" | "gemma-mlx" | "sentence-transformers"
+            "onnx" | "mlx" | "llama" | "gemma-mlx" | "sentence-transformers"
         ) {
-            return Err(io::Error::other(
-                "Rust currently requires a worker embedding backend or CODEBERG_VECTOR=false",
-            ));
+            return Err(io::Error::other("invalid CBERG_EMBED_BACKEND"));
         }
-        let script = var("CBERG_EMBED_WORKER").map_err(io::Error::other)?;
+        let script = if backend == "onnx" {
+            if !cfg!(feature = "onnx") {
+                return Err(io::Error::other(
+                    "Enable ONNX with cargo build --features onnx or set CODEBERG_VECTOR=false",
+                ));
+            }
+            std::path::Path::new(&model)
+                .with_file_name("tokenizer.json")
+                .to_string_lossy()
+                .into_owned()
+        } else {
+            var("CBERG_EMBED_WORKER").map_err(io::Error::other)?
+        };
         let python = var("CBERG_EMBED_PYTHON").unwrap_or_else(|_| "python3".into());
         Ok(Some(Self {
             cache: std::env::var_os("CBERG_INDEX_PATH")
@@ -53,15 +68,14 @@ impl WorkerConfig {
     }
 }
 
-pub struct Worker {
-    pub cache: Cache,
+struct Process {
     child: Child,
     output: BufReader<ChildStdout>,
     dim: usize,
     task_protocol: bool,
 }
 
-impl Drop for Worker {
+impl Drop for Process {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
@@ -76,33 +90,35 @@ impl Worker {
                 identity.push_str(&format!("{:?}:{}", m.modified(), m.len()));
             }
         }
-        let mut child = Command::new(config.python)
-            .args([config.script, config.backend.clone(), config.model])
-            .env("CBERG_EMBED_BACKEND", &config.backend)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()?;
-        let output = BufReader::new(child.stdout.take().unwrap());
-        let mut worker = Self {
-            child,
-            output,
-            dim: 0,
-            cache: Cache::open(None, "", 0),
-            task_protocol: matches!(
-                config.backend.as_str(),
-                "gemma-mlx" | "sentence-transformers"
-            ),
-        };
-        let mut header = String::new();
-        worker.output.by_ref().take(64).read_line(&mut header)?;
-        worker.dim = header
-            .trim()
-            .strip_prefix("READY ")
-            .and_then(|s| s.parse().ok())
-            .filter(|v| (1..=16384).contains(v))
-            .ok_or(io::ErrorKind::InvalidData)?;
-        worker.cache = Cache::open(config.cache, &identity, worker.dim);
-        Ok(worker)
+        let runtime = Runtime::open(&config)?;
+        let dim = runtime.dimension();
+        let idle = std::env::var("CBERG_EMBED_IDLE_SECONDS")
+            .ok()
+            .filter(|v| !v.is_empty())
+            .map_or(Ok(300), |v| v.parse::<u64>())
+            .map_err(io::Error::other)?;
+        if idle > 86400 {
+            return Err(io::Error::other("invalid CBERG_EMBED_IDLE_SECONDS"));
+        }
+        let cache = Cache::open(config.cache.clone(), &identity, dim);
+        Ok(Self {
+            config,
+            runtime: Some(runtime),
+            dim,
+            cache,
+            last: std::time::Instant::now(),
+            idle,
+        })
+    }
+
+    pub fn dimension(&self) -> usize {
+        self.dim
+    }
+
+    pub fn unload_idle(&mut self) {
+        if self.idle != 0 && self.last.elapsed().as_secs() >= self.idle {
+            self.runtime = None
+        }
     }
 
     pub fn document(&mut self, text: &str) -> io::Result<std::sync::Arc<[f32]>> {
@@ -116,6 +132,104 @@ impl Worker {
     }
 
     pub fn embed(&mut self, text: &str, query: bool) -> io::Result<Vec<f32>> {
+        if self.runtime.is_none() {
+            let runtime = Runtime::open(&self.config)?;
+            if runtime.dimension() != self.dim {
+                return Err(io::ErrorKind::InvalidData.into());
+            }
+            self.runtime = Some(runtime);
+        }
+        let result = match self.runtime.as_mut().unwrap() {
+            Runtime::Process(p) => p.embed(text, query),
+            #[cfg(feature = "onnx")]
+            Runtime::Onnx(m, _) => m.embed(text),
+        };
+        self.last = std::time::Instant::now();
+        if result.is_err() {
+            self.runtime = None
+        }
+        let mut values = result?;
+        if values.len() != self.dim {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        let norm = values.iter().map(|x| x * x).sum::<f32>().sqrt();
+        if !norm.is_finite() || norm == 0.0 {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        for value in &mut values {
+            *value /= norm
+        }
+        Ok(values)
+    }
+}
+
+pub struct Worker {
+    config: WorkerConfig,
+    pub cache: Cache,
+    runtime: Option<Runtime>,
+    dim: usize,
+    last: std::time::Instant,
+    idle: u64,
+}
+
+enum Runtime {
+    Process(Process),
+    #[cfg(feature = "onnx")]
+    Onnx(Box<onnx::Model>, usize),
+}
+
+impl Runtime {
+    fn open(config: &WorkerConfig) -> io::Result<Self> {
+        #[cfg(feature = "onnx")]
+        if config.backend == "onnx" {
+            let mut model = std::panic::catch_unwind(|| onnx::Model::load(&config.model))
+                .map_err(|_| {
+                    io::Error::other("cannot load ONNX Runtime, check ORT_DYLIB_PATH")
+                })??;
+            let dim = model.embed("code")?.len();
+            return Ok(Self::Onnx(Box::new(model), dim));
+        }
+        Ok(Self::Process(Process::start(config.clone())?))
+    }
+    fn dimension(&self) -> usize {
+        match self {
+            Self::Process(p) => p.dim,
+            #[cfg(feature = "onnx")]
+            Self::Onnx(_, dim) => *dim,
+        }
+    }
+}
+
+impl Process {
+    fn start(config: WorkerConfig) -> io::Result<Self> {
+        let mut child = Command::new(config.python)
+            .args([config.script, config.backend.clone(), config.model])
+            .env("CBERG_EMBED_BACKEND", &config.backend)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()?;
+        let output = BufReader::new(child.stdout.take().unwrap());
+        let mut worker = Self {
+            child,
+            output,
+            dim: 0,
+
+            task_protocol: matches!(
+                config.backend.as_str(),
+                "gemma-mlx" | "sentence-transformers"
+            ),
+        };
+        let mut header = String::new();
+        worker.output.by_ref().take(64).read_line(&mut header)?;
+        worker.dim = header
+            .trim()
+            .strip_prefix("READY ")
+            .and_then(|s| s.parse().ok())
+            .filter(|v| (1..=16384).contains(v))
+            .ok_or(io::ErrorKind::InvalidData)?;
+        Ok(worker)
+    }
+    fn embed(&mut self, text: &str, query: bool) -> io::Result<Vec<f32>> {
         let count = if query && self.task_protocol {
             0x80000001u32
         } else {
@@ -129,19 +243,12 @@ impl Worker {
 
         let mut buffer = vec![0u8; self.dim * 4];
         self.output.read_exact(&mut buffer)?;
-        let mut values: Vec<_> = buffer
+        let values: Vec<_> = buffer
             .as_chunks::<4>()
             .0
             .iter()
             .map(|v| f32::from_ne_bytes(*v))
             .collect();
-        let norm = values.iter().map(|x| x * x).sum::<f32>().sqrt();
-        if !norm.is_finite() || norm == 0.0 {
-            return Err(io::ErrorKind::InvalidData.into());
-        }
-        for value in &mut values {
-            *value /= norm
-        }
         Ok(values)
     }
 }

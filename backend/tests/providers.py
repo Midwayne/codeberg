@@ -1,3 +1,4 @@
+import hashlib
 """Exercise the Rust daemon against isolated Qdrant and pgvector services."""
 import json
 import os
@@ -56,6 +57,14 @@ def launch(binary, base, backend, url):
         wait_ready(1)
         result = get("search?q=needle")["results"]
         assert [h["symbol"] for h in result] == ["other"], result
+        (root / "b.rs").unlink()
+        wait_ready(0)
+        assert not get("search?q=needle")["results"]
+        if backend == "qdrant":
+            key = hashlib.sha256(os.fsencode(root) + b"\0" + os.fsencode(base / "index"))
+            collection = f"codeberg_rust_{key.hexdigest()[:16]}_3"
+            with urllib.request.urlopen(f"{url}/collections/{collection}", timeout=5) as response:
+                assert json.load(response)["result"]["points_count"] == 0
         print(f"{backend} passed")
     finally:
         proc.terminate()

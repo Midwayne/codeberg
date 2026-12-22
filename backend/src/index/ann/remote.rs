@@ -7,7 +7,7 @@ use std::{env, sync::Mutex, time::Duration};
 pub(super) enum Remote {
     Qdrant(Qdrant),
     Postgres {
-        client: Mutex<postgres::Client>,
+        client: Box<Mutex<postgres::Client>>,
         table: String,
     },
 }
@@ -87,7 +87,7 @@ impl Remote {
         }
         tx.commit().map_err(failed)?;
         Ok(Self::Postgres {
-            client: Mutex::new(db),
+            client: Box::new(Mutex::new(db)),
             table,
         })
     }

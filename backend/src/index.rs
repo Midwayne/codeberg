@@ -157,10 +157,11 @@ impl Index {
                 && self.files.iter().all(|(path, source)| {
                     next.files.get(path).is_some_and(|f| Arc::ptr_eq(f, source))
                 });
-            next.neighbors = if unchanged {
+            next.neighbors = if unchanged && self.neighbors.is_some() {
                 self.neighbors.clone()
             } else {
-                ann::Neighbors::build(&next, repos)?
+                let dim = worker.lock().unwrap().dimension();
+                ann::Neighbors::build(&next, repos, dim)?
             };
             worker.lock().unwrap().cache.save()?;
         }

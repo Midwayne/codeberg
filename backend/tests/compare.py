@@ -22,6 +22,7 @@ def capture(binary, home, root, mode):
         CBERG_MODEL=str(Path("core/test/embed_worker_mock.py").resolve()),
         CBERG_EMBED_WORKER=str(Path("core/test/embed_worker_mock.py").resolve()),
         CBERG_EMBED_BACKEND="mlx",
+        CBERG_INDEX_BACKEND="usearch",
         CBERG_INDEX_QUANT="i8" if mode=="off" else mode,
         CODEBERG_HTTP_PORT=str(port),
         CODEBERG_ROOTS=f"repo\t{root}",
