@@ -92,7 +92,8 @@ to disposable Qdrant and pgvector services, then run
 - [x] Compare representative file, Git, pipeline, symbol, graph and search responses.
 - [x] Exercise imported calls in nine language families, edits, background indexing,
       project routing, cache reuse and local and remote vector retrieval.
-- [ ] Expand graph parity for inheritance, scopes, non-call references and
+- [x] Trace class inheritance, Go receiver methods, Rust impl methods and callback values.
+- [ ] Expand graph parity for lexical scopes, imported types and
       ambiguous symbols. Compare the full language and document fixture sets.
 - [ ] Match remaining pipeline flags, sed operations, ignored paths, Git edge
       cases, errors and limits. The Rust pipeline executes a read-only subset.

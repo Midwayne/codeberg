@@ -38,6 +38,8 @@ struct Chunk {
     #[serde(skip)]
     calls: Vec<(String, usize)>,
     #[serde(skip)]
+    uses: Vec<graph::uses::Usage>,
+    #[serde(skip)]
     parent: Option<usize>,
     #[serde(skip)]
     occurrence: usize,
@@ -133,6 +135,7 @@ impl Index {
                         body: String::new(),
                         vector: Arc::default(),
                         calls: vec![],
+                        uses: vec![],
                         parent: None,
                         occurrence: 0,
                     })
@@ -352,6 +355,10 @@ fn collect(
             scopes.pop();
         }
         if let Some((_, parent)) = scopes.last().copied() {
+            if let Some(usage) = graph::uses::usage(node, data, ext) {
+                let owner: &mut Chunk = &mut chunks[parent];
+                owner.uses.push(usage);
+            }
             if let Some(call) = graph::call(node, data) {
                 let owner: &mut Chunk = &mut chunks[parent];
                 owner.calls.push(call);
@@ -371,6 +378,7 @@ fn collect(
                 body: data[node.byte_range()].into(),
                 vector: Arc::default(),
                 calls: vec![],
+                uses: graph::uses::owner(node, data).into_iter().collect(),
                 parent,
                 occurrence: 0,
             });

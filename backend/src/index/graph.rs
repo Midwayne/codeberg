@@ -1,5 +1,6 @@
 mod changes;
 pub(super) mod imports;
+pub(super) mod uses;
 use super::*;
 use std::collections::{BTreeMap, HashSet};
 
@@ -9,6 +10,9 @@ pub(super) fn call(node: Node, data: &str) -> Option<(String, usize)> {
             .child_by_field_name("function")
             .or_else(|| node.child_by_field_name("method"))
             .or_else(|| node.named_child(0))?,
+        "new_expression" => node.child_by_field_name("constructor")?,
+        "object_creation_expression" => node.child_by_field_name("type")?,
+        "macro_invocation" => node.child_by_field_name("macro")?,
         "method_invocation" => node.child_by_field_name("name")?,
         _ => return None,
     };
@@ -41,7 +45,7 @@ impl Edge<'_> {
         let (s, d) = (self.src, self.dst);
         json!({
         "src_repo":s.repo,"dst_repo":d.repo,"src":s.id,"dst":d.id,
-        "kind":self.kind,"resolution":if s.repo!=d.repo{"import"}else{"textual"},"confidence":if s.repo!=d.repo{0.95}else if self.kind!="calls"{1.0}else if s.path==d.path{0.9}else{0.75},"line":self.line,
+        "kind":self.kind,"resolution":if s.repo!=d.repo{"import"}else{"textual"},"confidence":if s.repo!=d.repo{0.95}else if matches!(self.kind,"contains"|"defines"|"imports"){1.0}else if s.path==d.path{0.9}else{0.75},"line":self.line,
         "src_name":s.symbol,"dst_name":d.symbol,"src_path":s.path,"dst_path":d.path
         })
     }
@@ -122,6 +126,23 @@ impl<'a> Graph<'a> {
         }
         let mut edges = vec![];
         for &src in &nodes {
+            for usage in &src.uses {
+                if let Some(&Some(target)) = defs.get(&(&src.repo, &usage.name)) {
+                    let (src, dst) = if usage.kind == "contains" {
+                        (target, src)
+                    } else {
+                        (src, target)
+                    };
+                    if src.id != dst.id {
+                        edges.push(Edge {
+                            kind: usage.kind,
+                            src,
+                            dst,
+                            line: usage.line,
+                        });
+                    }
+                }
+            }
             for (target, line) in &src.calls {
                 if let Some(&Some(dst)) = defs.get(&(&src.repo, target)) {
                     edges.push(Edge {
@@ -141,7 +162,10 @@ impl<'a> Graph<'a> {
             "" => "calls",
             other => other,
         };
-        if !matches!(kind, "contains" | "defines" | "calls" | "imports" | "all") {
+        if !matches!(
+            kind,
+            "contains" | "defines" | "calls" | "imports" | "inherits" | "references" | "all"
+        ) {
             return Err(Error(501, "NOT_IMPLEMENTED"));
         }
         let direction = string(a, "direction");
@@ -256,7 +280,7 @@ impl<'a> Graph<'a> {
             .edges
             .iter()
             .filter(|e| {
-                e.kind == "calls"
+                matches!(e.kind, "calls" | "references")
                     && (string(a, "repo").is_empty() || e.dst.repo == string(a, "repo"))
                     && e.dst.symbol == symbol
                     && e.dst.path.starts_with(string(a, "path_prefix"))

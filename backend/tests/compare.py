@@ -68,6 +68,9 @@ def capture(binary, home, root, mode):
         result["members"] = tool("trace_path", name="Thing", edge_kind="contains")
         result["definitions"] = tool("trace_path", name="example.go", edge_kind="defines")
         result["refs"] = tool("find_references", symbol="Add")
+        if mode == "off":
+            result["inheritance"] = tool("trace_path", name="Derived", edge_kind="inherits")
+            result["callback"] = tool("trace_path", name="Register", edge_kind="references")
         if mode != "off":
             result["semantic"] = request("search?q=Add&kind=function&k=2")
             result["hybrid"] = tool("hybrid_search", query="Add", k=2)
@@ -94,7 +97,12 @@ def main():
         )
         (root / "example.py").write_text("class Thing:\n    def method(self):\n        return 0\n")
         (root / "README.md").write_text("# Intro\n## Install\nHello\n")
-        for mode in ("off", "i8", "f32"):
+        for mode in ("i8", "f32", "off"):
+            if mode == "off":
+                (root / "base.py").write_text("class Base: pass\nclass Derived(Base): pass\n")
+                (root / "callback.go").write_text(
+                    "package app\nfunc Handler() {}\nfunc Register() { use(Handler) }\n"
+                )
             legacy = normalize(capture(sys.argv[1], Path(tmp) / f"legacy-{mode}", root, mode))
             rust = normalize(capture(sys.argv[2], Path(tmp) / f"rust-{mode}", root, mode))
             for key, expected in legacy.items():
