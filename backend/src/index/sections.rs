@@ -49,6 +49,7 @@ impl Sections<'_> {
                 body: part.into(),
                 vector: Arc::default(),
                 calls: vec![],
+                uses: vec![],
                 parent: None,
                 occurrence: 0,
             });

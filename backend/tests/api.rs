@@ -577,3 +577,108 @@ async fn imports_select_the_provider_across_project_roots() {
     }
     assert!(failures.is_empty(), "{failures:?}");
 }
+
+#[tokio::test]
+async fn type_edges_and_callback_values() {
+    for (ext, text, edge, source, target) in [
+        (
+            "py",
+            "class Base: pass\nclass Sub(Base): pass",
+            "inherits",
+            "Sub",
+            "Base",
+        ),
+        (
+            "js",
+            "class Base {}\nclass Sub extends Base {}",
+            "inherits",
+            "Sub",
+            "Base",
+        ),
+        (
+            "ts",
+            "interface Base {}\nclass Sub implements Base {}",
+            "inherits",
+            "Sub",
+            "Base",
+        ),
+        (
+            "java",
+            "interface Base {}\nclass Sub implements Base {}",
+            "inherits",
+            "Sub",
+            "Base",
+        ),
+        (
+            "rb",
+            "class Base\nend\nclass Sub < Base\nend",
+            "inherits",
+            "Sub",
+            "Base",
+        ),
+        (
+            "kt",
+            "open class Base {}\nclass Sub : Base() {}",
+            "inherits",
+            "Sub",
+            "Base",
+        ),
+        (
+            "go",
+            "package app\ntype Base struct {}\nfunc (b *Base) run() {}",
+            "contains",
+            "Base",
+            "run",
+        ),
+        (
+            "rs",
+            "struct Base;\nimpl Base { fn run(&self) {} }",
+            "contains",
+            "Base",
+            "run",
+        ),
+        (
+            "go",
+            "package app\nfunc handler() {}\nfunc run(){ register(handler) }",
+            "references",
+            "run",
+            "handler",
+        ),
+        (
+            "ts",
+            "function handler() {}\nfunction run(){ register(handler) }",
+            "references",
+            "run",
+            "handler",
+        ),
+        (
+            "js",
+            "function handler() {}\nfunction run(){ register(handler) }",
+            "references",
+            "run",
+            "handler",
+        ),
+        (
+            "js",
+            "function handler() {}\nfunction run(){ handler() }",
+            "references",
+            "run",
+            "",
+        ),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(root.path().join(format!("test.{ext}")), text).unwrap();
+        let app = codeberg_d::app(&format!("a\t{}", root.path().display())).unwrap();
+        let hops = call(
+            &app,
+            "trace_path",
+            json!({"edge_kind":edge,"name":source,"direction":"out"}),
+        )
+        .await;
+        if target.is_empty() {
+            assert_eq!(hops, json!([]));
+        } else {
+            assert_eq!(hops[0]["dst_name"], target, "{ext} {edge}: {hops}");
+        }
+    }
+}
