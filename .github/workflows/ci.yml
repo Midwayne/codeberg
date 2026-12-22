@@ -157,3 +157,28 @@ jobs:
           CBERG_TEST_QDRANT_URL: http://127.0.0.1:6333
           CBERG_TEST_POSTGRES_URL: postgresql://postgres:test@127.0.0.1:5432/codeberg
         run: ./core/build/test/test_index_providers
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: daemon/go.mod
+          cache-dependency-path: daemon/go.sum
+
+      - name: Check unified Rust backend
+        run: |
+          sudo apt-get install -y ripgrep pkg-config libssl-dev
+          cargo fmt --all --check
+          cargo clippy --locked --all-features --all-targets -- -D warnings
+          cargo test --locked --all-features
+          cargo build --locked --all-features
+
+      - name: Compare backend responses
+        run: |
+          (cd daemon && go build -o ../target/legacy-codeberg-d ./cmd/codeberg-d)
+          (cd daemon && CODEBERG_RUST_BIN="$GITHUB_WORKSPACE/target/debug/codeberg-d" go test -count=1 ./parity)
+          python3 backend/tests/compare.py target/legacy-codeberg-d target/debug/codeberg-d
+
+      - name: Test Rust remote vector providers
+        env:
+          CBERG_TEST_QDRANT_URL: http://127.0.0.1:6333
+          CBERG_TEST_POSTGRES_URL: postgresql://postgres:test@127.0.0.1:5432/codeberg
+        run: python3 backend/tests/providers.py target/debug/codeberg-d
