@@ -1,3 +1,4 @@
+mod picker;
 use super::*;
 use axum::{
     body::to_bytes,
@@ -363,12 +364,28 @@ async fn route(State(state): State<Arc<Mutex<Manager>>>, mut req: Request) -> Re
             }
         }
         let method = req.method().clone();
+        let picking = path == "/projects/pick-directory";
+        if picking {
+            if method != Method::POST {
+                return Err(Error(405, "METHOD_NOT_ALLOWED"));
+            }
+            if !req
+                .headers()
+                .get("content-type")
+                .is_some_and(|v| v.as_bytes().starts_with(b"application/json"))
+            {
+                return Err(Error(415, "INVALID_CONTENT_TYPE"));
+            }
+        }
         let bytes = to_bytes(req.into_body(), 8192).await.map_err(|_| INVALID)?;
         let body = if bytes.is_empty() {
             Value::Null
         } else {
             serde_json::from_slice(&bytes).map_err(|_| INVALID)?
         };
+        if picking {
+            return picker::pick(&body).await;
+        }
         return tokio::task::spawn_blocking(move || {
             state.lock().unwrap().mutate(method, &path, body)
         })

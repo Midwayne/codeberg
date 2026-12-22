@@ -1,3 +1,4 @@
+mod pull;
 mod resources;
 pub use resources::monitor;
 mod cache;
@@ -32,6 +33,7 @@ struct Backend {
     repos: Vec<Repo>,
     tools: Vec<Value>,
     index: watch::LiveIndex,
+    _pull: Option<pull::Schedule>,
 }
 
 #[derive(Debug)]
@@ -80,7 +82,13 @@ fn build_router(
         tools.retain(|t| !matches!(string(t, "name"), "search" | "hybrid_search"))
     }
     let index = watch::LiveIndex::new(&repos, worker, background)?;
+    let _pull = if background {
+        pull::start(&repos)?
+    } else {
+        None
+    };
     let state = Arc::new(Backend {
+        _pull,
         repos,
         tools,
         index,

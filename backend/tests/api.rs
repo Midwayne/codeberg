@@ -509,3 +509,17 @@ async fn startup_roots_have_project_routes_and_stable_ids() {
         id
     );
 }
+
+#[tokio::test]
+async fn picker_validates_method_origin_and_initial_path_before_launch() {
+    let home = tempfile::tempdir().unwrap();
+    let app = codeberg_d::catalog(home.path(), None).unwrap();
+    let url = "/projects/pick-directory";
+    request(&app, url, Value::Null, 405).await;
+    request(&app, url, json!({"initialPath":"relative"}), 400).await;
+    let req = Request::post(url)
+        .header("origin", "https://example.org")
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(app.oneshot(req).await.unwrap().status(), 403);
+}
