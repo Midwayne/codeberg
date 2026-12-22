@@ -10,7 +10,7 @@ use tower::ServiceExt;
 async fn worker_protocol_filters_and_independent_lexical_results() {
     let dir = tempfile::tempdir().unwrap();
     fs::write(dir.path().join("x.rs"), "fn needle() {}\n").unwrap();
-    fs::write(dir.path().join("y.rs"), "fn other() {}\n").unwrap();
+    fs::write(dir.path().join("y.rs"), "fn retryHTTPServer2() {}\n").unwrap();
     let roots = format!("a\t{}", dir.path().display());
     for backend in ["mlx", "sentence-transformers"] {
         let worker = codeberg_d::WorkerConfig {
@@ -43,7 +43,21 @@ async fn worker_protocol_filters_and_independent_lexical_results() {
         if backend == "mlx" {
             assert!(score > 0.9 && score < 1.0)
         } else {
-            assert_eq!(score, 0.0)
+            assert_eq!(score, 0.0);
+            let response = app
+                .clone()
+                .oneshot(
+                    Request::get("/search?q=where+is+http+server&k=1")
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            let result: Value =
+                serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap())
+                    .unwrap();
+            assert_eq!(result["results"][0]["symbol"], "retryHTTPServer2");
+            assert_eq!(result["results"][0]["score"], 0.0);
         }
 
         let req = json!({"name":"hybrid_search","args":{"query":"needle","min_score":1.0}});

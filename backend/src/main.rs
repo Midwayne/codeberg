@@ -5,14 +5,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .parse()?;
     let worker = codeberg_d::WorkerConfig::from_env()?;
     let roots = std::env::var("CODEBERG_ROOTS").unwrap_or_default();
+    let home = match std::env::var_os("CODEBERG_HOME") {
+        Some(path) => std::path::PathBuf::from(path),
+        None => std::path::PathBuf::from(std::env::var("HOME")?).join(".codeberg"),
+    };
     let app = if roots.is_empty() {
-        let home = std::env::var_os("CODEBERG_HOME")
-            .map(std::path::PathBuf::from)
-            .unwrap_or(std::path::PathBuf::from(std::env::var("HOME")?).join(".codeberg"));
         codeberg_d::catalog(&home, worker)?
     } else {
         codeberg_d::with_worker(&roots, worker)?
     };
+    let app = codeberg_d::monitor(app, &home)?;
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
     eprintln!("Listening on {}", listener.local_addr()?);
     axum::serve(listener, app)

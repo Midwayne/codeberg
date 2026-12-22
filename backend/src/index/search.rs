@@ -1,3 +1,4 @@
+mod rank;
 use super::*;
 
 impl Index {
@@ -38,6 +39,7 @@ impl Index {
             }
         }
         candidates.sort_by(|a, b| b.0.total_cmp(&a.0));
+        rank::reorder(&mut candidates, query);
         let hits = candidates
             .into_iter()
             .take(if hybrid { (k * 2).min(64) } else { k })
