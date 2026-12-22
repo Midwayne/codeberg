@@ -317,3 +317,53 @@ async fn partial_symbol_lookup_and_missing_outline() {
     )
     .await;
 }
+
+#[tokio::test]
+async fn catalog_isolates_routes_persists_and_rediscovers() {
+    let home = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    fs::create_dir(root.path().join("child")).unwrap();
+    fs::write(root.path().join("child/Cargo.toml"), "").unwrap();
+    let app = codeberg_d::catalog(home.path(), None).unwrap();
+    assert_eq!(
+        request(&app, "/health", Value::Null, 200).await["status"],
+        "idle"
+    );
+    let body = json!({"root":root.path(),"name":" first "});
+    let p = request(&app, "/projects", body.clone(), 201).await;
+    assert_eq!(p["name"], "first");
+    assert_eq!(p["roots"][1]["key"], "child");
+    assert_eq!(
+        request(&app, "/projects", body, 409).await["project"]["id"],
+        p["id"]
+    );
+    let id = p["id"].as_str().unwrap();
+    let other = tempfile::tempdir().unwrap();
+    let second = request(&app, "/projects", json!({"root":other.path()}), 201).await;
+    let route = format!("/projects/{}/tools/call", second["id"].as_str().unwrap());
+    let repos = request(&app, &route, json!({"name":"repos"}), 200).await;
+    assert_eq!(repos["result"][0]["root"], json!(other.path()));
+    assert_eq!(
+        call(&app, "repos", json!({})).await[0]["root"],
+        json!(root.path())
+    );
+
+    drop(app);
+    fs::create_dir(root.path().join("next")).unwrap();
+    fs::write(root.path().join("next/go.mod"), "").unwrap();
+    let app = codeberg_d::catalog(home.path(), None).unwrap();
+    let projects = request(&app, "/projects", Value::Null, 200).await;
+    assert_eq!(projects["defaultId"], id);
+    assert_eq!(
+        projects["projects"][0]["roots"].as_array().unwrap().len(),
+        3
+    );
+    assert_eq!(projects["vectorsEnabled"], false);
+
+    let req = Request::patch(format!("/projects/{id}"))
+        .header("origin", "https://example.org")
+        .header("host", "localhost")
+        .body(Body::from(r#"{"name":"unsafe"}"#))
+        .unwrap();
+    assert_eq!(app.oneshot(req).await.unwrap().status(), 403);
+}

@@ -3,6 +3,7 @@ use std::{
     process::{Child, ChildStdout, Command, Stdio},
 };
 
+#[derive(Clone)]
 pub struct WorkerConfig {
     pub python: String,
     pub script: String,
