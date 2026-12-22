@@ -1,3 +1,4 @@
+mod cache;
 mod projects;
 pub use projects::catalog;
 mod worker;

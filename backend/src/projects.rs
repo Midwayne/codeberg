@@ -274,6 +274,14 @@ impl Manager {
                 }
                 self.save(data)?;
                 self.active.remove(id);
+                let cache = self
+                    .home
+                    .join("projects")
+                    .join(id)
+                    .join("rust-index.rust-v1");
+                if cache.is_file() {
+                    fs::remove_file(cache)?;
+                }
                 Ok(Json(self.view()).into_response())
             }
             _ => Err(Error(405, "METHOD_NOT_ALLOWED")),
@@ -341,7 +349,17 @@ async fn route(State(state): State<Arc<Mutex<Manager>>>, mut req: Request) -> Re
             .entry(project.id.clone())
             .or_default()
             .clone();
-        (runtime, project, manager.worker.clone())
+        let worker = manager.worker.clone().map(|mut c| {
+            c.cache = Some(
+                manager
+                    .home
+                    .join("projects")
+                    .join(&project.id)
+                    .join("rust-index"),
+            );
+            c
+        });
+        (runtime, project, worker)
     };
     let router = runtime
         .get_or_try_init(|| async move {

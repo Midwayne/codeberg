@@ -1,3 +1,5 @@
+use crate::cache::Cache;
+use sha2::{Digest, Sha256};
 use std::{
     io::{self, BufRead, BufReader, Read, Write},
     process::{Child, ChildStdout, Command, Stdio},
@@ -5,6 +7,7 @@ use std::{
 
 #[derive(Clone)]
 pub struct WorkerConfig {
+    pub cache: Option<std::path::PathBuf>,
     pub python: String,
     pub script: String,
     pub backend: String,
@@ -30,6 +33,9 @@ impl WorkerConfig {
         let script = var("CBERG_EMBED_WORKER").map_err(io::Error::other)?;
         let python = var("CBERG_EMBED_PYTHON").unwrap_or_else(|_| "python3".into());
         Ok(Some(Self {
+            cache: std::env::var_os("CBERG_INDEX_PATH")
+                .filter(|p| !p.is_empty())
+                .map(Into::into),
             python,
             script,
             backend,
@@ -39,6 +45,7 @@ impl WorkerConfig {
 }
 
 pub struct Worker {
+    pub cache: Cache,
     child: Child,
     output: BufReader<ChildStdout>,
     dim: usize,
@@ -54,6 +61,12 @@ impl Drop for Worker {
 
 impl Worker {
     pub fn start(config: WorkerConfig) -> io::Result<Self> {
+        let mut identity = format!("{}\0{}\0{}", config.backend, config.model, config.script);
+        for path in [&config.model, &config.script] {
+            if let Ok(m) = std::fs::metadata(path) {
+                identity.push_str(&format!("{:?}:{}", m.modified(), m.len()));
+            }
+        }
         let mut child = Command::new(config.python)
             .args([config.script, config.backend.clone(), config.model])
             .env("CBERG_EMBED_BACKEND", &config.backend)
@@ -65,6 +78,7 @@ impl Worker {
             child,
             output,
             dim: 0,
+            cache: Cache::open(None, "", 0),
             task_protocol: matches!(
                 config.backend.as_str(),
                 "gemma-mlx" | "sentence-transformers"
@@ -78,7 +92,18 @@ impl Worker {
             .and_then(|s| s.parse().ok())
             .filter(|v| (1..=16384).contains(v))
             .ok_or(io::ErrorKind::InvalidData)?;
+        worker.cache = Cache::open(config.cache, &identity, worker.dim);
         Ok(worker)
+    }
+
+    pub fn document(&mut self, text: &str) -> io::Result<std::sync::Arc<[f32]>> {
+        let key = Sha256::digest(text.as_bytes()).into();
+        if let Some(values) = self.cache.get(&key) {
+            return Ok(values);
+        }
+        let values: std::sync::Arc<[f32]> = self.embed(text, false)?.into();
+        self.cache.insert(key, values.clone());
+        Ok(values)
     }
 
     pub fn embed(&mut self, text: &str, query: bool) -> io::Result<Vec<f32>> {

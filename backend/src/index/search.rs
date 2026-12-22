@@ -30,7 +30,7 @@ impl Index {
             }
             let score = vector
                 .iter()
-                .zip(&c.vector)
+                .zip(c.vector.iter())
                 .map(|(x, y)| x * y)
                 .sum::<f32>();
             if score >= threshold {
