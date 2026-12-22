@@ -1,7 +1,11 @@
+mod hybrid;
 mod rank;
 use super::*;
 
 impl Index {
+    pub fn lexical(&self, a: &Value, repos: &[Repo]) -> Result<Value> {
+        self.fuse(a, repos, number(a, "k", 8).min(64), vec![])
+    }
     pub fn search(&self, a: &Value, repos: &[Repo], hybrid: bool) -> Result<Value> {
         let query = string(a, "query");
         if query.is_empty() {
@@ -54,74 +58,5 @@ impl Index {
         } else {
             Ok(Value::Array(hits))
         }
-    }
-
-    fn fuse(&self, a: &Value, repos: &[Repo], k: usize, hits: Vec<Value>) -> Result<Value> {
-        let mut ranked: Vec<_> = hits
-            .into_iter()
-            .enumerate()
-            .map(|(rank, hit)| {
-                json!({
-                "hit":hit,"grep_boost":0,"final_score":1.0/(61+rank) as f64
-                })
-            })
-            .collect();
-        let pattern = string(a, "query")
-            .split_whitespace()
-            .map(regex::escape)
-            .collect::<Vec<_>>()
-            .join("|");
-        let mut rank = 0;
-        for r in repos
-            .iter()
-            .filter(|r| string(a, "repo").is_empty() || r.key == string(a, "repo"))
-        {
-            if pattern.is_empty() {
-                break;
-            }
-            let opts = json!({"repo":r.key,"pattern":format!("(?i){pattern}"),"path_glob":string(a,"path_glob"),"limit":(4*k).min(64)});
-            let found = files::run(repos, "grep", &opts)?;
-            for m in found.as_array().unwrap() {
-                let line = number(m, "line", 0);
-                let path = string(m, "path");
-                let kind = string(a, "kind");
-                if !kind.is_empty()
-                    && !self.files.get(&r.root.join(path)).is_some_and(|f| {
-                        f.chunks
-                            .iter()
-                            .any(|c| c.kind == kind && (c.start_line..=c.end_line).contains(&line))
-                    })
-                {
-                    continue;
-                }
-                let weight = 1.0 / (61 + rank) as f64;
-                rank += 1;
-                if let Some(item) = ranked.iter_mut().find(|item| {
-                    let h = &item["hit"];
-                    h["repo"] == r.key
-                        && h["path"] == path
-                        && (number(h, "start_line", 0)..=number(h, "end_line", 0)).contains(&line)
-                }) {
-                    if item["grep_boost"] == 0 {
-                        item["final_score"] = json!(item["final_score"].as_f64().unwrap() + weight);
-                        item["match_line"] = json!(line);
-                    }
-                    item["grep_boost"] = json!(number(item, "grep_boost", 0) + 1);
-                } else {
-                    ranked.push(json!({
- "hit":{"repo":r.key,"path":path,"start_line":line,"end_line":line,"symbol":"","snippet":m["text"],"id":0,"score":0},
- "grep_boost":1,"match_line":line,"final_score":weight
- }));
-                }
-            }
-        }
-        ranked.sort_by(|x, y| {
-            y["final_score"]
-                .as_f64()
-                .unwrap()
-                .total_cmp(&x["final_score"].as_f64().unwrap())
-        });
-        ranked.truncate(k);
-        Ok(Value::Array(ranked))
     }
 }

@@ -73,6 +73,11 @@ async fn worker_protocol_filters_and_independent_lexical_results() {
             serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap();
         assert_eq!(result["result"][0]["hit"]["id"], 0);
         assert_eq!(result["result"][0]["hit"]["path"], "x.rs");
+        assert_eq!(result["result"][0]["context"], "fn needle() {}\n");
+        assert_eq!(result["result"][0]["context_start_line"], 1);
+        assert!(
+            (result["result"][0]["final_score"].as_f64().unwrap() - 1.01 / 61.0).abs() < 0.000001
+        );
     }
 }
 
@@ -112,9 +117,28 @@ fn identical_bodies_embed_once_across_files_and_restarts() {
         BufReader::new(child.stderr.take().unwrap())
             .read_line(&mut line)
             .unwrap();
+        let address = line.trim().strip_prefix("Listening on ").unwrap();
+        let mut ready = false;
+        for _ in 0..100 {
+            use std::io::{Read, Write};
+            let mut socket = std::net::TcpStream::connect(address).unwrap();
+            socket
+                .set_read_timeout(Some(std::time::Duration::from_secs(3)))
+                .unwrap();
+            socket
+                .write_all(b"GET /health HTTP/1.0\r\nHost: localhost\r\n\r\n")
+                .unwrap();
+            let mut text = String::new();
+            socket.read_to_string(&mut text).unwrap();
+            if text.contains(r#""ready":true"#) {
+                ready = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
         let _ = child.kill();
         child.wait().unwrap();
-        assert!(line.starts_with("Listening"), "{line}");
+        assert!(ready);
     };
     run("model1");
     run("model1");
@@ -133,4 +157,66 @@ fn identical_bodies_embed_once_across_files_and_restarts() {
         fs::read_to_string(&log).unwrap().matches("Shared").count(),
         2
     );
+}
+
+#[tokio::test]
+async fn project_serves_files_while_worker_loads() {
+    let home = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("lib.rs"), "fn lookup() {}").unwrap();
+    let script = home.path().join("worker.py");
+    fs::write(
+        &script,
+        format!(
+            "import time,runpy\ntime.sleep(0.6)\nrunpy.run_path({:?})",
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../core/test/embed_worker_mock.py"
+            )
+        ),
+    )
+    .unwrap();
+    let cfg = codeberg_d::WorkerConfig {
+        cache: None,
+        backend: "mlx".into(),
+        python: "python3".into(),
+        model: "fixture".into(),
+        script: script.to_str().unwrap().into(),
+    };
+    let app = codeberg_d::startup(
+        home.path(),
+        &format!("a\t{}", root.path().display()),
+        Some(cfg),
+    )
+    .unwrap();
+    let health = || async {
+        let response = app
+            .clone()
+            .oneshot(Request::get("/health").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        serde_json::from_slice::<Value>(&to_bytes(response.into_body(), 4096).await.unwrap())
+            .unwrap()
+    };
+    assert_eq!(health().await["indexing"], true);
+    let req = json!({"name":"read_file","args":{"path":"lib.rs"}});
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post("/tools/call")
+                .body(Body::from(req.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let result: Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap();
+    assert_eq!(result["result"]["content"], "fn lookup() {}");
+    for _ in 0..80 {
+        if health().await["ready"] == true {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert_eq!(health().await["chunks"], 1);
 }

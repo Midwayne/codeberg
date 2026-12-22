@@ -171,10 +171,11 @@ fn scan(repos: &[Repo], repo: &Repo, name: &str, a: &Value) -> Result<Value> {
         }
         if let Some(re) = &re {
             let Ok(data) = read(e.path()) else { continue };
+            let initial = hits.len();
             for (i, line) in data.lines().enumerate() {
                 if line.len() <= 512 && re.is_match(line) {
                     hits.push(json!({"repo":repo.key,"path":path,"line":i+1,"text":line}));
-                    if hits.len() == limit {
+                    if hits.len() == limit || hits.len() - initial >= number(a, "per_file", limit) {
                         break;
                     }
                 }

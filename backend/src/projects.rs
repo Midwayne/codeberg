@@ -196,7 +196,7 @@ pub fn startup(home: &Path, config: &str, worker: Option<WorkerConfig>) -> io::R
                 });
             }
             data.default_id = id.clone();
-            let router = with_worker(config, manager.worker.clone())?;
+            let router = build_router(config, manager.worker.clone(), true)?;
             manager
                 .active
                 .insert(id, Arc::new(tokio::sync::OnceCell::new_with(Some(router))));
@@ -419,7 +419,7 @@ async fn route(State(state): State<Arc<Mutex<Manager>>>, mut req: Request) -> Re
                     .map(|r| format!("{}\t{}", r.key, r.root.display()))
                     .collect::<Vec<_>>()
                     .join("\n");
-                with_worker(&config, worker)
+                build_router(&config, worker, true)
             })
             .await
             .map_err(io::Error::other)?
