@@ -17,7 +17,7 @@ USAGE
   codeberg <dir>                 index/search that directory (same as --root <dir>)
   codeberg --no-index [flags]    one-off run: build no vector index (search off)
   codeberg --no-vector [flags]   skip embedding setup and semantic tools
-  codeberg --verbose [flags]     show component checks and daemon/indexer logs
+  codeberg --verbose [flags]     show component checks and backend logs
   codeberg build [flags]         (re)build/download components and the model
   codeberg doctor                check toolchains, binaries, and resolved config
   codeberg config [sub]          view/change configuration (see below)

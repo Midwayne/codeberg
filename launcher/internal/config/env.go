@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"codeberg.org/codeberg/launcher/internal/deps"
 	"codeberg.org/codeberg/launcher/internal/embedding"
 )
 
@@ -22,6 +23,10 @@ func (c *Config) DaemonEnv() map[string]string {
 	if c.Vector {
 		maps.Copy(e, c.BackendEnv)
 		c.addEmbedding(e)
+	} else {
+		for _, key := range []string{"CBERG_GRAPH", "CBERG_MAX_FILE_BYTES"} {
+			putIf(e, key, c.BackendEnv[key])
+		}
 	}
 
 	putIf(e, KeyPollMS, c.PollMS)
@@ -49,18 +54,7 @@ func (c *Config) addEmbedding(e map[string]string) {
 	if c.EmbedBackend == "onnx" {
 		if e["ORT_DYLIB_PATH"] == "" {
 			root, _ := c.ResolveRoot()
-			for _, base := range []string{root, os.Getenv("ONNXRUNTIME_ROOT")} {
-				if base == "" {
-					continue
-				}
-				for _, lib := range []string{"libonnxruntime.so", "libonnxruntime.dylib"} {
-					path := filepath.Join(base, "lib", lib)
-					if fileExists(path) {
-						e["ORT_DYLIB_PATH"] = path
-						return
-					}
-				}
-			}
+			putIf(e, "ORT_DYLIB_PATH", deps.OnnxLibrary(root))
 		}
 		return
 	}

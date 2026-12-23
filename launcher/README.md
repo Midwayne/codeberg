@@ -1,43 +1,8 @@
-# codeberg launcher
+# Codeberg launcher
 
-One command to boot the whole code-search stack and drop you into the agent
-chat — the way `claude` opens. It builds/downloads whatever is missing, starts
-the daemon (which brings up the C indexer), waits for it to be healthy, and
-opens the browser chat UI.
-
-```sh
-codeberg            # boot everything and open the browser chat
-```
-
-The agent runs behind a local HTTP server (`codeberg-web`) and opens the browser
-chat at `http://127.0.0.1:48088` — an uncommon high port (not the
-much-contended 3000), grouped just past the daemon's 48080. Override it with
-`--web-port` / `CODEBERG_WEB_PORT`.
-
-## Why it's a separate component
-
-This `launcher/` is a **standalone Go module**. It does not import any code from
-`core/`, `daemon/`, or `agent/` — it only finds their files on disk and runs
-them as subprocesses / talks to the daemon over HTTP. That keeps the three
-components individually buildable and lets the launcher itself grow into
-something deployable on its own (e.g. a cloud entrypoint) later.
-
-## What startup really does
-
-The daemon already **supervises the core**: `codeberg-d` spawns `cberg-index`,
-restarts it on crash, and kills it on shutdown. So there are only two processes
-to launch — the daemon and the browser UI server — and the launcher manages both:
-
-```
-codeberg
-  ├─ ensure deps:  cmake, go, node/npm, git; onnxruntime for ONNX embeddings only
-  ├─ ensure built: make build-daemon (core+daemon), make build-agent + build-web-ui
-  ├─ ensure model: scripts/fetch-model.sh   (vector mode only)
-  ├─ start codeberg-d ──spawns──▶ cberg-index      (logs: ~/.codeberg/logs)
-  ├─ poll GET /health until ready  (first cold index is slow — up to 15m)
-  └─ exec  node agent/dist/web.js, then open the browser
-        └─ on exit / SIGTERM ▶ stop daemon ▶ daemon stops the core
-```
+The Go launcher reads configuration, checks dependencies and starts the Rust
+backend and browser UI. The backend serves HTTP while indexing in the background.
+The launcher stops both children when the session ends.
 
 ## Install a prebuilt release
 
@@ -110,9 +75,8 @@ ln -sf "$PWD/bin/codeberg" "$(go env GOPATH)/bin/codeberg"
 
 The launcher runs the same two ways:
 
-- **From a source checkout** (developer flow): it finds the tree with `core/`,
-  `daemon/`, `agent/`, builds anything missing, and runs from `core/build/bin` +
-  `agent/dist`.
+- **From a source checkout** it builds missing components and runs the backend from `target/release` and the agent from `agent/dist`.
+
 - **From a prebuilt dist**: a packaged directory (`bin/codeberg` next to
   `libexec/` holding the binaries, agent bundle + `node_modules`, and `scripts/`)
   that `make dist` assembles. Nothing is built — it just runs. The launcher finds
@@ -163,12 +127,7 @@ own configured model, and optional web search or MCP servers keep their runtime
 requirements. To restore embeddings, restart with `codeberg --vector`, or save
 `CODEBERG_VECTOR=true` and restart. Normal embedding setup then applies.
 
-Source installations check the existing indexer's ONNX capability when selecting
-Jina and rebuild it if needed, including after a `--no-vector` build. Homebrew can
-install ONNX Runtime on macOS; on Linux, install it and export `ONNXRUNTIME_ROOT`
-to its installation prefix. If the rebuilt indexer still lacks ONNX support, a
-normal run continues without semantic search and prints recovery steps; an
-explicit `codeberg build --vector --embedding jina-onnx` fails with the reason.
+Source installations can check `target/release/codeberg-d --capabilities` for compiled ONNX support. Native inference also needs the ONNX Runtime shared library.
 
 ### Embedding model choice
 
@@ -212,57 +171,12 @@ tree; switching back reuses the previous index. The original Jina index remains
 at `~/.codeberg/index/codeberg.usearch.*`. An explicitly configured
 `CBERG_INDEX_PATH` is also suffixed by the selected non-Jina model ID.
 
-### Dependencies (auto-installed)
+### Dependencies
 
-The build needs a C toolchain + `make`, **CMake**, **Go** ≥ 1.27, **Node** ≥ 22
-+ npm, and `git`. **ONNX Runtime** is needed only for ONNX embeddings. Before
-building, the launcher checks each and installs the missing ones through the host
-package manager — **Homebrew** on macOS, **apt** on Linux (apt's Go is usually
-too old, so install Go from [go.dev/dl](https://go.dev/dl/); an older Go works if
-it may fetch the required toolchain, i.e. `GOTOOLCHAIN` is not `local`.
-`onnxruntime` is not in apt; install a
-[release](https://github.com/microsoft/onnxruntime/releases) and set
-`ONNXRUNTIME_ROOT`). The core can build without ONNX, so a missing ONNX
-runtime only warns; the other build dependencies are required. ONNX checks are skipped when embeddings
-are disabled or the selected model uses another runtime. `codeberg doctor` lists
-what's present.
-
-Set `CODEBERG_SKIP_DEP_INSTALL=1` to check-and-report without installing (e.g. on
-a locked-down host where you manage packages yourself).
-
-`web_search` needs a separate, optional Python 3 preflight (`deps.EnsurePython`,
-only run when web tools are enabled): it checks for a *working pip*, not just a
-`python3` binary — on Debian/Ubuntu, `python3-venv` alone leaves `ensurepip`
-without its bundled wheels, so a venv built from the bare system python3 has no
-pip until `python3-pip` is installed too. The launcher installs both on apt
-hosts automatically; Homebrew's `python` formula bundles pip already. See the
-[repo README's prerequisites table](../README.md#prerequisites) for the full
-dependency list.
-
-### First index can be slow
-
-The daemon only serves `/health` after the indexer has chunked and **embedded**
-the whole tree, and a *cold* first index of a large repo can run several minutes.
-The launcher waits up to **15 minutes** (it used to be 6, which a big repo would
-blow past, forcing a second run). For an exceptionally large tree, raise it:
-
-```sh
-CODEBERG_HEALTH_TIMEOUT=30m codeberg     # any Go duration, e.g. 45m
-```
-
-During the wait the terminal shows the version and a one-line progress spinner,
-then the browser URL; update notices still appear. Run `codeberg --verbose` (or
-set `CODEBERG_VERBOSE=true`) to list component checks and stream live indexing
-progress instead. Non-interactive output prints plain lines. The launcher
-appends logs across runs under `~/.codeberg/logs/` (or `$CODEBERG_HOME/logs/`):
-`daemon.log` (daemon and mirrored indexer output), `indexer.log` (dedicated C
-indexer output), `searxng.log` (managed web search and its install), and
-`web.log` (browser UI server and stderr from stdio MCP servers), `agent.log`
-(chat turn lifecycle and failures), and `learning-agent.log` (background job
-lifecycle and failures). These lifecycle logs contain event metadata, not prompts
-or answers. `learning-agent-trace.log` contains redacted knowledge-extraction
-requests, model responses and decisions for debugging; it has owner-only
-permissions. Subsequent runs warm-start from the persisted index and come up in seconds.
+See [developer setup](../docs/development.md) for source prerequisites.
+Prebuilt releases include the backend, Node.js, ripgrep and ONNX Runtime.
+File tools work during scanning. Symbol and graph tools become available
+before embeddings finish. Use `--verbose` to see backend startup output.
 
 ## Configuring
 
@@ -276,7 +190,7 @@ Config is resolved from four layers, **highest precedence first**:
 
 The launcher splits these back into the two scopes the components read —
 **daemon scope** (`CBERG_MODEL` embedding model, `CBERG_INDEX_PATH`,
-port, socket) and **agent scope** (`CODEBERG_MODEL` LLM, `CODEBERG_DAEMON_URL`, API keys) — and injects each into the right child process.
+port) and **agent scope** (`CODEBERG_MODEL` LLM, `CODEBERG_DAEMON_URL`, API keys) — and injects each into the right child process.
 The daemon never receives the LLM key.
 
 To switch chat and background-learning models without restarting, define
@@ -311,7 +225,7 @@ layers. See `codeberg help` for common workflows.
 
 > **Note on editing config inside the chat.** There is no mid-chat `/config`.
 > Configuration lives in the file and flags above; changing the startup directory or
-> the embedding model requires a daemon restart because the core reads them at
+> the embedding model requires a daemon restart because the backend reads them at
 > startup.
 
 ## Commands
@@ -323,7 +237,7 @@ layers. See `codeberg help` for common workflows.
 | `codeberg --no-index` | one-off run: build no vector index |
 | `codeberg --no-vector` | skip embedding setup and semantic tools; keep file, symbol, and graph tools |
 | `codeberg --vector` | enable embeddings for this launch, overriding a saved disabled mode |
-| `codeberg --verbose` | show component checks and daemon/indexer logs while starting |
+| `codeberg --verbose` | show component checks and backend logs while starting |
 | `codeberg build` | force (re)build/download of components and model |
 | `codeberg doctor` | toolchain + artifact + config diagnostics |
 | `codeberg config` | print resolved config |
@@ -354,24 +268,8 @@ codeberg ~/scratch --no-index           # try a directory without a vector index
 
 ## Index storage
 
-Each indexed directory gets its **own** vector index, keyed by a hash of the
-resolved root path: the core writes `<CBERG_INDEX_PATH>.<roothash>` plus
-`.chunks`/`.manifest` sidecars under `~/.codeberg/index/`. So switching
-`--root` never mixes chunks between repos. With several roots, one `cberg-index` process opens **one index per served repo** (sharing a
-single embedding model) rather than the one this section originally described
-for single-root mode — see [docs/multi-repo.md](../docs/multi-repo.md#architecture-implementation-notes).
-Reverting to a previous root reuses its cached embeddings.
-
-Because each root keeps its files indefinitely, browsing many repos accumulates
-them. Reclaim the space any time:
-
-```sh
-codeberg clean-index --dry-run   # list cached index sets + sizes
-codeberg clean-index             # prune them (active repo re-embeds next run)
-```
-
-It prunes *all* sets (it can't single out the active one without re-deriving the
-core's XXH3 hash); the repo you next open simply rebuilds its index.
+See [project storage](../docs/projects.md#storage-and-upgrades) for the
+embedding cache layout. Preview managed files with `codeberg clean-index --dry-run`.
 
 ## Uninstall
 
@@ -388,7 +286,7 @@ deleting anything destructive (each prompt defaults to **No**):
   did not install, so it is only removed on an interactive yes or with
   `--remove-system-onnx` (and **`--yes` never removes it**).
 
-The source checkout and its build artifacts (`core/build`, `agent/dist`) are
+The source checkout and its build artifacts (`target`, `agent/dist`) are
 left intact — run `make clean` to remove those. Flags: `--yes` (assume yes for
 the launcher's own assets, for scripts), `--home DIR`, `--remove-system-onnx`.
 

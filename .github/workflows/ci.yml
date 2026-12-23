@@ -63,7 +63,7 @@ jobs:
   index-providers:
     name: Index provider integration (usearch + qdrant + pgvector)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     services:
       qdrant:
         image: qdrant/qdrant:latest
@@ -86,6 +86,7 @@ jobs:
           rustup update stable --no-self-update
           rustup default stable
           make check build
+          python3 backend/tests/graph_mode.py target/release/codeberg-d
           python3 backend/tests/stall.py target/release/codeberg-d
           python3 -m unittest discover -s scripts
           (cd training && python3 -m unittest discover tests)
@@ -127,6 +128,7 @@ jobs:
         run: |
           sudo apt-get install -y cmake libcurl4-openssl-dev libpq-dev
           ref="$GITHUB_WORKSPACE/target/reference"
+          cp backend/src/tools.json "$ref/backend/src/tools.json"
           git -C "$ref" config submodule.core/third_party/onnxruntime-extensions.update none
           git -C "$ref" submodule update --init --recursive -- core/third_party
           cmake -S "$ref/core" -B "$ref/core/build" -DCBERG_ONNX=OFF

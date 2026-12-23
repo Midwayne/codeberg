@@ -3,8 +3,7 @@
 Project-aware endpoints and compatibility behavior are described in [Projects](../../docs/projects.md#api).
 
 
-Pure Go daemon. Semantic search and chunk-index operations are proxied to the
-C `cberg-index` process over a Unix socket.
+The loopback Rust server indexes, searches and executes tools in process.
 
 The daemon restores the project catalog; each active project serves one or more
 repos through internal `CODEBERG_ROOTS` records. With no projects it stays idle.
@@ -177,6 +176,8 @@ it. The vector and lexical halves run concurrently. Lexical-only hits use
 `min_score` filters the vector branch only. When vectors are unavailable,
 lexical results can still be returned.
 
+With `CBERG_GRAPH=false`, graph-only tools return HTTP 501 and `find_references` uses lexical matches.
+
 `find_references` returns `{source, graph?, matches?, partial, limit_reached,
 graph_error?, lexical_error?}`. It queries graph and word-boundary `rg` evidence
 even when the graph has hits. `source` is `graph`, `grep`, or `graph+grep`.
@@ -204,15 +205,13 @@ HTTP/RPC relationships. `detect_changes` labels graph proximity, while
 With several configured roots, omitted `repo` searches all of them. A supplied
 `repo` scopes graph target lookup and lexical search; incoming graph callers may
 still come from another root. Graph edges/hops include `src_repo`/`dst_repo` and
-native per-repo IDs. Lexical deduplication uses `(repo,path,line)`. IPC truncation
-is retained as a graph coverage error and sets `limit_reached`, even when fewer
-than the requested number of edges fit in the wire response.
+process-local IDs. Re-query a symbol after reindexing to get its current ID.
 
 `find_symbol`, `file_outline`, `get_chunk`, `search_graph`, and `trace_path` work in
 **chunk-only mode** (without ONNX / vector indexing). Without an embedding model,
 `search` and `hybrid_search` are omitted from the tool registry. In embedding-enabled
 mode, `hybrid_search` can use its lexical branch while vectors are unavailable
-during indexing. Graph tools return `501` / `graph disabled` when `CBERG_GRAPH=0`.
+during indexing.
 
 ### File and repo tools
 

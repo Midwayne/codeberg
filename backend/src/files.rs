@@ -22,23 +22,9 @@ pub fn walk(root: &Path, repos: &[Repo], depth: Option<usize>) -> ignore::Walk {
             e.depth() == 0
                 || (!e.path_is_symlink()
                     && !nested.iter().any(|p| p == e.path())
-                    && !matches!(
-                        e.file_name().to_str(),
-                        Some(
-                            ".git"
-                                | "node_modules"
-                                | "vendor"
-                                | ".venv"
-                                | "__pycache__"
-                                | ".next"
-                                | "dist"
-                                | "build"
-                                | "target"
-                                | ".gradle"
-                                | ".idea"
-                                | ".terraform"
-                        )
-                    ))
+                    && !include_str!("../../configs/walk_skip_dirs.txt")
+                        .lines()
+                        .any(|name| e.file_name() == name))
         })
         .build()
 }

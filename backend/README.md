@@ -2,8 +2,8 @@
 
 One Cargo workspace builds one loopback HTTP server, `codeberg-d`. It parses files,
 maintains the graph, watches for edits and answers tool requests in process.
-The source launcher can select this backend. Release packaging still uses the
-Go daemon and C indexer while we check compatibility.
+The launcher uses this binary for both source checkouts and prebuilt installations.
+The [HTTP API](docs/http.md) remains the integration point for the agent.
 
 ## Try it from the checkout root
 
@@ -30,13 +30,13 @@ Use a separate home for experiments. Project registration writes to
 `projects.json`. Supply multiple roots as newline-separated key and absolute
 path pairs with a tab between them. Limit access to trusted local clients.
 
-For the browser UI, use the launcher from this branch with Go, Node 22+
-and npm installed. The Rust option skips the automatic legacy build dependency
-installer. Run `make build-rust` again after editing Rust code.
+For the browser UI, install Go 1.27+, Node 22+ and npm. The Go launcher
+and optional database MCP server are separate programs. Rebuild with
+`make build` after editing Rust code.
 
 ```sh
-make build-rust
-(cd launcher && CODEBERG_HOME="$(mktemp -d)" CODEBERG_BACKEND=rust go run ./cmd/codeberg --no-vector)
+make build
+(cd launcher && CODEBERG_HOME="$(mktemp -d)" go run ./cmd/codeberg --no-vector)
 ```
 
 ## Semantic search
@@ -52,10 +52,24 @@ Idle models unload after 300 seconds by default. Set
 USearch defaults to i8. Use `CBERG_INDEX_QUANT=f32` for full precision.
 The embedding cache uses a `.rust-v1` suffix. The Rust backend rebuilds
 the graph and nearest-neighbor index at startup. Chunk IDs can change.
-Remote providers use separate `codeberg_rust_` tables or collections and
-republish vectors on changes. Use disposable services for testing. Avoid
-concurrent writers and remove test tables or collections after use.
-Project removal does not drop remote storage.
+Remote providers use separate `codeberg_rust_` tables or collections. Avoid
+concurrent writers. Project removal clears the Rust namespace for the current
+roots, index path and provider. A changed URL or index path can leave data on
+the previous service.
+
+## Upgrading
+
+Keep the existing home directory. The backend reads version 1 project catalogs,
+retains project IDs and keys, and rebuilds the index from source. It does not
+convert the old C index files, graph or remote collections. Keep those until
+the new results have been verified. Use `codeberg clean-index --dry-run` to
+review the local files before pruning. External clients should use HTTP.
+The old C ABI and Unix socket are retired. The release archive contains a small
+compatibility script at the old indexer path because older updaters check for it.
+
+For a training export, run `target/release/codeberg-d --export-chunks NAME DIRECTORY`.
+The command writes one JSON record per chunk to stdout and exits without starting
+a server or loading a model.
 
 ## Reproduce the checks
 
@@ -68,14 +82,14 @@ cargo test --locked --all-features
 make build-rust
 ```
 
-To compare against the reference implementations, build the legacy C indexer
-with `make build-core` first. This requires the legacy build dependencies and
-submodules. The Go comparison also uses ripgrep.
+CI checks out the last combined tree at
+`f9d9a0c86d177d22348e051b2dc865f3e5649446` in a separate directory.
+Only the comparison job needs the former Go and C build dependencies.
+With the three binaries available, run the following from the current checkout.
 
 ```sh
-(cd daemon && go build -o ../target/legacy-codeberg-d ./cmd/codeberg-d)
-(cd daemon && CODEBERG_RUST_BIN="$PWD/../target/release/codeberg-d" go test -count=1 ./...)
-python3 backend/tests/compare.py target/legacy-codeberg-d target/release/codeberg-d
+python3 backend/tests/compare.py "$OLD_DAEMON" target/release/codeberg-d "$OLD_INDEXER"
+python3 backend/tests/stall.py target/release/codeberg-d
 ```
 
 The live comparison ignores process-local IDs and rounds floats to five
@@ -86,20 +100,15 @@ For remote tests, set `CBERG_TEST_QDRANT_URL` and `CBERG_TEST_POSTGRES_URL`
 to disposable Qdrant and pgvector services, then run
 `python3 backend/tests/providers.py target/release/codeberg-d`.
 
-## Checklist before switching releases
+## Coverage and limits
 
-- [x] Compare all 23 tool schemas and the vector-disabled registry with Go.
-- [x] Compare representative file, Git, pipeline, symbol, graph and search responses.
-- [x] Exercise imported calls in nine language families, edits, background indexing,
-      project routing, cache reuse and local and remote vector retrieval.
-- [x] Trace class inheritance, Go receiver methods, Rust impl methods and callback values.
-- [ ] Expand graph parity for lexical scopes, imported types and
-      ambiguous symbols. Compare the full language and document fixture sets.
-- [ ] Match remaining pipeline flags, sed operations, ignored paths, Git edge
-      cases, errors and limits. The Rust pipeline executes a read-only subset.
-- [ ] Test worker failures, stalled requests, cancellations, retries, missed
-      filesystem events, desktop pickers and all real embedding adapters.
-- [ ] Validate cache migration, project deletion, remote cleanup, recovery
-      after interrupted publication and large-repository memory and latency.
-- [ ] Run end-to-end UI, upgrade and packaging checks on Linux and both macOS
-      architectures before removing the legacy build and reference binaries.
+- The reference job checks 23 tool schemas and representative live responses.
+- The Rust graph test uses all 37 original scenarios with their recorded
+  tolerances. Default imports, re-exports and function values may stay unresolved.
+- Indexing runs in the background. Startup scans eligible files and rebuilds
+  the graph in memory. The vector cache avoids inference for unchanged bodies.
+  USearch is rebuilt after changes. Remote refreshes republish the full set.
+  Qdrant publication can be interrupted between batches.
+- Read-only pipelines implement a subset of the command flags and sed language.
+  Unknown operations are rejected. Desktop dialogs, GPU execution and release
+  packages require verification on their target platforms.

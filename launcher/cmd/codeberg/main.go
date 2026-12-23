@@ -1,6 +1,6 @@
 // Command codeberg is the one-shot launcher for the code-search stack. It loads
-// config, makes sure the core, daemon, and agent are built (and the embedding
-// model downloaded), starts the daemon (which brings up the C indexer), waits
+// config, makes sure the backend and agent are built (and the embedding
+// model downloaded), starts the backend, waits
 // for it to be healthy, and opens the browser agent.
 //
 //	codeberg                 boot everything and open the browser chat
@@ -9,7 +9,7 @@
 //	codeberg config [init]   print resolved config, or write a template file
 //	codeberg version
 //
-// It is a standalone wrapper: it talks to core/daemon/agent only as
+// It is a standalone wrapper: it talks to the backend and agent only as
 // subprocesses and over HTTP, never as imported code.
 package main
 

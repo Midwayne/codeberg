@@ -6,7 +6,7 @@ import (
 	"strconv"
 )
 
-var backendKeys = []string{"CBERG_MAX_FILE_BYTES", "CBERG_INDEX_BACKEND", "CBERG_INDEX_QUANT", "CBERG_VECTORDB_URL", "CBERG_VECTORDB_API_KEY", "CBERG_POSTGRES_URL", "CBERG_EMBED_THREADS", "CBERG_EMBED_IDLE_SECONDS", "CBERG_EMBED_TIMEOUT_MS", "ORT_DYLIB_PATH"}
+var backendKeys = []string{"CBERG_GRAPH", "CBERG_MAX_FILE_BYTES", "CBERG_INDEX_BACKEND", "CBERG_INDEX_QUANT", "CBERG_VECTORDB_URL", "CBERG_VECTORDB_API_KEY", "CBERG_POSTGRES_URL", "CBERG_EMBED_BATCH", "CBERG_EMBED_COREML", "CBERG_EMBED_THREADS", "CBERG_EMBED_IDLE_SECONDS", "CBERG_EMBED_TIMEOUT_MS", "ORT_DYLIB_PATH"}
 
 // settings maps every canonical key to its resolved value (after all layers).
 // It is the single list of keys the launcher reads besides passthroughKeys.

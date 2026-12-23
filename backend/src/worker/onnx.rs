@@ -20,51 +20,76 @@ impl Model {
             .and_then(|v| v.parse::<usize>().ok())
             .filter(|n| *n > 0)
             .unwrap_or(2);
-        let session = Session::builder()
+        let builder = Session::builder()
             .map_err(invalid)?
             .with_intra_threads(threads)
-            .map_err(invalid)?
-            .commit_from_file(path)
             .map_err(invalid)?;
+        let builder = if cfg!(target_os = "macos")
+            && std::env::var("CBERG_EMBED_COREML").as_deref() == Ok("1")
+        {
+            builder
+                .with_execution_providers([
+                    ort::execution_providers::CoreMLExecutionProvider::default().build(),
+                ])
+                .map_err(invalid)?
+        } else {
+            builder
+        };
+        let session = builder.commit_from_file(path).map_err(invalid)?;
         Ok(Self { tokenizer, session })
     }
 
-    pub fn embed(&mut self, text: &str) -> io::Result<Vec<f32>> {
-        let encoding = self.tokenizer.encode(text, true).map_err(invalid)?;
-        let ids = encoding.get_ids();
-        if ids.is_empty() {
+    pub fn batch(&mut self, texts: &[&str]) -> io::Result<Vec<Vec<f32>>> {
+        let encodings = texts
+            .iter()
+            .map(|text| self.tokenizer.encode(*text, true).map_err(invalid))
+            .collect::<io::Result<Vec<_>>>()?;
+        let lengths: Vec<_> = encodings.iter().map(|e| e.len().min(512)).collect();
+        if lengths.contains(&0) {
             return Err(io::ErrorKind::InvalidData.into());
         }
-        let n = ids.len().min(512);
-        let mut tokens: Vec<i64> = ids[..n].iter().copied().map(i64::from).collect();
-        // Preserve the final separator when truncating long input.
-        tokens[n - 1] = i64::from(ids[ids.len() - 1]);
+        let n = *lengths.iter().max().ok_or(io::ErrorKind::InvalidInput)?;
+        let mut tokens = vec![0i64; n * texts.len()];
+        let mut mask = vec![0i64; tokens.len()];
+        for (i, (encoding, &len)) in encodings.iter().zip(&lengths).enumerate() {
+            let ids = encoding.get_ids();
+            for j in 0..len {
+                tokens[i * n + j] = i64::from(ids[j]);
+                mask[i * n + j] = 1;
+            }
+            tokens[i * n + len - 1] = i64::from(ids[ids.len() - 1]);
+        }
         let mut inputs = Vec::new();
         for input in &self.session.inputs {
             let values = match input.name.as_str() {
                 "input_ids" => tokens.clone(),
-                "attention_mask" => vec![1; n],
-                "token_type_ids" => vec![0; n],
+                "attention_mask" => mask.clone(),
+                "token_type_ids" => vec![0; tokens.len()],
                 _ => return Err(invalid("unrecognized ONNX model input")),
             };
-            let tensor = Tensor::from_array(([1usize, n], values)).map_err(invalid)?;
+            let tensor = Tensor::from_array(([texts.len(), n], values)).map_err(invalid)?;
             inputs.push((input.name.clone(), tensor));
         }
         let outputs = self.session.run(inputs).map_err(invalid)?;
         let (shape, values) = outputs[0].try_extract_tensor::<f32>().map_err(invalid)?;
         if shape.len() != 3
-            || shape[0] != 1
+            || shape[0] != texts.len() as i64
             || shape[1] != n as i64
             || !(1..=16384).contains(&shape[2])
         {
             return Err(invalid("unexpected ONNX hidden state shape"));
         }
-        let mut sums = vec![0.0_f64; shape[2] as usize];
-        for row in values.chunks_exact(sums.len()) {
-            for (sum, &value) in sums.iter_mut().zip(row) {
-                *sum += f64::from(value)
+        let width = shape[2] as usize;
+        let mut result = Vec::with_capacity(texts.len());
+        for (example, len) in values.chunks_exact(n * width).zip(lengths) {
+            let mut sums = vec![0.0_f64; width];
+            for row in example.chunks_exact(width).take(len) {
+                for (sum, &v) in sums.iter_mut().zip(row) {
+                    *sum += f64::from(v);
+                }
             }
+            result.push(sums.into_iter().map(|v| (v / len as f64) as f32).collect());
         }
-        Ok(sums.into_iter().map(|v| (v / n as f64) as f32).collect())
+        Ok(result)
     }
 }

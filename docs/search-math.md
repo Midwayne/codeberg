@@ -1,3 +1,5 @@
+> Historical reference for the C implementation. See the [Rust backend](../backend/README.md) for current behavior.
+
 # The math behind Codeberg's search
 
 This page gives every formula Codeberg uses to turn code into vectors and to rank search
@@ -38,7 +40,7 @@ query ─▶ tokens ─▶ transformer ─▶ mean pool ─▶ L2 normalize ─�
 A tokenizer maps text to token ids $t_1, \dots, t_n$. Jina v2 uses a BPE tokenizer whose
 ids include special start and end tokens. The ONNX adapter keeps at most $T_{\max} = 512$
 tokens. When a text is longer, it keeps the first $T_{\max} - 1$ tokens plus the final end
-token ([tokenize.c](../core/src/embed/tokenize.c)):
+token ([tokenize.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/embed/tokenize.c)):
 
 $$
 (t_1, \dots, t_n) \;\mapsto\;
@@ -79,7 +81,7 @@ this reason.
 ### 1.3 Mean pooling
 
 The adapter averages the output vectors of the $T$ real tokens, ignoring padding added for
-batching ([embed_onnx.c](../core/src/embed/embed_onnx.c), `mean_pool_row`):
+batching ([embed_onnx.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/embed/embed_onnx.c), `mean_pool_row`):
 
 $$
 \mathbf{e} = \frac{1}{T} \sum_{t=1}^{T} \mathbf{h}_t
@@ -88,7 +90,7 @@ $$
 ### 1.4 L2 normalization
 
 Every vector, from ONNX or a Python worker, is scaled to unit length
-([embed.c](../core/src/embed/embed.c), `cberg_l2_normalize`). A zero vector is left
+([embed.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/embed/embed.c), `cberg_l2_normalize`). A zero vector is left
 unchanged:
 
 $$
@@ -159,9 +161,9 @@ slower.
 ### 2.1 Duplicate bodies share a vector
 
 Each chunk body gets a 128-bit XXH3 content hash
-([hash.c](../core/src/common/hash.c)). Chunks with equal hashes, confirmed against the full
+([hash.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/common/hash.c)). Chunks with equal hashes, confirmed against the full
 digest, are embedded once and the vector is reused
-([repo_vectors.c](../core/cmd/cberg-index/repo_vectors.c)). An embedding is a function of
+([repo_vectors.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/cmd/cberg-index/repo_vectors.c)). An embedding is a function of
 the text, so identical text gives an identical vector (up to the batch effect in $\S$1.7).
 
 ### 2.2 Batching cost model
@@ -186,7 +188,7 @@ interactive queries are not starved during indexing.
 ### 3.1 int8 vectors in the index
 
 Local usearch indexes store int8 vectors by default
-([index_config.c](../core/src/search/index_config.c)). Each float vector $\mathbf{x}$ is
+([index_config.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/search/index_config.c)). Each float vector $\mathbf{x}$ is
 scaled by its norm, then truncated toward zero:
 
 $$
@@ -194,7 +196,7 @@ q_i = \operatorname{trunc}\!\left(\operatorname{clamp}\!\left(\frac{127\, x_i}{\
 $$
 
 Distance is cosine distance computed on the integers
-([usearch.c](../core/src/search/providers/usearch/usearch.c), `i8_cos_checked`). The
+([usearch.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/search/providers/usearch/usearch.c), `i8_cos_checked`). The
 reported score is the cosine similarity:
 
 $$
@@ -243,14 +245,14 @@ result is approximate, and a true nearest neighbor can occasionally be missed.
 
 Code is full of exact names that embeddings blur, for example `retryWithBackoff` versus a
 merely similar function. The daemon therefore rescores the dense results with BM25 keyword
-relevance ([rescore.go](../daemon/internal/search/rescore.go),
-[bm25.go](../daemon/internal/search/bm25.go)). This applies to `search`, `hybrid_search`'s
+relevance ([rescore.go](https://github.com/Midwayne/codeberg/blob/f9d9a0c/daemon/internal/search/rescore.go),
+[bm25.go](https://github.com/Midwayne/codeberg/blob/f9d9a0c/daemon/internal/search/bm25.go)). This applies to `search`, `hybrid_search`'s
 semantic half, and HTTP `/search`.
 
 ### 4.1 Tokens
 
 Text is split into maximal ASCII alphanumeric runs
-([tokens.go](../daemon/internal/search/tokens.go)). Each run is split at camelCase,
+([tokens.go](https://github.com/Midwayne/codeberg/blob/f9d9a0c/daemon/internal/search/tokens.go)). Each run is split at camelCase,
 acronym and letter–digit boundaries, and lowercased. A run with several parts also keeps
 its whole form:
 
@@ -326,8 +328,8 @@ questions: MRR 0.525 → 0.654.
 
 ## 5. Hybrid search: semantic chunks plus exact-text lines
 
-`hybrid_search` ([hybrid.go](../daemon/internal/tools/hybrid.go),
-[ranking.go](../daemon/internal/search/ranking.go)) defaults to $k = 8$, at most 64.
+`hybrid_search` ([hybrid.go](https://github.com/Midwayne/codeberg/blob/f9d9a0c/daemon/internal/tools/hybrid.go),
+[ranking.go](https://github.com/Midwayne/codeberg/blob/f9d9a0c/daemon/internal/search/ranking.go)) defaults to $k = 8$, at most 64.
 
 **Candidates.**
 
@@ -397,7 +399,7 @@ gaps, so they mostly break near-ties in favor of hits that visibly contain the q
 
 ## 7. How changes are measured
 
-Benchmarks rank each query against the whole corpus ([RETRIEVAL.md](../core/bench/RETRIEVAL.md)).
+Benchmarks rank each query against the whole corpus ([RETRIEVAL.md](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/bench/RETRIEVAL.md)).
 For query $i$ with rank $r_i$ of its first correct chunk, over $N$ queries:
 
 $$
@@ -420,10 +422,10 @@ a few lucky queries.
 
 | Part | Code |
 | --- | --- |
-| Truncation, pooling, normalization | [tokenize.c](../core/src/embed/tokenize.c), [embed_onnx.c](../core/src/embed/embed_onnx.c), [embed.c](../core/src/embed/embed.c) |
+| Truncation, pooling, normalization | [tokenize.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/embed/tokenize.c), [embed_onnx.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/embed/embed_onnx.c), [embed.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/embed/embed.c) |
 | Prompts | [embedding_worker.py](../scripts/embedding_worker.py), [embedding_gemma_mlx.py](../scripts/embedding_gemma_mlx.py) |
-| Duplicates, batching | [repo_vectors.c](../core/cmd/cberg-index/repo_vectors.c), [hash.c](../core/src/common/hash.c) |
-| Vector index, search | [index_config.c](../core/src/search/index_config.c), [search.c](../core/src/search/search.c), [usearch.c](../core/src/search/providers/usearch/usearch.c), [query_chunks.c](../core/cmd/cberg-index/query_chunks.c) |
-| Keyword rescoring | [tokens.go](../daemon/internal/search/tokens.go), [bm25.go](../daemon/internal/search/bm25.go), [rescore.go](../daemon/internal/search/rescore.go) |
-| Hybrid fusion | [hybrid.go](../daemon/internal/tools/hybrid.go), [lexical.go](../daemon/internal/search/lexical.go), [ranking.go](../daemon/internal/search/ranking.go) |
+| Duplicates, batching | [repo_vectors.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/cmd/cberg-index/repo_vectors.c), [hash.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/common/hash.c) |
+| Vector index, search | [index_config.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/search/index_config.c), [search.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/search/search.c), [usearch.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/search/providers/usearch/usearch.c), [query_chunks.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/cmd/cberg-index/query_chunks.c) |
+| Keyword rescoring | [tokens.go](https://github.com/Midwayne/codeberg/blob/f9d9a0c/daemon/internal/search/tokens.go), [bm25.go](https://github.com/Midwayne/codeberg/blob/f9d9a0c/daemon/internal/search/bm25.go), [rescore.go](https://github.com/Midwayne/codeberg/blob/f9d9a0c/daemon/internal/search/rescore.go) |
+| Hybrid fusion | [hybrid.go](https://github.com/Midwayne/codeberg/blob/f9d9a0c/daemon/internal/tools/hybrid.go), [lexical.go](https://github.com/Midwayne/codeberg/blob/f9d9a0c/daemon/internal/search/lexical.go), [ranking.go](https://github.com/Midwayne/codeberg/blob/f9d9a0c/daemon/internal/search/ranking.go) |
 | Hit expansion | [search-code.ts](../agent/src/core/tools/search-code.ts) |

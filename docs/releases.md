@@ -2,9 +2,9 @@
 
 Codeberg's release workflow builds macOS arm64, macOS x64, and Linux x64
 archives. Supported systems are macOS 14+ and glibc Linux (Ubuntu 22.04+).
-The C core is built on each target; the Go daemon and launcher, agent production
+Each archive contains the Rust backend, Go launcher, agent production
 modules, browser UI, database MCP server, Node 26, ripgrep, ONNX Runtime, and
-non-system native dependencies are included. Models and Python are not bundled.
+non-system native dependencies. Models and Python are not bundled.
 Python embedding adapters need Python 3.10+ with venv/pip. Jina ONNX and
 `--no-vector` work without Python for embeddings.
 Optional SearXNG needs Python and git; git
@@ -22,7 +22,7 @@ Changed, Fixed, or Removed. No intros, marketing, or implementation detail.
 
 1. Update `VERSION` using `make set-version v=vX.Y.Z` and commit the change.
 2. Push a matching `vX.Y.Z` tag. `.github/workflows/release.yml` checks the version,
-   builds three platform bundles, runs core/launcher/installer tests, and starts
+   builds three platform bundles, runs backend, launcher and installer tests, and starts
    each relocated bundle with no system Node, project, chat model, or API key.
 3. Review the generated **draft** GitHub release, then publish it. Until published,
    it is not selected by the public installer's `latest` URL.
@@ -96,12 +96,13 @@ installed release. For a custom install prefix, use that prefix instead.
 ## Build an archive locally
 
 Build machines need all developer prerequisites, ripgrep, Python 3, and
-`patchelf` on Linux. Install ONNX Runtime before configuring CMake so Jina works
-in the packaged release. Native library bundling fails on unresolved dependencies.
+`patchelf` on Linux. Install the ONNX Runtime 1.22.1 Python wheel in a temporary
+directory for packaging. Native library bundling fails on unresolved dependencies.
 
 ```sh
 make dist
-CODEBERG_ORT_DIR=/path/to/extracted/onnxruntime scripts/package-release.sh
+python3 -m pip install --no-deps --target build/ort onnxruntime==1.22.1
+CODEBERG_ORT_DIR="$PWD/build/ort/onnxruntime" scripts/package-release.sh
 python3 scripts/smoke-release.py build/release/codeberg-$(cat VERSION)-darwin-arm64.tar.gz
 ```
 

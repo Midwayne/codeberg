@@ -2,6 +2,7 @@
 """Start a relocated release with no system Node and no configured project/model."""
 
 from pathlib import Path
+import json
 import os
 import re
 import signal
@@ -31,6 +32,30 @@ def check_single_web_build(dist):
         raise RuntimeError(f"release ships web UI bundles from an earlier build: {', '.join(stale)}")
 
 
+def check_project(root, port):
+    source = root / "source"
+    source.mkdir()
+    (source / "lib.rs").write_text("pub fn demo() {}")
+
+    def request(path, body=None):
+        data = json.dumps(body).encode() if body else None
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/projects{path}",
+                                     data, {"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=5) as response:
+            return json.load(response)
+
+    project = request("", {"root": str(source)})
+    prefix = "/" + project["id"]
+    for _ in range(100):
+        if request(prefix + "/health")["ready"]:
+            break
+        time.sleep(0.1)
+    else:
+        raise TimeoutError("project indexing timed out")
+    hits = request(prefix + "/tools/call", {"name": "find_symbol", "args": {"name": "demo"}})
+    assert hits["result"][0]["symbol"] == "demo", hits
+
+
 def smoke(archive):
     with tempfile.TemporaryDirectory(prefix="codeberg smoke ") as work:
         root = Path(work)
@@ -54,6 +79,10 @@ def smoke(archive):
         node = dist / "libexec/runtime/bin/node"
         subprocess.run([node, "-e", "if (!AbortSignal.any) process.exit(1)"], env=env, check=True)
         subprocess.run([dist / "libexec/runtime/bin/rg", "--version"], env=env, check=True)
+        for binary in ("codeberg-d", "cberg-index"):
+            path = dist / "libexec/core/build/bin" / binary
+            caps = json.loads(subprocess.check_output([path, "--capabilities"], env=env))
+            assert caps["backend"] == "rust" and caps["onnx"], caps
         port, web_port = free_port(), free_port()
         with (root / "startup.log").open("w+") as log:
             process = subprocess.Popen([
@@ -69,12 +98,14 @@ def smoke(archive):
                         with urllib.request.urlopen(f"http://127.0.0.1:{web_port}/docs", timeout=1) as response:
                             assert response.status == 200
                             assert b"<html" in response.read().lower()
-                        print("Release smoke passed: docs work without a project or chat model")
-                        return
+                        break
                     except (urllib.error.URLError, TimeoutError):
                         time.sleep(0.5)
 
-                raise RuntimeError("web UI startup timed out")
+                else:
+                    raise RuntimeError("web UI startup timed out")
+                check_project(root, port)
+                print("Release smoke passed for docs, project creation and symbol lookup")
             except Exception:
                 log.seek(0)
                 print(log.read(), file=sys.stderr)

@@ -54,7 +54,7 @@ func addSwitches(fs *flag.FlagSet) switches {
 		noVector: fs.Bool("no-vector", false, "skip embedding model and semantic search tools"),
 		vector:   fs.Bool("vector", false, "force vector search on"),
 		noIndex:  fs.Bool("no-index", false, "one-off run: build no vector index (search off)"),
-		verbose:  fs.Bool("verbose", false, "show component checks and daemon/indexer logs during startup (CODEBERG_VERBOSE)"),
+		verbose:  fs.Bool("verbose", false, "show component checks and backend logs during startup (CODEBERG_VERBOSE)"),
 	}
 }
 

@@ -1,8 +1,10 @@
 # Third-party notices
 
-Vendored dependencies live under `core/third_party/` and carry their own
-licenses (tree-sitter and grammar submodules, usearch, xxHash,
-onnxruntime-extensions). See each subtree for upstream license text.
+The Rust backend resolves Tree-sitter, its language grammars, USearch and
+other libraries through Cargo. See [Cargo.lock](Cargo.lock) for the pinned
+versions and run `cargo metadata --locked --format-version 1` for their
+declared licenses and source locations.
 
-No other third-party source was copied into `core/src/graph/` or the daemon
-graph tools; that code is original to Codeberg.
+The database MCP server remains a Git submodule under
+`third_party/multi-db-mcp-server`. Release archives include notices for
+bundled runtimes and tools. See the [packaging guide](docs/releases.md).

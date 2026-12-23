@@ -68,8 +68,8 @@ retain deleted project history or knowledge.
 
 ## Indexing
 
-Each project has its own supervised indexer, vector namespace and file watcher.
-The startup project begins immediately; other indexers start when first used.
+Each project has its own in-process index, vector namespace and file watcher.
+The startup project begins immediately; other projects start when first used.
 With embeddings enabled, the UI shows progress and the available chunk count.
 `--no-vector` (or `CODEBERG_VECTOR=false`) hides routine
 indexing progress while parsing, graph construction, and file watching continue.
@@ -78,11 +78,8 @@ chat requests, and file tools remain usable during indexing; index-only tools
 report `NOT_READY` until prepared. Large repositories or embedding models can
 require several minutes. Progress reports measured counts for each stage.
 
-An unavailable directory or prolonged index startup produces an error. Check
-`projects/<id>/logs/indexer.log`, restore the directory or correct the indexer
-configuration, then use **Retry**. The supervisor restarts failed processes;
-Retry renews the readiness check. Activated indexers remain running until
-Codeberg stops so different tabs retain their search and watching state.
+If a directory becomes unavailable, restore it and use **Retry**.
+The backend checks for recovery while the project is active.
 
 ## MCPs and skills
 
@@ -130,8 +127,8 @@ $CODEBERG_HOME/
     context/                            # tool output, history, MCP catalogs
     mcp.json, skills/                    # project extensions
     spec.yml                            # built-in database MCP specification
-    index/codeberg.usearch*             # local index and sidecars
-    logs/                               # project agent, learning and indexer logs
+    rust-index.rust-v1                  # local embedding cache
+    logs/                               # project agent and learning logs
 ```
 
 On upgrade, the original workspace owns existing chats, context, learning data,
@@ -143,12 +140,11 @@ after interruption; conflicting source and destination data stop migration
 without overwriting either. A compatibility symlink for the original context
 path preserves absolute references in older chats.
 
-Global models, credentials, MCP configuration and skills stay global. Explicit
-external index/spec paths remain attached to the original project. Remote
-vector stores retain the original namespace on upgrade; new projects receive
-separate namespaces. `codeberg clean-index` includes managed project caches
-without removing chats or learning data. The initially configured IPC socket
-and unscoped daemon endpoints remain compatible with existing clients.
+Global models, credentials, MCP configuration and skills stay global.
+Rust rebuilds derived indexes in a separate namespace. Existing C files
+and remote collections are retained. Check `codeberg clean-index --dry-run`
+before pruning local files. The [upgrade guide](../backend/README.md#upgrading)
+covers HTTP clients and retired interfaces.
 
 Rebuild and restart both daemon and web agent together when upgrading. The web
 agent gives an actionable startup error if the daemon lacks the project API.

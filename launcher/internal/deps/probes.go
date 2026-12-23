@@ -9,11 +9,18 @@ import (
 	"strings"
 )
 
-// OnnxPresent reports whether the ONNX Runtime C headers are installed where
-// core/CMakeLists.txt looks for them — i.e. whether a build will enable
-// embedding. It mirrors that file's search paths so doctor and the build agree.
+// OnnxPresent checks the dynamically loaded runtime. Rust builds need no ONNX headers.
 func OnnxPresent() bool {
+	return OnnxLibrary("") != ""
+}
+
+// OnnxLibrary resolves the same shared library for dependency checks and launch.
+func OnnxLibrary(root string) string {
+	if path := os.Getenv("ORT_DYLIB_PATH"); fileExists(path) {
+		return path
+	}
 	hints := []string{
+		root,
 		os.Getenv("ONNXRUNTIME_ROOT"),
 		"/opt/homebrew/opt/onnxruntime",
 		"/usr/local",
@@ -24,13 +31,13 @@ func OnnxPresent() bool {
 		if h == "" {
 			continue
 		}
-		for _, suffix := range []string{"include/onnxruntime", "include"} {
-			if fileExists(filepath.Join(h, suffix, "onnxruntime_c_api.h")) {
-				return true
+		for _, suffix := range []string{"libonnxruntime.so", "libonnxruntime.dylib"} {
+			if path := filepath.Join(h, "lib", suffix); fileExists(path) {
+				return path
 			}
 		}
 	}
-	return false
+	return ""
 }
 
 func hasBin(name string) func() bool {

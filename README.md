@@ -10,7 +10,7 @@ It works really well with the setup I have at my workplace.
 Click to watch a 22-second UI walkthrough with sample data: chat, model settings,
 MCP servers, skills, and training review.
 
-Developers can [try the unified Rust backend](backend/README.md) from this branch.
+The [Rust backend](backend/README.md) handles indexing and search in one process. Build it with `make build`.
 
 ## Install
 
@@ -74,4 +74,4 @@ standalone vector index:
   while vectors are unavailable, and reference lookup can fall back to grep.
   File reads and text search remain available during index builds.
 
-See the [search tools](daemon/docs/http.md#index-and-search-tools) for details.
+See the [search tools](backend/docs/http.md#index-and-search-tools) for details.

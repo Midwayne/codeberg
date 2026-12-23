@@ -171,4 +171,4 @@ Tips:
 
 ## Development env files
 
-In a source checkout, `make run-daemon` reads `daemon/.env` and agent targets read `agent/.env`; copy only what you need from `.env.example`. The launcher and standalone daemon do not load these files. `CODEBERG_REPO` points at Codeberg's checkout; add your own code with **Add project**.
+In a source checkout, `make run-daemon` reads `backend/.env` and agent targets read `agent/.env`; copy only what you need from `.env.example`. The launcher and standalone daemon do not load these files. `CODEBERG_REPO` points at Codeberg's checkout; add your own code with **Add project**.

@@ -8,7 +8,12 @@ are in the git history.
 
 ### Added
 
-- Source checkouts can try the unified Rust backend with `CODEBERG_BACKEND=rust`.
+- The Rust backend serves file tools during scanning and symbol tools while embeddings load.
+
+### Changed
+
+- The launcher and release packages now use one Rust backend. Existing projects rebuild search data on first use. Chats and learning data stay in place.
+- Training extraction uses `codeberg-d --export-chunks`. The C library and indexer socket have been retired.
 
 ## [2.1.0] - 2026-12-06
 

@@ -191,6 +191,13 @@ impl Backend {
         let empty = json!({});
         let a = req.get("args").unwrap_or(&empty);
         validate(a, &tool["schema"])?;
+        if matches!(
+            name,
+            "search_graph" | "trace_path" | "detect_changes" | "get_architecture"
+        ) && !index::graph_enabled()
+        {
+            return Err(Error(501, "GRAPH_DISABLED"));
+        }
         if name == "search" && !self.index.ready() {
             return Err(Error(503, "NOT_READY"));
         }

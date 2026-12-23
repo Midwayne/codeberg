@@ -2,7 +2,7 @@
 // checkout it builds and runs (the "repo"), and the managed home directory
 // (~/.codeberg) where it keeps config, the embedding model, the index, and logs.
 //
-// The launcher is deliberately decoupled from core/daemon/agent: it never
+// The launcher is deliberately decoupled from the backend and agent: it never
 // imports their code, it only finds their files on disk and runs them.
 package paths
 

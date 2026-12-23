@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Format first-party sources (core C, daemon/launcher Go, agent TypeScript).
+# Format first-party sources (launcher Go, agent TypeScript).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
