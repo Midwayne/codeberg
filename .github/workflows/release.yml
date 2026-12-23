@@ -122,7 +122,7 @@ jobs:
             export CBERG_EMBED_COREML=1
             cargo test --release --locked --all-features --lib coreml_registration -- --ignored
           fi
-          python3 backend/tests/onnx.py dist/libexec/core/build/bin/codeberg-d "$RUNNER_TEMP/jina/model.onnx"
+          python3 backend/tests/integration/inference.py dist/libexec/core/build/bin/codeberg-d "$RUNNER_TEMP/jina/model.onnx"
 
       - uses: actions/upload-artifact@v7
         with:

@@ -1,4 +1,7 @@
-use super::*;
+use super::uses;
+use crate::index::Chunk;
+use std::collections::{HashMap, HashSet};
+use tree_sitter::Node;
 
 // A declaration with no inferred type still shadows an outer binding.
 #[derive(Default, Clone)]

@@ -44,7 +44,7 @@ articles describe the previous C implementation.
 
 ## Knowledge graph
 
-See the [graph implementation](../backend/src/index/graph.rs) and
+See the [graph implementation](../backend/src/index/graph/mod.rs) and
 [graph quality scenarios](../backend/tests/fixtures/graph_quality/cases.txt).
 
 ## Developer setup

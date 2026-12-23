@@ -1,4 +1,9 @@
-use super::*;
+use super::Graph;
+use crate::api::{number, string, Error, Result, MISSING};
+use crate::index::Chunk;
+use crate::workspace::Repo;
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, HashSet};
 use std::process::Command;
 
 fn diff(repo: &Repo, spec: &str) -> Result<String> {
