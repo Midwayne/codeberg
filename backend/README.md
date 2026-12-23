@@ -96,6 +96,11 @@ The live comparison ignores process-local IDs and rounds floats to five
 decimal places. It uses a deterministic embedding worker. To exercise real
 inference, set `ORT_DYLIB_PATH` and run
 `python3 backend/tests/onnx.py target/release/codeberg-d "$CBERG_MODEL"`.
+To test a real MLX worker, run the same script with the model directory and
+`mlx` as the last two arguments. Set `CBERG_EMBED_PYTHON` to the model's Python
+interpreter. The manual packaging workflow's inference option tests Jina with
+the bundled library and checks CoreML registration on macOS.
+
 For remote tests, set `CBERG_TEST_QDRANT_URL` and `CBERG_TEST_POSTGRES_URL`
 to disposable Qdrant and pgvector services, then run
 `python3 backend/tests/providers.py target/release/codeberg-d`.
@@ -109,6 +114,8 @@ to disposable Qdrant and pgvector services, then run
   the graph in memory. The vector cache avoids inference for unchanged bodies.
   USearch is rebuilt after changes. Remote refreshes republish the full set.
   Qdrant publication can be interrupted between batches.
-- Read-only pipelines implement a subset of the command flags and sed language.
-  Unknown operations are rejected. Desktop dialogs, GPU execution and release
-  packages require verification on their target platforms.
+- Rust validates read-only pipelines before invoking host utilities directly.
+  Install ripgrep and standard Unix text tools. Supported flags are listed in
+  [filters.rs](src/files/pipeline/filters.rs). Host utility versions can affect
+  output spacing and available flags. File operands belong in the first stage.
+  Commands that write files or launch helpers are blocked.

@@ -6,7 +6,8 @@
 | `grep`, `glob` | Match exact text or paths. |
 | `find_symbol`, chunk tools | Find declarations and indexed pieces. |
 | `search_graph`, `trace_path`, `find_references` | Callers, callees, and usages; no embeddings needed. |
-| `read_file`, `head`, `tail`, `sed` | Read files or ranges. |
+| `read_file`, `head`, `tail`, `sed` | Read files or ranges. Read-only sed scripts support address blocks and substitutions. |
+| `pipe` | Chain text tools, for example `rg -l TODO` followed by `sort -u`. Only the first stage accepts file paths. Output is limited to 256 KiB per stage and the pipeline has 15 seconds. |
 | `list_dir`, `tree` | Browse the tree. |
 | `git_log`, `git_blame` | Git history. |
 | `context_*`, knowledge tools | Reuse evidence and [saved findings](/docs/knowledge). |

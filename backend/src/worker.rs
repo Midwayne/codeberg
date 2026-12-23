@@ -1,4 +1,5 @@
 mod deadline;
+pub(crate) use deadline::shutdown_workers;
 #[cfg(feature = "onnx")]
 mod onnx;
 use crate::cache::Cache;
@@ -251,12 +252,13 @@ impl Process {
         if !(1..=3_600_000).contains(&timeout) {
             return Err(io::Error::other("invalid CBERG_EMBED_TIMEOUT_MS"));
         }
-        let mut child = Command::new(config.python)
-            .args([config.script, config.backend.clone(), config.model])
-            .env("CBERG_EMBED_BACKEND", &config.backend)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()?;
+        let mut child = deadline::spawn(
+            Command::new(config.python)
+                .args([config.script, config.backend.clone(), config.model])
+                .env("CBERG_EMBED_BACKEND", &config.backend)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped()),
+        )?;
         let output = BufReader::new(child.stdout.take().unwrap());
         let mut worker = Self {
             input: child.stdin.take().unwrap(),

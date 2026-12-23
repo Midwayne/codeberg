@@ -4,6 +4,11 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      inference:
+        description: Check real Jina inference and CoreML registration on supported systems
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -87,6 +92,19 @@ jobs:
 
       - name: Smoke test relocated package without system Node
         run: python3 scripts/smoke-release.py build/release/codeberg-$(tr -d '\n' < VERSION)-${{ matrix.platform }}.tar.gz
+
+      - name: Exercise the bundled runtime with a real Jina model
+        if: inputs.inference
+        shell: bash
+        run: |
+          scripts/fetch-model.sh "$RUNNER_TEMP/jina"
+          export ORT_DYLIB_PATH="$PWD/dist/libexec/lib/libonnxruntime.so"
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            export ORT_DYLIB_PATH="$PWD/dist/libexec/lib/libonnxruntime.dylib"
+            export CBERG_EMBED_COREML=1
+            cargo test --release --locked --all-features --lib coreml_registration -- --ignored
+          fi
+          python3 backend/tests/onnx.py dist/libexec/core/build/bin/codeberg-d "$RUNNER_TEMP/jina/model.onnx"
 
       - uses: actions/upload-artifact@v7
         with:

@@ -38,3 +38,6 @@ usearch = { version = "=2.25.3", default-features = false }
 
 [features]
 onnx = ["dep:ort", "dep:tokenizers"]
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["process"] }

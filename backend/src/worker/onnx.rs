@@ -93,3 +93,19 @@ impl Model {
         Ok(result)
     }
 }
+
+// Production allows CPU fallback. Validate the packaged provider separately so
+// fallback cannot hide missing CoreML support in an Apple release.
+#[cfg(test)]
+#[test]
+#[ignore = "requires the macOS ONNX Runtime shared library"]
+fn coreml_registration() {
+    Session::builder()
+        .unwrap()
+        .with_execution_providers(
+            [ort::execution_providers::CoreMLExecutionProvider::default()
+                .build()
+                .error_on_failure()],
+        )
+        .expect("packaged ONNX Runtime must register CoreML");
+}

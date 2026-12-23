@@ -60,6 +60,16 @@ def capture(binary, home, root, mode):
         result = {"project": project, "health": request(f"projects/{project}/health")["repos"]}
         for file in ("example.go", "example.py", "README.md"):
             result[file] = tool("file_outline", path=file, repo="repo")
+        for command in [
+            "cat README.md | sed -n '1,2{s/#/X/g;p;}'",
+            "rg -l 'func Add' | sort -ru",
+            "grep -in main example.go | cut -d: -f1",
+            "cat example.go | head -n2 | tail -1",
+            "cat example.go | grep absent | wc -l",
+            "sort -nr -k 2,2 README.md | uniq -c",
+        ]:
+            result[command] = tool("pipe", command=command)
+        result["sed"] = tool("sed", path="README.md", script="1,2{y/HI/hi/;p;}", quiet=True)
         result["lookup"] = tool("find_symbol", name="add")
         result["chunk"] = tool("get_chunk", repo="repo", id=result["lookup"][0]["id"])
         result["graph"] = tool("search_graph", name="Add")

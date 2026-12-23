@@ -14,7 +14,13 @@ with tempfile.TemporaryDirectory() as tmp:
     root.mkdir()
     (root / "a.rs").write_text("fn this_is_a_test() {}")
     script = base / "worker.py"
-    script.write_text("import time\ntime.sleep(30)\n")
+    # A child inheriting stdout keeps the protocol pipe open even after its
+    # parent is killed. The deadline must stop the whole worker process group.
+    script.write_text(
+        "import subprocess, sys, time\n"
+        "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(9)'])\n"
+        "time.sleep(30)\n"
+    )
     env = dict(os.environ, CODEBERG_HOME=tmp, CODEBERG_ROOTS=f"repo\t{root}",
                CODEBERG_HTTP_PORT="0", CODEBERG_VECTOR="true", CBERG_MODEL="fixture",
                CBERG_EMBED_BACKEND="mlx", CBERG_EMBED_WORKER=str(script),

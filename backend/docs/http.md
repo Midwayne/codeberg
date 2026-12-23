@@ -261,8 +261,13 @@ directly with `Dir` set to the repo root. Therefore:
 - **Rejected (400):** redirection/substitution/sequencing (`>`, `<`, `;`, `&`, `$()`,
   backticks), write/exec flags (`rg --pre`, `sort -o`, `sed -i`), and any command not
   on the allowlist.
-- **Rejected (403):** absolute paths or `..` traversal in any argument.
-- Output is capped (`truncated` flag); the run has a timeout; a stage exiting nonzero
+- **Rejected (403):** absolute paths or `..` traversal in file operands and search globs.
+- Only the first stage accepts files. Later stages read standard input. The
+  [option list](../src/files/pipeline/filters.rs) covers short flag groups,
+  exact long options and repeated expressions. The host utilities determine
+  platform-specific formatting.
+- Output is capped at 256 KiB per stage. The pipeline times out after 15 seconds.
+  A stage exiting nonzero
   (e.g. `rg` finding nothing) is reported in `exit_codes`, not an error.
 
 ### Workspace limits

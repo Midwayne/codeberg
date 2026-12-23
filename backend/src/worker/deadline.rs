@@ -5,7 +5,8 @@ use std::{io, process::Child, sync::mpsc, time::Duration};
 pub(super) struct Deadline(mpsc::Sender<bool>);
 
 impl Deadline {
-    pub(super) fn start(mut child: Child, timeout: Duration) -> io::Result<Self> {
+    pub(super) fn start(child: Child, timeout: Duration) -> io::Result<Self> {
+        let guard = Guard(child);
         let (tx, rx) = mpsc::channel();
         std::thread::Builder::new()
             .name("embedding-deadline".into())
@@ -23,8 +24,7 @@ impl Deadline {
                         None => break,
                     }
                 }
-                let _ = child.kill();
-                let _ = child.wait();
+                drop(guard);
             })?;
         Ok(Self(tx))
     }
@@ -33,5 +33,67 @@ impl Deadline {
         self.0
             .send(state)
             .map_err(|_| io::ErrorKind::TimedOut.into())
+    }
+}
+
+// Keep process group IDs registered only while their leaders are unreaped.
+// A worker may own a model server, including while blocked during startup.
+#[cfg(unix)]
+mod groups {
+    use super::*;
+    use rustix::process::{kill_process_group, Pid, Signal};
+    use std::sync::Mutex;
+
+    static ACTIVE: Mutex<Option<Vec<Pid>>> = Mutex::new(Some(Vec::new()));
+
+    pub(super) fn spawn(command: &mut std::process::Command) -> io::Result<Child> {
+        use std::os::unix::process::CommandExt;
+        let mut active = ACTIVE.lock().unwrap();
+        let groups = active.as_mut().ok_or(io::ErrorKind::Interrupted)?;
+        let child = command.process_group(0).spawn()?;
+        groups.push(Pid::from_child(&child));
+        Ok(child)
+    }
+
+    pub(super) fn stop(child: &Child) {
+        let mut active = ACTIVE.lock().unwrap();
+        let pid = Pid::from_child(child);
+        if let Some(groups) = active.as_mut() {
+            groups.retain(|&id| id != pid);
+            let _ = kill_process_group(pid, Signal::KILL);
+        }
+    }
+
+    pub(crate) fn shutdown() {
+        if let Some(groups) = ACTIVE.lock().unwrap().take() {
+            for pid in groups {
+                let _ = kill_process_group(pid, Signal::KILL);
+            }
+        }
+    }
+}
+
+pub(crate) fn shutdown_workers() {
+    #[cfg(unix)]
+    groups::shutdown();
+}
+
+pub(super) fn spawn(command: &mut std::process::Command) -> io::Result<Child> {
+    #[cfg(unix)]
+    return groups::spawn(command);
+
+    #[cfg(not(unix))]
+    command.spawn()
+}
+
+// The guard also cleans up if the watchdog thread cannot be started.
+struct Guard(Child);
+
+impl Drop for Guard {
+    fn drop(&mut self) {
+        #[cfg(unix)]
+        groups::stop(&self.0);
+        let _ = self.0.kill();
+        let _ = self.0.wait();
     }
 }
