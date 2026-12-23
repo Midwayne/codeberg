@@ -60,7 +60,25 @@ jobs:
         shell: bash
         run: |
           if [[ "$RUNNER_OS" == macOS ]]; then
-            brew install ripgrep
+            # Homebrew may bootstrap LLVM and Rust from source on Intel macOS.
+            case "$(uname -m)" in
+              arm64)
+                arch=aarch64
+                digest=3750b2e93f37e0c692657da574d7019a101c0084da05a790c83fd335bad973e4
+                ;;
+              x86_64)
+                arch=x86_64
+                digest=af7825fcc69a2afc7a7aea55fc9af90e26421d8f20fe59df32e233c0b8a231c1
+                ;;
+              *) exit 1 ;;
+            esac
+            cd "$RUNNER_TEMP"
+            name="ripgrep-15.2.0-$arch-apple-darwin"
+            curl -fsSL --retry 3 "https://github.com/BurntSushi/ripgrep/releases/download/15.2.0/$name.tar.gz" -o "$name.tar.gz"
+            echo "$digest  $name.tar.gz" | shasum -a 256 -c -
+            tar xzf "$name.tar.gz"
+            echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
+            echo "RIPGREP_LICENSE=$RUNNER_TEMP/$name/COPYING" >> "$GITHUB_ENV"
           else
             sudo apt-get update
             sudo apt-get install -y pkg-config libssl-dev ripgrep patchelf
