@@ -34,6 +34,8 @@ embedding worker prepares vectors.
 
 ### Find the matching tests
 
+The [migration coverage map](docs/test-coverage.md) links the former Go and C suites to their current checks.
+
 [API tests](tests/api/) share request helpers in [main.rs](tests/api/main.rs).
 The [graph quality test](src/index/graph/quality_tests.rs) reads the
 [original scenarios](tests/fixtures/graph_quality/cases.txt). The [integration scripts](tests/integration/) exercise the running binary
@@ -131,6 +133,7 @@ With the three binaries available, run the following from the current checkout.
 ```sh
 python3 backend/tests/integration/compare.py "$OLD_DAEMON" target/release/codeberg-d "$OLD_INDEXER"
 python3 backend/tests/integration/stall.py target/release/codeberg-d
+python3 backend/tests/integration/projects.py target/release/codeberg-d
 ```
 
 The live comparison ignores process-local IDs and rounds floats to five

@@ -107,6 +107,18 @@ async fn sections_respect_fences_and_top_level_keys() {
             r#"{"a": {"inner": true}, "b": [3,4]}"#,
             vec!["a", "b"],
         ),
+        (
+            "tsconfig.json",
+            r#"{/* options */ "compilerOptions":{"strict":true}, "include":["src"]}"#,
+            vec!["compilerOptions", "include"],
+        ),
+        ("tail.json", r#"{"a":1} trailing garbage"#, vec!["a", ""]),
+        ("bad.json", "{ foo: 1 }", vec![""]),
+        (
+            "flow.yaml",
+            "inline:{ nested: true }\nnormal:\n  value: 1\n",
+            vec!["", "normal"],
+        ),
         ("list.json", "[]", vec![""]),
     ];
     for (file, data, _) in &cases {
@@ -145,4 +157,102 @@ async fn partial_symbol_lookup_and_missing_outline() {
         404,
     )
     .await;
+}
+
+#[tokio::test]
+async fn outlines_keep_top_level_functions_and_skip_local_bindings() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("lib.ts"),"export const load = async (id: string) => {\n const inner = () => id;\n return inner();\n};\nconst square = (n: number) => n*n;\nconst limit=5;").unwrap();
+    fs::write(
+        dir.path().join("lib.js"),
+        "export const handler = function(req) { return req; };\nconst twice = x => x*2;",
+    )
+    .unwrap();
+    fs::write(
+        dir.path().join("lib.c"),
+        "char **grid_new(void) {return 0;}\nint *lookup(void) {return 0;}",
+    )
+    .unwrap();
+    let app = codeberg_d::app(&format!("a\t{}", dir.path().display())).unwrap();
+    for (file, names) in [
+        ("lib.ts", ["load", "square"]),
+        ("lib.js", ["handler", "twice"]),
+        ("lib.c", ["grid_new", "lookup"]),
+    ] {
+        let outline = call(&app, "file_outline", json!({"repo":"a","path":file})).await;
+        assert_eq!(outline.as_array().unwrap().len(), 2, "{outline}");
+        for (i, name) in names.iter().enumerate() {
+            assert_eq!(outline[i]["symbol"], *name);
+            assert_eq!(outline[i]["kind"], "function");
+        }
+    }
+}
+
+#[tokio::test]
+async fn long_sections_preserve_their_names_and_data_files_fall_back_to_windows() {
+    let root = tempfile::tempdir().unwrap();
+    let key = "a".repeat(150);
+    let large = format!(
+        "{{\n \"{key}\": [\n{}0],\n \"{key}b\": true\n}}",
+        "1,\n".repeat(210)
+    );
+    fs::write(root.path().join("large.json"), large).unwrap();
+    let pairs = (0..300)
+        .map(|i| format!("\"key{i}\":{i}"))
+        .collect::<Vec<_>>();
+    fs::write(
+        root.path().join("data.json"),
+        format!("{{\n{}\n}}", pairs.join(",\n")),
+    )
+    .unwrap();
+    let app = codeberg_d::app(&format!("a\t{}", root.path().display())).unwrap();
+    let chunks = call(
+        &app,
+        "file_outline",
+        json!({"repo":"a","path":"large.json"}),
+    )
+    .await;
+    assert_eq!(chunks[0]["symbol"], key);
+    assert_eq!(chunks[1]["symbol"], key);
+    assert_eq!(chunks[2]["symbol"], format!("{key}b"));
+    assert_eq!(
+        chunks[0]["end_line"].as_u64().unwrap() + 1,
+        chunks[1]["start_line"]
+    );
+    let windows = call(&app, "file_outline", json!({"repo":"a","path":"data.json"})).await;
+    let windows = windows.as_array().unwrap();
+    assert!(windows.len() < 10 && windows.iter().all(|w| w["kind"] == "window"));
+    assert_eq!(windows.last().unwrap()["end_line"], 302);
+}
+
+#[tokio::test]
+async fn dense_outlines_survive_control_characters_and_unreadable_neighbors() {
+    let root = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("binary.go"), [0xff, 0xfe]).unwrap();
+    let padding = "x".repeat(600);
+    let source = (0..200)
+        .map(|i| format!("func Dense{i}() {{\n\t// \x0c\x1b {padding}\n}}\n"))
+        .collect::<String>();
+    fs::write(
+        root.path().join("main.go"),
+        format!("package main\n{source}"),
+    )
+    .unwrap();
+    let app = codeberg_d::app(&format!("a\t{}", root.path().display())).unwrap();
+
+    let outline = call(&app, "file_outline", json!({"repo":"a","path":"main.go"})).await;
+    assert_eq!(outline.as_array().unwrap().len(), 200);
+    assert_eq!(outline[199]["symbol"], "Dense199");
+    let symbols = call(&app, "find_symbol", json!({"name":"Dense","limit":200})).await;
+    assert_eq!(symbols.as_array().unwrap().len(), 64);
+    let last = call(
+        &app,
+        "get_chunk",
+        json!({"repo":"a","id":outline[199]["id"]}),
+    )
+    .await;
+    assert_eq!(
+        last["body"],
+        format!("func Dense199() {{\n\t// \x0c\x1b {padding}\n}}")
+    );
 }

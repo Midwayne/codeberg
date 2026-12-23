@@ -111,3 +111,40 @@ impl Cache {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn damaged_records_cannot_replace_a_good_vector_or_the_legacy_index() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().join("index");
+        std::fs::write(&base, b"legacy").unwrap();
+        let open = || Cache::open(Some(base.clone()), "model", 2);
+        let mut cache = open();
+        let values: Arc<[f32]> = Arc::from([0., 1.]);
+        cache.insert([1; 32], values.clone());
+        cache.insert([2; 32], values.clone());
+        cache.save().unwrap();
+        let path = cache.path.unwrap();
+        let mut bytes = std::fs::read(&path).unwrap();
+        *bytes.last_mut().unwrap() ^= 1;
+        std::fs::write(&path, &bytes).unwrap();
+
+        let mut recovered = open();
+        assert_eq!(recovered.vectors.len(), 1);
+        let missing = if recovered.get(&[1; 32]).is_none() {
+            [1; 32]
+        } else {
+            [2; 32]
+        };
+        recovered.insert(missing, values.clone());
+        recovered.save().unwrap();
+        assert_eq!(open().get(&missing), Some(values));
+
+        std::fs::write(&path, &bytes[..bytes.len() - 1]).unwrap();
+        assert!(open().get(&missing).is_none());
+        assert_eq!(std::fs::read(base).unwrap(), b"legacy");
+    }
+}

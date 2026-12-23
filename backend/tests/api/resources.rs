@@ -6,6 +6,7 @@ use serde_json::{json, Value};
 async fn resource_history_and_client_validation() {
     let home = tempfile::tempdir().unwrap();
     let app = codeberg_d::monitor(Router::new(), home.path()).unwrap();
+    request(&app, "/resources?after=bad", Value::Null, 400).await;
     let mut current = Value::Null;
     for _ in 0..100 {
         current = request(&app, "/resources", Value::Null, 200).await;

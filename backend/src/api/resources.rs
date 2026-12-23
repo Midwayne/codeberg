@@ -226,3 +226,24 @@ pub fn monitor(router: Router, home: &Path) -> std::io::Result<Router> {
         .with_state(c);
     Ok(router.merge(resources))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn history_expires_old_samples_and_bounds_rapid_refreshes() {
+        let system = System::new();
+        let mut history = History::default();
+        history.points.push_back(json!({"timestamp":1}));
+        history.sample(&system, &Value::Null);
+        assert_eq!(history.points.len(), 1);
+
+        for i in 1..=365 {
+            history.sample(&system, &json!({"usedBytes":i}));
+        }
+        assert_eq!(history.points.len(), 360);
+        assert_eq!(history.points[0]["disk"]["usedBytes"], 6);
+        assert_eq!(history.current["disk"]["usedBytes"], 365);
+    }
+}

@@ -106,18 +106,22 @@ async fn search(
     {
         return Err(Error(400, "INVALID_K"));
     }
-    if q.get("min_score")
-        .is_some_and(|v| !v.is_empty() && v.parse::<f32>().is_err())
-    {
-        return Err(Error(400, "INVALID_MIN_SCORE"));
-    }
+    let min_score = match q.get("min_score").map(String::as_str) {
+        None | Some("") => 0.0,
+        Some(value) => value
+            .parse::<f32>()
+            .ok()
+            .filter(|score| score.is_finite())
+            .ok_or(Error(400, "INVALID_MIN_SCORE"))?,
+    };
+
     let args = json!({
         "query": q["q"],
         "repo": q.get("repo"),
         "kind": q.get("kind"),
         "path_glob": q.get("path_glob"),
         "k": q.get("k").and_then(|v| v.parse::<usize>().ok()).unwrap_or(10),
-        "min_score": q.get("min_score").and_then(|v| v.parse::<f32>().ok()).unwrap_or_default()
+        "min_score": min_score
     });
     if !s.index.ready() {
         return Err(Error(503, "NOT_READY"));

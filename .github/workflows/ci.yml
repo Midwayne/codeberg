@@ -87,6 +87,7 @@ jobs:
           rustup default stable
           make check build
           python3 backend/tests/integration/graph_mode.py target/release/codeberg-d
+          python3 backend/tests/integration/projects.py target/release/codeberg-d
           python3 backend/tests/integration/stall.py target/release/codeberg-d
           python3 -m unittest discover -s scripts
           (cd training && python3 -m unittest discover tests)

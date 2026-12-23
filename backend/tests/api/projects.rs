@@ -93,7 +93,6 @@ async fn picker_validates_method_origin_and_initial_path_before_launch() {
     assert_eq!(app.oneshot(req).await.unwrap().status(), 403);
 }
 
-// Same positive and decoy providers as core/cmd/cberg-index/test/test_workspace_graph.c.
 #[tokio::test]
 async fn remove_legacy_project_index_and_optionally_history() {
     for mode in ["index", "all"] {

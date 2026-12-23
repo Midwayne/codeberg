@@ -100,12 +100,9 @@ impl Sections<'_> {
             return;
         };
         let root = tree.root_node();
-        if root.has_error() || root.named_child_count() != 1 {
-            return;
-        }
         let Some(object) = root
             .named_child(0)
-            .filter(|n| n.kind() == "object" && n.named_child_count() <= 256)
+            .filter(|n| n.kind() == "object" && !n.has_error() && n.named_child_count() <= 256)
         else {
             return;
         };
@@ -123,6 +120,12 @@ impl Sections<'_> {
                 &data[pair.byte_range()],
                 pair.start_position().row + 1,
             );
+        }
+
+        // Keep a valid leading object searchable even during an unfinished edit.
+        let tail = &data[object.end_byte()..];
+        if !tail.trim().is_empty() {
+            self.emit("key", "", tail, object.end_position().row + 1);
         }
     }
 }
@@ -144,7 +147,11 @@ fn yaml(line: &str) -> Option<String> {
         let rest = &line[at + 1..];
         rest.is_empty() || rest.starts_with(char::is_whitespace)
     })?;
-    let key = line[..at].trim().trim_matches(['\'', '"']);
+    let raw = line[..at].trim();
+    if !raw.starts_with(['\'', '"']) && raw.contains(['{', '[']) {
+        return None;
+    }
+    let key = raw.trim_matches(['\'', '"']);
     (!key.is_empty()).then(|| key.into())
 }
 

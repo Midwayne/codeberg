@@ -1,7 +1,7 @@
 //! Candidate retrieval, lexical fallback, reranking, and hybrid fusion.
 mod hybrid;
 mod rank;
-use crate::api::{number, string, Error, Result, INVALID};
+use crate::api::{number, string, Error, Result};
 use crate::index::Index;
 use crate::workspace::Repo;
 use serde_json::{json, Value};
@@ -16,17 +16,12 @@ impl Index {
             return Err(Error(400, "MISSING_QUERY"));
         }
         let k = number(a, "k", if hybrid { 8 } else { 10 }).min(64);
+        let filter = crate::workspace::path_filter(string(a, "path_glob"), true)?;
         let worker = self.worker.as_ref().ok_or(Error(501, "NOT_IMPLEMENTED"))?;
         let vector = worker.lock().unwrap().embed(query, true)?;
         let repo = string(a, "repo");
         let kind = string(a, "kind");
         let threshold = a["min_score"].as_f64().unwrap_or(0.0) as f32;
-        let pattern = string(a, "path_glob");
-        let glob = globset::GlobBuilder::new(if pattern.is_empty() { "**" } else { pattern })
-            .literal_separator(true)
-            .build()
-            .map_err(|_| INVALID)?
-            .compile_matcher();
         let Some(neighbors) = &self.neighbors else {
             return if hybrid {
                 self.lexical(a, repos)
@@ -37,9 +32,7 @@ impl Index {
         let mut candidates = neighbors.search(&vector, |c| {
             (repo.is_empty() || repo == c.repo)
                 && (kind.is_empty() || kind == c.kind)
-                && (glob.is_match(&c.path)
-                    || (!pattern.contains('/')
-                        && c.path.file_name().is_some_and(|name| glob.is_match(name))))
+                && filter(&c.path)
         })?;
         candidates.retain(|(score, _)| *score >= threshold);
         rank::reorder(&mut candidates, query);
@@ -59,3 +52,6 @@ impl Index {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

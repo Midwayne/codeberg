@@ -1,3 +1,4 @@
+mod catalog;
 mod graph;
 mod index;
 mod pipeline;
@@ -14,9 +15,20 @@ use serde_json::{json, Value};
 use tower::ServiceExt;
 
 async fn request(app: &Router, path: &str, body: Value, status: u16) -> Value {
+    send(
+        app,
+        if body.is_null() { "GET" } else { "POST" },
+        path,
+        body,
+        status,
+    )
+    .await
+}
+
+async fn send(app: &Router, method: &str, path: &str, body: Value, status: u16) -> Value {
     let req = Request::builder()
         .uri(path)
-        .method(if body.is_null() { "GET" } else { "POST" })
+        .method(method)
         .header("content-type", "application/json")
         .body(Body::from(body.to_string()))
         .unwrap();
