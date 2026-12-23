@@ -17,6 +17,7 @@ are in the git history.
 
 ### Fixed
 
+- Watched files now update even when edits preserve both size and modification time.
 - Read-only pipelines handle quoted paths, grouped filters and numeric sorting.
 - Stalled embedding workers now release their child processes before retrying.
 

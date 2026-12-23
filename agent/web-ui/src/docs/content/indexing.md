@@ -1,4 +1,4 @@
-Indexing runs locally in the background and follows file changes. You can chat while it runs.
+Indexing runs locally in the background and follows file changes. When a file change is reported, Codeberg checks its contents even if its size and modification time stayed the same. You can chat while it runs.
 
 ## Search modes
 

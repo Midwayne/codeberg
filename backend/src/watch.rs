@@ -8,6 +8,33 @@ use std::{
     time::Duration,
 };
 
+// Coalesce wakeups without dropping paths. Overflow or a watcher error
+// invalidates the metadata shortcut for one scan.
+#[derive(Default)]
+pub(super) struct Changes {
+    paths: std::collections::HashSet<PathBuf>,
+    all: bool,
+}
+
+impl Changes {
+    fn record(&mut self, event: notify::Result<notify::Event>) {
+        match event {
+            Ok(e)
+                if !e.need_rescan()
+                    && !e.paths.is_empty()
+                    && self.paths.len() + e.paths.len() <= 4096 =>
+            {
+                self.paths.extend(e.paths)
+            }
+            _ => self.all = true,
+        }
+    }
+
+    pub(super) fn includes(&self, path: &std::path::Path) -> bool {
+        self.all || (!self.paths.is_empty() && path.ancestors().any(|p| self.paths.contains(p)))
+    }
+}
+
 #[derive(Default)]
 struct Status {
     ready: AtomicBool,
@@ -43,11 +70,17 @@ impl LiveIndex {
         background: bool,
     ) -> std::io::Result<Self> {
         let (tx, rx) = mpsc::sync_channel(1);
+        let pending = Arc::new(std::sync::Mutex::new(Changes::default()));
+        let events = pending.clone();
         let mut watcher =
             notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
-                if event.is_ok_and(|e| e.kind.is_access()) {
+                if event
+                    .as_ref()
+                    .is_ok_and(|e| e.kind.is_access() && !e.need_rescan())
+                {
                     return;
                 }
+                events.lock().unwrap().record(event);
                 let _ = tx.try_send(());
             })
             .map_err(std::io::Error::other)?;
@@ -78,20 +111,23 @@ impl LiveIndex {
                 let poll = Duration::from_millis(interval);
                 loop {
                     state.busy.store(true, Ordering::Release);
+                    let changes = std::mem::take(&mut *pending.lock().unwrap());
                     let result = if state.ready.load(Ordering::Acquire) {
                         let previous = current.read().unwrap().clone();
-                        previous.refresh(&repos)
+                        previous.refresh_changed(&repos, &changes)
                     } else {
                         let previous = current.read().unwrap().clone();
-                        previous.refresh(&repos).and_then(|parsed| {
-                            *current.write().unwrap() = Arc::new(parsed.clone());
-                            state.parsed.store(true, Ordering::Release);
-                            if let Some(cfg) = config.clone() {
-                                parsed.embed_initial(&repos, cfg)
-                            } else {
-                                Ok(parsed)
-                            }
-                        })
+                        previous
+                            .refresh_changed(&repos, &changes)
+                            .and_then(|parsed| {
+                                *current.write().unwrap() = Arc::new(parsed.clone());
+                                state.parsed.store(true, Ordering::Release);
+                                if let Some(cfg) = config.clone() {
+                                    parsed.embed_initial(&repos, cfg)
+                                } else {
+                                    Ok(parsed)
+                                }
+                            })
                     };
                     match result {
                         Ok(index) => {
@@ -105,6 +141,7 @@ impl LiveIndex {
                             }
                         }
                         Err(err) => {
+                            pending.lock().unwrap().all = true;
                             state.failed.store(true, Ordering::Release);
                             state.busy.store(false, Ordering::Release);
                             eprintln!("Index update failed: {err}");
