@@ -5,6 +5,47 @@ maintains the graph, watches for edits and answers tool requests in process.
 The launcher uses this binary for both source checkouts and prebuilt installations.
 The [HTTP API](docs/http.md) remains the integration point for the agent.
 
+## Where to make a change
+
+Start at [main.rs](src/main.rs) for process startup or [lib.rs](src/lib.rs)
+for the public Rust API. Each directory has a `mod.rs` that defines its entry
+points and shared types.
+
+| Task | Start here | Related code |
+| --- | --- | --- |
+| Add a tool | [Schema](src/api/tools.json) and [dispatch](src/api/tools.rs) | [Validation](src/api/arguments.rs) and [HTTP routes](src/api/mod.rs) |
+| Change project setup | [Catalog](src/projects/mod.rs) and [startup](src/projects/startup.rs) | [Root discovery](src/projects/discovery.rs), [mutations](src/projects/mutations.rs) and [routing](src/projects/routes.rs) |
+| Change a file or Git tool | [Workspace](src/workspace/mod.rs) | [Path safety](src/workspace/files.rs), [grep and glob](src/workspace/scan.rs), [Git](src/workspace/git.rs) and [pipelines](src/workspace/pipeline/mod.rs) |
+| Add a language or document type | [Parser selection](src/index/parsing/mod.rs) | [Code definitions](src/index/parsing/code.rs) and [document sections](src/index/parsing/sections.rs) |
+| Debug stale results | [Watcher](src/index/watch.rs) and [refresh](src/index/refresh.rs) | [Snapshot types](src/index/mod.rs) and [symbol lookup](src/index/symbols.rs) |
+| Trace a graph edge | [Graph queries](src/index/graph/mod.rs) | [Imports](src/index/graph/imports.rs), [name resolution](src/index/graph/resolve.rs) and [change impact](src/index/graph/changes.rs) |
+| Adjust search results | [Search](src/index/search/mod.rs) | [Ranking](src/index/search/rank.rs) and [hybrid search](src/index/search/hybrid.rs) |
+| Change vector storage | [USearch and provider selection](src/index/vectors/mod.rs) | [Remote namespaces](src/index/vectors/remote.rs), [Qdrant](src/index/vectors/qdrant.rs) and [pgvector](src/index/vectors/pgvector.rs) |
+| Change embedding inference | [Embedding lifecycle](src/embeddings/mod.rs) | [ONNX](src/embeddings/onnx.rs), [worker protocol](src/embeddings/process.rs) and [cache](src/embeddings/cache.rs) |
+
+### Follow a request
+
+For `POST /projects/{id}/tools/call`, the project router selects the requested
+project and initializes its router on first use. The API validates the tool
+arguments. File tools read the workspace directly. Symbol, graph and semantic
+tools read a snapshot maintained by the watcher. During startup, the watcher
+publishes the parsed snapshot first so symbol queries can run while the
+embedding worker prepares vectors.
+
+### Find the matching tests
+
+[API tests](tests/api/) share request helpers in [main.rs](tests/api/main.rs).
+The [graph quality test](src/index/graph/quality_tests.rs) reads the
+[original scenarios](tests/fixtures/graph_quality/cases.txt). The [integration scripts](tests/integration/) exercise the running binary
+against reference builds, real models and remote databases. Run focused
+checks from the workspace root.
+
+```sh
+cargo test --locked --release --all-features --test api projects::
+cargo test --locked --release --all-features --test api graph::
+cargo test --locked --release --all-features --test vector
+```
+
 ## Try it from the checkout root
 
 Install stable Rust, a C/C++ compiler for Tree-sitter and USearch, and on Linux
@@ -88,14 +129,14 @@ Only the comparison job needs the former Go and C build dependencies.
 With the three binaries available, run the following from the current checkout.
 
 ```sh
-python3 backend/tests/compare.py "$OLD_DAEMON" target/release/codeberg-d "$OLD_INDEXER"
-python3 backend/tests/stall.py target/release/codeberg-d
+python3 backend/tests/integration/compare.py "$OLD_DAEMON" target/release/codeberg-d "$OLD_INDEXER"
+python3 backend/tests/integration/stall.py target/release/codeberg-d
 ```
 
 The live comparison ignores process-local IDs and rounds floats to five
 decimal places. It uses a deterministic embedding worker. To exercise real
 inference, set `ORT_DYLIB_PATH` and run
-`python3 backend/tests/onnx.py target/release/codeberg-d "$CBERG_MODEL"`.
+`python3 backend/tests/integration/inference.py target/release/codeberg-d "$CBERG_MODEL"`.
 To test a real MLX worker, run the same script with the model directory and
 `mlx` as the last two arguments. Set `CBERG_EMBED_PYTHON` to the model's Python
 interpreter. The manual packaging workflow's inference option tests Jina with
@@ -103,7 +144,7 @@ the bundled library and checks CoreML registration on macOS.
 
 For remote tests, set `CBERG_TEST_QDRANT_URL` and `CBERG_TEST_POSTGRES_URL`
 to disposable Qdrant and pgvector services, then run
-`python3 backend/tests/providers.py target/release/codeberg-d`.
+`python3 backend/tests/integration/providers.py target/release/codeberg-d`.
 
 ## Coverage and limits
 
@@ -116,6 +157,6 @@ to disposable Qdrant and pgvector services, then run
   Qdrant publication can be interrupted between batches.
 - Rust validates read-only pipelines before invoking host utilities directly.
   Install ripgrep and standard Unix text tools. Supported flags are listed in
-  [filters.rs](src/files/pipeline/filters.rs). Host utility versions can affect
+  [filters.rs](src/workspace/pipeline/filters.rs). Host utility versions can affect
   output spacing and available flags. File operands belong in the first stage.
   Commands that write files or launch helpers are blocked.

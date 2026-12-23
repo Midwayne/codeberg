@@ -1,4 +1,10 @@
-use super::*;
+use super::{Edge, Graph};
+use crate::index::{Index, Source};
+use crate::workspace::{self, Repo};
+use serde_json::Value;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use tree_sitter::Node;
 
 #[derive(Default, Clone)]
 pub(in crate::index) struct Imports {
@@ -104,7 +110,7 @@ fn read_manifest(root: &Path, name: &str) -> Option<String> {
     if !path.starts_with(root) {
         return None;
     }
-    files::read(&path).ok()
+    workspace::read(&path).ok()
 }
 
 fn js_entry(manifest: &Value) -> Option<&str> {

@@ -1,4 +1,8 @@
-use super::*;
+use crate::api::{number, string, Result};
+use crate::index::Index;
+use crate::workspace::{self, Repo};
+use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::collections::HashSet;
 
 fn pattern(query: &str) -> Option<String> {
@@ -106,7 +110,7 @@ impl Index {
         let mut found = vec![];
         for repo in roots {
             let opts = json!({"repo":repo.key,"pattern":expr,"path_glob":string(a,"path_glob"),"limit":quota,"per_file":2});
-            let Value::Array(lines) = files::run(repos, "grep", &opts)? else {
+            let Value::Array(lines) = workspace::run(repos, "grep", &opts)? else {
                 continue;
             };
             for m in lines {
@@ -204,7 +208,7 @@ impl Index {
         let hit = &item["hit"];
         let line = number(hit, "start_line", 1);
         let detail = if hit["id"] == 0 {
-            files::run(
+            workspace::run(
                 repos,
                 "read_file",
                 &json!({"repo":hit["repo"],"path":hit["path"],"start_line":line.saturating_sub(4).max(1),"end_line":line+4}),

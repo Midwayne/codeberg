@@ -1,4 +1,4 @@
-use super::*;
+use tree_sitter::Node;
 
 #[derive(Clone)]
 pub(in crate::index) struct Usage {

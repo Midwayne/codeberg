@@ -48,7 +48,7 @@ test daemon-test:
 	cargo test --locked --release --all-features $(TEST)
 
 test-index-providers: build-rust
-	python3 backend/tests/providers.py "$(BIN)/codeberg-d"
+	python3 backend/tests/integration/providers.py "$(BIN)/codeberg-d"
 
 clean:
 	cargo clean --target-dir "$(ROOT)/target"

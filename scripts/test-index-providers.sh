@@ -85,4 +85,4 @@ if [[ -z "${CBERG_TEST_POSTGRES_URL:-}" ]]; then
 fi
 
 make -C "$ROOT" build
-python3 "$ROOT/backend/tests/providers.py" "$ROOT/target/release/codeberg-d"
+python3 "$ROOT/backend/tests/integration/providers.py" "$ROOT/target/release/codeberg-d"

@@ -263,7 +263,7 @@ directly with `Dir` set to the repo root. Therefore:
   on the allowlist.
 - **Rejected (403):** absolute paths or `..` traversal in file operands and search globs.
 - Only the first stage accepts files. Later stages read standard input. The
-  [option list](../src/files/pipeline/filters.rs) covers short flag groups,
+  [option list](../src/workspace/pipeline/filters.rs) covers short flag groups,
   exact long options and repeated expressions. The host utilities determine
   platform-specific formatting.
 - Output is capped at 256 KiB per stage. The pipeline times out after 15 seconds.
