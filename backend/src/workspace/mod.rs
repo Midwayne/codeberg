@@ -9,6 +9,7 @@ mod scan;
 use crate::api::{number, string, Error, Result, INVALID, MISSING};
 use files::resolve;
 pub(crate) use files::{read, walk};
+pub(crate) use scan::path_filter;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::{fs, path::PathBuf};

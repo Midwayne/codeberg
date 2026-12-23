@@ -43,10 +43,14 @@ fn definition(node: Node<'_>) -> Option<(&'static str, Node<'_>)> {
             _ => return None,
         },
         "variable_declarator"
-            if matches!(
-                node.child_by_field_name("value")?.kind(),
-                "arrow_function" | "function_expression"
-            ) =>
+            if node
+                .parent()
+                .and_then(|p| p.parent())
+                .is_some_and(|p| matches!(p.kind(), "program" | "export_statement"))
+                && matches!(
+                    node.child_by_field_name("value")?.kind(),
+                    "arrow_function" | "function_expression"
+                ) =>
         {
             "function"
         }

@@ -9,9 +9,13 @@ Indexing runs locally in the background and follows file changes. When a file ch
 
 A **chunk** is a piece of source with a path and line range. An **embedding** turns it into numbers; the **vector index** stores those for similarity search.
 
+File outlines show top-level JavaScript and TypeScript arrow functions. To find a local arrow function, search its enclosing function with `grep`. JSON outlines keep valid top-level keys even when there is unfinished text after the object.
+
 ## How semantic search ranks results
 
 `search_code` and `hybrid_search` take the 64 chunks closest in meaning, then reorder them 70% by similarity and 30% by exact query words. Identifiers are split, so `retryWithBackoff` matches "retry backoff". The reported `score` and `min_score` stay pure similarity. To find an exact name anywhere, use `grep` or `find_symbol`.
+
+Use `path_glob` to narrow text and semantic searches. For example, `*.ts` matches at any depth, `/index.ts` matches only at the repository root, and `!tests/**` excludes the top-level tests directory.
 
 ::: diagram semantic-ranking
 Toggle the keyword match: the chunk that uses both query words moves ahead of slightly closer neighbours. Scores are illustrative.

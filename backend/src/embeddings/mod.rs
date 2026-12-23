@@ -117,23 +117,22 @@ impl Worker {
     }
 
     fn batch(&mut self, texts: &[&str], query: bool) -> io::Result<Vec<Vec<f32>>> {
-        if self.runtime.is_none() {
-            let runtime = Runtime::open(&self.config)?;
-            if runtime.dimension() != self.dim {
-                return Err(io::ErrorKind::InvalidData.into());
-            }
-            self.runtime = Some(runtime);
+        // Reuse a runtime only after a complete, valid response. A malformed
+        // batch may leave the worker out of sync with its input stream.
+        let mut runtime = match self.runtime.take() {
+            Some(runtime) => runtime,
+            None => Runtime::open(&self.config)?,
+        };
+        if runtime.dimension() != self.dim {
+            return Err(io::ErrorKind::InvalidData.into());
         }
-        let result = match self.runtime.as_mut().unwrap() {
+
+        let mut rows = match &mut runtime {
             Runtime::Process(p) => p.batch(texts, query),
             #[cfg(feature = "onnx")]
             Runtime::Onnx(m, _) => m.batch(texts),
-        };
-        self.last = std::time::Instant::now();
-        if result.is_err() {
-            self.runtime = None
-        }
-        let mut rows = result?;
+        }?;
+
         if rows.len() != texts.len() {
             return Err(io::ErrorKind::InvalidData.into());
         }
@@ -149,6 +148,8 @@ impl Worker {
                 *value /= norm
             }
         }
+        self.last = std::time::Instant::now();
+        self.runtime = Some(runtime);
         Ok(rows)
     }
 }
@@ -180,3 +181,6 @@ impl Runtime {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

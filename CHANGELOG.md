@@ -17,6 +17,10 @@ are in the git history.
 
 ### Fixed
 
+- Text and semantic search now honor root-anchored and excluded paths. The search API rejects non-finite similarity thresholds.
+- Outlines keep valid JSON keys before trailing text and skip spurious YAML keys and local JavaScript and TypeScript arrow bindings.
+- Embedding requests can recover on the next call after a worker returns invalid vectors.
+
 - Watched files now update even when edits preserve both size and modification time.
 - Read-only pipelines handle quoted paths, grouped filters and numeric sorting.
 - Stalled embedding workers now release their child processes before retrying.

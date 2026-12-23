@@ -29,14 +29,10 @@ async fn graph_distinguishes_calls_from_text_and_follows_two_hops() {
     assert_eq!(arch["entrypoints"][0]["name"], "main");
 }
 
-#[tokio::test]
-async fn diff_hunks_separate_direct_and_indirect_changes() {
-    let root = tempfile::tempdir().unwrap();
-    let file = root.path().join("lib.rs");
-    fs::write(&file, "fn a() { b(); }\nfn b() {}\n").unwrap();
+fn commit_fixture(root: &std::path::Path) {
     for args in [
         vec!["init", "-q"],
-        vec!["add", "lib.rs"],
+        vec!["add", "."],
         vec![
             "-c",
             "user.name=Test",
@@ -48,12 +44,20 @@ async fn diff_hunks_separate_direct_and_indirect_changes() {
         ],
     ] {
         assert!(std::process::Command::new("git")
-            .current_dir(root.path())
+            .current_dir(root)
             .args(args)
             .status()
             .unwrap()
             .success());
     }
+}
+
+#[tokio::test]
+async fn diff_hunks_separate_direct_and_indirect_changes() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("lib.rs");
+    fs::write(&file, "fn a() { b(); }\nfn b() {}\n").unwrap();
+    commit_fixture(root.path());
     fs::write(&file, "fn a() { b(); }\nfn b() { return; }\n").unwrap();
     let app = codeberg_d::app(&format!("a\t{}", root.path().display())).unwrap();
     let changes = call(&app, "detect_changes", json!({})).await;
@@ -219,4 +223,126 @@ async fn type_edges_and_callback_values() {
             assert_eq!(hops[0]["dst_name"], target, "{ext} {edge}: {hops}");
         }
     }
+}
+
+#[tokio::test]
+async fn references_share_a_limit_and_deduplicate_by_repository_path_and_line() {
+    let a = tempfile::tempdir().unwrap();
+    let b = tempfile::tempdir().unwrap();
+    fs::write(
+        a.path().join("lib.rs"),
+        "fn caller() { target(); }\nfn target() {}",
+    )
+    .unwrap();
+    fs::write(b.path().join("lib.rs"), "// target\n// target_extra").unwrap();
+    let app = codeberg_d::app(&format!(
+        "a\t{}\nb\t{}",
+        a.path().display(),
+        b.path().display()
+    ))
+    .unwrap();
+    let all = call(&app, "find_references", json!({"symbol":"target"})).await;
+    assert_eq!(all["graph"][0]["src_repo"], "a");
+    assert_eq!(all["graph"][0]["line"], 1);
+    assert_eq!(all["matches"].as_array().unwrap().len(), 2);
+    assert_eq!(all["matches"][0]["line"], 2);
+    assert_eq!(all["matches"][1]["repo"], "b");
+    assert_eq!(all["matches"][1]["line"], 1);
+    assert_eq!(all["limit_reached"], false);
+
+    for limit in [1, 2] {
+        let page = call(
+            &app,
+            "find_references",
+            json!({"symbol":"target","limit":limit}),
+        )
+        .await;
+        assert_eq!(page["graph"], all["graph"]);
+        assert_eq!(page["matches"].as_array().unwrap().len(), limit - 1);
+        assert_eq!(page["limit_reached"], true);
+    }
+    let scoped = call(
+        &app,
+        "find_references",
+        json!({"symbol":"target","repo":"b"}),
+    )
+    .await;
+    assert_eq!(scoped["source"], "grep");
+    assert_eq!(scoped["matches"], json!([all["matches"][1]]));
+}
+
+#[tokio::test]
+async fn trace_requires_an_unambiguous_start_but_can_leave_the_selected_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    for (folder, callee) in [("left", "read"), ("right", "write")] {
+        fs::create_dir(dir.path().join(folder)).unwrap();
+        fs::write(
+            dir.path().join(folder).join("lib.rs"),
+            format!("fn run() {{ {callee}(); }}"),
+        )
+        .unwrap();
+    }
+    fs::write(dir.path().join("io.rs"), "fn read() {}\nfn write() {}").unwrap();
+    let app = codeberg_d::app(&format!("a\t{}", dir.path().display())).unwrap();
+    super::request(
+        &app,
+        "/tools/call",
+        json!({"name":"trace_path","args":{"name":"run"}}),
+        400,
+    )
+    .await;
+    let edges = call(
+        &app,
+        "trace_path",
+        json!({"name":"run","path_prefix":"left","direction":"out"}),
+    )
+    .await;
+    assert_eq!(edges.as_array().unwrap().len(), 1);
+    assert_eq!(edges[0]["dst_name"], "read");
+    assert_eq!(edges[0]["dst_path"], "io.rs");
+}
+
+#[tokio::test]
+async fn diff_keeps_identically_named_callers_in_other_repositories() {
+    let api = tempfile::tempdir().unwrap();
+    let storage = tempfile::tempdir().unwrap();
+    fs::write(api.path().join("go.mod"), "module example.com/api\n").unwrap();
+    fs::write(
+        api.path().join("main.go"),
+        "package api\nimport db \"example.com/storage\"\nfunc Save() { db.Save() }",
+    )
+    .unwrap();
+    fs::write(
+        storage.path().join("go.mod"),
+        "module example.com/storage\n",
+    )
+    .unwrap();
+    let file = storage.path().join("main.go");
+    fs::write(
+        &file,
+        "package storage\nfunc Save() {}\nfunc Keep() {}\nfunc Remove() {}\n",
+    )
+    .unwrap();
+    commit_fixture(storage.path());
+
+    fs::write(
+        &file,
+        "package storage\nfunc Save() { return }\nfunc Keep() {}\nfunc Remove() {\n return\n}\n",
+    )
+    .unwrap();
+    let app = codeberg_d::app(&format!(
+        "api\t{}\nstorage\t{}",
+        api.path().display(),
+        storage.path().display()
+    ))
+    .unwrap();
+    let impact = call(&app, "detect_changes", json!({"repo":"storage"})).await;
+    let direct = impact["direct"].as_array().unwrap();
+    let names: Vec<_> = direct
+        .iter()
+        .map(|item| item["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["Save", "Remove"]);
+    assert_eq!(impact["indirect"][0]["name"], "Save");
+    assert_eq!(impact["indirect"][0]["repo"], "api");
 }

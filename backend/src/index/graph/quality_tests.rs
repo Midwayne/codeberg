@@ -58,3 +58,44 @@ fn resolve_legacy_graph_fixtures() {
     }
     assert!(failures.is_empty(), "{failures:?}");
 }
+
+#[test]
+fn unchanged_importer_follows_replaced_module_and_alias() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let repos = [Repo {
+        key: "app".into(),
+        root: root.clone(),
+    }];
+    let caller = root.join("app.ts");
+    let body = "export function save() {}";
+    fs::write(
+        &caller,
+        "import { save } from './util';\nexport function run() { save(); }",
+    )
+    .unwrap();
+    fs::write(root.join("util.ts"), body).unwrap();
+    fs::write(root.join("decoy.ts"), body).unwrap();
+
+    let target = |index: &Index| {
+        let args = serde_json::json!({"name":"run","direction":"out"});
+        let edges = index.graph("trace_path", &args, &repos).unwrap();
+        assert_eq!(edges.as_array().unwrap().len(), 1, "{edges}");
+        edges[0]["dst_path"].clone()
+    };
+    let index = Index::default().refresh(&repos).unwrap();
+    assert_eq!(target(&index), "util.ts");
+
+    fs::remove_file(root.join("util.ts")).unwrap();
+    fs::create_dir(root.join("util")).unwrap();
+    fs::write(root.join("util/index.ts"), body).unwrap();
+    let next = index.refresh(&repos).unwrap();
+    assert_eq!(target(&next), "util/index.ts");
+
+    fs::write(
+        &caller,
+        "import { save as persist } from './util/index.js';\nexport function run() { persist(); }",
+    )
+    .unwrap();
+    assert_eq!(target(&next.refresh(&repos).unwrap()), "util/index.ts");
+}
