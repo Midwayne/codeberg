@@ -3,6 +3,7 @@ mod graph;
 mod search;
 mod sections;
 use super::*;
+use sha2::{Digest, Sha256};
 use std::path::Path;
 use tree_sitter::{Language, Node, Parser};
 
@@ -18,6 +19,7 @@ pub struct Index {
 #[derive(Clone)]
 struct Source {
     stamp: std::time::SystemTime,
+    digest: [u8; 32],
     size: u64,
     imports: graph::imports::Imports,
     file: Option<Chunk>,
@@ -51,6 +53,14 @@ struct Chunk {
 
 impl Index {
     pub fn refresh(&self, repos: &[Repo]) -> std::io::Result<Self> {
+        self.refresh_changed(repos, &Default::default())
+    }
+
+    pub fn refresh_changed(
+        &self,
+        repos: &[Repo],
+        changes: &watch::Changes,
+    ) -> std::io::Result<Self> {
         let mut next = Self {
             stopped: self.stopped.clone(),
             next_id: self.next_id,
@@ -92,7 +102,7 @@ impl Index {
                 if let Some(old) = self
                     .files
                     .get(path)
-                    .filter(|f| f.stamp == stamp && f.size == size)
+                    .filter(|f| f.stamp == stamp && f.size == size && !changes.includes(path))
                 {
                     next.files.insert(path.into(), old.clone());
                     continue;
@@ -100,6 +110,17 @@ impl Index {
                 let Ok(data) = std::fs::read_to_string(path) else {
                     continue;
                 };
+                // The watcher can report a real edit even when size and mtime
+                // match. Reuse unchanged chunks on duplicate notifications.
+                let digest: [u8; 32] = Sha256::digest(data.as_bytes()).into();
+                if let Some(old) = self
+                    .files
+                    .get(path)
+                    .filter(|f| f.digest == digest && f.stamp == stamp)
+                {
+                    next.files.insert(path.into(), old.clone());
+                    continue;
+                }
                 let rel = path.strip_prefix(&repo.root).unwrap();
                 let mut imports = graph::imports::Imports::default();
                 let mut top_level = Vec::new();
@@ -165,6 +186,7 @@ impl Index {
                         imports,
                         file,
                         stamp,
+                        digest,
                         size,
                         chunks,
                     }),

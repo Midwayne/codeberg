@@ -115,11 +115,15 @@ async fn watcher_removes_deleted_symbols_and_never_reuses_their_ids() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("lib.rs");
     fs::write(&path, "fn old() {}").unwrap();
+    // Reproduce coarse timestamp resolution and tools that preserve mtimes.
+    let stamp = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1234567890);
+    fs::File::open(&path).unwrap().set_modified(stamp).unwrap();
     let app = codeberg_d::app(&format!("a\t{}", root.path().display())).unwrap();
     let old = call(&app, "find_symbol", json!({"name":"old"})).await;
     assert_eq!(old[0]["symbol"], "old");
 
     fs::write(&path, "fn new() {}").unwrap();
+    fs::File::open(&path).unwrap().set_modified(stamp).unwrap();
     for symbol in ["new", "gone"] {
         for _ in 0..60 {
             let hits = call(&app, "find_symbol", json!({"name":"new"})).await;
