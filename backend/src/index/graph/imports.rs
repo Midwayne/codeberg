@@ -1,11 +1,12 @@
 use super::*;
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub(in crate::index) struct Imports {
     package: String,
     entries: Vec<Import>,
 }
 
+#[derive(Clone)]
 struct Import {
     module: String,
     line: usize,
@@ -232,6 +233,12 @@ fn destinations<'a>(index: &'a Index, repos: &[Repo]) -> Targets<'a> {
 impl<'a> Graph<'a> {
     pub(super) fn link_imports(&mut self, index: &'a Index, repos: &[Repo]) {
         let providers = destinations(index, repos);
+        let local: HashSet<_> = self
+            .edges
+            .iter()
+            .filter(|e| e.src.path == e.dst.path && e.src.repo == e.dst.repo)
+            .map(|e| (e.src.id, e.kind, e.line, e.dst.symbol.as_str()))
+            .collect();
         let mut calls: HashMap<_, Vec<_>> = HashMap::new();
         let mut imports = HashSet::new();
         for (path, source) in &index.files {
@@ -311,16 +318,9 @@ impl<'a> Graph<'a> {
                             if caller.scope.shadowed(receiver.unwrap_or(name)) {
                                 continue;
                             }
-                            if self.edges.iter().any(|e| {
-                                e.src.id == caller.id
-                                    && e.kind == kind
-                                    && e.line == line
-                                    && e.dst.symbol == *name
-                                    && e.dst.path == caller.path
-                            }) {
+                            if local.contains(&(caller.id, kind, line, name.as_str())) {
                                 continue;
                             }
-
                             let symbol = import.aliases.get(name).unwrap_or(name);
                             if !import.aliases.is_empty() && !import.aliases.contains_key(name) {
                                 continue;
@@ -336,14 +336,15 @@ impl<'a> Graph<'a> {
                 }
             }
         }
-        for ((_, line, name, kind), pairs) in calls {
+        self.edges.retain(|e| {
+            !calls
+                .get(&(e.src.id, e.line, &e.dst.symbol, e.kind))
+                .is_some_and(|v| v.len() == 1)
+        });
+        let mut ordered = calls.into_iter().collect::<Vec<_>>();
+        ordered.sort_unstable_by_key(|(key, _)| *key);
+        for ((_, line, _, kind), pairs) in ordered {
             if let [(src, dst)] = pairs.as_slice() {
-                self.edges.retain(|e| {
-                    !(e.kind == kind
-                        && e.src.id == src.id
-                        && e.line == line
-                        && e.dst.symbol == *name)
-                });
                 self.edges.push(Edge {
                     kind,
                     src,

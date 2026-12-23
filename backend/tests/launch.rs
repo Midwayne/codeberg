@@ -71,6 +71,13 @@ fn capability_probe_does_not_start_a_server() {
 fn export_chunks_for_training_without_a_model() {
     let repo = tempfile::tempdir().unwrap();
     fs::write(repo.path().join("a.py"), "def add(x):\n    return x + 1\n").unwrap();
+    let limited = Command::new(env!("CARGO_BIN_EXE_codeberg-d"))
+        .args(["--export-chunks", "app"])
+        .arg(repo.path())
+        .env("CBERG_MAX_FILE_BYTES", "10")
+        .output()
+        .unwrap();
+    assert!(limited.status.success() && limited.stdout.is_empty());
     let result = Command::new(env!("CARGO_BIN_EXE_codeberg-d"))
         .args(["--export-chunks", "app"])
         .arg(repo.path())

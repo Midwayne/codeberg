@@ -6,14 +6,16 @@ use super::*;
 use std::path::Path;
 use tree_sitter::{Language, Node, Parser};
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Index {
+    pub stopped: Arc<std::sync::Mutex<bool>>,
     files: std::collections::BTreeMap<PathBuf, Arc<Source>>,
     next_id: u64,
     neighbors: Option<Arc<ann::Neighbors>>,
     pub worker: Option<Arc<std::sync::Mutex<worker::Worker>>>,
 }
 
+#[derive(Clone)]
 struct Source {
     stamp: std::time::SystemTime,
     size: u64,
@@ -22,7 +24,7 @@ struct Source {
     chunks: Vec<Chunk>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 struct Chunk {
     id: u64,
     repo: String,
@@ -50,10 +52,16 @@ struct Chunk {
 impl Index {
     pub fn refresh(&self, repos: &[Repo]) -> std::io::Result<Self> {
         let mut next = Self {
+            stopped: self.stopped.clone(),
             next_id: self.next_id,
             worker: self.worker.clone(),
             ..Default::default()
         };
+        let max_bytes = std::env::var("CBERG_MAX_FILE_BYTES")
+            .ok()
+            .filter(|v| !v.is_empty())
+            .map_or(Ok(1_048_576), |v| v.parse::<u64>())
+            .map_err(std::io::Error::other)?;
         let mut parsers = HashMap::new();
         for repo in repos {
             for entry in files::walk(&repo.root, repos, None).flatten() {
@@ -77,6 +85,9 @@ impl Index {
                 }
                 let stamp = meta.modified()?;
                 let size = meta.len();
+                if max_bytes > 0 && size > max_bytes {
+                    continue;
+                }
                 if let Some(old) = self
                     .files
                     .get(path)
@@ -85,7 +96,7 @@ impl Index {
                     next.files.insert(path.into(), old.clone());
                     continue;
                 }
-                let Ok(data) = files::read(path) else {
+                let Ok(data) = std::fs::read_to_string(path) else {
                     continue;
                 };
                 let rel = path.strip_prefix(&repo.root).unwrap();
@@ -160,6 +171,10 @@ impl Index {
             }
         }
         if let Some(worker) = &self.worker {
+            let _permit = self.stopped.lock().unwrap();
+            if *_permit {
+                return Err(std::io::ErrorKind::Interrupted.into());
+            }
             let unchanged = self.next_id == next.next_id
                 && self.files.len() == next.files.len()
                 && self.files.iter().all(|(path, source)| {
@@ -174,6 +189,31 @@ impl Index {
             worker.lock().unwrap().cache.save()?;
         }
         Ok(next)
+    }
+
+    pub(super) fn embed_initial(
+        mut self,
+        repos: &[Repo],
+        config: WorkerConfig,
+    ) -> std::io::Result<Self> {
+        let mut worker = worker::Worker::start(config)?;
+        for source in self.files.values_mut() {
+            if *self.stopped.lock().unwrap() {
+                return Err(std::io::ErrorKind::Interrupted.into());
+            }
+            for chunk in &mut Arc::make_mut(source).chunks {
+                chunk.vector = worker.document(&chunk.body)?;
+            }
+        }
+        let _permit = self.stopped.lock().unwrap();
+        if *_permit {
+            return Err(std::io::ErrorKind::Interrupted.into());
+        }
+        self.neighbors = ann::Neighbors::build(&self, repos, worker.dimension())?;
+        worker.cache.save()?;
+        drop(_permit);
+        self.worker = Some(Arc::new(std::sync::Mutex::new(worker)));
+        Ok(self)
     }
 
     pub fn count(&self, key: &str) -> usize {
@@ -438,4 +478,8 @@ pub fn export_chunks(key: String, path: PathBuf) -> std::io::Result<()> {
         }
     }
     Ok(())
+}
+
+pub(super) fn clear_remote(repos: &[Repo]) -> std::io::Result<()> {
+    ann::remote::clear(repos)
 }

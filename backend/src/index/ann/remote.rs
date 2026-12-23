@@ -38,16 +38,7 @@ impl Remote {
         if backend() == "usearch" {
             return Ok(None);
         }
-        let mut digest = Sha256::new();
-        for r in repos {
-            digest.update(r.root.as_os_str().as_encoded_bytes());
-            digest.update([0]);
-        }
-        digest.update(env::var("CBERG_INDEX_PATH").unwrap_or_default());
-        let name = format!(
-            "codeberg_rust_{:.16}_{dims}",
-            format!("{:x}", digest.finalize())
-        );
+        let name = format!("{}{dims}", namespace(repos));
         let rows: Vec<_> = index.files.values().flat_map(|file| &file.chunks).collect();
         let remote = match backend() {
             "qdrant" => {
@@ -62,11 +53,7 @@ impl Remote {
     }
 
     fn postgres(table: String, rows: &[&Chunk], dims: usize) -> io::Result<Self> {
-        let tls = postgres_native_tls::MakeTlsConnector::new(
-            native_tls::TlsConnector::new().map_err(failed)?,
-        );
-        let mut db =
-            postgres::Client::connect(&required("CBERG_POSTGRES_URL")?, tls).map_err(failed)?;
+        let mut db = connect()?;
         let mut tx = db.transaction().map_err(failed)?;
         // The identifier consists solely of a fixed prefix, hexadecimal and digits.
         tx.batch_execute(&format!(
@@ -204,5 +191,69 @@ impl Qdrant {
         results.sort_by(|a, b| b.1.total_cmp(&a.1));
         results.truncate(64);
         Ok(results)
+    }
+}
+
+fn namespace(repos: &[Repo]) -> String {
+    let mut digest = Sha256::new();
+    for r in repos {
+        digest.update(r.root.as_os_str().as_encoded_bytes());
+        digest.update([0]);
+    }
+    digest.update(env::var("CBERG_INDEX_PATH").unwrap_or_default());
+    format!("codeberg_rust_{:.16}_", format!("{:x}", digest.finalize()))
+}
+
+fn connect() -> io::Result<postgres::Client> {
+    let tls = postgres_native_tls::MakeTlsConnector::new(
+        native_tls::TlsConnector::new().map_err(failed)?,
+    );
+    postgres::Client::connect(&required("CBERG_POSTGRES_URL")?, tls).map_err(failed)
+}
+
+// Match only a complete, locally derived namespace and a numeric dimension.
+// No arbitrary identifiers from a catalog or remote response enter SQL.
+pub(in crate::index) fn clear(repos: &[Repo]) -> io::Result<()> {
+    let prefix = namespace(repos);
+    let owned = |s: &str| {
+        s.strip_prefix(&prefix)
+            .is_some_and(|d| !d.is_empty() && d.bytes().all(|c| c.is_ascii_digit()))
+    };
+    match backend() {
+        "usearch" => Ok(()),
+        "qdrant" => {
+            let mut list = Qdrant::new("")?;
+            list.url.pop();
+            let response: Value = list
+                .request("GET", "")
+                .call()
+                .map_err(failed)?
+                .into_json()
+                .map_err(failed)?;
+            let collections = response["result"]["collections"]
+                .as_array()
+                .ok_or_else(|| failed(()))?;
+            for name in collections
+                .iter()
+                .filter_map(|item| item["name"].as_str())
+                .filter(|s| owned(s))
+            {
+                Qdrant::new(name)?
+                    .request("DELETE", "")
+                    .call()
+                    .map_err(failed)?;
+            }
+            Ok(())
+        }
+        "pgvector" => {
+            let mut db = connect()?;
+            let mut tx = db.transaction().map_err(failed)?;
+            for row in tx.query("SELECT tablename::text FROM pg_tables WHERE schemaname=current_schema() AND starts_with(tablename::text,$1)",&[&prefix]).map_err(failed)?{
+                let name:String=row.try_get(0).map_err(failed)?;
+                if owned(&name){tx.batch_execute(&format!("DROP TABLE IF EXISTS {name}")).map_err(failed)?;}
+            }
+            tx.commit().map_err(failed)
+        }
+        _ => Err(failed(())),
     }
 }

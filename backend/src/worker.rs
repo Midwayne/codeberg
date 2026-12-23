@@ -1,10 +1,11 @@
+mod deadline;
 #[cfg(feature = "onnx")]
 mod onnx;
 use crate::cache::Cache;
 use sha2::{Digest, Sha256};
 use std::{
     io::{self, BufRead, BufReader, Read, Write},
-    process::{Child, ChildStdout, Command, Stdio},
+    process::{ChildStdin, ChildStdout, Command, Stdio},
 };
 
 #[derive(Clone)]
@@ -69,17 +70,11 @@ impl WorkerConfig {
 }
 
 struct Process {
-    child: Child,
+    input: ChildStdin,
+    deadline: deadline::Deadline,
     output: BufReader<ChildStdout>,
     dim: usize,
     task_protocol: bool,
-}
-
-impl Drop for Process {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
 }
 
 impl Worker {
@@ -202,6 +197,14 @@ impl Runtime {
 
 impl Process {
     fn start(config: WorkerConfig) -> io::Result<Self> {
+        let timeout = std::env::var("CBERG_EMBED_TIMEOUT_MS")
+            .ok()
+            .filter(|s| !s.is_empty())
+            .map_or(Ok(300_000), |s| s.parse::<u64>())
+            .map_err(io::Error::other)?;
+        if !(1..=3_600_000).contains(&timeout) {
+            return Err(io::Error::other("invalid CBERG_EMBED_TIMEOUT_MS"));
+        }
         let mut child = Command::new(config.python)
             .args([config.script, config.backend.clone(), config.model])
             .env("CBERG_EMBED_BACKEND", &config.backend)
@@ -210,7 +213,8 @@ impl Process {
             .spawn()?;
         let output = BufReader::new(child.stdout.take().unwrap());
         let mut worker = Self {
-            child,
+            input: child.stdin.take().unwrap(),
+            deadline: deadline::Deadline::start(child, std::time::Duration::from_millis(timeout))?,
             output,
             dim: 0,
 
@@ -227,6 +231,7 @@ impl Process {
             .and_then(|s| s.parse().ok())
             .filter(|v| (1..=16384).contains(v))
             .ok_or(io::ErrorKind::InvalidData)?;
+        worker.deadline.active(false)?;
         Ok(worker)
     }
     fn embed(&mut self, text: &str, query: bool) -> io::Result<Vec<f32>> {
@@ -235,7 +240,8 @@ impl Process {
         } else {
             1
         };
-        let stdin = self.child.stdin.as_mut().unwrap();
+        self.deadline.active(true)?;
+        let stdin = &mut self.input;
         stdin.write_all(&count.to_ne_bytes())?;
         stdin.write_all(&(text.len() as u32).to_ne_bytes())?;
         stdin.write_all(text.as_bytes())?;
@@ -243,6 +249,7 @@ impl Process {
 
         let mut buffer = vec![0u8; self.dim * 4];
         self.output.read_exact(&mut buffer)?;
+        self.deadline.active(false)?;
         let values: Vec<_> = buffer
             .as_chunks::<4>()
             .0

@@ -712,3 +712,41 @@ async fn remove_legacy_project_index_and_optionally_history() {
         assert!(source.is_dir());
     }
 }
+
+#[tokio::test]
+async fn chained_text_filters_accept_only_stdin() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("data"), "a:cat\nb:dog\nc:dog\n").unwrap();
+    let app = codeberg_d::app(&format!("a\t{}", dir.path().display())).unwrap();
+    for (command, out) in [
+        (
+            "cat data | cut -d: -f2 | sort -u | tr a-z A-Z | paste -sd, -",
+            "CAT,DOG\n",
+        ),
+        ("cat data | grep -i DOG | wc -l", "2\n"),
+        ("cat data | nl | tail -1", "     3\tc:dog\n"),
+        (
+            "cat data | cut -d: -f2 | uniq -c",
+            "      1 cat\n      2 dog\n",
+        ),
+        ("cat data | sed -n '/dog/p'", "b:dog\nc:dog\n"),
+    ] {
+        let result = call(&app, "pipe", json!({"command":command})).await;
+        assert_eq!(result["stdout"], out, "{command}");
+    }
+    for command in [
+        "cat data | cut -f1 /etc/passwd",
+        "cat data | paste ../out",
+        "cat data | uniq data out",
+        "cat data | nl /etc/passwd",
+        "cat data | grep x /etc/passwd",
+    ] {
+        request(
+            &app,
+            "/tools/call",
+            json!({"name":"pipe","args":{"command":command}}),
+            400,
+        )
+        .await;
+    }
+}

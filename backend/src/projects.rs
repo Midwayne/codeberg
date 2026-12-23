@@ -109,6 +109,7 @@ struct Manager {
     worker: Option<WorkerConfig>,
     data: Catalog,
     active: HashMap<String, Runtime>,
+    startup_id: Option<String>,
 }
 
 pub fn catalog(home: &Path, worker: Option<WorkerConfig>) -> io::Result<Router> {
@@ -160,6 +161,7 @@ pub fn startup(home: &Path, config: &str, worker: Option<WorkerConfig>) -> io::R
         data,
         worker,
         active: HashMap::new(),
+        startup_id: None,
     };
     let roots = parse_roots(config)?;
     if !roots.is_empty() {
@@ -197,6 +199,7 @@ pub fn startup(home: &Path, config: &str, worker: Option<WorkerConfig>) -> io::R
                 });
             }
             data.default_id = id.clone();
+            manager.startup_id = Some(id.clone());
             let router = build_router(config, manager.worker.clone(), true)?;
             manager
                 .active
@@ -330,10 +333,30 @@ impl Manager {
                         .map(|p| p.id.clone())
                         .unwrap_or_default();
                 }
+                if self
+                    .active
+                    .get(id)
+                    .is_some_and(|runtime| Arc::strong_count(runtime) > 1)
+                {
+                    return Err(Error(409, "PROJECT_BUSY"));
+                }
                 let previous = self.data.clone();
                 self.save(data)?;
                 self.active.remove(id);
-                if let Err(error) = clear_local(&dir, mode) {
+                let result = (|| -> io::Result<()> {
+                    index::clear_remote(&project.roots)?;
+                    if self.startup_id.as_deref() == Some(id) {
+                        if let Some(base) = self.worker.as_ref().and_then(|w| w.cache.as_ref()) {
+                            let mut path = base.as_os_str().to_owned();
+                            path.push(".rust-v1");
+                            if Path::new(&path).is_file() {
+                                fs::remove_file(path)?;
+                            }
+                        }
+                    }
+                    clear_local(&dir, mode)
+                })();
+                if let Err(error) = result {
                     self.save(previous)?;
                     return Err(error.into());
                 }

@@ -1,6 +1,7 @@
-import hashlib
 """Exercise the Rust daemon against isolated Qdrant and pgvector services."""
+import hashlib
 import json
+import urllib.error
 import os
 from pathlib import Path
 import subprocess
@@ -65,6 +66,22 @@ def launch(binary, base, backend, url):
             collection = f"codeberg_rust_{key.hexdigest()[:16]}_3"
             with urllib.request.urlopen(f"{url}/collections/{collection}", timeout=5) as response:
                 assert json.load(response)["result"]["points_count"] == 0
+        (root / "a.rs").write_text("fn recreated() {}")
+        wait_ready(1)
+        project = get("projects")["defaultId"]
+        remove = urllib.request.Request(
+            f"http://{address}/projects/{project}", method="DELETE",
+            data=b'{"mode":"index"}', headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(remove, timeout=15) as response:
+            assert not json.load(response)["projects"]
+        assert not (base / "index.rust-v1").exists()
+        if backend == "qdrant":
+            try:
+                urllib.request.urlopen(f"{url}/collections/{collection}", timeout=5)
+            except urllib.error.HTTPError as error:
+                assert error.code == 404
+            else:
+                raise AssertionError("project collection retained")
         print(f"{backend} passed")
     finally:
         proc.terminate()
