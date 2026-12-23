@@ -41,6 +41,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             #[cfg(not(unix))]
             let _ = tokio::signal::ctrl_c().await;
+
+            codeberg_d::shutdown_workers();
         })
         .await?;
     Ok(())

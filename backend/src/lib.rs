@@ -6,6 +6,12 @@ mod projects;
 pub use projects::{catalog, startup};
 mod worker;
 pub use worker::WorkerConfig;
+
+/// Stop model subprocesses before the runtime exits, even during initial indexing.
+pub fn shutdown_workers() {
+    worker::shutdown_workers()
+}
+
 mod files;
 mod index;
 pub use index::export_chunks;

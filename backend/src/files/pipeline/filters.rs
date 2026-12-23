@@ -1,176 +1,237 @@
 use super::*;
 
-pub(super) fn grep(input: &str, args: &[String]) -> Result<(String, i32)> {
-    let mut invert = false;
-    let mut literal = false;
-    let mut insensitive = false;
-    let mut number = false;
-    let mut count = false;
-    let (pattern, flags) = args.split_last().ok_or(UNSAFE)?;
-    for flag in flags {
-        for c in flag.strip_prefix('-').ok_or(UNSAFE)?.chars() {
-            match c {
-                'i' => insensitive = true,
-                'F' => literal = true,
-                'n' => number = true,
-                'v' => invert = true,
-                'c' => count = true,
-                'E' => {}
-                _ => return Err(UNSAFE),
-            }
-        }
-    }
-    let expression = if literal {
-        regex::escape(pattern)
-    } else {
-        pattern.clone()
-    };
-    let re = regex::RegexBuilder::new(&expression)
-        .case_insensitive(insensitive)
-        .build()
-        .map_err(|_| INVALID)?;
-    let mut found = 0;
-    let mut out = String::new();
-    for (i, line) in input.lines().enumerate() {
-        if re.is_match(line) == invert {
-            continue;
-        }
-        found += 1;
-        if !count {
-            if number {
-                out.push_str(&format!("{}:", i + 1))
-            }
-            out.push_str(line);
-            out.push('\n');
-        }
-    }
-    if count {
-        out = format!("{found}\n")
-    }
-    Ok((out, i32::from(found == 0)))
-}
-
-pub(super) fn cut(input: &str, args: &[&str]) -> Result<String> {
-    let mut delimiter = "\t";
-    let mut fields = None;
-    let mut suppress = false;
-    let mut flags = args.iter().copied();
-    while let Some(arg) = flags.next() {
-        match arg {
-            "-s" => suppress = true,
-            "-d" => delimiter = flags.next().ok_or(UNSAFE)?,
-            "-f" => fields = flags.next(),
-            _ if arg.starts_with("-d") => delimiter = &arg[2..],
-            _ if arg.starts_with("-f") => fields = Some(&arg[2..]),
-            _ => return Err(UNSAFE),
-        }
-    }
-    if delimiter.chars().count() != 1 {
-        return Err(UNSAFE);
-    }
-    let mut ranges = Vec::new();
-    let number = |s: &str| s.parse::<usize>().ok().filter(|n| *n > 0).ok_or(UNSAFE);
-    for field in fields.ok_or(UNSAFE)?.split(',') {
-        let range = if let Some((a, b)) = field.split_once('-') {
-            let start = if a.is_empty() { 1 } else { number(a)? };
-            let end = if b.is_empty() { usize::MAX } else { number(b)? };
-            start..=end
-        } else {
-            let n = number(field)?;
-            n..=n
-        };
-        ranges.push(range)
-    }
-    let mut out = String::new();
-    for line in input.lines() {
-        if line.contains(delimiter) {
-            let values = line
-                .split(delimiter)
-                .enumerate()
-                .filter(|(i, _)| ranges.iter().any(|r| r.contains(&(i + 1))))
-                .map(|(_, v)| v)
-                .collect::<Vec<_>>();
-            out.push_str(&values.join(delimiter))
-        } else if suppress {
-            continue;
-        } else {
-            out.push_str(line)
-        }
-        out.push('\n')
-    }
-    Ok(out)
-}
-
-fn charset(text: &str) -> Result<Vec<char>> {
-    let text = match text {
-        "[:upper:]" => "A-Z",
-        "[:lower:]" => "a-z",
-        "[:digit:]" => "0-9",
-        _ => text,
-    };
-    let mut result = vec![];
-    let mut chars = text.chars().peekable();
-    while let Some(c) = chars.next() {
-        if c == '\\' {
-            result.push(match chars.next().ok_or(UNSAFE)? {
-                'n' => '\n',
-                't' => '\t',
-                'r' => '\r',
-                v => v,
-            });
-        } else if chars.peek() == Some(&'-') {
-            chars.next();
-            let end = chars.next().ok_or(UNSAFE)?;
-            if !end.is_ascii() || end < c {
-                return Err(UNSAFE);
-            }
-            result.extend(c..=end);
-        } else {
-            result.push(c)
-        }
-    }
-    Ok(result)
-}
-
-pub(super) fn translate(input: &str, args: &[&str]) -> Result<String> {
-    let (delete, squeeze, from, to) = match args {
-        ["-d", from] => (true, false, *from, ""),
-        ["-s", from] => (false, true, *from, *from),
-        [from, to] => (false, false, *from, *to),
+// Each entry lists switches, short options taking values and exact long names.
+// A trailing '=' requires a value. Never pass long-option abbreviations through.
+fn options(cmd: &str) -> Result<(&'static str, &'static str, &'static str)> {
+    Ok(match cmd {
+        "sort" => (
+            "bdfghinMrRsucCmVz",
+            "ktS",
+            "ignore-leading-blanks dictionary-order ignore-case general-numeric-sort \
+             human-numeric-sort ignore-nonprinting month-sort numeric-sort reverse version-sort \
+             stable unique zero-terminated check merge random-sort debug key= field-separator= \
+             buffer-size= parallel= sort= batch-size=",
+        ),
+        "rg" => (
+            "abcFHiIlnNoqSsUuvVwx",
+            "ABCeEgmMrtT",
+            "files files-with-matches files-without-match count count-matches fixed-strings \
+             ignore-case case-sensitive smart-case line-number no-line-number only-matching \
+             invert-match word-regexp line-regexp hidden no-ignore no-heading heading \
+             with-filename no-filename multiline multiline-dotall text quiet stats trim json glob= \
+             iglob= type= type-not= regexp= replace= context= before-context= after-context= \
+             max-count= max-depth= max-columns= sort= sortr= color= encoding=",
+        ),
+        "grep" => (
+            "abcEFGhiHIlLnoqsvwxZ",
+            "ABCem",
+            "files-with-matches files-without-match count fixed-strings extended-regexp \
+             basic-regexp ignore-case line-number only-matching invert-match word-regexp \
+             line-regexp with-filename no-filename text quiet regexp= context= before-context= \
+             after-context= max-count=",
+        ),
+        "head" | "tail" => (
+            "qvz",
+            "nc",
+            "lines= bytes= quiet silent verbose zero-terminated",
+        ),
+        "uniq" => (
+            "cdDiuz",
+            "fsw",
+            "count repeated ignore-case unique zero-terminated skip-fields= skip-chars= \
+             check-chars=",
+        ),
+        "cut" => (
+            "nsz",
+            "bcdf",
+            "bytes= characters= delimiter= fields= complement only-delimited output-delimiter= \
+             zero-terminated",
+        ),
+        "wc" => ("clmwL", "", "bytes chars lines max-line-length words"),
+        "cat" => (
+            "AbEenstTuv",
+            "",
+            "number number-nonblank squeeze-blank show-all show-ends show-tabs show-nonprinting",
+        ),
+        "nl" => (
+            "p",
+            "bdfhilnsvw",
+            "body-numbering= section-delimiter= footer-numbering= header-numbering= \
+             line-increment= join-blank-lines= number-format= no-renumber number-separator= \
+             starting-line-number= number-width=",
+        ),
+        "paste" => ("sz", "d", "serial delimiters= zero-terminated"),
+        "tr" => (
+            "cCdst",
+            "",
+            "complement delete squeeze-repeats truncate-set1",
+        ),
+        "sed" => ("n", "e", "quiet silent expression="),
         _ => return Err(UNSAFE),
-    };
-    let to = charset(to)?;
-    let mut table = HashMap::new();
-    for (i, c) in charset(from)?.into_iter().enumerate() {
-        table.insert(c, to.get(i).or_else(|| to.last()).copied());
+    })
+}
+
+#[derive(Default)]
+struct Parsed {
+    flags: Vec<String>,
+    operands: Vec<String>,
+    expressions: Vec<String>,
+    quiet: bool,
+    recursive: bool,
+}
+
+impl Parsed {
+    fn option(&mut self, key: &str, value: Option<&str>) -> Result<()> {
+        if matches!(key, "-g" | "--glob" | "--iglob") {
+            let pattern = value.ok_or(UNSAFE)?.trim_start_matches('!');
+            if pattern.starts_with('/') || pattern.split(['/', '\\']).any(|part| part == "..") {
+                return Err(FORBIDDEN);
+            }
+        }
+
+        match key {
+            "-e" | "--expression" | "--regexp" => {
+                self.expressions.push(value.ok_or(UNSAFE)?.into())
+            }
+            "-n" | "--quiet" | "--silent" if value.is_none() => {
+                self.quiet = true;
+                self.flags.push(key.into());
+            }
+            _ => {
+                self.flags.push(key.into());
+                if let Some(value) = value {
+                    self.flags.push(value.into())
+                }
+            }
+        }
+        Ok(())
     }
-    let mut out = String::new();
-    for c in input.chars() {
-        if let Some(replacement) = table.get(&c) {
-            if delete || (squeeze && out.ends_with(c)) {
+
+    fn collect(cmd: &str, args: &[String]) -> Result<Self> {
+        let (switches, values, long) = options(cmd)?;
+        let mut p = Self::default();
+        let mut iter = args.iter().map(String::as_str);
+        while let Some(arg) = iter.next() {
+            if arg == "--" {
+                p.operands.extend(iter.map(str::to_owned));
+                break;
+            }
+            if arg == "-" || !arg.starts_with('-') {
+                p.operands.push(arg.into());
                 continue;
             }
-            out.push(replacement.ok_or(UNSAFE)?);
-        } else {
-            out.push(c)
+            if matches!(cmd, "head" | "tail") && arg[1..].bytes().all(|b| b.is_ascii_digit()) {
+                p.option("-n", Some(&arg[1..]))?;
+                continue;
+            }
+            if let Some(name) = arg.strip_prefix("--") {
+                let (name, inline) = name
+                    .split_once('=')
+                    .map_or((name, None), |(k, v)| (k, Some(v)));
+                let spec = long
+                    .split_whitespace()
+                    .find(|s| s.trim_end_matches('=') == name)
+                    .ok_or(UNSAFE)?;
+                let value = if spec.ends_with('=') {
+                    Some(inline.or_else(|| iter.next()).ok_or(UNSAFE)?)
+                } else if inline.is_some() {
+                    return Err(UNSAFE);
+                } else {
+                    None
+                };
+                p.option(&format!("--{name}"), value)?;
+                continue;
+            }
+            let mut letters = arg[1..].chars();
+            while let Some(c) = letters.next() {
+                if cmd == "grep" && matches!(c, 'r' | 'R') {
+                    p.recursive = true;
+                    continue;
+                }
+                let key = format!("-{c}");
+                if values.contains(c) {
+                    let v = if letters.as_str().is_empty() {
+                        iter.next().ok_or(UNSAFE)?
+                    } else {
+                        letters.as_str()
+                    };
+                    p.option(&key, Some(v))?;
+                    break;
+                }
+                if !switches.contains(c) {
+                    return Err(UNSAFE);
+                }
+                p.option(&key, None)?;
+            }
         }
+        Ok(p)
     }
-    Ok(out)
 }
 
-pub(super) fn paste(input: &str, args: &[&str]) -> Result<String> {
-    let delimiter = match args {
-        ["-s"] | ["-s", "-"] => "\t",
-        ["-s", "-d", d] | ["-s", "-d", d, "-"] => *d,
-        [flag] | [flag, "-"] if flag.starts_with("-sd") => &flag[3..],
-        ["-s", flag] | ["-s", flag, "-"] if flag.starts_with("-d") => &flag[2..],
-        _ => return Err(UNSAFE),
-    };
-    if delimiter.chars().count() != 1 {
-        return Err(UNSAFE);
+pub(super) fn parse(
+    repo: &Repo,
+    cmd: &str,
+    args: &[String],
+    first: bool,
+    input: &mut Vec<u8>,
+) -> Result<Vec<String>> {
+    let mut p = Parsed::collect(cmd, args)?;
+    let search = matches!(cmd, "rg" | "grep");
+    let files = p.flags.iter().any(|a| a == "--files");
+    if (search || cmd == "sed") && p.expressions.is_empty() && !files {
+        if p.operands.is_empty() {
+            return Err(UNSAFE);
+        }
+        p.expressions.push(p.operands.remove(0));
     }
-    if input.is_empty() {
-        return Ok(String::new());
+    if cmd == "sed" {
+        p.flags = sed::arguments(&p.expressions.join("\n"), p.quiet)?;
     }
-    Ok(input.lines().collect::<Vec<_>>().join(delimiter) + "\n")
+    if cmd == "tr" {
+        if !(1..=2).contains(&p.operands.len()) {
+            return Err(UNSAFE);
+        }
+        p.flags.push("--".into());
+        p.flags.extend(p.operands);
+        return Ok(p.flags);
+    }
+    if search {
+        if !first && (files || p.recursive) {
+            return Err(UNSAFE);
+        }
+        if p.recursive {
+            p.flags.push("-r".into())
+        }
+        for expr in p.expressions {
+            p.flags.extend(["-e".into(), expr]);
+        }
+        p.flags.push("--".into());
+    }
+
+    for operand in p.operands {
+        if operand == "-" {
+            if cmd == "paste" {
+                p.flags.push(operand);
+            }
+            continue;
+        }
+        if !first {
+            return Err(UNSAFE);
+        }
+
+        let path = resolve(&repo.root, &operand)?;
+        if search {
+            if !path.is_file() && !path.is_dir() {
+                return Err(UNSAFE);
+            }
+            p.flags.push(operand)
+        } else {
+            let data = read(&path)?;
+            if input.len() + data.len() > 4 * 1024 * 1024 {
+                return Err(INVALID);
+            }
+            input.extend_from_slice(data.as_bytes());
+        }
+    }
+    Ok(p.flags)
 }

@@ -15,6 +15,11 @@ are in the git history.
 - The launcher and release packages now use one Rust backend. Existing projects rebuild search data on first use. Chats and learning data stay in place.
 - Training extraction uses `codeberg-d --export-chunks`. The C library and indexer socket have been retired.
 
+### Fixed
+
+- Read-only pipelines handle quoted paths, grouped filters and numeric sorting.
+- Stalled embedding workers now release their child processes before retrying.
+
 ## [2.1.0] - 2026-12-06
 
 ### Added
