@@ -62,6 +62,7 @@ impl Index {
             .filter(|v| !v.is_empty())
             .map_or(Ok(1_048_576), |v| v.parse::<u64>())
             .map_err(std::io::Error::other)?;
+        let graph = graph_enabled();
         let mut parsers = HashMap::new();
         for repo in repos {
             for entry in files::walk(&repo.root, repos, None).flatten() {
@@ -118,7 +119,7 @@ impl Index {
                         &data,
                         tree.root_node(),
                         &mut imports,
-                        &mut top_level,
+                        (&mut top_level, graph),
                     );
                     chunks
                 } else {
@@ -197,6 +198,12 @@ impl Index {
         config: WorkerConfig,
     ) -> std::io::Result<Self> {
         let mut worker = worker::Worker::start(config)?;
+        worker.prefill(
+            self.files
+                .values()
+                .flat_map(|f| f.chunks.iter().map(|c| c.body.as_str())),
+            &self.stopped,
+        )?;
         for source in self.files.values_mut() {
             if *self.stopped.lock().unwrap() {
                 return Err(std::io::ErrorKind::Interrupted.into());
@@ -386,21 +393,23 @@ fn collect(
     data: &str,
     root: Node,
     imports: &mut graph::imports::Imports,
-    top_level: &mut Vec<graph::uses::Usage>,
+    (top_level, graph): (&mut Vec<graph::uses::Usage>, bool),
 ) {
     let ext = path.extension().unwrap().to_str().unwrap();
     let mut cursor = root.walk();
     let mut scopes = vec![];
     loop {
         let node = cursor.node();
-        imports.observe(node, data, ext);
+        if graph {
+            imports.observe(node, data, ext)
+        }
         while scopes
             .last()
             .is_some_and(|&(end, _)| node.start_byte() >= end)
         {
             scopes.pop();
         }
-        if let Some((_, parent)) = scopes.last().copied() {
+        if let Some((_, parent)) = scopes.last().copied().filter(|_| graph) {
             let owner: &mut Chunk = &mut chunks[parent];
             owner.scope.observe(node, data, ext);
             if let Some(usage) = graph::uses::usage(node, data, ext) {
@@ -412,7 +421,8 @@ fn collect(
                 owner.calls.push(call);
             }
         }
-        if scopes.is_empty()
+        if graph
+            && scopes.is_empty()
             && node.parent().is_some_and(|p| {
                 p.kind() == "variable_declarator" && p.child_by_field_name("value") == Some(node)
             })
@@ -482,4 +492,15 @@ pub fn export_chunks(key: String, path: PathBuf) -> std::io::Result<()> {
 
 pub(super) fn clear_remote(repos: &[Repo]) -> std::io::Result<()> {
     ann::remote::clear(repos)
+}
+
+pub(super) fn graph_enabled() -> bool {
+    !matches!(
+        std::env::var("CBERG_GRAPH")
+            .unwrap_or_default()
+            .trim()
+            .to_ascii_lowercase()
+            .as_str(),
+        "0" | "off" | "false" | "no"
+    )
 }

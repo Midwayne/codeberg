@@ -1,3 +1,5 @@
+> Historical reference for the C implementation. See the [Rust backend](../backend/README.md) for current behavior.
+
 # How Codeberg's indexer works
 
 This guide explains the implementation in this checkout: how files become
@@ -83,11 +85,11 @@ can therefore report preparation progress while indexing is still running.
 The daemon's lexical search and filesystem tools provide useful access before
 index-dependent tools become ready.
 
-Source: [main.c](../core/cmd/cberg-index/main.c),
-[engine.c](../core/cmd/cberg-index/engine.c),
-[bootstrap.c](../core/cmd/cberg-index/bootstrap.c),
-[project indexer setup](../daemon/internal/projects/indexer.go), and
-[IPC protocol](../daemon/docs/ipc.md).
+Source: [main.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/cmd/cberg-index/main.c),
+[engine.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/cmd/cberg-index/engine.c),
+[bootstrap.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/cmd/cberg-index/bootstrap.c),
+[project indexer setup](https://github.com/Midwayne/codeberg/blob/f9d9a0c/daemon/internal/projects/indexer.go), and
+[IPC protocol](https://github.com/Midwayne/codeberg/blob/f9d9a0c/daemon/docs/ipc.md).
 
 ## 3. How files are selected
 
@@ -114,11 +116,11 @@ but the production indexer's `parse_file` skips unknown extensions before
 calling that library path. Consequently, “the library can window arbitrary
 text” does not mean “the running indexer embeds every file.”
 
-Source: [walk policy](../core/src/common/walk_policy.c),
-[skip list](../core/src/common/walk_skip_dirs_gen.inc),
-[filesystem walker](../core/src/common/pathutil.c),
-[language detection](../core/src/common/lang.c), and `repo_parse_file` in
-[repo_sync.c](../core/cmd/cberg-index/repo_sync.c).
+Source: [walk policy](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/common/walk_policy.c),
+[skip list](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/common/walk_skip_dirs_gen.inc),
+[filesystem walker](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/common/pathutil.c),
+[language detection](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/common/lang.c), and `repo_parse_file` in
+[repo_sync.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/cmd/cberg-index/repo_sync.c).
 
 ## 4. What automatic chunking means
 
@@ -225,8 +227,8 @@ or unsupported JSON root shapes, including non-object roots, fall back to
 200 lines under the same symbol. Configuration and Markdown chunks do not
 produce source graph fragments.
 
-Source: [chunker.c](../core/src/chunk/chunker.c), [chunk_markdown.c](../core/src/chunk/chunk_markdown.c), and
-[chunk_config.c](../core/src/chunk/chunk_config.c).
+Source: [chunker.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/chunk/chunker.c), [chunk_markdown.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/chunk/chunk_markdown.c), and
+[chunk_config.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/chunk/chunk_config.c).
 
 ## 5. Chunk identity, hashes, and change classification
 
@@ -278,9 +280,9 @@ guaranteed by the current code. Since later reads slice the live file, stale
 offsets can affect returned text as well as displayed locations. This guide
 records that behavior; it does not change it.
 
-Source: [chunk keys](../core/src/chunk/chunk_keys.c),
-[chunk table](../core/src/chunk/chunk_table.c), and
-[hashing](../core/src/common/hash.c).
+Source: [chunk keys](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/chunk/chunk_keys.c),
+[chunk table](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/chunk/chunk_table.c), and
+[hashing](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/common/hash.c).
 
 ## 6. How the source graph is constructed
 
@@ -415,10 +417,10 @@ discarding a successful chunk/vector update. Graph extraction errors inside
 the combined analysis function can still propagate as parse/indexing errors;
 the graph is not unconditionally failure-isolated at every stage.
 
-Source: [graph extraction](../core/src/graph/graph_extract.c),
-[graph store](../core/src/graph/graph_store.c),
-[import resolution](../core/src/graph/resolve_pkg.c), and
-[graph module reference](../core/docs/modules/graph.md).
+Source: [graph extraction](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/graph/graph_extract.c),
+[graph store](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/graph/graph_store.c),
+[import resolution](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/graph/resolve_pkg.c), and
+[graph module reference](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/docs/modules/graph.md).
 
 ## 7. How embeddings are produced
 
@@ -515,12 +517,12 @@ multiple token-sized function chunks. Text beyond the effective token limit
 does not contribute to that chunk's vector, even though retrieval can read the
 full stored source span.
 
-Source: [embedding facade](../core/src/embed/embed.c),
-[worker bridge](../core/src/embed/embed_worker.c),
+Source: [embedding facade](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/embed/embed.c),
+[worker bridge](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/embed/embed_worker.c),
 [Python worker](../scripts/embedding_worker.py),
 [Gemma MLX adapter](../scripts/embedding_gemma_mlx.py),
-[ONNX implementation](../core/src/embed/embed_onnx.c),
-[tokenization](../core/src/embed/tokenize.c), and
+[ONNX implementation](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/embed/embed_onnx.c),
+[tokenization](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/embed/tokenize.c), and
 [launcher model catalog](../launcher/internal/embedding/models.go).
 
 ## 8. How embedding work is reduced and scheduled
@@ -562,8 +564,8 @@ The next semantic query or embedding update reloads the model. Setting
 `CBERG_EMBED_IDLE_SECONDS=0` disables this unloading.
 
 Source: `embed_unique`, `embed_window`, and `call_len` in
-[repo_vectors.c](../core/cmd/cberg-index/repo_vectors.c), and
-[embedding lifecycle](../core/cmd/cberg-index/embedding.c).
+[repo_vectors.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/cmd/cberg-index/repo_vectors.c), and
+[embedding lifecycle](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/cmd/cberg-index/embedding.c).
 
 ## 9. How vector search and hybrid retrieval work
 
@@ -633,13 +635,13 @@ Graph traversal is a separate tool path. The existence of both graph and vector
 indexes does not mean ordinary semantic search automatically traverses graph
 neighbors or embeds a graph-expanded document.
 
-Source: [usearch provider](../core/src/search/providers/usearch/usearch.c),
-[index defaults](../core/src/search/index_config.c),
-[search orchestration](../core/src/search/search.c),
-[engine search](../core/cmd/cberg-index/query_chunks.c),
-[daemon hybrid search](../daemon/internal/tools/hybrid.go), and
-[fusion/ranking](../daemon/internal/search/ranking.go), and
-[keyword rescoring](../daemon/internal/search/rescore.go). Every formula, with
+Source: [usearch provider](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/search/providers/usearch/usearch.c),
+[index defaults](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/search/index_config.c),
+[search orchestration](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/search/search.c),
+[engine search](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/cmd/cberg-index/query_chunks.c),
+[daemon hybrid search](https://github.com/Midwayne/codeberg/blob/f9d9a0c/daemon/internal/tools/hybrid.go), and
+[fusion/ranking](https://github.com/Midwayne/codeberg/blob/f9d9a0c/daemon/internal/search/ranking.go), and
+[keyword rescoring](https://github.com/Midwayne/codeberg/blob/f9d9a0c/daemon/internal/search/rescore.go). Every formula, with
 the reasoning behind it, is in [The math behind Codeberg's search](search-math.md).
 
 ## 10. First index, live updates, and warm restart
@@ -722,11 +724,11 @@ The manifest version includes a chunking-rules version. When chunk output rules
 change and that version is bumped, the old manifest becomes incompatible, so
 the next startup re-chunks files even when their bytes have not changed.
 
-Source: [watch implementation](../core/src/watch/watch.c),
-[manifest implementation](../core/src/manifest/manifest.c),
-[chunking rules version](../core/src/chunk/chunk_rules.h), and
-bootstrap/update functions in [bootstrap.c](../core/cmd/cberg-index/bootstrap.c) and
-[watch_loop.c](../core/cmd/cberg-index/watch_loop.c).
+Source: [watch implementation](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/watch/watch.c),
+[manifest implementation](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/manifest/manifest.c),
+[chunking rules version](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/chunk/chunk_rules.h), and
+bootstrap/update functions in [bootstrap.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/cmd/cberg-index/bootstrap.c) and
+[watch_loop.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/cmd/cberg-index/watch_loop.c).
 
 ## 11. What is persisted and how recovery works
 
@@ -764,11 +766,11 @@ information on every restart.
 These files are derived search data. They are distinct from chat history,
 accumulated Knowledge, and reviewed Learning datasets.
 
-Source: state save/load in [repo_state.c](../core/cmd/cberg-index/repo_state.c), vector recovery in
-[repo_vectors.c](../core/cmd/cberg-index/repo_vectors.c),
-[chunk serialization](../core/src/chunk/chunk_table_persist.c),
-[graph serialization](../core/src/graph/graph_persist.c), and
-[vector provider reference](../core/docs/VECTOR_INDEX_PROVIDERS.md).
+Source: state save/load in [repo_state.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/cmd/cberg-index/repo_state.c), vector recovery in
+[repo_vectors.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/cmd/cberg-index/repo_vectors.c),
+[chunk serialization](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/chunk/chunk_table_persist.c),
+[graph serialization](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/graph/graph_persist.c), and
+[vector provider reference](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/docs/VECTOR_INDEX_PROVIDERS.md).
 
 ## 12. Worked example: one file through the whole system
 
@@ -860,15 +862,15 @@ and the source graph's explicit uncertainty.
 
 To trace the implementation yourself, follow this order:
 
-1. [Process startup](../core/cmd/cberg-index/main.c): engine setup, IPC, root bootstraps, watch loop.
-2. Indexer orchestration: `cberg_repo_bootstrap` and `bootstrap_warm` in [bootstrap.c](../core/cmd/cberg-index/bootstrap.c); `repo_parse_file`, `repo_sync_chunks`, and `repo_apply_path_changes` in [repo_sync.c](../core/cmd/cberg-index/repo_sync.c); `repo_sync_vectors` in [repo_vectors.c](../core/cmd/cberg-index/repo_vectors.c); `repo_step` in [watch_loop.c](../core/cmd/cberg-index/watch_loop.c).
-3. [Chunker](../core/src/chunk/chunker.c): language queries and combined analysis; Markdown rules in [chunk_markdown.c](../core/src/chunk/chunk_markdown.c), config rules in [chunk_config.c](../core/src/chunk/chunk_config.c).
-4. [Chunk table](../core/src/chunk/chunk_table.c): IDs, hash comparisons, deltas, fingerprints; persistence in [chunk_table_persist.c](../core/src/chunk/chunk_table_persist.c).
-5. Graph extractor: reference queries in [graph_extract.c](../core/src/graph/graph_extract.c), definition reuse and nesting in [graph_fragment.c](../core/src/graph/graph_fragment.c), the reference walk and deduplication in [graph_refs.c](../core/src/graph/graph_refs.c).
-6. Graph store: records and indexes in [graph_store.c](../core/src/graph/graph_store.c), file replacement in [graph_apply.c](../core/src/graph/graph_apply.c), query-time resolution and confidence in [graph_resolve.c](../core/src/graph/graph_resolve.c), traversal and hubs in [graph_query.c](../core/src/graph/graph_query.c).
-7. [Import resolver](../core/src/graph/resolve_pkg.c): safe local-path/module heuristics.
-8. [Embedding lifecycle](../core/cmd/cberg-index/embedding.c) and [facade](../core/src/embed/embed.c): providers, locking, idle unload.
-9. [Python worker](../scripts/embedding_worker.py) or [ONNX backend](../core/src/embed/embed_onnx.c): actual inference.
-10. [Vector provider](../core/src/search/providers/usearch/usearch.c) and [search](../core/src/search/search.c): vector storage and similarity lookup.
-11. Manifest ([build](../core/src/manifest/manifest.c), [diff](../core/src/manifest/manifest_diff.c), [persistence](../core/src/manifest/manifest_persist.c)) and [watcher](../core/src/watch/watch.c): incremental file discovery.
-12. [Hybrid search](../daemon/internal/tools/hybrid.go) and [ranking](../daemon/internal/search/ranking.go): combine vector and lexical evidence above the C indexer.
+1. [Process startup](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/cmd/cberg-index/main.c): engine setup, IPC, root bootstraps, watch loop.
+2. Indexer orchestration: `cberg_repo_bootstrap` and `bootstrap_warm` in [bootstrap.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/cmd/cberg-index/bootstrap.c); `repo_parse_file`, `repo_sync_chunks`, and `repo_apply_path_changes` in [repo_sync.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/cmd/cberg-index/repo_sync.c); `repo_sync_vectors` in [repo_vectors.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/cmd/cberg-index/repo_vectors.c); `repo_step` in [watch_loop.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/cmd/cberg-index/watch_loop.c).
+3. [Chunker](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/chunk/chunker.c): language queries and combined analysis; Markdown rules in [chunk_markdown.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/chunk/chunk_markdown.c), config rules in [chunk_config.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/chunk/chunk_config.c).
+4. [Chunk table](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/chunk/chunk_table.c): IDs, hash comparisons, deltas, fingerprints; persistence in [chunk_table_persist.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/chunk/chunk_table_persist.c).
+5. Graph extractor: reference queries in [graph_extract.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/graph/graph_extract.c), definition reuse and nesting in [graph_fragment.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/graph/graph_fragment.c), the reference walk and deduplication in [graph_refs.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/graph/graph_refs.c).
+6. Graph store: records and indexes in [graph_store.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/graph/graph_store.c), file replacement in [graph_apply.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/graph/graph_apply.c), query-time resolution and confidence in [graph_resolve.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/graph/graph_resolve.c), traversal and hubs in [graph_query.c](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/graph/graph_query.c).
+7. [Import resolver](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/graph/resolve_pkg.c): safe local-path/module heuristics.
+8. [Embedding lifecycle](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/cmd/cberg-index/embedding.c) and [facade](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/embed/embed.c): providers, locking, idle unload.
+9. [Python worker](../scripts/embedding_worker.py) or [ONNX backend](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/embed/embed_onnx.c): actual inference.
+10. [Vector provider](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/search/providers/usearch/usearch.c) and [search](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/search/search.c): vector storage and similarity lookup.
+11. Manifest ([build](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/manifest/manifest.c), [diff](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/manifest/manifest_diff.c), [persistence](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/manifest/manifest_persist.c)) and [watcher](https://github.com/Midwayne/codeberg/blob/f9d9a0c/core/src/watch/watch.c): incremental file discovery.
+12. [Hybrid search](https://github.com/Midwayne/codeberg/blob/f9d9a0c/daemon/internal/tools/hybrid.go) and [ranking](https://github.com/Midwayne/codeberg/blob/f9d9a0c/daemon/internal/search/ranking.go): combine vector and lexical evidence above the C indexer.

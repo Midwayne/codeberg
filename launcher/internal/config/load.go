@@ -96,7 +96,7 @@ func (c *Config) loadRunMode(from layers, o Overrides) {
 		c.Vector = false
 	}
 
-	// Verbose: mirror component checks and daemon/indexer logs during startup.
+	// Verbose: mirror component checks and backend logs during startup.
 	// Off by default; the terminal shows the version, a spinner and the URL.
 	c.Verbose = from.enabled(KeyVerbose, o.Verbose, false)
 }

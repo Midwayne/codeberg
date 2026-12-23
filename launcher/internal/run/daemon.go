@@ -62,7 +62,7 @@ func stopper(daemon *exec.Cmd, search interface{ Close() }, exited <-chan struct
 	}
 }
 
-// startupTee records daemon/indexer output to the log unconditionally, and
+// startupTee records backend output to the log unconditionally, and
 // mirrors it to the terminal only while "live" — i.e. during a verbose startup,
 // so developers see indexing/embedding progress before the browser UI starts,
 // without those logs interleaving with the web server's once it does.

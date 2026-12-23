@@ -1,4 +1,5 @@
-# Toolchain for Codeberg cloud agents: C core (CMake), Go daemon, Node agent.
+# Toolchain for the Rust backend, Go launcher and Node agent.
+
 # Cursor checks out the repo at runtime — do not COPY the project here.
 
 FROM ubuntu:24.04
@@ -8,17 +9,21 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     ca-certificates \
-    cmake \
     curl \
     git \
-    libcurl4-openssl-dev \
-    libpq-dev \
-    ninja-build \
+    libssl-dev \
+    python3 \
+    ripgrep \
     pkg-config \
     && rm -rf /var/lib/apt/lists/*
 
-# Go 1.22+ (daemon/)
-ENV GO_VERSION=1.22.12
+ENV CARGO_HOME=/usr/local/cargo RUSTUP_HOME=/usr/local/rustup
+ENV PATH="/usr/local/cargo/bin:${PATH}"
+RUN curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --component rustfmt,clippy
+
+# Go launcher
+ENV GO_VERSION=1.27.4
+
 RUN curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz" \
     | tar -C /usr/local -xzf -
 ENV PATH="/usr/local/go/bin:${PATH}"

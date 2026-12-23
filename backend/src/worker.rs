@@ -126,7 +126,48 @@ impl Worker {
         Ok(values)
     }
 
+    pub fn prefill<'a>(
+        &mut self,
+        texts: impl Iterator<Item = &'a str>,
+        stopped: &std::sync::Mutex<bool>,
+    ) -> io::Result<()> {
+        let size = std::env::var("CBERG_EMBED_BATCH")
+            .ok()
+            .filter(|s| !s.is_empty())
+            .map_or(Ok(16), |s| s.parse::<usize>())
+            .map_err(io::Error::other)?;
+        if !(1..=1024).contains(&size) {
+            return Err(io::Error::other("invalid CBERG_EMBED_BATCH"));
+        }
+        let mut seen = std::collections::HashSet::new();
+        let mut missing = Vec::new();
+        for text in texts {
+            let key: [u8; 32] = Sha256::digest(text.as_bytes()).into();
+            if seen.insert(key) && self.cache.get(&key).is_none() {
+                missing.push((key, text))
+            }
+        }
+        missing.sort_by_key(|(_, text)| text.len());
+        for group in missing.chunks(size) {
+            if *stopped.lock().unwrap() {
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+            let inputs: Vec<_> = group.iter().map(|(_, text)| *text).collect();
+            let vectors = self.batch(&inputs, false)?;
+            for ((key, _), vector) in group.iter().zip(vectors) {
+                self.cache.insert(*key, vector.into());
+            }
+        }
+        Ok(())
+    }
+
     pub fn embed(&mut self, text: &str, query: bool) -> io::Result<Vec<f32>> {
+        self.batch(&[text], query)?
+            .pop()
+            .ok_or_else(|| io::ErrorKind::InvalidData.into())
+    }
+
+    fn batch(&mut self, texts: &[&str], query: bool) -> io::Result<Vec<Vec<f32>>> {
         if self.runtime.is_none() {
             let runtime = Runtime::open(&self.config)?;
             if runtime.dimension() != self.dim {
@@ -135,26 +176,31 @@ impl Worker {
             self.runtime = Some(runtime);
         }
         let result = match self.runtime.as_mut().unwrap() {
-            Runtime::Process(p) => p.embed(text, query),
+            Runtime::Process(p) => p.batch(texts, query),
             #[cfg(feature = "onnx")]
-            Runtime::Onnx(m, _) => m.embed(text),
+            Runtime::Onnx(m, _) => m.batch(texts),
         };
         self.last = std::time::Instant::now();
         if result.is_err() {
             self.runtime = None
         }
-        let mut values = result?;
-        if values.len() != self.dim {
+        let mut rows = result?;
+        if rows.len() != texts.len() {
             return Err(io::ErrorKind::InvalidData.into());
         }
-        let norm = values.iter().map(|x| x * x).sum::<f32>().sqrt();
-        if !norm.is_finite() || norm == 0.0 {
-            return Err(io::ErrorKind::InvalidData.into());
+        for values in &mut rows {
+            if values.len() != self.dim {
+                return Err(io::ErrorKind::InvalidData.into());
+            }
+            let norm = values.iter().map(|x| x * x).sum::<f32>().sqrt();
+            if !norm.is_finite() || norm == 0.0 {
+                return Err(io::ErrorKind::InvalidData.into());
+            }
+            for value in values {
+                *value /= norm
+            }
         }
-        for value in &mut values {
-            *value /= norm
-        }
-        Ok(values)
+        Ok(rows)
     }
 }
 
@@ -181,7 +227,7 @@ impl Runtime {
                 .map_err(|_| {
                     io::Error::other("cannot load ONNX Runtime, check ORT_DYLIB_PATH")
                 })??;
-            let dim = model.embed("code")?.len();
+            let dim = model.batch(&["code"])?[0].len();
             return Ok(Self::Onnx(Box::new(model), dim));
         }
         Ok(Self::Process(Process::start(config.clone())?))
@@ -234,28 +280,36 @@ impl Process {
         worker.deadline.active(false)?;
         Ok(worker)
     }
-    fn embed(&mut self, text: &str, query: bool) -> io::Result<Vec<f32>> {
-        let count = if query && self.task_protocol {
-            0x80000001u32
-        } else {
-            1
-        };
+    fn batch(&mut self, texts: &[&str], query: bool) -> io::Result<Vec<Vec<f32>>> {
+        let count = texts.len() as u32
+            | if query && self.task_protocol {
+                1 << 31
+            } else {
+                0
+            };
         self.deadline.active(true)?;
         let stdin = &mut self.input;
         stdin.write_all(&count.to_ne_bytes())?;
-        stdin.write_all(&(text.len() as u32).to_ne_bytes())?;
-        stdin.write_all(text.as_bytes())?;
+        for text in texts {
+            let len = u32::try_from(text.len()).map_err(io::Error::other)?;
+            stdin.write_all(&len.to_ne_bytes())?;
+            stdin.write_all(text.as_bytes())?;
+        }
         stdin.flush()?;
-
-        let mut buffer = vec![0u8; self.dim * 4];
-        self.output.read_exact(&mut buffer)?;
+        let mut rows = Vec::with_capacity(texts.len());
+        let mut buffer = vec![0; self.dim * 4];
+        for _ in texts {
+            self.output.read_exact(&mut buffer)?;
+            rows.push(
+                buffer
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|v| f32::from_ne_bytes(*v))
+                    .collect(),
+            );
+        }
         self.deadline.active(false)?;
-        let values: Vec<_> = buffer
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|v| f32::from_ne_bytes(*v))
-            .collect();
-        Ok(values)
+        Ok(rows)
     }
 }

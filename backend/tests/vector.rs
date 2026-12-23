@@ -86,6 +86,8 @@ fn identical_bodies_embed_once_across_files_and_restarts() {
     let dir = tempfile::tempdir().unwrap();
     let cache = tempfile::tempdir().unwrap();
     let log = cache.path().join("log");
+    let calls = cache.path().join("calls");
+    fs::write(dir.path().join("third.rs"), "fn Third() {}").unwrap();
     for file in ["a.rs", "b.rs"] {
         fs::write(dir.path().join(file), "fn Shared() {}").unwrap();
     }
@@ -103,6 +105,8 @@ fn identical_bodies_embed_once_across_files_and_restarts() {
             )
             .env("CBERG_EMBED_BACKEND", "mlx")
             .env("CBERG_TEST_EMBED_LOG", &log)
+            .env("CBERG_TEST_EMBED_CALLS", &calls)
+            .env("CBERG_EMBED_BATCH", "2")
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
@@ -134,6 +138,7 @@ fn identical_bodies_embed_once_across_files_and_restarts() {
         assert!(ready);
     };
     run("model1");
+    assert_eq!(fs::read_to_string(&calls).unwrap(), "2 0\n");
     run("model1");
     assert_eq!(
         fs::read_to_string(&log).unwrap().matches("Shared").count(),

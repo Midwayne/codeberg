@@ -69,7 +69,7 @@ func Run(c *config.Config, o Options) error {
 	//    and remove via brew rather than deleting a system library by hand.
 	offerSystemONNX(p, o.RemoveSystemONNX)
 
-	fmt.Println("\nDone. The source checkout and its build artifacts (core/build, agent/dist)\nwere left intact — remove them with `make clean` if you want.")
+	fmt.Println("\nDone. The source checkout and its build artifacts (target, agent/dist)\nwere left intact.")
 	return nil
 }
 

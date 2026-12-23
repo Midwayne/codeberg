@@ -32,7 +32,7 @@ const (
 	KeyGitDir       = "CODEBERG_GIT_DIR"               // git dir for pull (daemon scope)
 	KeyVector       = "CODEBERG_VECTOR"                // "false" => chunk-only mode
 	KeyHome         = "CODEBERG_HOME"                  // launcher managed dir
-	KeyLogDir       = "CODEBERG_LOG_DIR"               // daemon/indexer log directory
+	KeyLogDir       = "CODEBERG_LOG_DIR"               // backend log directory
 	KeyRepo         = "CODEBERG_REPO"                  // source checkout to build/run
 	KeyDist         = "CODEBERG_DIST"                  // prebuilt artifact dir (installs)
 	KeyWebPort      = "CODEBERG_WEB_PORT"              // web UI listen port (agent scope)

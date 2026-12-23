@@ -1,34 +1,29 @@
 # Agent Guidelines for Codeberg
 
 Codeberg indexes source trees into semantic chunks, tracks changes incrementally,
-embeds vectors, and exposes search via a Go daemon and TypeScript agent.
+embeds vectors, and exposes search via a Rust backend and TypeScript agent.
 
 ## Repository layout
 
 | Path | Role |
 |------|------|
-| `core/` | C library — chunking, watching, embedding, vector search |
-| `daemon/` | Go `codeberg-d` — HTTP API, agent tools, supervises `cberg-index` |
+| `backend/` | Rust `codeberg-d` HTTP API, tools, file watching, embedding and search |
+| `launcher/` | Go launcher and installer |
 | `agent/` | TypeScript agent and browser app (`codeberg-web`) over the daemon API |
 | `training/` | Optional standalone embedding fine-tuning (`finetune.py`); not part of the app, documented in `training/README.md` only |
 
-The public C ABI is in `core/include/codeberg/codeberg.h`. Never hardcode repository
-paths — use project catalog roots, explicit path arguments, or `cberg_config_*` helpers.
+The HTTP contract lives in `backend/docs/http.md`. Never hardcode repository
+paths. Use project catalog roots or explicit path arguments.
 
 ## Common commands
 
 | Command | Purpose |
 |---------|---------|
-| `make submodules` | Initialize git submodules (required before first build) |
-| `make build` | Configure and compile `libcodeberg` + `cberg-index` |
-| `make test` | Run all core tests (`ctest`) |
-| `make test TEST=<name>` | Run one test binary (e.g. `test_chunker`) |
-| `make core-lint` | C core function size limit (50 lines) |
-| `make check` | `core-lint` + `build` + `test` for the C core |
-| `make build-daemon` | Build Go `codeberg-d` (requires `cberg-index`) |
-| `make daemon-test` | `go test ./...` in `daemon/` |
-| `make daemon-lint` | Daemon file/function size limits and Go formatting |
-| `make daemon-check` | Lint, vet, test, and build the Go daemon |
+| `make submodules` | Initialize the optional database MCP submodule |
+| `make build` | Build `target/release/codeberg-d` with ONNX support |
+| `make test` | Run Rust tests |
+| `make test TEST=<name>` | Filter Rust tests by name |
+| `make check` | Check Rust formatting, Clippy and tests |
 | `make launcher-check` | Size-lint, vet, and test the Go launcher (`codeberg` CLI) |
 | `make build-agent` | `npm install` + build in `agent/` |
 | `make agent-test` | Vitest in `agent/` |
@@ -37,10 +32,8 @@ paths — use project catalog roots, explicit path arguments, or `cberg_config_*
 | `make build-dbmcp` | Build the built-in multi-db MCP server (`build/dbmcp`) |
 | `make update-dbmcp` | Pull upstream `multi-db-mcp-server` and rebuild |
 
-CI (`.github/workflows/ci.yml`) builds and tests the C core, and separately
-lints, typechecks, tests, and builds the agent and web UI on Ubuntu, plus
-lints, vets, tests, and builds the Go daemon. Match the relevant
-layer for local verification.
+CI (`.github/workflows/ci.yml`) checks the Rust backend, Go launcher and
+TypeScript agent and web UI. Match the relevant layer for local verification.
 
 ## Coding standards
 
@@ -136,7 +129,7 @@ Shared settings and storage do not make these the same capability.
 ## Cursor Cloud specific instructions
 
 Cloud agents boot from `.cursor/environment.json`. The install hook runs
-`make submodules`, `make build`, `make build-daemon`, and `make build-agent`.
+`make submodules`, `make build`, `make build-dbmcp`, and the agent npm build.
 
 ### Environment variables
 
@@ -151,8 +144,8 @@ export CODEBERG_ROOTS="$(printf 'repo\t%s' "$(git rev-parse --show-toplevel)")"
 |----------|----------|---------|
 | `CODEBERG_ROOTS` | No | Internal keyed roots for direct component runs; normal startup uses the UI catalog |
 | `CBERG_MODEL` | For vector search | Path to ONNX embedding model |
-| `CBERG_INDEX_PATH` | For vector search | usearch index base path (local sidecars + default vector store) |
-| `CBERG_INDEX_BACKEND` | No | `usearch` (default), `qdrant`, or `pgvector` (`postgres` alias) — see `core/docs/VECTOR_INDEX_PROVIDERS.md` |
+| `CBERG_INDEX_PATH` | For vector search | embedding cache base path |
+| `CBERG_INDEX_BACKEND` | No | `usearch` (default), `qdrant`, or `pgvector` (`postgres` alias) — see `backend/README.md` |
 | `CBERG_VECTORDB_URL` | For `qdrant` backend | Qdrant base URL, e.g. `https://cluster.qdrant.io` |
 | `CBERG_VECTORDB_API_KEY` | No | Qdrant API key (cloud) |
 | `CBERG_POSTGRES_URL` | For `pgvector` backend | PostgreSQL connection string (requires pgvector extension) |
@@ -169,16 +162,16 @@ Add LLM API keys in the [Cursor Cloud Agents secrets dashboard](https://cursor.c
 
 ### Verification by layer
 
-**C core (default):**
+**Rust backend (default)**
 
 ```bash
 make check
 ```
 
-**Go daemon:**
+**Go launcher**
 
 ```bash
-make daemon-check
+make launcher-check
 ```
 
 **TypeScript agent:**
@@ -202,84 +195,21 @@ make run-agent-web   # then open http://127.0.0.1:48088
 
 ### Embedding / ONNX (optional)
 
-Core tests and the daemon work without ONNX (chunk-only mode). To enable local
-embedding and vector search you need **two things**: the ONNX Runtime C library
-and the **jina-embeddings-v2-base-code** model.
-
-**1. Install ONNX Runtime (Linux cloud VM)**
-
-There is no apt package; download a release tarball and unpack under `/opt`:
-
-```bash
-ORT_VERSION=1.20.1
-sudo mkdir -p /opt/onnxruntime
-curl -fSL "https://github.com/microsoft/onnxruntime/releases/download/v${ORT_VERSION}/onnxruntime-linux-x64-${ORT_VERSION}.tgz" \
-  | sudo tar -xz -C /opt/onnxruntime --strip-components=1
-export LD_LIBRARY_PATH="/opt/onnxruntime/lib:${LD_LIBRARY_PATH:-}"
-```
-
-CMake looks for headers/libs via `-DONNXRUNTIME_ROOT=/opt/onnxruntime` (not the
-shell env var alone).
-
-**2. Download the embedding model (~160 MB int8 quantized)**
-
-```bash
-scripts/fetch-model.sh
-# => models/jina-embeddings-v2-base-code/model.onnx + tokenizer files
-```
-
-**3. Rebuild the C core with ONNX enabled**
-
-```bash
-CC=gcc CXX=g++ cmake -S core -B core/build -DCMAKE_BUILD_TYPE=Release \
-  -DONNXRUNTIME_ROOT=/opt/onnxruntime
-cmake --build core/build -j$(nproc)
-make build-daemon   # picks up the new cberg-index
-```
-
-**4. Run embedding tests**
-
-```bash
-export CBERG_TEST_MODEL=models/jina-embeddings-v2-base-code/model.onnx
-export LD_LIBRARY_PATH="/opt/onnxruntime/lib:${LD_LIBRARY_PATH:-}"
-./core/build/test/test_embed    # ok - embed
-./core/build/test/test_search   # ok - search
-```
-
-**5. Run the daemon with vector search**
-
-Set in `daemon/.env` or the shell before `make run-daemon`:
-
-```bash
-export CODEBERG_ROOTS="$(printf 'repo\t%s' "$(git rev-parse --show-toplevel)")"
-export CBERG_MODEL=models/jina-embeddings-v2-base-code/model.onnx
-export CBERG_INDEX_PATH=/tmp/codeberg.usearch
-export LD_LIBRARY_PATH="/opt/onnxruntime/lib:${LD_LIBRARY_PATH:-}"
-make run-daemon
-```
-
-First cold index with embeddings is slow (this repo ~12k chunks can take several
-minutes on CPU). Poll `GET /health` until `"ready": true`, then:
-
-```bash
-curl -s "http://127.0.0.1:8080/search?q=chunking&k=3"
-```
-
-ONNX is optional in cloud: skip steps 1–5 unless the task touches
-`core/src/embed/`, vector search, or embedding tests.
+Follow the [backend guide](backend/README.md) for ONNX Runtime and real
+model checks. Skip the model download unless the task touches embedding,
+vector search or embedding tests.
 
 ### What to skip in cloud
 
 - Do not fetch the ONNX model or start long-running daemons unless the task
   requires search, embedding, or agent integration.
-- Submodule grammars under `core/third_party/grammars/` are fetched by
-  `make submodules` — do not vendor them manually.
+- Cargo fetches Tree-sitter grammars. Do not vendor them manually.
 
 ### Toolchain gotchas (non-Dockerfile VMs)
 
-Some cloud VMs ship **Clang as the default `cc`/`c++`**, which breaks CMake with
+Some cloud VMs ship **Clang as the default `cc`/`c++`**, which can break native Cargo dependencies with
 `cannot find -lstdc++` when it selects the GCC 14 toolchain without
-`libstdc++-14-dev`. Force GCC for the C core:
+`libstdc++-14-dev`. Force GCC for native dependencies:
 
 ```bash
 CC=gcc CXX=g++ make build
@@ -310,8 +240,7 @@ curl -s -X POST http://127.0.0.1:8080/tools/call \
   -d '{"name":"grep","args":{"pattern":"chunking","literal":true,"limit":3}}'
 curl -s -X POST http://127.0.0.1:8080/tools/call \
   -H 'Content-Type: application/json' \
-  -d '{"name":"find_symbol","args":{"name":"cberg_chunker_open"}}'
+  -d '{"name":"find_symbol","args":{"name":"graph_enabled"}}'
 ```
 
-Daemon HTTP API and tool reference: `daemon/docs/http.md`. Indexer IPC:
-`daemon/docs/ipc.md`.
+See `backend/docs/http.md` for the HTTP API and tools.

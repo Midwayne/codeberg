@@ -750,3 +750,30 @@ async fn chained_text_filters_accept_only_stdin() {
         .await;
     }
 }
+
+#[tokio::test]
+async fn project_health_reports_missing_root_and_recovers() {
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path().join("checkout");
+    fs::create_dir(&dir).unwrap();
+    let app = codeberg_d::catalog(home.path(), None).unwrap();
+    let project = request(&app, "/projects", json!({"root":dir}), 201).await;
+    let path = format!("/projects/{}/health", project["id"].as_str().unwrap());
+    fs::remove_dir(&dir).unwrap();
+    let health = request(&app, &path, Value::Null, 503).await;
+    assert_eq!(health["ready"], false);
+    assert_eq!(health["status"], "error");
+    fs::create_dir(&dir).unwrap();
+    request(&app, &path, Value::Null, 200).await;
+}
+
+#[test]
+fn reject_unsafe_legacy_migration_owner() {
+    let home = tempfile::tempdir().unwrap();
+    fs::write(
+        home.path().join("projects.json"),
+        json!({"version":1,"defaultId":"","legacyId":"../outside","projects":[]}).to_string(),
+    )
+    .unwrap();
+    assert!(codeberg_d::catalog(home.path(), None).is_err());
+}

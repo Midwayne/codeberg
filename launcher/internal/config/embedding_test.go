@@ -83,3 +83,14 @@ func TestBackendOnlySettings(t *testing.T) {
 		t.Fatal("database credentials in agent overlay")
 	}
 }
+
+func TestIndexSettingsWithoutVectors(t *testing.T) {
+	c := Config{Home: t.TempDir(), BackendEnv: map[string]string{
+		"CBERG_GRAPH": "false", "CBERG_MAX_FILE_BYTES": "32768",
+		"CBERG_VECTORDB_API_KEY": "fixture",
+	}}
+	e := c.DaemonEnv()
+	if e["CBERG_GRAPH"] != "false" || e["CBERG_MAX_FILE_BYTES"] != "32768" || e["CBERG_VECTORDB_API_KEY"] != "" {
+		t.Fatal("chunk-only mode must retain scan settings and omit vector credentials")
+	}
+}

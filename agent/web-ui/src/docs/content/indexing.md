@@ -27,12 +27,8 @@ codeberg config set CODEBERG_VECTOR=false # every launch
 
 Semantic tools (`search_code`, `hybrid_search`, `search_bundle`) are removed. `grep`, `glob`, and `read_file` work at once; symbols, outlines, and graph tools arrive as parsing finishes. Routine indexing progress is hidden, but real failures still show **Retry**. Existing downloads and indexes are kept. To switch back, start with `codeberg --vector` or save `CODEBERG_VECTOR=true`.
 
-::: details Jina ONNX in a source install
-The launcher checks whether the indexer supports ONNX and rebuilds it when needed. macOS can install ONNX Runtime with Homebrew; on Linux, install it and export `ONNXRUNTIME_ROOT` to its prefix before restarting. If ONNX is still missing, Codeberg starts without semantic search and prints steps; `codeberg build --vector --embedding jina-onnx` shows the error.
-:::
-
-::: details Try the Rust backend from source
-With Rust, a C/C++ compiler and the source launcher installed, run `make build-rust` in the checkout. Start that launcher with `CODEBERG_BACKEND=rust CODEBERG_HOME="$(mktemp -d)" codeberg --no-vector`. The temporary home keeps your usual projects separate. Graph results and pipeline options can differ in this preview. See `backend/README.md` in the checkout for dependencies, semantic search and compatibility checks.
+::: details Upgrading to the Rust backend
+Indexing now runs inside `codeberg-d`. Your project IDs, chats and learning data stay in place. The first run rebuilds search data from source. Keep existing caches until you have checked the results. For a source install using Jina, set `ORT_DYLIB_PATH` to the ONNX Runtime shared library. Release packages include it.
 :::
 
 ## Follow callers and references
@@ -48,7 +44,7 @@ Results are partial: this is syntax analysis, not a compiler. Verify the source 
 - C and Python check local function scopes and plain parameters; a local class beats a same-name import.
 - Java, Kotlin, Rust, and Ruby match receivers by name and can return several same-name methods.
 - Relative imports resolve from the importing file, including directory entrypoints and `.js` specifiers for TypeScript source.
-- Unresolved: unknown receivers, function-value aliases, default imports, re-exports, dynamic dispatch, complex types. Go packages match by directory. Method inheritance follows same-file class chains up to eight levels.
+- Unresolved: unknown receivers, function-value aliases, default imports, re-exports, dynamic dispatch, complex types. Go packages match by directory. Method lookup follows known base classes and stops at cycles.
 - Confidence is a heuristic, not a probability. Text matches can include declarations and comments.
 - After a graph format upgrade, the first launch rebuilds the graph from source.
 :::
@@ -74,7 +70,7 @@ Separate projects never share a graph. Graph tools search every configured root;
 | Rust | Root `Cargo.toml` name, `src/lib.rs` or module files, simple `use` paths. Renames, grouped uses, re-exports may stay unresolved. |
 | Ruby | Explicit relative `require` |
 
-Same names alone never link repositories; ambiguous providers stay unresolved. Results carry source and destination repository keys. The joined graph is a cached view built on the first structural query and refreshed after updates; it uses extra memory. External packages and service or RPC links are not inferred.
+Same names alone never link repositories; ambiguous providers stay unresolved. Results carry source and destination repository keys. Structural queries resolve relationships from the current project snapshot. External packages and service or RPC links are not inferred.
 :::
 
 ## Choose an embedding model
@@ -110,28 +106,21 @@ A saved `embeddinggemma-2` choice stays on Sentence Transformers until you chang
 
 ## Jina input limit
 
-Jina ONNX embeds the first **512 tokens** (about 2 KB) of each chunk. Indexes built before November 2026 used 256 tokens and keep those vectors for unchanged chunks. To re-embed everything, delete the project's indexed files and add it again ([Free up space](/docs/storage#free-up-space)); expect a full pass about 20% slower.
+Jina ONNX embeds up to **512 tokens** per chunk. The tokenizer and model must be in the same directory.
 
 ## Read indexing progress
 
 The startup project indexes at launch; others start on first use. The panel at the bottom left can be minimized.
 
 ::: flow Indexing stages
-- Scan files — Read, parse, and chunk every file on all CPU cores. The panel shows **Scanning files** with a file count; the chunk total is not known yet.
-- Ready for search — Chunks, symbols, calls, and imports are stored. Symbol, graph, and text search answer from here.
-- Embed chunks — With semantic search on, embed each chunk in the background. The panel shows **Indexing chunks** with counts such as **1,500 / 2,600**; semantic results fill in as batches land.
-- Watch — Stay ready and re-index only the files that change.
+- Scan files — Codeberg reads eligible files and extracts symbols and sections. File tools and grep are available immediately.
+- Search symbols — Outlines and graph queries work once parsing finishes.
+- Embed chunks — When enabled, semantic search loads cached vectors and embeds new content. Vector search becomes available after the index is ready.
+- Watch — Filesystem events trigger updates. A periodic scan also catches missed changes.
 :::
 
-Counts are per stage, not a whole-project percentage. **Building graph** appears only when a saved graph has to be rebuilt. Chat, grep, and file tools work immediately; index-only tools say preparation is in progress until scanning finishes.
-
-Embedding is the slow stage: a large project can take several minutes, or much longer on CPU only. Edits you save during it are still indexed. The index is saved once embedding finishes, so if you stop Codeberg before then, the next start scans and embeds the project again.
-
-::: details When the indexer stops
-- A dropped status check keeps the last progress and retries; repeated failures show a warning until the connection returns.
-- After three stops in a row, the panel shows the reason and log path. Codeberg keeps restarting it with a growing delay up to 30 seconds.
-- **Retry** restarts it immediately. A long embedding batch alone does not need it.
-- If the directory is gone or the indexer stays unreachable, read `projects/<id>/logs/indexer.log`, fix the cause, then **Retry**. See [Troubleshooting](/docs/troubleshooting#indexing-stays-pending-or-fails).
+::: details When indexing stops
+The backend retries failed updates with a growing delay of up to a minute. **Retry** starts a new attempt. Check that the project folder exists, the model is available and any remote vector service is reachable. The launcher writes backend errors to `logs/daemon.log` under your Codeberg home.
 :::
 
 ## What gets indexed
@@ -145,10 +134,10 @@ Recognized source, Markdown, and config files in each project. A few things are 
 | JSON, YAML, TOML with over 256 top-level keys | Indexed in 50-line windows |
 | Unreadable or unrecognized files | Skipped |
 
-Skips are logged in `projects/<id>/logs/indexer.log`. Grep and file reads still reach skipped files outside skipped folders. Change the size limit with `CBERG_MAX_FILE_BYTES` (`0` for none), then delete the index and re-add the project. Vendored code elsewhere, such as submodules in `third_party`, is indexed and can slow a cold index.
+Grep and file reads still reach skipped files outside skipped folders. Change the size limit with `CBERG_MAX_FILE_BYTES` (`0` for none), then restart Codeberg. Vendored code elsewhere, such as submodules in `third_party`, is indexed and can slow a cold index.
 
 ## Memory and storage
 
 Idle embedding models unload after **300 seconds**; the next semantic query reloads them (a little slower). Set `CBERG_EMBED_IDLE_SECONDS` (`0` keeps them loaded, max `86400`).
 
-Indexes are local `usearch` files by default. `qdrant` (`CBERG_VECTORDB_URL`) and `pgvector` (`CBERG_POSTGRES_URL`) need a reachable service and local sidecars, and send vectors off your machine. Deleting only indexes keeps chats and knowledge. See [Data and maintenance](/docs/storage).
+By default, USearch runs in memory and Codeberg saves a local embedding cache. `qdrant` (`CBERG_VECTORDB_URL`) and `pgvector` (`CBERG_POSTGRES_URL`) need a reachable service and local sidecars, and send vectors off your machine. Deleting only indexes keeps chats and knowledge. See [Data and maintenance](/docs/storage).

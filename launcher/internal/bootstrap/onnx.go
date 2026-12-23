@@ -14,7 +14,7 @@ func needsONNXBuild(c *config.Config, indexer string) bool {
 	return c.Vector && c.EmbedBackend == "onnx" && !indexerHasONNX(indexer)
 }
 
-// Query the binary instead of CMake's cache: an older executable may still be
+// Query the binary directly because an older executable may still be
 // present after a failed rebuild or a change to installed native libraries.
 func indexerHasONNX(indexer string) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

@@ -129,16 +129,18 @@ pub fn startup(home: &Path, config: &str, worker: Option<WorkerConfig>) -> io::R
         },
         Err(e) => return Err(e),
     };
-    let mut ids = std::collections::HashSet::new();
-    for p in &mut data.projects {
-        if p.roots.is_empty()
-            || p.id.len() != 18
-            || !p
-                .id
+    let valid_id = |id: &str| {
+        id.len() == 18
+            && id
                 .strip_prefix("p-")
                 .is_some_and(|s| s.bytes().all(|b| b.is_ascii_hexdigit()))
-            || !ids.insert(p.id.clone())
-        {
+    };
+    if !data.legacy_id.is_empty() && !valid_id(&data.legacy_id) {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let mut ids = std::collections::HashSet::new();
+    for p in &mut data.projects {
+        if p.roots.is_empty() || !valid_id(&p.id) || !ids.insert(p.id.clone()) {
             return Err(io::ErrorKind::InvalidData.into());
         }
         if let Some(dir) = &p.directory {
@@ -438,6 +440,10 @@ async fn route(State(state): State<Arc<Mutex<Manager>>>, mut req: Request) -> Re
             .find(|p| p.id == key)
             .ok_or(MISSING)?
             .clone();
+        if endpoint == "health" && project.roots.iter().any(|repo| !repo.root.is_dir()) {
+            manager.active.remove(&project.id);
+            return Ok((StatusCode::SERVICE_UNAVAILABLE,Json(json!({"ready":false,"status":"error","message":"Project directory is unavailable"}))).into_response());
+        }
         let runtime = manager
             .active
             .entry(project.id.clone())

@@ -166,7 +166,7 @@ Its uncached status polls are serialized and bounded by a five-second timeout;
 idle, failed, or timed-out polls clear the previous busy indication.
 
 The header's **Settings** button opens a dedicated screen with **Resource usage**
-and **Free up resources**. The Go daemon measures Codeberg's own process CPU,
+and **Free up resources**. The Rust backend measures Codeberg's own process CPU,
 resident memory, and stored-data size on background loops, with a rolling hour
 of history and hover tooltips. The agent relays cached data; standalone mode
 uses an isolated worker. Subsequent UI polls transfer only new history points.
@@ -405,7 +405,7 @@ chunk, graph, and file tools for navigation:
    Lexical-only hits have `id=0`; use `read_file` for further context.
 7. **`search_graph` / `trace_path`** (daemon) — knowledge-graph symbol search and
    BFS over call/import edges (resolution + confidence on each hop). See
-   [core/docs/modules/graph.md](../core/docs/modules/graph.md).
+   [backend documentation](../backend/README.md).
 8. **`find_references`** (daemon) — graph-first usages (`{source, graph|matches}`);
    word-boundary grep fallback.
 9. **`detect_changes` / `get_architecture`** (daemon) — hunk-filtered blast radius

@@ -3,13 +3,13 @@
 //
 // Building the stack needs more than the source checkout: a C toolchain and
 // Cargo for the backend, Go for the launcher, Node/npm for the agent, git for the
-// tree-sitter submodules, and the ONNX Runtime library for vector embeddings.
+// database MCP submodule, and the ONNX Runtime library for vector embeddings.
 // When any are missing, `make` fails deep in a configure step with output that
 // rarely names the actual missing package. Here we check each up front and,
 // when a host package manager is available (Homebrew on macOS, apt on Linux),
 // install the missing ones automatically. Required deps that still can't be
 // satisfied produce one clear error listing exactly what to install; optional
-// ones (the ONNX runtime) only warn, since the core still builds chunk-only.
+// ones (the ONNX runtime) only warn, since the backend can run without vectors.
 //
 // Set CODEBERG_SKIP_DEP_INSTALL=1 to check-and-report without installing.
 package deps

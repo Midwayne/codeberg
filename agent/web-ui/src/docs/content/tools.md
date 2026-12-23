@@ -280,7 +280,7 @@ codeberg config set CODEBERG_SCRIPT_USE=true   # then restart
 ```
 
 ```text
-Grep for every handler registered in daemon/internal/httpserver, read each one,
+Grep for every handler registered in backend/src/lib.rs, read each one,
 and list the handlers that do not check the request method.
 ```
 

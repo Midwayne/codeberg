@@ -85,9 +85,7 @@ Turns and subagents have no overall time limit; they run until they answer or yo
 | `CODEBERG_WEB_PORT` | `48088` | Browser UI. |
 | `CODEBERG_HTTP_PORT` | `48080` | Daemon API (`8080` for direct `codeberg-d`). |
 | `CODEBERG_DAEMON_URL` | `http://127.0.0.1:<port>` | Daemon used by the agent. |
-| `CBERG_SOCKET` | `/tmp/codeberg-index.sock` | Indexer socket; one per daemon. |
-| `CBERG_INDEX_BIN` | Beside daemon | `cberg-index` binary. |
-| `CBERG_POLL_MS` | `1000` | Watcher interval. |
+| `CBERG_POLL_MS` | `60000` | Interval for fallback scans in addition to file events. |
 | `CBERG_MAX_FILE_BYTES` | `1048576` | Largest file indexed; `0` removes the limit. See [What gets indexed](/docs/indexing#what-gets-indexed). |
 | `CODEBERG_GIT_PULL_INTERVAL_SEC` | Off | Periodically `git pull` served roots. |
 | `CODEBERG_GIT_DIR` | — | Limit periodic pulls to one directory. |
@@ -103,20 +101,21 @@ Turns and subagents have no overall time limit; they run until they answer or yo
 | `CBERG_MODEL` | Resolved | Override the model file, or a custom ONNX path. |
 | `CBERG_INDEX_PATH` | Under home | Base path for vector files and sidecars. |
 
-**Environment only:**
+**Config or environment**
 
 | Variable | Default | Changes |
 | --- | --- | --- |
+| `CBERG_GRAPH` | `true` | Set to `false` to skip graph construction and use lexical references. |
 | `CBERG_INDEX_BACKEND` | `usearch` | `qdrant` or `pgvector` (alias `postgres`). |
 | `CBERG_INDEX_QUANT` | `i8` | `f32` for new usearch indexes; existing ones are not converted. |
 | `CBERG_VECTORDB_URL` / `CBERG_VECTORDB_API_KEY` | — | Qdrant endpoint and key. |
 | `CBERG_POSTGRES_URL` | — | PostgreSQL with pgvector. |
 | `CBERG_EMBED_IDLE_SECONDS` | `300` | Unload an idle model; `0` keeps it loaded (max `86400`). |
-| `CBERG_EMBED_THREADS` | Auto | ONNX thread limit. |
+| `CBERG_EMBED_THREADS` | `2` | ONNX thread limit. |
 | `CBERG_EMBED_BATCH` | `16` | ONNX batch size, `1`–`1024`. |
 | `CBERG_EMBED_COREML` | Off | `1` tries CoreML on Apple; falls back to CPU. |
-| `CBERG_GRAPH` | On | `0`/`off`/`false` skips the symbol graph. |
-| `CBERG_GRAPH_MODE` | `fast` | Other modes fall back to `fast`. |
+| `CBERG_EMBED_TIMEOUT_MS` | `300000` | Worker startup and per-batch timeout in milliseconds. |
+| `ORT_DYLIB_PATH` | Bundled for releases | Shared library path for native ONNX inference. |
 
 Remote vector stores still need local sidecars and an embedding model. See [Indexing and search](/docs/indexing).
 
@@ -173,13 +172,13 @@ Browser Use calls are not counted in Usage. `CODEBERG_WEB_USE=false` also turns 
 | --- | --- | --- |
 | `CODEBERG_HEALTH_TIMEOUT` | Launcher, daemon | Go duration such as `30m` for indexing readiness; normally at least 15 minutes. |
 | `CODEBERG_SKIP_DEP_INSTALL` | Launcher | `1` checks prerequisites without installing. |
-| `ONNXRUNTIME_ROOT` | Source builds | ONNX Runtime prefix; manual CMake also needs `-DONNXRUNTIME_ROOT`. |
+| `ONNXRUNTIME_ROOT` | Source builds | Prefix containing the ONNX Runtime shared library under `lib`. |
 | `CODEBERG_WEB_ROOT` | Agent server | Built UI directory. |
 | `PORT` | Agent server | Fallback when `CODEBERG_WEB_PORT` is unset. |
 | `CODEBERG_LOG_DIR` | Components | Log directory. |
 | `CODEBERG_ROOTS` | Daemon, agent | `key<TAB>absolute-path` lines; normally generated. |
-| `CBERG_EMBED_BACKEND` | Daemon, indexer | `onnx`, `mlx`, `gemma-mlx`, `llama`, or `sentence-transformers`. |
-| `CBERG_EMBED_WORKER`, `CBERG_EMBED_PYTHON` | Non-ONNX indexer | Worker script and its Python. |
+| `CBERG_EMBED_BACKEND` | Backend | `onnx`, `mlx`, `gemma-mlx`, `llama`, or `sentence-transformers`. |
+| `CBERG_EMBED_WORKER`, `CBERG_EMBED_PYTHON` | Embedding worker | Worker script and its Python. |
 | `CBERG_LLAMA_SERVER` | llama.cpp worker | `llama-server` executable. |
 | `VISUAL`, `EDITOR` | `config edit` | Editor; `VISUAL`, then `EDITOR`, then `vi`. |
 
