@@ -78,11 +78,10 @@ for package in metadata["packages"]:
             target.parent.mkdir(parents=True,exist_ok=True)
             shutil.copy2(path,target)
 PYLICENSE
-if [[ "$os" == darwin ]]; then
-    cp "$(brew --prefix ripgrep)/COPYING" "$dist/licenses/ripgrep.txt"
-else
-    cp "${RIPGREP_LICENSE:-/usr/share/doc/ripgrep/copyright}" "$dist/licenses/ripgrep.txt"
+if [[ -z "${RIPGREP_LICENSE:-}" && "$os" == darwin ]]; then
+    RIPGREP_LICENSE="$(brew --prefix ripgrep)/COPYING"
 fi
+cp "${RIPGREP_LICENSE:-/usr/share/doc/ripgrep/copyright}" "$dist/licenses/ripgrep.txt"
 
 python3 "$repo/scripts/bundle-libraries.py" "$dist"
 asset="codeberg-$version-$os-$arch.tar.gz"
