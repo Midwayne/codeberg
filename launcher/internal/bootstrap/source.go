@@ -41,11 +41,11 @@ func buildSource(c *config.Config, force bool) error {
 	components := sourceComponents(c, force)
 
 	// Make sure the toolchains/libraries the Makefile shells out to exist (and
-	// auto-install the missing ones) before we invoke it — a missing cmake, Go,
+	// auto-install the missing ones) before we invoke it — a missing Cargo, Go,
 	// Node, or ONNX runtime otherwise surfaces as an opaque mid-build failure.
 	// Skip the check when nothing needs (re)building: an up-to-date tree already
 	// proved the toolchain works, so don't gate a plain run on it.
-	if anyNeeded(components) && !c.RustBackend() {
+	if anyNeeded(components) {
 		if err := ensureBuildDeps(os.Stderr, c.Vector && c.EmbedBackend == "onnx"); err != nil {
 			return err
 		}
@@ -96,12 +96,9 @@ func anyNeeded(components []component) bool {
 }
 
 func backendComponent(c *config.Config, a config.Artifacts, force bool) component {
-	if c.RustBackend() {
-		return component{label: "Rust backend", target: "build-rust", enabled: true, needed: force || !exists(a.DaemonBin)}
-	}
 	return component{
-		label: "core + daemon", target: "build-daemon", enabled: true,
-		needed: force || !exists(a.DaemonBin) || !exists(a.IndexBin) || needsONNXBuild(c, a.IndexBin),
-		after:  func() error { return ensureONNX(c, a.IndexBin, force) },
+		label: "Rust backend", target: "build-rust", enabled: true,
+		needed: force || !exists(a.DaemonBin) || needsONNXBuild(c, a.DaemonBin),
+		after:  func() error { return ensureONNX(c, a.DaemonBin, force) },
 	}
 }

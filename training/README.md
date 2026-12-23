@@ -17,7 +17,7 @@ them with the same care as the source.
 
 | Requirement | Notes |
 | --- | --- |
-| Codeberg source checkout | `make build` builds `core/build/libcodeberg.dylib` (`.so` on Linux), which the pipeline uses to chunk code exactly as Codeberg indexes it. |
+| Codeberg source checkout | `make build` builds `target/release/codeberg-d`, which the pipeline uses to chunk code exactly as Codeberg indexes it. |
 | Apple Silicon Mac, NVIDIA GPU, or CPU | Training uses MPS on a Mac, CUDA on NVIDIA, otherwise CPU (slow). |
 | Python 3.10+ | A virtual environment for training: [requirements.txt](requirements.txt). |
 | Base weights | `google/embeddinggemma-2` from Hugging Face. Downloaded once; needs network access and acceptance of Google's Gemma terms. |
@@ -47,7 +47,7 @@ Every step is a subcommand of `finetune.py`; `$PY finetune.py <step> --help` lis
 ## 1. Build training data
 
 ```sh
-$PY finetune.py extract --library ../core/build/libcodeberg.dylib \
+$PY finetune.py extract --backend ../target/release/codeberg-d \
   --repo payments=~/src/payments --repo web=~/src/web \
   --docs ~/exports/wiki --docs ~/src/payments/api/openapi.yaml \
   --learning-export ~/exports/query-positive-negative.jsonl \

@@ -1,29 +1,11 @@
-# Codeberg — developer targets (core, daemon, agent).
-#
-#   make build-core         configure + compile libcodeberg + cberg-index
-#   make test               run all core tests (ctest)
-#   make run-core           run the C indexer (cberg-index)
-#   make run-daemon         run the Go daemon (codeberg-d)
-#   make run-agent-web      serve the browser chat against a running daemon
-#   make help               list targets
-#
-# run-core / run-daemon load daemon/.env (copy daemon/.env.example); run-agent-web
-# loads agent/.env (copy agent/.env.example). The daemon never sees the LLM API
-# key — that belongs to the agent. Missing file ⇒ the current environment is used.
-
+# Codeberg builds the unified Rust backend by default.
 ROOT       := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
-CORE       := $(ROOT)/core
-DAEMON     := $(ROOT)/daemon
+DAEMON     := $(ROOT)/backend
 AGENT      := $(ROOT)/agent
 LAUNCHER   := $(ROOT)/launcher
-BUILD      := $(CORE)/build
-BIN        := $(BUILD)/bin
+BIN        := $(ROOT)/target/release
 DAEMON_ENV ?= $(DAEMON)/.env
 AGENT_ENV  ?= $(AGENT)/.env
-CMAKE      ?= cmake
-BUILD_TYPE ?= Release
-JOBS       ?= $(shell sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)
-
 # Packaging (see the `dist` target). DISTDIR is where the self-contained payload
 # is assembled. DIST_PREFIX optionally bakes an absolute payload path into the
 # launcher (for an in-place install at a known prefix); left empty the build is
@@ -40,123 +22,58 @@ load_env = if [ -f "$(1)" ]; then set -a; . "$(1)"; set +a; echo "› loaded $(1
 DBMCP      := $(ROOT)/third_party/multi-db-mcp-server
 DBMCP_BIN  := $(ROOT)/build/dbmcp
 
-.PHONY: build-core build test bench clean rebuild submodules help check core-lint set-version \
-        build-rust build-daemon daemon-test daemon-lint daemon-check launcher-lint launcher-check build-agent build-web-ui build-dbmcp update-dbmcp \
-        agent-test agent-check dist format \
-        run-core run-index run-daemon run-agent-web demo gen-walk-skip
+.PHONY: build build-rust build-daemon test clean rebuild submodules help check set-version \
+        daemon-test daemon-lint daemon-check launcher-lint launcher-check build-agent build-web-ui build-dbmcp update-dbmcp \
+        agent-test agent-check dist format run-daemon run-agent-web demo test-index-providers
 
 help:
-	@echo "Codeberg targets:"
-	@echo "  Build"
-	@echo "    make build-core           Configure and compile libcodeberg + cberg-index"
-	@echo "    make build-rust           Build unified Rust backend with ONNX support"
-	@echo "    make build-daemon         Build Go codeberg-d (pure Go, no CGO)"
-	@echo "    make build-agent          Install deps and build the agent"
-	@echo "    make build-dbmcp          Build the built-in multi-db MCP server (build/dbmcp)"
-	@echo "    make update-dbmcp         Pull upstream multi-db-mcp-server and rebuild"
-	@echo "    make build-web-ui         Build the browser chat SPA (web-ui/dist)"
-	@echo "    make dist [DISTDIR=...]   Assemble a self-contained install tree (packaging)"
-	@echo "    make rebuild              clean + build-core"
-	@echo "  Run"
-	@echo "    make run-core             Run the C indexer (cberg-index)     [daemon/.env]"
-	@echo "    make run-daemon           Run the Go daemon (codeberg-d) + HTTP [daemon/.env]"
-	@echo "    make run-agent-web          Serve the browser chat UI (codeberg-web)  [agent/.env]"
-	@echo "    make demo [ARGS=--reset]  Run the whole app with a scripted demo agent (no API key)"
-	@echo "  Test"
-	@echo "    make bench                Run core micro-benchmarks (strmap, u64map, chunk_table, fingerprint)"
-	@echo "    make test                 Run all core tests (ctest)"
-	@echo "    make test TEST=<name>     Run one test (test_smoke test_chunker …)"
-	@echo "    make daemon-test          Run Go tests in daemon/"
-	@echo "    make daemon-lint          Check daemon size limits and gofmt"
-	@echo "    make daemon-check         Lint, vet, test, and build the Go daemon"
-	@echo "    make launcher-lint        Check launcher size limits and gofmt"
-	@echo "    make launcher-check       Lint, vet, and test the Go launcher"
-	@echo "    make agent-test           Run agent tests (vitest)"
-	@echo "    make agent-check          Lint, typecheck, test, and build agent + web UI (requires npm deps)"
-	@echo "    make core-lint            Check C core function size limits"
-	@echo "    make check                core-lint + build-core + test (C core gate)"
-	@echo "    make format               clang-format (C), gofmt (Go), prettier (TS)"
-	@echo "  Misc"
-	@echo "    make gen-walk-skip          Regenerate C/Go skip-dir tables from configs/walk_skip_dirs.txt"
-	@echo "    make set-version v=vX.Y.Z Bump VERSION (rebuild to propagate)"
-	@echo "    make submodules           git submodule update --init --recursive"
-	@echo "    make clean                Remove $(BUILD)"
-	@echo ""
-	@echo "Variables: BUILD_TYPE=$(BUILD_TYPE)  JOBS=$(JOBS)"
+	@echo "make build           Build target/release/codeberg-d with ONNX support"
+	@echo "make run-daemon      Start the backend using backend/.env"
+	@echo "make test [TEST=...] Run Rust tests, optionally matching a name"
+	@echo "make check           Format check, Clippy and backend tests"
+	@echo "make launcher-check  Lint, vet and test the CLI"
+	@echo "make agent-check     Check the agent and web UI after installing npm dependencies"
+	@echo "make demo            Run the full app with a scripted model"
+	@echo "make dist            Build a relocatable installation"
 
 submodules:
-	# --force materializes working trees even from a half-initialized clone
-	# (a local `git clone` can leave submodules with a gitdir but no checkout,
-	# which a plain `update` would silently no-op).
-	git -C $(ROOT) submodule update --init --recursive --force
+	git -C "$(ROOT)" submodule update --init third_party/multi-db-mcp-server
 
-build-core:
-	@test -f $(CORE)/third_party/tree-sitter/lib/src/lib.c || $(MAKE) submodules
-	$(CMAKE) -S $(CORE) -B $(BUILD) -DCMAKE_BUILD_TYPE=$(BUILD_TYPE)
-	$(CMAKE) --build $(BUILD) -j$(JOBS)
-
-# Back-compat alias for the conventional `make build` (and existing scripts/CI).
-build: build-core
-
-bench: build-core
-	@for b in bench_strmap bench_u64map bench_chunk_table bench_fingerprint; do \
-	  echo "=== $$b ==="; \
-	  $(BUILD)/bench/$$b || exit 1; \
-	done
-
-test: build-core
-ifdef TEST
-	@test -x $(BUILD)/$(TEST) || (echo "unknown test: $(TEST)" && exit 1)
-	$(BUILD)/$(TEST)
-else
-	cd $(BUILD) && ctest --output-on-failure
-endif
-
-.PHONY: test-index-providers
-test-index-providers: build-core
-	chmod +x scripts/test-index-providers.sh
-	./scripts/test-index-providers.sh
-
-clean:
-	rm -rf $(BUILD)
-
-rebuild: clean build-core
-
-# C core production functions stay within 50 lines (tests and vendored code excluded).
-core-lint:
-	python3 -m unittest scripts/test_check_c_size.py
-	python3 scripts/check-c-size.py
-
-check: core-lint build-core test
-
-format:
-	chmod +x scripts/format.sh
-	./scripts/format.sh
+build build-daemon: build-rust
 
 build-rust:
 	cargo build --locked --release --all-features --target-dir "$(ROOT)/target"
 
-build-daemon: build-core
-	./scripts/build-daemon.sh
+test daemon-test:
+	cargo test --locked --release --all-features $(TEST)
 
-daemon-test: build-core
-	./scripts/test-daemon.sh
+test-index-providers: build-rust
+	python3 backend/tests/providers.py "$(BIN)/codeberg-d"
+
+clean:
+	cargo clean --target-dir "$(ROOT)/target"
+
+rebuild: clean
+	$(MAKE) build
 
 daemon-lint:
-	cd $(DAEMON) && go run ./cmd/daemon-lint
+	cargo fmt --all --check
+	cargo clippy --locked --release --all-targets --all-features -- -D warnings
 
-daemon-check: daemon-lint
-	cd $(DAEMON) && go vet ./... && CGO_ENABLED=0 go test ./... && CGO_ENABLED=0 go build ./...
+check daemon-check: daemon-lint test
 
-# The launcher shares the daemon's size linter; limits live in launcher/.lint.json.
+format:
+	cargo fmt --all
+	./scripts/format.sh
+
 launcher-lint:
-	cd $(DAEMON) && go run ./cmd/daemon-lint -root $(LAUNCHER)
+	cd $(LAUNCHER) && go run ./cmd/launcher-lint -root $(LAUNCHER)
 
 launcher-check: launcher-lint
 	cd $(LAUNCHER) && go vet ./... && go test ./...
 
 build-agent:
-	cd $(AGENT) && npm install && npm run build
+	cd $(AGENT) && npm ci && npm run build
 
 # dbmcp is the built-in database MCP server (third_party/multi-db-mcp-server).
 # GOTOOLCHAIN=auto downloads the Go version pinned by that submodule's go.mod
@@ -178,10 +95,10 @@ update-dbmcp:
 # resolves it at agent/web-ui/dist (a sibling of agent/dist/web.js), so building
 # it here lets the server use the rich UI instead of the fallback page.
 build-web-ui:
-	cd $(AGENT)/web-ui && npm install && npm run build
+	cd $(AGENT)/web-ui && npm ci && npm run build
 
 agent-test:
-	cd $(AGENT) && npm install && npm test
+	cd $(AGENT) && npm ci && npm test
 
 agent-check:
 	cd $(AGENT) && npm run lint && npm run test:lint && npm run typecheck && npm test && npm run build
@@ -194,7 +111,7 @@ agent-check:
 # scripts/package-release.sh, which adds bundled runtimes and native libraries:
 #
 #   <DISTDIR>/bin/codeberg                                       the launcher
-#   <DISTDIR>/libexec/core/build/bin/{cberg-index,codeberg-d}    siblings; daemon finds the indexer
+#   <DISTDIR>/libexec/core/build/bin/codeberg-d                  Rust backend
 #   <DISTDIR>/libexec/agent/dist/*.js + .../agent/node_modules   node resolves up from dist/
 #   <DISTDIR>/libexec/agent/web-ui/dist                          browser SPA (sibling of dist/web.js)
 #   <DISTDIR>/libexec/build/dbmcp                                built-in database MCP server
@@ -206,14 +123,11 @@ agent-check:
 #
 #   make dist DISTDIR=/assemble/here [DIST_PREFIX=/baked/runtime/path]
 #
-# Note: cberg-index keeps the ONNX Runtime rpath from build time, so it expects
-# the runtime at the same prefix at runtime; a tarball for other machines would
-# additionally bundle libonnxruntime + rewrite rpath (package-release.sh does this).
-dist: build-core build-daemon build-agent build-web-ui build-dbmcp
+dist: build-daemon build-agent build-web-ui build-dbmcp
 	@echo "› assembling dist into $(DISTDIR)"
 	rm -rf "$(DISTDIR)"
 	mkdir -p "$(DISTDIR)/bin" "$(DISTDIR)/libexec/core/build/bin" "$(DISTDIR)/libexec/agent/web-ui" "$(DISTDIR)/libexec/scripts" "$(DISTDIR)/libexec/build"
-	cp "$(BIN)/cberg-index" "$(BIN)/codeberg-d" "$(DISTDIR)/libexec/core/build/bin/"
+	cp "$(BIN)/codeberg-d" "$(DISTDIR)/libexec/core/build/bin/"
 	cp -R "$(AGENT)/dist" "$(DISTDIR)/libexec/agent/dist"
 	cp -R "$(AGENT)/web-ui/dist" "$(DISTDIR)/libexec/agent/web-ui/dist"
 	cp "$(AGENT)/package.json" "$(AGENT)/package-lock.json" "$(DISTDIR)/libexec/agent/"
@@ -228,11 +142,6 @@ dist: build-core build-daemon build-agent build-web-ui build-dbmcp
 	@echo "✓ dist ready — run: $(DISTDIR)/bin/codeberg"
 
 # --- Run ---------------------------------------------------------------------
-
-run-core run-index: build-core
-	@$(call load_env,$(DAEMON_ENV)); \
-	echo "› cberg-index  socket=$${CBERG_SOCKET:-/tmp/codeberg-index.sock}"; \
-	exec "$(BIN)/cberg-index"
 
 run-daemon: build-daemon
 	@$(call load_env,$(DAEMON_ENV)); \
@@ -253,10 +162,7 @@ run-agent-web:
 demo:
 	./scripts/demo.sh $(ARGS)
 
-gen-walk-skip:
-	./scripts/gen-walk-skip.sh
-
 set-version:
 	./scripts/set-version.sh $(v)
 
-.DEFAULT_GOAL := build-core
+.DEFAULT_GOAL := build

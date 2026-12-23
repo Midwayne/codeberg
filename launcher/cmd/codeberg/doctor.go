@@ -48,9 +48,8 @@ func reportComponents(c *config.Config) {
 	}
 
 	if root != "" {
-		artifacts := config.LocateArtifacts(root)
-		reportFile("cberg-index (core)", artifacts.IndexBin)
-		reportFile("codeberg-d (daemon)", artifacts.DaemonBin)
+		artifacts := c.BackendArtifacts(root)
+		reportFile("codeberg-d (Rust backend)", artifacts.DaemonBin)
 		reportFile("agent web UI", artifacts.WebScript)
 	}
 

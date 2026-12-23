@@ -28,6 +28,10 @@ func Load(o Overrides) (*Config, error) {
 		Passthrough: map[string]string{},
 	}
 
+	c.BackendEnv = map[string]string{}
+	for _, key := range backendKeys {
+		putIf(c.BackendEnv, key, from.value(key, ""))
+	}
 	c.loadInstall(from, o)
 	c.loadServices(from, o)
 	c.loadRunMode(from, o)
@@ -75,9 +79,7 @@ func (c *Config) loadServices(from layers, o Overrides) {
 	c.WebPort = from.valueOr(KeyWebPort, o.WebPort, DefaultWebPort)
 	c.DaemonURL = from.valueOr(KeyDaemonURL, o.DaemonURL, "http://127.0.0.1:"+c.HTTPPort)
 
-	c.Socket = from.valueOr(KeySocket, o.Socket, "/tmp/codeberg-index.sock")
 	c.PollMS = from.value(KeyPollMS, "")
-	c.IndexBin = from.value(KeyIndexBin, "")
 	c.GitPullSec = from.value(KeyGitPullSec, "")
 	c.GitDir = from.value(KeyGitDir, "")
 }

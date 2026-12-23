@@ -84,14 +84,5 @@ if [[ -z "${CBERG_TEST_POSTGRES_URL:-}" ]]; then
   fi
 fi
 
-CC=gcc CXX=g++ make -C "$ROOT" build-core
-
-BIN="$ROOT/core/build/test/test_index_providers"
-if [[ ! -x "$BIN" ]]; then
-  echo "missing test binary: $BIN" >&2
-  exit 1
-fi
-
-echo "CBERG_TEST_QDRANT_URL=${CBERG_TEST_QDRANT_URL:-<unset>}"
-echo "CBERG_TEST_POSTGRES_URL=${CBERG_TEST_POSTGRES_URL:-<unset>}"
-"$BIN"
+make -C "$ROOT" build
+python3 "$ROOT/backend/tests/providers.py" "$ROOT/target/release/codeberg-d"

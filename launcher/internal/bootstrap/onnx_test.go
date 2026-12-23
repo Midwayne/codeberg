@@ -23,8 +23,8 @@ func sourceFixture(t *testing.T) (*config.Config, config.Artifacts) {
 	t.Helper()
 
 	c := &config.Config{Repo: t.TempDir(), Home: t.TempDir()}
-	a := config.LocateArtifacts(c.Repo)
-	for _, path := range []string{a.DaemonBin, a.IndexBin, a.WebScript,
+	a := c.BackendArtifacts(c.Repo)
+	for _, path := range []string{a.DaemonBin, a.WebScript,
 		filepath.Join(c.Repo, "agent", "web-ui", "dist", "index.html")} {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
@@ -58,7 +58,7 @@ func TestSourceLaunchRebuildsONNXAfterNoVectorBuild(t *testing.T) {
 	for _, response := range []string{"printf '{\"onnx\":false}\\n'", "exit 1"} {
 		t.Run(response, func(t *testing.T) {
 			c, a := sourceFixture(t)
-			writeCapabilityIndexer(t, a.IndexBin, response)
+			writeCapabilityIndexer(t, a.DaemonBin, response)
 			var targets []string
 			requests := stubSourceBuild(t, func(repo, target, _ string) error {
 				if repo != c.Repo {
@@ -66,7 +66,7 @@ func TestSourceLaunchRebuildsONNXAfterNoVectorBuild(t *testing.T) {
 				}
 
 				targets = append(targets, target)
-				writeCapabilityIndexer(t, a.IndexBin, "printf '{\"onnx\":true}\\n'")
+				writeCapabilityIndexer(t, a.DaemonBin, "printf '{\"onnx\":true}\\n'")
 
 				return nil
 			})
@@ -90,7 +90,7 @@ func TestSourceLaunchRebuildsONNXAfterNoVectorBuild(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if len(targets) != 1 || targets[0] != "build-daemon" || len(*requests) != 1 || !(*requests)[0] || models != 1 {
+			if len(targets) != 1 || targets[0] != "build-rust" || len(*requests) != 1 || !(*requests)[0] || models != 1 {
 				t.Fatalf("ONNX was not restored: targets=%v prerequisites=%v model setups=%d", targets, *requests, models)
 			}
 
@@ -110,7 +110,7 @@ func TestSourceLaunchHandlesUnavailableONNXAfterRebuild(t *testing.T) {
 		t.Run(map[bool]string{false: "run", true: "build"}[force], func(t *testing.T) {
 			c, a := sourceFixture(t)
 			c.Vector, c.EmbedBackend = true, "onnx"
-			writeCapabilityIndexer(t, a.IndexBin, "printf '{\"onnx\":false}\\n'")
+			writeCapabilityIndexer(t, a.DaemonBin, "printf '{\"onnx\":false}\\n'")
 			stubSourceBuild(t, func(string, string, string) error { return nil })
 			withPrepareModel(t, func(*config.Config, string) error {
 				t.Fatal("weights must not be downloaded without an ONNX-capable indexer")
@@ -134,7 +134,7 @@ func TestSourceLaunchHandlesUnavailableONNXAfterRebuild(t *testing.T) {
 func TestWorkerEmbeddingDoesNotProbeONNX(t *testing.T) {
 	c, a := sourceFixture(t)
 	c.Vector, c.EmbedBackend = true, "sentence-transformers"
-	writeCapabilityIndexer(t, a.IndexBin, "exit 1")
+	writeCapabilityIndexer(t, a.DaemonBin, "exit 1")
 	requests := stubSourceBuild(t, func(string, string, string) error {
 		t.Fatal("worker embeddings must reuse the existing indexer")
 

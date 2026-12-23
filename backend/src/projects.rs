@@ -306,15 +306,23 @@ impl Manager {
                 Ok(Json(&self.data.projects[i]).into_response())
             }
             (Method::DELETE, None) => {
-                // The Rust index lives in memory. Never claim to wipe existing legacy data.
-                if body["mode"] != "index"
-                    || self.home.join("projects").join(id).join("index").exists()
-                    || data.projects[i].extra.contains_key("legacyIndex")
-                {
-                    return Err(Error(501, "NOT_IMPLEMENTED"));
+                let mode = string(&body, "mode");
+                if !matches!(mode, "all" | "index") {
+                    return Err(INVALID);
                 }
-                data.projects.remove(i);
-                data.removed.push(json!({"id":id}));
+                let project = data.projects.remove(i);
+                let dir = self.home.join("projects").join(id);
+                if self.home.join("projects").is_symlink()
+                    || dir.is_symlink()
+                    || project.roots.iter().any(|r| r.root.starts_with(&dir))
+                {
+                    return Err(FORBIDDEN);
+                }
+                let mut removed = json!({"id":id});
+                if let Some(legacy) = project.extra.get("legacyIndex") {
+                    removed["legacyIndex"] = legacy.clone();
+                }
+                data.removed.push(removed);
                 if data.default_id == id {
                     data.default_id = data
                         .projects
@@ -322,15 +330,12 @@ impl Manager {
                         .map(|p| p.id.clone())
                         .unwrap_or_default();
                 }
+                let previous = self.data.clone();
                 self.save(data)?;
                 self.active.remove(id);
-                let cache = self
-                    .home
-                    .join("projects")
-                    .join(id)
-                    .join("rust-index.rust-v1");
-                if cache.is_file() {
-                    fs::remove_file(cache)?;
+                if let Err(error) = clear_local(&dir, mode) {
+                    self.save(previous)?;
+                    return Err(error.into());
                 }
                 Ok(Json(self.view()).into_response())
             }
@@ -449,4 +454,19 @@ async fn route(State(state): State<Arc<Mutex<Manager>>>, mut req: Request) -> Re
     }
     *req.uri_mut() = url.parse::<Uri>().map_err(|_| INVALID)?;
     Ok(router.clone().oneshot(req).await.unwrap())
+}
+
+fn clear_local(dir: &Path, mode: &str) -> io::Result<()> {
+    let remove = |path: &Path| match fs::remove_dir_all(path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        result => result,
+    };
+    if mode == "all" {
+        return remove(dir);
+    }
+    remove(&dir.join("index"))?;
+    match fs::remove_file(dir.join("rust-index.rust-v1")) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        result => result,
+    }
 }

@@ -6,11 +6,11 @@ import (
 	"os"
 	"path/filepath"
 
-	"codeberg.org/codeberg/daemon/internal/sizelint"
+	"codeberg.org/codeberg/launcher/internal/sizelint"
 )
 
 func main() {
-	root := flag.String("root", ".", "daemon source directory")
+	root := flag.String("root", ".", "launcher source directory")
 	flag.Parse()
 
 	if err := run(*root); err != nil {
@@ -35,7 +35,7 @@ func run(root string) error {
 	}
 
 	if len(diagnostics) > 0 {
-		return fmt.Errorf("daemon lint failed with %d violation(s)", len(diagnostics))
+		return fmt.Errorf("launcher lint failed with %d violation(s)", len(diagnostics))
 	}
 
 	return nil

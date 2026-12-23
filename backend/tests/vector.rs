@@ -16,11 +16,7 @@ async fn worker_protocol_filters_and_independent_lexical_results() {
         let worker = codeberg_d::WorkerConfig {
             cache: None,
             python: "python3".into(),
-            script: concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../core/test/embed_worker_mock.py"
-            )
-            .into(),
+            script: concat!(env!("CARGO_MANIFEST_DIR"), "/tests/embed_worker_mock.py").into(),
             model: "fixture".into(),
             backend: backend.into(),
         };
@@ -103,10 +99,7 @@ fn identical_bodies_embed_once_across_files_and_restarts() {
             .env("CBERG_INDEX_PATH", cache.path().join("idx"))
             .env(
                 "CBERG_EMBED_WORKER",
-                concat!(
-                    env!("CARGO_MANIFEST_DIR"),
-                    "/../core/cmd/cberg-index/test/embed_log_worker.py"
-                ),
+                concat!(env!("CARGO_MANIFEST_DIR"), "/tests/embed_log_worker.py"),
             )
             .env("CBERG_EMBED_BACKEND", "mlx")
             .env("CBERG_TEST_EMBED_LOG", &log)
@@ -169,10 +162,7 @@ async fn project_serves_files_while_worker_loads() {
         &script,
         format!(
             "import time,runpy\ntime.sleep(0.6)\nrunpy.run_path({:?})",
-            concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../core/test/embed_worker_mock.py"
-            )
+            concat!(env!("CARGO_MANIFEST_DIR"), "/tests/embed_worker_mock.py")
         ),
     )
     .unwrap();

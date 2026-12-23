@@ -8,6 +8,7 @@ mod worker;
 pub use worker::WorkerConfig;
 mod files;
 mod index;
+pub use index::export_chunks;
 mod watch;
 mod window;
 

@@ -682,3 +682,33 @@ async fn type_edges_and_callback_values() {
         }
     }
 }
+
+#[tokio::test]
+async fn remove_legacy_project_index_and_optionally_history() {
+    for mode in ["index", "all"] {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        let source = tmp.path().join("source");
+        fs::create_dir_all(&source).unwrap();
+        let app = codeberg_d::catalog(&home, None).unwrap();
+        let added = request(&app, "/projects", json!({"root":source}), 201).await;
+        let id = added["id"].as_str().unwrap();
+        let dir = home.join("projects").join(id);
+        fs::create_dir_all(dir.join("index")).unwrap();
+        fs::write(dir.join("index/codeberg.usearch.chunks"), "old").unwrap();
+        fs::write(dir.join("rust-index.rust-v1"), "new").unwrap();
+        fs::write(dir.join("history"), "chat").unwrap();
+        let res = app
+            .oneshot(
+                Request::delete(format!("/projects/{id}"))
+                    .body(Body::from(json!({"mode":mode}).to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), 200);
+        assert!(!dir.join("index").exists() && !dir.join("rust-index.rust-v1").exists());
+        assert_eq!(dir.join("history").exists(), mode == "index");
+        assert!(source.is_dir());
+    }
+}

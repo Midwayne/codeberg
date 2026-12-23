@@ -1,6 +1,7 @@
 package config
 
 import (
+	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -51,5 +52,34 @@ func TestGemmaMLXWorkerEnvironment(t *testing.T) {
 	}
 	if env["CBERG_EMBED_PYTHON"] != filepath.Join(home, "embeddinggemma-mlx-venv", "bin", "python") {
 		t.Fatal("MLX runtime not forwarded")
+	}
+}
+
+func TestBackendOnlySettings(t *testing.T) {
+	home, dist := t.TempDir(), t.TempDir()
+	writeArtifacts(t, dist)
+	path := filepath.Join(home, "config")
+	if err := os.WriteFile(path, []byte("CBERG_INDEX_BACKEND=qdrant\nCBERG_VECTORDB_API_KEY=fixture\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	lib := filepath.Join(dist, "lib", "libonnxruntime.so")
+	if err := os.MkdirAll(filepath.Dir(lib), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(lib, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ORT_DYLIB_PATH", "")
+	c, err := Load(Overrides{Home: home, Dist: dist, ConfigFile: path, Embedding: "jina-onnx"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Vector = true
+	env := c.DaemonEnv()
+	if env["ORT_DYLIB_PATH"] != lib || env["CBERG_INDEX_BACKEND"] != "qdrant" || env["CBERG_VECTORDB_API_KEY"] != "fixture" {
+		t.Fatal("missing backend configuration")
+	}
+	if c.AgentEnv()["CBERG_VECTORDB_API_KEY"] != "" {
+		t.Fatal("database credentials in agent overlay")
 	}
 }

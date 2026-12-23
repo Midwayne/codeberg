@@ -9,10 +9,10 @@ import (
 )
 
 func TestRustSourceBackend(t *testing.T) {
-	t.Setenv("CODEBERG_BACKEND", "rust")
+	t.Setenv("CODEBERG_BACKEND", "")
 	c := &config.Config{Repo: t.TempDir()}
 	first := sourceComponents(c, false)[0]
-	if first.target != "build-rust" || !first.needed || first.after != nil {
+	if first.target != "build-rust" || !first.needed {
 		t.Fatalf("unexpected build %+v", first)
 	}
 	dir := filepath.Join(c.Repo, "target", "release")

@@ -11,6 +11,7 @@ func TestCleanupIncludesProjectCachesAndKeepsDurableData(t *testing.T) {
 	home := t.TempDir()
 	c := &config.Config{Home: home, IndexPath: filepath.Join(home, "index", "codeberg.usearch")}
 	paths := []string{c.IndexPath + ".0123456789abcdef.chunks", filepath.Join(home, "projects", "p-0123456789abcdef", "index", "codeberg.usearch.0123456789abcdef.chunks")}
+	paths = append(paths, filepath.Join(home, "projects", "p-0123456789abcdef", "rust-index.rust-v1"))
 	durable := filepath.Join(home, "projects", "p-0123456789abcdef", "learning", "keep")
 	for _, p := range append(paths, durable) {
 		if err := os.MkdirAll(filepath.Dir(p), 0700); err != nil {

@@ -1,5 +1,22 @@
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--capabilities")) {
+        println!(
+            "{}",
+            serde_json::json!({"onnx": cfg!(feature="onnx"),"backend":"rust"})
+        );
+        return Ok(());
+    }
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--export-chunks")) {
+        let mut args = std::env::args_os().skip(2);
+        let name = args
+            .next()
+            .and_then(|x| x.into_string().ok())
+            .ok_or("missing repository name")?;
+        let root = args.next().ok_or("missing root")?;
+        codeberg_d::export_chunks(name, root.into())?;
+        return Ok(());
+    }
     let port: u16 = std::env::var("CODEBERG_HTTP_PORT")
         .unwrap_or_else(|_| "8080".into())
         .parse()?;

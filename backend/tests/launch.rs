@@ -54,3 +54,33 @@ fn opt_in_pull_updates_a_local_clone() {
     daemon.wait().unwrap();
     assert!(updated);
 }
+
+#[test]
+fn capability_probe_does_not_start_a_server() {
+    let result = Command::new(env!("CARGO_BIN_EXE_codeberg-d"))
+        .arg("--capabilities")
+        .env("CODEBERG_HTTP_PORT", "invalid")
+        .output()
+        .unwrap();
+    assert!(result.status.success());
+    let caps: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(caps["onnx"], cfg!(feature = "onnx"));
+}
+
+#[test]
+fn export_chunks_for_training_without_a_model() {
+    let repo = tempfile::tempdir().unwrap();
+    fs::write(repo.path().join("a.py"), "def add(x):\n    return x + 1\n").unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_codeberg-d"))
+        .args(["--export-chunks", "app"])
+        .arg(repo.path())
+        .env("CODEBERG_HTTP_PORT", "invalid")
+        .output()
+        .unwrap();
+    assert!(result.status.success());
+    let chunk: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(
+        chunk,
+        serde_json::json!({"id":"app:a.py:1:add","repo":"app","path":"a.py","kind":"function","symbol":"add","line":1,"end_line":2,"text":"def add(x):\n    return x + 1"})
+    );
+}

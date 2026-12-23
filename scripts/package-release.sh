@@ -34,7 +34,24 @@ cp "$work/node-$node_version-$os-$arch/bin/node" "$dist/libexec/runtime/bin/node
 cp -L "$(command -v rg)" "$dist/libexec/runtime/bin/rg"
 cp "$work/node-$node_version-$os-$arch/LICENSE" "$dist/licenses/node.txt"
 cp "$repo/LICENSE" "$dist/licenses/codeberg.txt"
+# Older updaters check for an executable at this path before switching releases.
+compat="$dist/libexec/core/build/bin/cberg-index"
+cat > "$compat" <<'SH'
+#!/bin/sh
+if [ "$1" = --capabilities ]; then
+    exec "$(dirname "$0")/codeberg-d" --capabilities
+fi
+echo 'Indexing is part of codeberg-d. Start codeberg instead.' >&2
+exit 1
+SH
+chmod +x "$compat"
 if [[ -n "${CODEBERG_ORT_DIR:-}" ]]; then
+    mkdir -p "$dist/libexec/lib"
+    if [[ "$os" == darwin ]]; then
+        cp -L "$CODEBERG_ORT_DIR"/capi/libonnxruntime.*.dylib "$dist/libexec/lib/libonnxruntime.dylib"
+    else
+        cp -L "$CODEBERG_ORT_DIR"/capi/libonnxruntime.so.* "$dist/libexec/lib/libonnxruntime.so"
+    fi
     cp "$CODEBERG_ORT_DIR/LICENSE" "$dist/licenses/onnxruntime.txt"
     cp "$CODEBERG_ORT_DIR/ThirdPartyNotices.txt" "$dist/licenses/onnxruntime-third-party.txt"
 fi
@@ -42,17 +59,29 @@ python3 - "$repo" "$dist/licenses" <<'PYLICENSE'
 from pathlib import Path
 import shutil
 import sys
-source = Path(sys.argv[1]) / "core/third_party"
-for path in source.rglob("*"):
-    if path.is_file() and path.name.upper().startswith(("LICENSE", "COPYING", "NOTICE")):
-        destination = Path(sys.argv[2]) / "core" / path.relative_to(source)
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(path, destination)
+import json
+import subprocess
+host = subprocess.check_output(["rustc", "-vV"], text=True).split("host: ")[1].splitlines()[0]
+metadata = json.loads(subprocess.check_output(
+    ["cargo", "metadata", "--format-version", "1", "--all-features", "--locked", "--filter-platform", host],
+    cwd=sys.argv[1]))
+for package in metadata["packages"]:
+    source = Path(package["manifest_path"]).parent
+    if not package["source"]:
+        continue
+    destination = Path(sys.argv[2]) / "rust" / (package["name"] + "-" + package["version"])
+    destination.mkdir(parents=True, exist_ok=True)
+    (destination / "metadata.json").write_text(json.dumps({k:package[k] for k in ("name","version","license","repository")}))
+    for path in source.rglob("*"):
+        if path.is_file() and path.name.upper().startswith(("LICENSE", "COPYING", "NOTICE")):
+            target = destination / path.relative_to(source)
+            target.parent.mkdir(parents=True,exist_ok=True)
+            shutil.copy2(path,target)
 PYLICENSE
 if [[ "$os" == darwin ]]; then
     cp "$(brew --prefix ripgrep)/COPYING" "$dist/licenses/ripgrep.txt"
 else
-    cp /usr/share/doc/ripgrep/copyright "$dist/licenses/ripgrep.txt"
+    cp "${RIPGREP_LICENSE:-/usr/share/doc/ripgrep/copyright}" "$dist/licenses/ripgrep.txt"
 fi
 
 python3 "$repo/scripts/bundle-libraries.py" "$dist"

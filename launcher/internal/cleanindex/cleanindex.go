@@ -74,7 +74,8 @@ func indexBases(c *config.Config) ([]string, error) {
 		bases = append(bases, filepath.Join(projectDir, "codeberg.usearch"))
 	}
 
-	return bases, nil
+	caches, err := filepath.Glob(filepath.Join(c.Home, "projects", "p-*", "rust-index.rust-v1"))
+	return append(bases, caches...), err
 }
 
 // collect finds the cached files under every index base. Sets from project
