@@ -6,6 +6,8 @@ import (
 	"strconv"
 )
 
+var backendKeys = []string{"CBERG_INDEX_BACKEND", "CBERG_INDEX_QUANT", "CBERG_VECTORDB_URL", "CBERG_VECTORDB_API_KEY", "CBERG_POSTGRES_URL", "CBERG_EMBED_THREADS", "CBERG_EMBED_IDLE_SECONDS", "ORT_DYLIB_PATH"}
+
 // settings maps every canonical key to its resolved value (after all layers).
 // It is the single list of keys the launcher reads besides passthroughKeys.
 func (c *Config) settings() map[string]string {
@@ -16,9 +18,7 @@ func (c *Config) settings() map[string]string {
 		KeyEmbedModel:   c.EmbedModel,
 		KeyEmbedding:    c.Embedding,
 		KeyIndexPath:    c.IndexPath,
-		KeySocket:       c.Socket,
 		KeyPollMS:       c.PollMS,
-		KeyIndexBin:     c.IndexBin,
 		KeyGitPullSec:   c.GitPullSec,
 		KeyGitDir:       c.GitDir,
 		KeyVector:       strconv.FormatBool(c.Vector),
@@ -47,6 +47,7 @@ func (c *Config) settings() map[string]string {
 // pass-through). Used to warn on probable typos in `config set`.
 func KnownKeys() []string {
 	keys := slices.AppendSeq(slices.Clone(passthroughKeys), maps.Keys((&Config{}).settings()))
+	keys = append(keys, backendKeys...)
 	slices.Sort(keys)
 
 	return keys
@@ -64,6 +65,9 @@ func (c *Config) Get(key string) (string, bool) {
 		return v, true
 	}
 
+	if v, ok := c.BackendEnv[key]; ok {
+		return v, true
+	}
 	if v, ok := c.Passthrough[key]; ok {
 		return v, true
 	}

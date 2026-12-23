@@ -78,7 +78,7 @@ mkdir -p "$prefix/releases" "$bindir"
     || fail "$bindir/codeberg is an existing regular file; choose CODEBERG_BIN_DIR"
 stage=$(mktemp -d "$prefix/releases/.install.XXXXXX")
 tar -xzf "$work/$asset" -C "$stage"
-for file in bin/codeberg libexec/core/build/bin/codeberg-d libexec/core/build/bin/cberg-index \
+for file in bin/codeberg libexec/core/build/bin/codeberg-d \
     libexec/runtime/bin/node libexec/runtime/bin/rg; do
     [ -x "$stage/$file" ] || fail "incomplete release: missing executable $file"
 done

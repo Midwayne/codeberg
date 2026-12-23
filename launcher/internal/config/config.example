@@ -67,7 +67,7 @@ CODEBERG_MODEL=anthropic:claude-haiku-4-5
 # instead of the version, a spinner and the browser URL (same as --verbose).
 # CODEBERG_VERBOSE=false
 
-# Multi-repo record set for codeberg-d / cberg-index (key<TAB>path per line).
+# Multi-repo record set for codeberg-d (key<TAB>path per line).
 # Normally built by the launcher from projects or --root — set manually only for advanced setups.
 # env only:
 # CODEBERG_ROOTS=$'api\t/path/to/api\nfrontend\t/path/to/frontend'
@@ -78,12 +78,6 @@ CODEBERG_MODEL=anthropic:claude-haiku-4-5
 
 # Daemon HTTP listen port (default 48080 via launcher; 8080 when running codeberg-d alone).
 # CODEBERG_HTTP_PORT=48080
-
-# Unix socket for cberg-index IPC (default /tmp/codeberg-index.sock).
-# CBERG_SOCKET=/tmp/codeberg-index.sock
-
-# Path to cberg-index binary (default: beside codeberg-d or on PATH).
-# CBERG_INDEX_BIN=/path/to/cberg-index
 
 # Filesystem watcher poll interval in milliseconds (default 1000).
 # CBERG_POLL_MS=1000
@@ -130,7 +124,7 @@ CODEBERG_MODEL=anthropic:claude-haiku-4-5
 # CBERG_INDEX_BACKEND=pgvector
 # CBERG_POSTGRES_URL=postgresql://user:pass@host:5432/dbname
 
-# Embedding performance (forwarded to cberg-index via inherited environment).
+# Embedding performance (Rust backend).
 # env only:
 # CBERG_EMBED_THREADS=8
 # CBERG_EMBED_COREML=1

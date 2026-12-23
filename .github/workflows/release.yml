@@ -29,13 +29,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Upstream microsoft/onnxruntime-extensions was removed from GitHub, so
-      # packages build without ONNX embeddings (Jina); the default
-      # EmbeddingGemma models run on the Python worker and are unaffected.
-      - name: Fetch submodules
+      - name: Fetch database MCP and select stable Rust
         run: |
-          git config submodule.core/third_party/onnxruntime-extensions.update none
           make submodules
+          rustup update stable --no-self-update
+          rustup default stable
 
       - name: Check release version
         shell: bash
@@ -47,7 +45,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: launcher/go.mod
-          cache-dependency-path: daemon/go.sum
+          cache: false
 
       - uses: actions/setup-node@v7
         with:
@@ -57,25 +55,30 @@ jobs:
         shell: bash
         run: |
           if [[ "$RUNNER_OS" == macOS ]]; then
-            brew install ripgrep libpq
-            echo "CMAKE_PREFIX_PATH=$(brew --prefix libpq)" >> "$GITHUB_ENV"
+            brew install ripgrep
           else
             sudo apt-get update
-            sudo apt-get install -y cmake libcurl4-openssl-dev libpq-dev ripgrep patchelf
+            sudo apt-get install -y pkg-config libssl-dev ripgrep patchelf
           fi
 
-      - name: Configure core without ONNX
-        run: cmake -S core -B core/build -DCMAKE_BUILD_TYPE=Release -DCBERG_ONNX=OFF
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install ONNX Runtime for packaging
+        run: |
+          python3 -m pip install --no-deps --target "$RUNNER_TEMP/ort" onnxruntime==1.22.1
+          echo "CODEBERG_ORT_DIR=$RUNNER_TEMP/ort/onnxruntime" >> "$GITHUB_ENV"
 
       - name: Test installer and launcher
         run: |
           python3 -m unittest scripts/test_install.py
           cd launcher && go test ./...
 
-      - name: Build distribution and test core
+      - name: Build distribution and test backend
         run: |
           make dist
-          cd core/build && ctest --output-on-failure
+          make test
 
       - name: Bundle runtimes and native libraries
         shell: bash

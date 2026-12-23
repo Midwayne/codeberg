@@ -27,9 +27,7 @@ const (
 	KeyEmbedding    = "CODEBERG_EMBEDDING_MODEL"       // registry selection (launcher scope)
 	KeyEmbedBackend = "CBERG_EMBED_BACKEND"            // ONNX or external worker (daemon scope)
 	KeyIndexPath    = "CBERG_INDEX_PATH"               // vector index base path (daemon scope)
-	KeySocket       = "CBERG_SOCKET"                   // cberg-index IPC socket (daemon scope)
 	KeyPollMS       = "CBERG_POLL_MS"                  // watcher poll ms (daemon scope)
-	KeyIndexBin     = "CBERG_INDEX_BIN"                // override cberg-index path (daemon scope)
 	KeyGitPullSec   = "CODEBERG_GIT_PULL_INTERVAL_SEC" // periodic git pull (daemon scope)
 	KeyGitDir       = "CODEBERG_GIT_DIR"               // git dir for pull (daemon scope)
 	KeyVector       = "CODEBERG_VECTOR"                // "false" => chunk-only mode
@@ -100,7 +98,6 @@ type Overrides struct {
 	EmbedModel string
 	Embedding  string
 	IndexPath  string
-	Socket     string
 	Vector     *bool
 	NoIndex    *bool // one-off run: build no vector index
 	Verbose    *bool // detailed startup output (--verbose)
@@ -109,9 +106,10 @@ type Overrides struct {
 
 // Config is the fully-resolved configuration.
 type Config struct {
-	Repo string // source checkout to build from ("" when running prebuilt)
-	Dist string // prebuilt artifact dir ("" when building from source)
-	Home string
+	BackendEnv map[string]string
+	Repo       string // source checkout to build from ("" when running prebuilt)
+	Dist       string // prebuilt artifact dir ("" when building from source)
+	Home       string
 
 	Root         string
 	NoIndex      bool             // one-off run: build no vector index
@@ -124,9 +122,7 @@ type Config struct {
 	Embedding    string // registry model id, empty for a custom ONNX path
 	EmbedBackend string
 	IndexPath    string
-	Socket       string
 	PollMS       string
-	IndexBin     string
 	GitPullSec   string
 	GitDir       string
 	Vector       bool

@@ -16,8 +16,8 @@ import (
 // mistaken for the repo.
 var repoMarkers = []string{
 	"Makefile",
-	"core",
-	"daemon",
+	"Cargo.toml",
+	"backend",
 	"agent",
 	filepath.Join("scripts", "fetch-model.sh"),
 }

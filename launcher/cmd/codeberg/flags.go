@@ -42,7 +42,6 @@ func addValueFlags(fs *flag.FlagSet, o *config.Overrides) {
 	fs.StringVar(&o.EmbedModel, "embed-model", "", "embedding model .onnx path")
 	fs.StringVar(&o.Embedding, "embedding", "", "embedding model ID (choose interactively on first run)")
 	fs.StringVar(&o.IndexPath, "index-path", "", "vector index base path")
-	fs.StringVar(&o.Socket, "socket", "", "cberg-index IPC socket path")
 	fs.StringVar(&o.Repo, "repo", "", "source checkout to build/run")
 	fs.StringVar(&o.Dist, "dist", "", "prebuilt artifact dir to run (CODEBERG_DIST)")
 	fs.StringVar(&o.Home, "home", "", "managed home dir (default ~/.codeberg)")

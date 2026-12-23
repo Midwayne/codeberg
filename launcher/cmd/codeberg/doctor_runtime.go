@@ -24,7 +24,7 @@ func reportRuntime(c *config.Config) {
 	}
 
 	fmt.Println("Toolchains:")
-	for _, tool := range []string{"go", "node", "npm", "make", "cmake", "git"} {
+	for _, tool := range []string{"go", "node", "npm", "make", "cargo", "git"} {
 		if path, err := exec.LookPath(tool); err == nil {
 			fmt.Printf("  ✓ %-12s %s\n", tool, path)
 		} else {

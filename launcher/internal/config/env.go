@@ -10,23 +10,21 @@ import (
 	"codeberg.org/codeberg/launcher/internal/embedding"
 )
 
-// DaemonEnv builds the environment overlay for codeberg-d. The daemon forwards
-// CODEBERG_ROOTS/CBERG_* to the C cberg-index when it spawns it.
+// DaemonEnv builds the environment overlay for codeberg-d.
 func (c *Config) DaemonEnv() map[string]string {
 	e := map[string]string{
 		KeyHome:     c.Home,
 		KeyHTTPPort: c.HTTPPort,
-		KeySocket:   c.Socket,
 		KeyLogDir:   filepath.Join(c.Home, "logs"),
 	}
 
 	putIf(e, KeyRoots, c.rootRecords())
 	if c.Vector {
+		maps.Copy(e, c.BackendEnv)
 		c.addEmbedding(e)
 	}
 
 	putIf(e, KeyPollMS, c.PollMS)
-	putIf(e, KeyIndexBin, c.IndexBin)
 	putIf(e, KeyGitPullSec, c.GitPullSec)
 	putIf(e, KeyGitDir, c.GitDir)
 
@@ -49,6 +47,21 @@ func (c *Config) addEmbedding(e map[string]string) {
 	e[KeyEmbedBackend] = c.EmbedBackend
 
 	if c.EmbedBackend == "onnx" {
+		if e["ORT_DYLIB_PATH"] == "" {
+			root, _ := c.ResolveRoot()
+			for _, base := range []string{root, os.Getenv("ONNXRUNTIME_ROOT")} {
+				if base == "" {
+					continue
+				}
+				for _, lib := range []string{"libonnxruntime.so", "libonnxruntime.dylib"} {
+					path := filepath.Join(base, "lib", lib)
+					if fileExists(path) {
+						e["ORT_DYLIB_PATH"] = path
+						return
+					}
+				}
+			}
+		}
 		return
 	}
 

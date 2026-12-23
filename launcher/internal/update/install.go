@@ -17,7 +17,6 @@ var (
 	releaseExecutables = []string{
 		"bin/codeberg",
 		"libexec/core/build/bin/codeberg-d",
-		"libexec/core/build/bin/cberg-index",
 		"libexec/runtime/bin/node",
 		"libexec/runtime/bin/rg",
 	}

@@ -36,7 +36,9 @@ struct Chunk {
     #[serde(skip)]
     vector: Arc<[f32]>,
     #[serde(skip)]
-    calls: Vec<(String, usize)>,
+    calls: Vec<(String, usize, Option<String>)>,
+    #[serde(skip)]
+    scope: graph::resolve::Scope,
     #[serde(skip)]
     uses: Vec<graph::uses::Usage>,
     #[serde(skip)]
@@ -88,6 +90,7 @@ impl Index {
                 };
                 let rel = path.strip_prefix(&repo.root).unwrap();
                 let mut imports = graph::imports::Imports::default();
+                let mut top_level = Vec::new();
                 let mut chunks = if let Some(language) = language {
                     let parser = parsers.entry(ext.to_owned()).or_insert_with(Parser::new);
                     parser
@@ -104,6 +107,7 @@ impl Index {
                         &data,
                         tree.root_node(),
                         &mut imports,
+                        &mut top_level,
                     );
                     chunks
                 } else {
@@ -135,7 +139,8 @@ impl Index {
                         body: String::new(),
                         vector: Arc::default(),
                         calls: vec![],
-                        uses: vec![],
+                        scope: Default::default(),
+                        uses: top_level,
                         parent: None,
                         occurrence: 0,
                     })
@@ -341,6 +346,7 @@ fn collect(
     data: &str,
     root: Node,
     imports: &mut graph::imports::Imports,
+    top_level: &mut Vec<graph::uses::Usage>,
 ) {
     let ext = path.extension().unwrap().to_str().unwrap();
     let mut cursor = root.walk();
@@ -355,6 +361,8 @@ fn collect(
             scopes.pop();
         }
         if let Some((_, parent)) = scopes.last().copied() {
+            let owner: &mut Chunk = &mut chunks[parent];
+            owner.scope.observe(node, data, ext);
             if let Some(usage) = graph::uses::usage(node, data, ext) {
                 let owner: &mut Chunk = &mut chunks[parent];
                 owner.uses.push(usage);
@@ -362,6 +370,15 @@ fn collect(
             if let Some(call) = graph::call(node, data) {
                 let owner: &mut Chunk = &mut chunks[parent];
                 owner.calls.push(call);
+            }
+        }
+        if scopes.is_empty()
+            && node.parent().is_some_and(|p| {
+                p.kind() == "variable_declarator" && p.child_by_field_name("value") == Some(node)
+            })
+        {
+            if let Some(usage) = graph::uses::usage(node, data, ext) {
+                top_level.push(usage)
             }
         }
         if let Some((kind, name)) = definition(node) {
@@ -378,6 +395,7 @@ fn collect(
                 body: data[node.byte_range()].into(),
                 vector: Arc::default(),
                 calls: vec![],
+                scope: graph::resolve::Scope::new(node, data, parent.map(|i| &chunks[i])),
                 uses: graph::uses::owner(node, data).into_iter().collect(),
                 parent,
                 occurrence: 0,
@@ -396,4 +414,28 @@ fn collect(
 
 pub(crate) fn backend_name() -> &'static str {
     ann::remote::backend()
+}
+
+/// Emit the same spans used by search without starting HTTP, a watcher or a model.
+pub fn export_chunks(key: String, path: PathBuf) -> std::io::Result<()> {
+    use std::io::Write;
+    let repo = Repo {
+        key,
+        root: path.canonicalize()?,
+    };
+    if !repo.root.is_dir() {
+        return Err(std::io::ErrorKind::NotADirectory.into());
+    }
+    let index = Index::default().refresh(&[repo])?;
+    let mut output = std::io::stdout().lock();
+    for file in index.files.values() {
+        for c in &file.chunks {
+            let row = json!({"id":format!("{}:{}:{}:{}",c.repo,c.path.display(),c.start_line,c.symbol),
+                "repo":c.repo,"path":c.path,"symbol":c.symbol,"kind":c.kind,
+                "line":c.start_line,"end_line":c.end_line,"text":c.body});
+            serde_json::to_writer(&mut output, &row)?;
+            writeln!(output)?;
+        }
+    }
+    Ok(())
 }

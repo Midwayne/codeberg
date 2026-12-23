@@ -9,7 +9,6 @@ import (
 // source checkout's build tree or an installed dist dir laid out the same way.
 type Artifacts struct {
 	DaemonBin string // <root>/core/build/bin/codeberg-d
-	IndexBin  string // <root>/core/build/bin/cberg-index (daemon finds it as a sibling)
 	WebScript string // <root>/agent/dist/web.js (browser-UI server)
 	DbmcpBin  string // <root>/build/dbmcp (built-in multi-db MCP server; optional)
 }
@@ -21,7 +20,6 @@ func LocateArtifacts(root string) Artifacts {
 	bin := filepath.Join(root, "core", "build", "bin")
 	return Artifacts{
 		DaemonBin: filepath.Join(bin, "codeberg-d"),
-		IndexBin:  filepath.Join(bin, "cberg-index"),
 		WebScript: filepath.Join(root, "agent", "dist", "web.js"),
 		DbmcpBin:  filepath.Join(root, "build", "dbmcp"),
 	}
@@ -43,7 +41,7 @@ func autodetectDist() string {
 	}
 	cand := filepath.Clean(filepath.Join(filepath.Dir(exe), "..", "libexec"))
 	a := LocateArtifacts(cand)
-	if fileExists(a.DaemonBin) && fileExists(a.IndexBin) && fileExists(a.WebScript) {
+	if fileExists(a.DaemonBin) && fileExists(a.WebScript) {
 		return cand
 	}
 	return ""
@@ -51,12 +49,12 @@ func autodetectDist() string {
 
 // ResolveRoot picks the directory the launcher locates binaries and the agent
 // under, and reports whether it is a prebuilt install (so no build is needed).
-// A populated Dist wins — its three artifacts must all exist — otherwise we fall
+// A populated Dist wins — its two artifacts must all exist — otherwise we fall
 // back to the source checkout (Repo), which may itself be "" if none was found.
 func (c *Config) ResolveRoot() (root string, prebuilt bool) {
-	if c.Dist != "" && !c.RustBackend() {
+	if c.Dist != "" {
 		a := LocateArtifacts(c.Dist)
-		if fileExists(a.DaemonBin) && fileExists(a.IndexBin) && fileExists(a.WebScript) {
+		if fileExists(a.DaemonBin) && fileExists(a.WebScript) {
 			return c.Dist, true
 		}
 	}
@@ -90,17 +88,11 @@ func (c *Config) DbmcpSpecFile() (path string, found bool) {
 	return filepath.Join(c.Home, "spec.yml"), false
 }
 
-// RustBackend selects the unified binary in a source checkout.
-func (c *Config) RustBackend() bool {
-	return os.Getenv("CODEBERG_BACKEND") == "rust"
-}
-
-// BackendArtifacts keeps both build products available for parity tests.
+// BackendArtifacts selects Cargo output for source builds and the installed payload otherwise.
 func (c *Config) BackendArtifacts(root string) Artifacts {
 	a := LocateArtifacts(root)
-	if c.RustBackend() {
+	if _, prebuilt := c.ResolveRoot(); !prebuilt {
 		a.DaemonBin = filepath.Join(root, "target", "release", "codeberg-d")
-		a.IndexBin = ""
 	}
 	return a
 }

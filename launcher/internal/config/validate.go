@@ -9,7 +9,7 @@ import (
 // ValidateForRun checks the fields required to actually launch.
 func (c *Config) ValidateForRun() error {
 	if root, _ := c.ResolveRoot(); root == "" {
-		return fmt.Errorf("could not locate codeberg's components — neither a prebuilt install (%s) nor a source checkout with core/, daemon/ and agent/ (%s).\n"+
+		return fmt.Errorf("could not locate codeberg's components — neither a prebuilt install (%s) nor a source checkout with backend/ and agent/ (%s).\n"+
 			"Note this is about the launcher's OWN files, NOT %s (the repo you want to index).\n"+
 			"Install via Homebrew, or run codeberg from inside a checkout / set it: codeberg config set %s=/path/to/codeberg  (or pass --repo).",
 			KeyDist, KeyRepo, "--root", KeyRepo)

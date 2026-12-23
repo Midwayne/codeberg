@@ -1,13 +1,13 @@
 """Measure idle worker residency with a deterministic 64 MiB embedding fixture.
 
-Usage: python3 scripts/bench_resource_idle.py /path/to/cberg-index --trials 5
+Usage: python3 scripts/bench_resource_idle.py /path/to/codeberg-d --trials 5
 This tests process lifecycle, not inference speed or real-model memory usage.
 """
 import argparse
 import json
 import os
 from pathlib import Path
-import socket
+import urllib.request
 import subprocess
 import sys
 import tempfile
@@ -35,22 +35,13 @@ def rss(pid):
     return int(result.stdout.strip() or "0") * 1024
 
 
-def request(path, command):
-    with socket.socket(socket.AF_UNIX) as sock:
-        sock.settimeout(2)
-        sock.connect(str(path))
-        sock.sendall(command.encode() + b"\n")
-        response = b""
-        while b"\n" not in response:
-            part = sock.recv(65536)
-            if not part:
-                raise RuntimeError("short IPC response")
-            response += part
-        return json.loads(response)
+def request(work, route):
+    address = (work / "log").read_text().split("Listening on ")[-1].splitlines()[0]
+    with urllib.request.urlopen(f"http://{address}/{route}", timeout=5) as response:
+        return json.load(response)
 
 
 def trial(binary):
-    # Short paths keep Unix sockets within the macOS sockaddr_un limit.
     with tempfile.TemporaryDirectory(prefix="cberg-idle-", dir="/tmp") as temporary:
         work = Path(temporary)
         root = work / "repo"
@@ -59,7 +50,8 @@ def trial(binary):
         (work / "model").touch()
         (work / "worker.py").write_text(WORKER)
         env = dict(os.environ, CODEBERG_ROOTS=f"repo\t{root}", CBERG_MODEL=str(work / "model"),
-                   CBERG_INDEX_PATH=str(work / "index"), CBERG_SOCKET=str(work / "sock"),
+                   CBERG_INDEX_PATH=str(work / "index"), CODEBERG_HOME=str(work), CODEBERG_HTTP_PORT="0",
+                   CODEBERG_VECTOR="true", CBERG_INDEX_BACKEND="usearch",
                    CBERG_EMBED_BACKEND="llama", CBERG_EMBED_WORKER=str(work / "worker.py"),
                    CBERG_EMBED_PYTHON=sys.executable, CBERG_EMBED_IDLE_SECONDS="1",
                    CBERG_POLL_MS="50", BENCH_WORKER_PID=str(work / "pid"))
@@ -69,9 +61,9 @@ def trial(binary):
                 deadline = time.monotonic() + 15
                 while time.monotonic() < deadline:
                     try:
-                        if request(work / "sock.health", "status").get("ready"):
+                        if request(work, "health").get("ready"):
                             break
-                    except (OSError, ValueError):
+                    except (IndexError, OSError, ValueError):
                         pass
                     if process.poll() is not None:
                         raise RuntimeError((work / "log").read_text())
@@ -82,13 +74,13 @@ def trial(binary):
                 pid = int((work / "pid").read_text())
                 before = rss(pid)
                 indexer_before = rss(process.pid)
-                time.sleep(1.3)
+                time.sleep(2.2)
                 after = rss(pid)
                 indexer_after = rss(process.pid)
                 start = time.perf_counter()
-                response = request(work / "sock", "search\tExample\t1\trepo")
+                response = request(work, "search?q=Example&k=1&repo=repo")
                 elapsed = (time.perf_counter() - start) * 1000
-                if not response.get("ok"):
+                if not response.get("results"):
                     raise RuntimeError(response)
                 return {"workerBeforeBytes": before, "workerIdleBytes": after,
                         "totalBeforeBytes": before + indexer_before,

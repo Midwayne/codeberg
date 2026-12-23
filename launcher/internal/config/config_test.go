@@ -37,7 +37,7 @@ func TestRemovedRootSettingIsIgnored(t *testing.T) {
 func writeArtifacts(t *testing.T, root string) {
 	t.Helper()
 	a := LocateArtifacts(root)
-	for _, p := range []string{a.DaemonBin, a.IndexBin, a.WebScript} {
+	for _, p := range []string{a.DaemonBin, a.WebScript} {
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -93,7 +93,6 @@ func TestDaemonEnvRoots(t *testing.T) {
 	c := &Config{
 		Root:     "/one",
 		HTTPPort: "48080",
-		Socket:   "/tmp/s.sock",
 		Roots:    []registry.Entry{{Key: "alpha", Root: "/one"}, {Key: "beta", Root: "/two"}},
 	}
 	e := c.DaemonEnv()

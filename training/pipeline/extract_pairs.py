@@ -1,6 +1,6 @@
 """Build embedding fine-tuning data from repositories and their documentation.
 
-    python finetune.py extract --library core/build/libcodeberg.dylib \\
+    python finetune.py extract --backend target/release/codeberg-d \\
         --repo payments=~/src/payments --repo web=~/src/web \\
         --docs ~/exports/wiki --docs ~/src/payments/api/openapi.yaml \\
         --learning-export ~/exports/query-positive-negative.jsonl --output ~/ft-data
@@ -14,7 +14,7 @@ from collections import Counter
 import json
 from pathlib import Path
 
-from .chunks import DEFINITIONS, chunk_repo, load_library
+from .chunks import DEFINITIONS, chunk_repo
 from .docs import doc_files, file_sections
 from .pairs import SymbolIndex, doc_comment_pairs, section_pairs, split_rows
 
@@ -22,7 +22,7 @@ TEST_MARKERS = ("/test/", "/tests/", "_test.", ".test.", ".spec.", "/__tests__/"
 
 
 def add_arguments(p):
-    p.add_argument("--library", type=Path, required=True, help="libcodeberg shared library (make build)")
+    p.add_argument("--backend", type=Path, default=Path(__file__).resolve().parents[2] / "target/release/codeberg-d", help="Rust backend (make build)")
     p.add_argument("--repo", action="append", required=True, metavar="NAME=PATH")
     p.add_argument("--docs", action="append", default=[], type=Path,
                    help="extra docs: wiki export dir, API reference dir or OpenAPI file (repeatable)")
@@ -72,9 +72,8 @@ def write_jsonl(path, rows):
 
 def run(args):
     repos = repos_from(args.repo)
-    lib = load_library(args.library)
 
-    corpus = [c for repo, root in repos.items() for c in chunk_repo(lib, repo, root)]
+    corpus = [c for repo, root in repos.items() for c in chunk_repo(args.backend, repo, root)]
     targets = [c for c in corpus if c["kind"] in DEFINITIONS and
                (args.include_tests or not any(m in f"/{c['path']}" for m in TEST_MARKERS))]
 

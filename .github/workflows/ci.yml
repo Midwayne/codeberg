@@ -60,50 +60,6 @@ jobs:
       - name: Check agent and web UI
         run: make agent-check
 
-  daemon:
-    name: Go daemon (lint, vet, test, build)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: daemon/go.mod
-          cache-dependency-path: daemon/go.sum
-
-      - name: Install daemon test tools
-        run: sudo apt-get update && sudo apt-get install -y ripgrep
-
-      - name: Check daemon
-        run: make daemon-check
-
-  core:
-    name: C core (build + test)
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libcurl4-openssl-dev libpq-dev
-
-      - name: Lint C function sizes
-        run: make core-lint
-
-      # Upstream microsoft/onnxruntime-extensions was removed from GitHub.
-      # It is only built when ONNX Runtime is installed, which CI does not do.
-      - name: Fetch tree-sitter grammars
-        run: |
-          git config submodule.core/third_party/onnxruntime-extensions.update none
-          make submodules
-
-      - name: Build
-        run: make build-core
-
-      - name: Test
-        run: make test
-
   index-providers:
     name: Index provider integration (usearch + qdrant + pgvector)
     runs-on: ubuntu-latest
@@ -123,18 +79,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libcurl4-openssl-dev libpq-dev postgresql-client
-
-      # Upstream microsoft/onnxruntime-extensions was removed from GitHub.
-      # It is only built when ONNX Runtime is installed, which CI does not do.
-      - name: Fetch tree-sitter grammars
+      - name: Check Rust backend
         run: |
-          git config submodule.core/third_party/onnxruntime-extensions.update none
-          make submodules
-
-      - name: Build
-        run: make build-core
+          sudo apt-get update
+          sudo apt-get install -y ripgrep pkg-config libssl-dev postgresql-client
+          rustup update stable --no-self-update
+          rustup default stable
+          make check build
+          python3 -m unittest discover -s scripts
+          (cd training && python3 -m unittest discover tests)
 
       - name: Wait for Qdrant
         run: |
@@ -152,33 +105,31 @@ jobs:
           done
           exit 1
 
-      - name: Test index providers
-        env:
-          CBERG_TEST_QDRANT_URL: http://127.0.0.1:6333
-          CBERG_TEST_POSTGRES_URL: postgresql://postgres:test@127.0.0.1:5432/codeberg
-        run: ./core/build/test/test_index_providers
-
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: daemon/go.mod
-          cache-dependency-path: daemon/go.sum
-
-      - name: Check unified Rust backend
-        run: |
-          sudo apt-get install -y ripgrep pkg-config libssl-dev
-          cargo fmt --all --check
-          cargo clippy --locked --all-features --all-targets -- -D warnings
-          cargo test --locked --all-features
-          cargo build --locked --all-features
-
-      - name: Compare backend responses
-        run: |
-          (cd daemon && go build -o ../target/legacy-codeberg-d ./cmd/codeberg-d)
-          (cd daemon && CODEBERG_RUST_BIN="$GITHUB_WORKSPACE/target/debug/codeberg-d" go test -count=1 ./parity)
-          python3 backend/tests/compare.py target/legacy-codeberg-d target/debug/codeberg-d
-
       - name: Test Rust remote vector providers
         env:
           CBERG_TEST_QDRANT_URL: http://127.0.0.1:6333
           CBERG_TEST_POSTGRES_URL: postgresql://postgres:test@127.0.0.1:5432/codeberg
-        run: python3 backend/tests/providers.py target/debug/codeberg-d
+        run: python3 backend/tests/providers.py target/release/codeberg-d
+
+      # Only this differential test uses the retired implementations.
+      - uses: actions/checkout@v7
+        with:
+          ref: f9d9a0c86d177d22348e051b2dc865f3e5649446
+          path: target/reference
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: target/reference/daemon/go.mod
+          cache: false
+
+      - name: Compare against the previous Go and C backend
+        run: |
+          sudo apt-get install -y cmake libcurl4-openssl-dev libpq-dev
+          ref="$GITHUB_WORKSPACE/target/reference"
+          git -C "$ref" config submodule.core/third_party/onnxruntime-extensions.update none
+          git -C "$ref" submodule update --init --recursive -- core/third_party
+          cmake -S "$ref/core" -B "$ref/core/build" -DCBERG_ONNX=OFF
+          cmake --build "$ref/core/build" --target cberg-index -j2
+          (cd "$ref/daemon" && go build -o ../codeberg-d ./cmd/codeberg-d)
+          (cd "$ref/daemon" && CODEBERG_RUST_BIN="$GITHUB_WORKSPACE/target/release/codeberg-d" go test -count=1 ./parity)
+          python3 backend/tests/compare.py "$ref/codeberg-d" target/release/codeberg-d "$ref/core/build/bin/cberg-index"

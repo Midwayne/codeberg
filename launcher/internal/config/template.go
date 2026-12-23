@@ -77,7 +77,6 @@ func (c *Config) coreSummaryRows() []summaryRow {
 		{KeyEmbedding, orUnset(c.Embedding)},
 		{KeyEmbedModel, c.EmbedModel},
 		{KeyIndexPath, c.IndexPath},
-		{KeySocket, c.Socket},
 	}
 }
 

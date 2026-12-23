@@ -58,7 +58,6 @@ cp "$TEST_ASSETS/${url##*/}" "$out"
         files = {
             "bin/codeberg": "#!/bin/sh\necho codeberg-test\n",
             "libexec/core/build/bin/codeberg-d": "binary",
-            "libexec/core/build/bin/cberg-index": "binary",
             "libexec/agent/dist/web.js": "server",
             "libexec/agent/web-ui/dist/index.html": "ui",
             "libexec/runtime/bin/node": "node",

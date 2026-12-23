@@ -10,6 +10,7 @@ struct Import {
     module: String,
     line: usize,
     aliases: HashMap<String, String>,
+    namespace: Option<String>,
 }
 
 fn literal(text: &str) -> Option<&str> {
@@ -76,6 +77,19 @@ impl Imports {
         };
         if let Some(module) = module {
             self.entries.push(Import {
+                namespace: match ext {
+                    "go" => Some(
+                        node.child_by_field_name("name")
+                            .map(|n| &data[n.byte_range()])
+                            .unwrap_or_else(|| module.rsplit('/').next().unwrap_or(module))
+                            .into(),
+                    ),
+                    "ts" | "tsx" | "js" | "jsx" => text
+                        .split_once("* as ")
+                        .and_then(|(_, r)| r.split_whitespace().next())
+                        .map(String::from),
+                    _ => None,
+                },
                 module: module.to_owned(),
                 line,
                 aliases,
@@ -235,13 +249,23 @@ impl<'a> Graph<'a> {
                         "rb" => &[".rb"],
                         _ => &[],
                     };
-                    let target = index.files.get(&candidate).or_else(|| {
-                        suffixes.iter().find_map(|ext| {
-                            index
-                                .files
-                                .get(Path::new(&format!("{}{ext}", candidate.display())))
+                    let target = index
+                        .files
+                        .get(&candidate)
+                        .or_else(|| {
+                            if lang == "js" && candidate.extension().is_some_and(|s| s == "js") {
+                                index.files.get(&candidate.with_extension("ts"))
+                            } else {
+                                None
+                            }
                         })
-                    });
+                        .or_else(|| {
+                            suffixes.iter().find_map(|ext| {
+                                index
+                                    .files
+                                    .get(Path::new(&format!("{}{ext}", candidate.display())))
+                            })
+                        });
                     target.map(|src| vec![src.as_ref()]).unwrap_or_default()
                 } else {
                     providers
@@ -263,14 +287,47 @@ impl<'a> Graph<'a> {
                         line: import.line,
                     });
                     for caller in &source.chunks {
-                        for (name, line) in &caller.calls {
+                        let sites = caller
+                            .calls
+                            .iter()
+                            .map(|(name, line, receiver)| {
+                                (name, *line, receiver.as_deref(), "calls")
+                            })
+                            .chain(
+                                caller
+                                    .uses
+                                    .iter()
+                                    .filter(|u| u.kind == "references")
+                                    .map(|u| (&u.name, u.line, None, "references")),
+                            );
+                        for (name, line, receiver, kind) in sites {
+                            if let Some(namespace) = &import.namespace {
+                                if receiver != Some(namespace.as_str()) {
+                                    continue;
+                                }
+                            } else if receiver.is_some() && lang == "js" {
+                                continue;
+                            }
+                            if caller.scope.shadowed(receiver.unwrap_or(name)) {
+                                continue;
+                            }
+                            if self.edges.iter().any(|e| {
+                                e.src.id == caller.id
+                                    && e.kind == kind
+                                    && e.line == line
+                                    && e.dst.symbol == *name
+                                    && e.dst.path == caller.path
+                            }) {
+                                continue;
+                            }
+
                             let symbol = import.aliases.get(name).unwrap_or(name);
                             if !import.aliases.is_empty() && !import.aliases.contains_key(name) {
                                 continue;
                             }
                             for dst in target.chunks.iter().filter(|c| c.symbol == *symbol) {
                                 calls
-                                    .entry((caller.id, *line, name))
+                                    .entry((caller.id, line, name, kind))
                                     .or_default()
                                     .push((caller, dst));
                             }
@@ -279,18 +336,16 @@ impl<'a> Graph<'a> {
                 }
             }
         }
-        for ((_, line, _), pairs) in calls {
+        for ((_, line, name, kind), pairs) in calls {
             if let [(src, dst)] = pairs.as_slice() {
-                if self.edges.iter().any(|e| {
-                    e.kind == "calls"
+                self.edges.retain(|e| {
+                    !(e.kind == kind
                         && e.src.id == src.id
                         && e.line == line
-                        && e.dst.symbol == dst.symbol
-                }) {
-                    continue;
-                }
+                        && e.dst.symbol == *name)
+                });
                 self.edges.push(Edge {
-                    kind: "calls",
+                    kind,
                     src,
                     dst,
                     line,

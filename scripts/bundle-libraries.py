@@ -60,14 +60,14 @@ def is_system(path):
 
     # Keep the target's glibc and loader together. Everything else (including
     # libstdc++, libcurl, libpq and their dependencies) travels with the bundle.
-    return bool(re.match(r"lib(c|m|pthread|dl|rt|resolv|util|anl)\.so\.", path.name)
+    return bool(re.match(r"lib(c|m|mvec|pthread|dl|rt|resolv|util|anl)\.so\.", path.name)
                 or path.name.startswith("ld-linux"))
 
 
 def bundle(root):
     library_dir = root / "libexec" / "lib"
     library_dir.mkdir(parents=True, exist_ok=True)
-    binaries = [root / "libexec/core/build/bin/cberg-index",
+    binaries = [root / "libexec/core/build/bin/codeberg-d",
                 root / "libexec/runtime/bin/rg", root / "libexec/runtime/bin/node"]
     queue = binaries.copy()
     resolved = {}
@@ -100,7 +100,7 @@ def bundle(root):
 
             if deps or original not in binaries:
                 subprocess.run(["codesign", "--force", "--sign", "-", str(target)], check=True)
-        else:
+        elif deps:
             subprocess.run(["patchelf", "--set-rpath", f"$ORIGIN/{relative}", str(target)], check=True)
 
 

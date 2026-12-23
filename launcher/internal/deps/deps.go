@@ -2,7 +2,7 @@
 // healing step instead of a cryptic `make` failure halfway through a first run.
 //
 // Building the stack needs more than the source checkout: a C toolchain and
-// CMake for the core, Go for the daemon, Node/npm for the agent, git for the
+// Cargo for the backend, Go for the launcher, Node/npm for the agent, git for the
 // tree-sitter submodules, and the ONNX Runtime library for vector embeddings.
 // When any are missing, `make` fails deep in a configure step with output that
 // rarely names the actual missing package. Here we check each up front and,
@@ -35,12 +35,12 @@ type requirement struct {
 func requirements(onnx bool) []requirement {
 	deps := []requirement{
 		{label: "git", check: hasBin("git"), brewPkg: "git", aptPkg: "git",
-			note: "needed to fetch the tree-sitter submodules"},
+			note: "needed for repository tools"},
 		// make/cc come from the Xcode Command Line Tools on macOS (not brew) and
 		// from build-essential on Debian/Ubuntu.
 		{label: "make", check: hasBin("make"), brewPkg: "", aptPkg: "build-essential",
 			note: "C toolchain — on macOS run: xcode-select --install"},
-		{label: "cmake", check: hasBin("cmake"), brewPkg: "cmake", aptPkg: "cmake"},
+		{label: "cargo", check: hasBin("cargo"), brewPkg: "rust", note: "install stable Rust from https://rustup.rs"},
 		// Distribution Go (apt's golang-go) is usually older than go.mod requires, so it is not installed from apt.
 		{label: "go", check: hasSupportedGo, brewPkg: "go",
 			note: "Go >=" + requiredGo + " — https://go.dev/dl/ (distribution packages are usually older)"},

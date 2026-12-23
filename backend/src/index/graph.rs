@@ -1,10 +1,11 @@
 mod changes;
 pub(super) mod imports;
+pub(super) mod resolve;
 pub(super) mod uses;
 use super::*;
 use std::collections::{BTreeMap, HashSet};
 
-pub(super) fn call(node: Node, data: &str) -> Option<(String, usize)> {
+pub(super) fn call(node: Node, data: &str) -> Option<(String, usize, Option<String>)> {
     let mut target = match node.kind() {
         "call_expression" | "call" => node
             .child_by_field_name("function")
@@ -16,6 +17,12 @@ pub(super) fn call(node: Node, data: &str) -> Option<(String, usize)> {
         "method_invocation" => node.child_by_field_name("name")?,
         _ => return None,
     };
+    if target.kind() == "navigation_expression" {
+        target = target.named_child(target.named_child_count().checked_sub(1)?)?;
+        if target.kind() == "navigation_suffix" {
+            target = target.named_child(0)?;
+        }
+    }
     while let Some(child) = target
         .child_by_field_name("field")
         .or_else(|| target.child_by_field_name("property"))
@@ -27,9 +34,17 @@ pub(super) fn call(node: Node, data: &str) -> Option<(String, usize)> {
     if !target.kind().ends_with("identifier") {
         return None;
     }
+    let prefix = &data[node.start_byte()..target.start_byte()];
+    let receiver = prefix.trim_end().strip_suffix('.').map(|r| {
+        r.rsplit(|c: char| !c.is_alphanumeric() && c != '_' && c != '$')
+            .next()
+            .unwrap_or("")
+            .to_string()
+    });
     Some((
         data[target.byte_range()].into(),
         node.start_position().row + 1,
+        receiver,
     ))
 }
 
@@ -66,7 +81,7 @@ impl Index {
         let nodes: Vec<_> = self
             .files
             .values()
-            .flat_map(|f| &f.chunks)
+            .flat_map(|f| f.chunks.iter().chain(f.file.iter()))
             .filter(|c| {
                 !matches!(c.kind, "section" | "window" | "key")
                     && (!scoped || key.is_empty() || c.repo == key)
@@ -78,7 +93,7 @@ impl Index {
             if scoped && !key.is_empty() && key != file.repo {
                 continue;
             }
-            graph.nodes.push(file);
+
             for dst in source.chunks.iter().rev() {
                 graph.edges.push(Edge {
                     src: file,
@@ -118,16 +133,11 @@ impl Index {
 
 impl<'a> Graph<'a> {
     fn new(nodes: Vec<&'a Chunk>) -> Self {
-        let mut defs = HashMap::new();
-        for &node in &nodes {
-            defs.entry((&node.repo, &node.symbol))
-                .and_modify(|d| *d = None)
-                .or_insert(Some(node));
-        }
+        let resolver = resolve::Resolver::new(&nodes);
         let mut edges = vec![];
         for &src in &nodes {
             for usage in &src.uses {
-                if let Some(&Some(target)) = defs.get(&(&src.repo, &usage.name)) {
+                if let Some(target) = resolver.resolve(src, &usage.name, None, usage.line) {
                     let (src, dst) = if usage.kind == "contains" {
                         (target, src)
                     } else {
@@ -143,8 +153,8 @@ impl<'a> Graph<'a> {
                     }
                 }
             }
-            for (target, line) in &src.calls {
-                if let Some(&Some(dst)) = defs.get(&(&src.repo, target)) {
+            for (target, line, receiver) in &src.calls {
+                if let Some(dst) = resolver.resolve(src, target, receiver.as_deref(), *line) {
                     edges.push(Edge {
                         kind: "calls",
                         src,
@@ -328,3 +338,6 @@ impl<'a> Graph<'a> {
         )
     }
 }
+
+#[cfg(test)]
+mod oracle;

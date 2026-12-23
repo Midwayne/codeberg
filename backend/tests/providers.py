@@ -22,7 +22,7 @@ def launch(binary, base, backend, url):
         CODEBERG_HTTP_PORT="0",
         CODEBERG_VECTOR="true",
         CBERG_EMBED_BACKEND="mlx",
-        CBERG_EMBED_WORKER=str(Path("core/test/embed_worker_mock.py").resolve()),
+        CBERG_EMBED_WORKER=str(Path("backend/tests/embed_worker_mock.py").resolve()),
         CBERG_MODEL="fixture",
         CBERG_INDEX_PATH=str(base / "index"),
         CBERG_INDEX_BACKEND=backend,
