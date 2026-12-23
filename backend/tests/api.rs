@@ -342,10 +342,13 @@ async fn catalog_isolates_routes_persists_and_rediscovers() {
     let second = request(&app, "/projects", json!({"root":other.path()}), 201).await;
     let route = format!("/projects/{}/tools/call", second["id"].as_str().unwrap());
     let repos = request(&app, &route, json!({"name":"repos"}), 200).await;
-    assert_eq!(repos["result"][0]["root"], json!(other.path()));
+    assert_eq!(
+        repos["result"][0]["root"],
+        json!(other.path().canonicalize().unwrap())
+    );
     assert_eq!(
         call(&app, "repos", json!({})).await[0]["root"],
-        json!(root.path())
+        json!(root.path().canonicalize().unwrap())
     );
 
     drop(app);
