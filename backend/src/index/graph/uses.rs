@@ -1,5 +1,6 @@
 use super::*;
 
+#[derive(Clone)]
 pub(in crate::index) struct Usage {
     pub(super) kind: &'static str,
     pub(super) name: String,

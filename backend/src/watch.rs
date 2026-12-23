@@ -11,6 +11,7 @@ use std::{
 #[derive(Default)]
 struct Status {
     ready: AtomicBool,
+    parsed: AtomicBool,
     busy: AtomicBool,
     failed: AtomicBool,
 }
@@ -25,6 +26,9 @@ pub struct LiveIndex {
 impl LiveIndex {
     pub fn ready(&self) -> bool {
         self.status.ready.load(Ordering::Acquire)
+    }
+    pub fn parsed(&self) -> bool {
+        self.status.parsed.load(Ordering::Acquire)
     }
     pub fn indexing(&self) -> bool {
         self.status.busy.load(Ordering::Acquire)
@@ -65,16 +69,33 @@ impl LiveIndex {
             .name("codeberg-watch".into())
             .spawn(move || {
                 let mut first = true;
+                let mut retry = 1;
+                let interval = std::env::var("CBERG_POLL_MS")
+                    .ok()
+                    .and_then(|v| v.parse::<u64>().ok())
+                    .filter(|v| *v > 0)
+                    .unwrap_or(60000);
+                let poll = Duration::from_millis(interval);
                 loop {
                     state.busy.store(true, Ordering::Release);
                     let result = if state.ready.load(Ordering::Acquire) {
                         let previous = current.read().unwrap().clone();
                         previous.refresh(&repos)
                     } else {
-                        initialize(&repos, config.clone())
+                        let previous = current.read().unwrap().clone();
+                        previous.refresh(&repos).and_then(|parsed| {
+                            *current.write().unwrap() = Arc::new(parsed.clone());
+                            state.parsed.store(true, Ordering::Release);
+                            if let Some(cfg) = config.clone() {
+                                parsed.embed_initial(&repos, cfg)
+                            } else {
+                                Ok(parsed)
+                            }
+                        })
                     };
                     match result {
                         Ok(index) => {
+                            retry = 1;
                             *current.write().unwrap() = Arc::new(index);
                             state.ready.store(true, Ordering::Release);
                             state.failed.store(false, Ordering::Release);
@@ -93,11 +114,24 @@ impl LiveIndex {
                         }
                     }
                     first = false;
+                    let delay = if state.failed.load(Ordering::Acquire) {
+                        let pause = Duration::from_secs(retry);
+                        retry = (retry * 2).min(60);
+                        pause
+                    } else {
+                        poll
+                    };
+                    let started = std::time::Instant::now();
                     loop {
-                        match rx.recv_timeout(Duration::from_secs(1)) {
+                        match rx.recv_timeout(
+                            Duration::from_secs(1).min(delay.saturating_sub(started.elapsed())),
+                        ) {
                             Ok(()) => break,
                             Err(mpsc::RecvTimeoutError::Disconnected) => return,
                             Err(mpsc::RecvTimeoutError::Timeout) => {
+                                if started.elapsed() >= delay {
+                                    break;
+                                }
                                 if let Some(worker) = &current.read().unwrap().worker {
                                     if let Ok(mut worker) = worker.try_lock() {
                                         worker.unload_idle()
@@ -124,10 +158,10 @@ impl LiveIndex {
     }
 }
 
-fn initialize(repos: &[Repo], config: Option<WorkerConfig>) -> std::io::Result<index::Index> {
-    let mut initial = index::Index::default();
-    if let Some(c) = config {
-        initial.worker = Some(Arc::new(std::sync::Mutex::new(worker::Worker::start(c)?)));
+impl Drop for LiveIndex {
+    fn drop(&mut self) {
+        // Serialize cancellation with cache writes and remote publication.
+        let stopped = self.snapshot.read().unwrap().stopped.clone();
+        *stopped.lock().unwrap() = true;
     }
-    initial.refresh(repos)
 }

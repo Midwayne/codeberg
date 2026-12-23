@@ -1,3 +1,4 @@
+mod filters;
 // Interpret a restricted set of stages in-process. No stage can launch a shell.
 use super::*;
 use std::time::{Duration, Instant};
@@ -120,6 +121,33 @@ fn filter(input: &str, cmd: &str, args: &[String]) -> Result<String> {
     let mut lines: Vec<_> = input.lines().collect();
     let flags: Vec<_> = args.iter().map(String::as_str).collect();
     match (cmd, flags.as_slice()) {
+        ("tr", _) => return filters::translate(input, &flags),
+        ("cut", _) => return filters::cut(input, &flags),
+        ("paste", _) => return filters::paste(input, &flags),
+        ("nl", [] | ["-ba"] | ["-b", "a"]) => {
+            let mut n = 0;
+            return Ok(lines
+                .iter()
+                .map(|line| {
+                    if line.is_empty() && flags.is_empty() {
+                        return "       \n".into();
+                    }
+                    n += 1;
+                    format!("{n:6}\t{line}\n")
+                })
+                .collect());
+        }
+        ("uniq", ["-c"] | ["-d"] | ["-u"]) => {
+            return Ok(lines
+                .chunk_by(|a, b| a == b)
+                .filter_map(|group| match flags[0] {
+                    "-c" => Some(format!("{:7} {}\n", group.len(), group[0])),
+                    "-d" if group.len() > 1 => Some(format!("{}\n", group[0])),
+                    "-u" if group.len() == 1 => Some(format!("{}\n", group[0])),
+                    _ => None,
+                })
+                .collect())
+        }
         ("cat", []) => return Ok(input.into()),
         ("head" | "tail", _) => {
             let n = match flags.as_slice() {
@@ -173,6 +201,7 @@ pub(super) fn run(repo: &Repo, a: &Value) -> Result<Value> {
             (0, "rg" | "grep") => search(repo, args, deadline)?,
             (0, "cat") if args.len() == 1 => (read(&resolve(&repo.root, &args[0])?)?, 0),
             (0, _) => return Err(UNSAFE),
+            (_, "grep" | "rg") => filters::grep(&stdout, args)?,
             _ => (filter(&stdout, cmd, args)?, 0),
         };
         if next.len() > MAX {
@@ -186,6 +215,30 @@ pub(super) fn run(repo: &Repo, a: &Value) -> Result<Value> {
 }
 
 fn transform(input: &str, script: &str, quiet: bool) -> Result<String> {
+    if let Some(rest) = script.strip_prefix('/') {
+        let (pattern, op) = rest.rsplit_once('/').ok_or(BAD_SED)?;
+        if !matches!(op, "p" | "d" | "!p" | "!d") {
+            return Err(BAD_SED);
+        }
+        let regex = regex::Regex::new(pattern).map_err(|_| BAD_SED)?;
+        let mut out = String::new();
+        for line in input.split_inclusive('\n') {
+            let selected = regex.is_match(line.trim_end_matches('\n')) != op.starts_with('!');
+            if selected && op.ends_with('d') {
+                continue;
+            }
+            if selected {
+                out.push_str(line)
+            }
+            if !quiet {
+                out.push_str(line)
+            }
+            if out.len() > MAX {
+                break;
+            }
+        }
+        return Ok(out);
+    }
     let syntax =
         regex::Regex::new(r"^(?:(\d+|\$)(?:,(\d+|\$))?)?([pd]|s/([^/]+)/([^/]*)/(g?))$").unwrap();
     let caps = syntax.captures(script).ok_or(BAD_SED)?;

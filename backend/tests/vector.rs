@@ -202,6 +202,24 @@ async fn project_serves_files_while_worker_loads() {
     let result: Value =
         serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap();
     assert_eq!(result["result"]["content"], "fn lookup() {}");
+    for _ in 0..40 {
+        if health().await["chunks"] == 1 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert_eq!(health().await["indexing"], true);
+    let req = json!({"name":"find_symbol","args":{"name":"lookup"}});
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::post("/tools/call")
+                .body(Body::from(req.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200, "symbols must work before model startup");
     for _ in 0..80 {
         if health().await["ready"] == true {
             break;

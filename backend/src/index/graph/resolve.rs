@@ -1,7 +1,7 @@
 use super::*;
 
 // A declaration with no inferred type still shadows an outer binding.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub(in crate::index) struct Scope {
     bindings: HashMap<String, String>,
     owner: Option<String>,
