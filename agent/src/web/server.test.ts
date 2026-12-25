@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { DatasetExample } from '../core/learning/datasets.js';
+import { flushLogs } from '../core/log-writer.js';
 import { LearningService } from '../core/learning/service.js';
 import { ModelSettingsStore } from './model-selection/settings.js';
 import { ResourceSettings } from './resources.js';
@@ -214,6 +215,7 @@ describe('web server', () => {
 
     expect((await send(['private prompt'])).status).toBe(200);
     expect((await send(['fail'])).status).toBe(500);
+    await flushLogs();
     const log = readFileSync(join(dir, 'agent.log'), 'utf8');
     expect(
       log

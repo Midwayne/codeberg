@@ -12,6 +12,7 @@ import {
   createLearningGenerator,
   selectionAgentConfig,
 } from './runtime.js';
+import { flushLogs } from '../../core/log-writer.js';
 import type { ModelSelection, ModelSettingsStore } from './settings.js';
 
 describe('model runtime', () => {
@@ -223,6 +224,7 @@ describe('model runtime', () => {
         prompt,
         traceId: 'job-1',
       });
+      await flushLogs();
       const trace = (await readFile(join(dir, 'learning-agent-trace.log'), 'utf8'))
         .trim()
         .split('\n')
