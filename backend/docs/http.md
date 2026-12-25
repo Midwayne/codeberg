@@ -317,3 +317,16 @@ with one to eight entries. The ordered `results` array contains a `result` or
 a per-entry `status`, `code` and `message`. Identical requests share a result.
 The client groups only advertised calls sharing an abort signal and never
 automatically replays failed batches.
+
+### Local output budgets
+
+Only the read-only tools in the optional `spill` catalogue accept a
+`budget` alongside `name` and `args` on `/tools/call`. A local caller
+creates a private directory under `CODEBERG_HOME/.transfers` using a
+random 32-hex-digit `ticket` and supplies it with a UTF-16 `limit`. No
+caller paths are accepted. The daemon exclusively creates and syncs
+`body` there. Oversized responses carry `spill` with SHA-256 digest,
+character and byte lengths, head, tail, optional array count and grep
+evidence. Missing tickets, incompatible homes and write failures retain
+the standard result. The agent publishes the body into its own context
+store before returning a preview and removes the transfer directory.

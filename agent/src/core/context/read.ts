@@ -1,3 +1,4 @@
+import { nativePage } from './native.js';
 import { readdir, stat } from 'node:fs/promises';
 
 import { clampInt, MAX_CONTEXT_CHARS, MAX_READ_LINES, safeCut } from './limits.js';
@@ -23,7 +24,7 @@ export async function readContext(
   if (!info.isFile()) return 'error: path is not a file';
 
   try {
-    return await readPage(real, startLine, endLine, startColumn);
+    return await readPage(store, real, startLine, endLine, startColumn);
   } catch (error) {
     if (error instanceof ContextReadError) return 'error: file is unreadable or too large';
 
@@ -31,14 +32,15 @@ export async function readContext(
   }
 }
 
-async function readPage(file: string, startLine?: number, endLine?: number, startColumn?: number) {
+async function readPage(store: ContextStore, file: string, startLine?: number, endLine?: number, startColumn?: number) {
   const start = clampInt(startLine, 1, Number.MAX_SAFE_INTEGER);
   const column = clampInt(startColumn, 1, Number.MAX_SAFE_INTEGER);
   const end = Math.min(start + MAX_READ_LINES - 1, clampInt(endLine, start + 199, Number.MAX_SAFE_INTEGER));
   const parts: string[] = [];
   let size = 0;
 
-  for await (const segment of textSegments(file)) {
+  const rows = await nativePage(store, file, start, Math.max(start, end) - start + 2);
+  for await (const segment of rows ?? textSegments(file)) {
     if (segment.line < start) continue;
 
     const offset = segment.line === start ? Math.max(0, column - segment.column) : 0;

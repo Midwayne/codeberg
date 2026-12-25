@@ -1,3 +1,4 @@
+import { transfer } from '../context/transfer.js';
 import { dynamicTool, jsonSchema, type ToolSet } from 'ai';
 
 import type { DaemonClient } from '../client.js';
@@ -37,6 +38,14 @@ export function daemonToolSource(opts: DaemonToolSourceOptions): ToolSource {
           inputSchema: jsonSchema(spec.schema),
           execute: async (args, options) => {
             try {
+              if (opts.daemon.spillNames?.has(spec.name)) {
+                const response = await transfer(spec.name, (budget) =>
+                  opts.daemon.budgeted(spec.name, args, budget, options.abortSignal));
+                opts.onToolResult?.(spec.name, response.spill?.evidence ?? response.result);
+
+                return response.result;
+              }
+
               const result = await opts.daemon.callTool(spec.name, args as Record<string, unknown>,
                 ...(options.abortSignal ? [options.abortSignal] as const : []));
 

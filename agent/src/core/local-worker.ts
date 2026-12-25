@@ -15,6 +15,10 @@ export class LocalWorker {
     if (!isAbsolute(binary)) throw new Error('CODEBERG_AGENT_WORKER must be an absolute path to codeberg-d');
   }
 
+  cancel() {
+    this.connection?.close(new Error('Worker cancelled'));
+  }
+
   async request<T>(input: object): Promise<T> {
     const line = JSON.stringify(input) + '\n';
     this.connection ??= connect(this.root, this.binary, () => {
@@ -61,6 +65,7 @@ function connect(root: string, binary: string, reset: () => void) {
   });
 
   return {
+    close,
     send: (line: string) => new Promise<unknown>((resolve, reject) => {
       clearTimeout(idle);
       pending.push({ resolve, reject });

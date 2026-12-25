@@ -5,6 +5,7 @@ mod batch;
 mod error;
 mod expand;
 mod resources;
+mod spill;
 mod tools;
 
 pub(crate) use arguments::{number, string};
@@ -76,7 +77,7 @@ pub(crate) fn build_router(
 }
 
 async fn list_tools(State(backend): State<Arc<Backend>>) -> Json<Value> {
-    Json(json!({ "tools": backend.tools, "batch": batch::LOOKUPS }))
+    Json(json!({ "tools": backend.tools, "batch": batch::LOOKUPS, "spill":spill::TOOLS }))
 }
 
 async fn health(State(backend): State<Arc<Backend>>) -> Json<Value> {

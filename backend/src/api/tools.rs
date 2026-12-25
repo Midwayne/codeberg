@@ -16,11 +16,15 @@ const GRAPH_DISABLED: Error = Error::new(
 pub(super) async fn call(State(backend): State<Arc<Backend>>, bytes: Bytes) -> Result<Json<Value>> {
     let request: Value = serde_json::from_slice(&bytes)
         .map_err(|_| Error::new(400, "INVALID_JSON", "invalid json"))?;
-    let result = tokio::task::spawn_blocking(move || backend.run(&request, None))
-        .await
-        .map_err(|_| INTERNAL)??;
-
-    Ok(Json(json!({ "result": result })))
+    tokio::task::spawn_blocking(move || {
+        let result = backend.run(&request, None)?;
+        if let Some(spill) = super::spill::prepare(&request, &result) {
+            return Ok(Json(json!({"spill":spill})));
+        }
+        Ok(Json(json!({"result":result})))
+    })
+    .await
+    .map_err(|_| INTERNAL)?
 }
 
 impl Backend {

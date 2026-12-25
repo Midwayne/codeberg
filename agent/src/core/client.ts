@@ -1,3 +1,4 @@
+import type { Transfer } from './context/transfer.js';
 import { NativeBatch } from './native-batch.js';
 import { normalizeSearchHit } from './search-hit.js';
 import type { SearchOptions, SearchResult, ToolSpec } from './types.js';
@@ -47,6 +48,7 @@ export class DaemonClient {
       ? { status: 'rejected' as const, reason: parseError(row.status, row) }
       : { status: 'fulfilled' as const, value: row.result });
   });
+  spillNames = new Set<string>();
   private batchNames = new Set<string>();
 
   constructor(private readonly baseUrl: string) {}
@@ -137,6 +139,7 @@ export class DaemonClient {
   async listTools(): Promise<ToolSpec[]> {
     const res = await fetch(this.endpoint('/tools'));
     const body = (await res.json()) as {
+      spill?: string[];
       batch?: string[];
       tools: {
         name: string;
@@ -149,6 +152,7 @@ export class DaemonClient {
       throw parseError(res.status, body);
     }
 
+    this.spillNames = new Set(body.spill);
     this.batchNames = new Set(body.batch);
 
     return body.tools.map((t) => ({
@@ -164,6 +168,10 @@ export class DaemonClient {
     return (await this.post('/tools/call', { name, args }, signal)).result;
   }
 
+  budgeted(name: string, args: unknown, budget: unknown, signal?: AbortSignal) {
+    return this.post('/tools/call', { name, args, budget }, signal);
+  }
+
   private async post(path: string, payload: unknown, signal?: AbortSignal) {
     const res = await fetch(this.endpoint(path), {
       method: 'POST',
@@ -172,7 +180,7 @@ export class DaemonClient {
       ...(signal ? { signal } : {}),
     });
 
-    const body = (await res.json()) as { result: unknown; results: (DaemonErrorBody & { status: number; result: unknown })[] } & DaemonErrorBody;
+    const body = (await res.json()) as { spill?: Transfer; result: unknown; results: (DaemonErrorBody & { status: number; result: unknown })[] } & DaemonErrorBody;
     if (!res.ok) {
       throw parseError(res.status, body);
     }
