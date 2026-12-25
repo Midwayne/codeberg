@@ -107,9 +107,11 @@ impl Updater {
         let previous = read(&self.snapshot).clone();
         let (mut next, changed) = previous.scan_with(&self.repos, &changes, saved)?;
 
-        // Serve outlines, symbols and the graph before embedding.
+        // Serve outlines, symbols and the graph before embedding. Both
+        // publications share the lookups prepared here.
         self.publish(next.clone());
         self.status.parsed.store(true, Ordering::Release);
+        next.prepare_like(&previous);
 
         if changed {
             lock(&self.persist).changed();
@@ -125,7 +127,6 @@ impl Updater {
 
         let published = self.publish(next);
         self.status.ready.store(true, Ordering::Release);
-        published.prepare_like(&previous);
         lock(&self.persist).save_due(&published);
 
         Ok(())
