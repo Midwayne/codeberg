@@ -37,6 +37,7 @@ def arguments():
     parser.add_argument("--embed-ms", type=float, default=0.0)
     parser.add_argument("--idle-seconds", type=int, default=30)
     parser.add_argument("--rounds", type=int, default=40)
+    parser.add_argument("--busy-files", type=int, default=300)
     parser.add_argument("--label", default="")
     parser.add_argument("--out", type=Path)
 
@@ -68,7 +69,7 @@ def trial(args, corpus, selected):
             if "noise" in selected:
                 metrics.update(scenarios.build_noise(daemon))
             if "busy" in selected:
-                metrics.update(scenarios.busy_search(daemon, corpus))
+                metrics.update(scenarios.busy_search(daemon, corpus, args.busy_files))
             if "idle" in selected:
                 metrics.update(scenarios.idle_cpu(daemon, args.idle_seconds))
 

@@ -47,6 +47,7 @@ class Corpus:
             and path.is_file()
         )
         self.files = rng.sample(files, min(len(files), 400))
+        self.all_files = files
 
         names = set()
         for path in self.files[:200]:
@@ -54,6 +55,14 @@ class Corpus:
 
         self.names = sorted(names)
         rng.shuffle(self.names)
+
+    def rust_files(self, count):
+        """`count` Rust files: the sampled ones first, then any others."""
+        rust = [p for p in self.files if p.suffix == ".rs"]
+        sampled = set(rust)
+        rest = [p for p in self.all_files if p.suffix == ".rs" and p not in sampled]
+
+        return (rust + rest)[:count]
 
     def relative(self, path):
         return str(Path(path).relative_to(self.root))
@@ -208,7 +217,7 @@ def rename_functions(paths, suffix):
 
 def busy_search(daemon, corpus, files=300):
     """Query latency while a large edit is being re-indexed."""
-    edited = [p for p in corpus.files if p.suffix == ".rs"][:files]
+    edited = corpus.rust_files(files)
     marker_source = next(p for p in edited if FUNCTION.search(p.read_text(errors="ignore")))
     marker = FUNCTION.search(marker_source.read_text(errors="ignore")).group(1) + "_busy"
 
