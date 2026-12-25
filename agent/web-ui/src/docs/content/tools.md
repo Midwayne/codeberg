@@ -4,7 +4,7 @@
 | --- | --- |
 | `search_code`, `hybrid_search` | Find relevant source (with embeddings). |
 | `grep`, `glob` | Match exact text or paths. |
-| `find_symbol`, chunk tools | Find declarations and indexed pieces. |
+| `find_symbol`, chunk tools | Find declarations and indexed pieces. Exact names come first, then names starting with the query. |
 | `search_graph`, `trace_path`, `find_references` | Callers, callees, and usages; no embeddings needed. |
 | `read_file`, `head`, `tail`, `sed` | Read files or ranges. Read-only sed scripts support address blocks and substitutions. |
 | `pipe` | Chain text tools, for example `rg -l TODO` followed by `sort -u`. Only the first stage accepts file paths. Output is limited to 256 KiB per stage and the pipeline has 15 seconds. |
@@ -21,7 +21,7 @@ Source tools are read-only and limited to your project. [MCP servers](/docs/mcps
 | --- | --- |
 | Where do I start in this codebase? | `get_architecture`: size, languages, hub symbols, entrypoints |
 | Which `Save` is this? | `search_graph`: exact name with repo, kind, path, lines |
-| Who calls it, or what does it call? | `trace_path`: `direction: "in"` or `"out"`, `max_depth: 1` for direct links |
+| Who calls it, or what does it call? | `trace_path`: `direction: "in"` or `"out"`, `max_depth: 1` for direct links (at most 16) |
 | Where else is it used? | `find_references`: graph links plus text matches |
 | What might my change affect? | `detect_changes`: changed symbols and their nearby callers |
 

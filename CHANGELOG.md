@@ -14,6 +14,16 @@ are in the git history.
 
 ### Changed
 
+- Search, symbol lookup, graph tools, `grep` and reference lookup respond much faster on large projects, including while files are re-indexed.
+- Projects become searchable sooner after launch, and saved edits become searchable sooner.
+- `find_symbol` lists exact names first, then names that start with the query, then other matches.
+- Re-indexing after the first index uses fewer, lower-priority threads so the machine stays responsive.
+- The embedding cache takes half the disk space and is converted on first start without re-embedding.
+- Switching back to a recent branch reuses its embeddings instead of embedding them again.
+- Full fallback rescans run every 10 minutes while file watching works, instead of every minute.
+- `trace_path` follows at most 16 steps.
+- Hidden browser tabs stop polling until they are shown again.
+- Remote vector stores (Qdrant, pgvector) receive vectors in larger batches.
 - The launcher and release packages now use one Rust backend. Existing projects rebuild search data on first use. Chats and learning data stay in place.
 - Upgrading parses every project and embeds every chunk again, which takes as long as a first index.
 - Training extraction uses `codeberg-d --export-chunks`. The C library and indexer socket have been retired.
