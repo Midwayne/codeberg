@@ -154,7 +154,7 @@ impl LiveIndex {
         status.busy.store(true, Ordering::Release);
         let snapshot = SharedIndex::default();
 
-        let persist = std::cell::RefCell::new(persist::Persist::new(parsed_path.clone(), repos));
+        let persist = Mutex::new(persist::Persist::new(parsed_path.clone(), repos));
         let updater = update::Updater {
             repos: repos.to_owned(),
             config,

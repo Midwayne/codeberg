@@ -48,4 +48,7 @@ xxhash-rust = { version = "0.8", features = ["xxh3"] }
 onnx = ["dep:ort", "dep:tokenizers"]
 
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "1", features = ["process"] }
+rustix = { version = "1", features = ["process", "thread"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"

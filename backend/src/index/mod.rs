@@ -12,6 +12,7 @@ mod search;
 mod snapshot;
 mod symbols;
 mod text_search;
+mod threads;
 mod vectors;
 mod watch;
 
