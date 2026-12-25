@@ -12,7 +12,7 @@ use std::path::Path;
 impl Index {
     /// Parse, embed and publish in one step, for exports and tests.
     pub fn refresh(&self, repos: &[Repo]) -> io::Result<Self> {
-        let mut next = self.scan(repos, &Changes::everything(), None, false)?;
+        let mut next = self.scan(repos, &Changes::everything())?;
         next.embed()?;
         next.publish_vectors(self, &super::vectors::Namespace::new(None, repos))?;
 
@@ -21,20 +21,20 @@ impl Index {
 
     /// Parse changed sources into a new snapshot that still serves the previous
     /// vectors. Embedding and vector publication happen afterwards.
-    pub(super) fn scan(
+    pub(super) fn scan(&self, repos: &[Repo], changes: &Changes) -> io::Result<Self> {
+        Ok(self.scan_with(repos, changes, Saved::default())?.0)
+    }
+
+    /// Like `scan`, restoring unchanged files from `saved`. Also reports
+    /// whether the set of sources or any parse changed.
+    pub(super) fn scan_with(
         &self,
         repos: &[Repo],
         changes: &Changes,
-        cache: Option<&Path>,
-        first: bool,
-    ) -> io::Result<Self> {
-        let graph = graph_enabled();
-        let saved = cache
-            .filter(|_| first)
-            .and_then(|path| Saved::load(path, repos, graph))
-            .unwrap_or_default();
+        saved: Saved,
+    ) -> io::Result<(Self, bool)> {
         let previous_count = self.files.len() + saved.files.len();
-        let mut scan = Scan::new(self, changes, saved, graph);
+        let mut scan = Scan::new(self, changes, saved, graph_enabled());
 
         if changes.everything_changed() {
             scan.walk_all(repos)?;
@@ -42,16 +42,8 @@ impl Index {
             scan.walk_changed(repos)?;
         }
 
-        let next = scan.next;
-        let changed = scan.parsed_any || previous_count != next.files.len();
-
-        if let Some(path) = cache.filter(|_| changed) {
-            if let Err(error) = next.save_parsed(path, repos, graph) {
-                eprintln!("Could not save parsed index: {error}");
-            }
-        }
-
-        Ok(next)
+        let changed = scan.parsed_any || previous_count != scan.next.files.len();
+        Ok((scan.next, changed))
     }
 }
 

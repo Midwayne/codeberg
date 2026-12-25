@@ -1,3 +1,4 @@
+use super::subscribe::relevant;
 use super::Changes;
 use crate::index::refresh::ignored;
 use crate::workspace::Repo;
@@ -35,4 +36,71 @@ fn skip_listed_directories_are_ignored_but_files_with_those_names_are_not() {
     assert!(ignored(&repos, &root.join(".git/index")));
     assert!(!ignored(&repos, &root.join("build")));
     assert!(!ignored(&repos, &root.join("src/lib.rs")));
+}
+
+#[test]
+fn a_held_snapshot_does_not_block_publishing_the_next_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let repos = [Repo {
+        key: "app".into(),
+        root: dir.path().canonicalize().unwrap(),
+    }];
+    let live = super::LiveIndex::new(&repos, None, None).unwrap();
+
+    let _held = live.snapshot();
+
+    assert!(live.snapshot.try_write().is_ok());
+}
+
+#[test]
+fn watcher_events_keep_only_paths_indexing_could_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    std::fs::create_dir(root.join("src")).unwrap();
+    let repos = [Repo {
+        key: "app".into(),
+        root: root.clone(),
+    }];
+    let event = |paths: &[&str]| {
+        let mut event = Event::new(EventKind::Any);
+        for path in paths {
+            event = event.add_path(root.join(path));
+        }
+        Ok(event)
+    };
+
+    let kept = relevant(event(&["src/lib.rs", "out/lib.o", "src", "gone"]), &repos);
+    let paths = kept.unwrap().unwrap().paths;
+    assert_eq!(
+        paths,
+        [root.join("src/lib.rs"), root.join("src"), root.join("gone")]
+    );
+
+    assert!(relevant(event(&["build.log", "target/debug/app.rs"]), &repos).is_none());
+    assert!(relevant(Ok(Event::new(EventKind::Any)), &repos).is_some());
+}
+
+#[test]
+fn a_burst_of_writes_settles_once_it_goes_quiet() {
+    let (signal, events) = std::sync::mpsc::sync_channel(1);
+    let started = std::time::Instant::now();
+
+    let writer = std::thread::spawn(move || {
+        for _ in 0..8 {
+            let _ = signal.try_send(());
+            std::thread::sleep(std::time::Duration::from_millis(40));
+        }
+        signal
+    });
+
+    assert!(super::update::settle(&events));
+    let waited = started.elapsed();
+    assert!(
+        waited >= std::time::Duration::from_millis(300),
+        "{waited:?}"
+    );
+    assert!(waited < std::time::Duration::from_secs(2), "{waited:?}");
+
+    drop(writer.join().unwrap());
+    assert!(!super::update::settle(&events));
 }

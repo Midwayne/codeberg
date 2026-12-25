@@ -77,7 +77,7 @@ async fn list_tools(State(backend): State<Arc<Backend>>) -> Json<Value> {
 }
 
 async fn health(State(backend): State<Arc<Backend>>) -> Json<Value> {
-    let snapshot = backend.index.snapshot().clone();
+    let snapshot = backend.index.snapshot();
     let ready = backend.index.ready();
     let mut count = 0;
     let mut repos = Vec::new();

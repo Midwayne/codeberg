@@ -2,12 +2,13 @@
 
 use super::{config, deadline, runtime::Task, WorkerConfig};
 use std::{
-    io::{self, BufRead, BufReader, Read, Write},
+    io::{self, BufRead, BufReader, BufWriter, Read, Write},
     process::{ChildStdin, ChildStdout, Command, Stdio},
 };
 
 pub(super) struct Process {
-    input: ChildStdin,
+    // Each text is two writes; buffer them into one pipe write per request.
+    input: BufWriter<ChildStdin>,
     deadline: deadline::Deadline,
     output: BufReader<ChildStdout>,
     pub(super) dim: usize,
@@ -27,7 +28,7 @@ impl Process {
 
         let output = BufReader::new(child.stdout.take().unwrap());
         let mut worker = Self {
-            input: child.stdin.take().unwrap(),
+            input: BufWriter::new(child.stdin.take().unwrap()),
             deadline: deadline::Deadline::start(child, timeout)?,
             output,
             dim: 0,

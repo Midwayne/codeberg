@@ -1,12 +1,12 @@
-//! Assign stable IDs, embed new chunks in batches, and publish vectors under
-//! the cancellation lock so a stopped project never writes after removal.
+//! Assign stable IDs, embed new chunks in batches, and publish vectors. Only
+//! the writes hold the cancellation permit, so a stopped project never writes
+//! after removal yet never waits for a long build either.
 
 use super::{parsing::Parsed, vectors, Index};
-use crate::embeddings::Worker;
-use crate::sync::lock;
+use crate::embeddings::{document_key, DocumentKey, Embedder};
 use std::collections::HashMap;
 use std::io;
-use std::sync::{Arc, MutexGuard};
+use std::sync::Arc;
 
 impl Index {
     // File and module nodes follow their definitions in the same ID sequence.
@@ -30,44 +30,39 @@ impl Index {
         }
     }
 
-    pub(super) fn publication_permit(&self) -> io::Result<MutexGuard<'_, bool>> {
-        let stopped = lock(&self.stopped);
-
-        if *stopped {
-            return Err(io::ErrorKind::Interrupted.into());
-        }
-
-        Ok(stopped)
-    }
-
     /// Embed every chunk that has no vector yet. Identical bodies and cached
-    /// documents cost nothing; the rest go to the model in batches, and the
-    /// worker lock is released between batches so searches can interleave.
+    /// documents cost nothing; the rest go to the model in batches, and
+    /// searches take the model between batches.
     pub(super) fn embed(&mut self) -> io::Result<()> {
-        let Some(worker) = self.worker.clone() else {
+        let Some(embedder) = self.worker.clone() else {
             return Ok(());
         };
 
-        let pending = self.chunks().filter(|chunk| chunk.vector.is_empty());
-        let missing = lock(&worker).missing(pending.map(|chunk| chunk.body.as_str()));
+        // Hash each body once, for both the cache lookup and attaching.
+        let keys: Vec<_> = self
+            .unembedded()
+            .map(|chunk| document_key(&chunk.body))
+            .collect();
+        let bodies = self.unembedded().map(|chunk| chunk.body.as_str());
+        let missing = embedder.missing(bodies.zip(&keys));
 
         self.progress.begin("", "embedding", missing.len());
 
-        for group in missing.chunks(Worker::batch_size()?) {
-            if *lock(&self.stopped) {
-                return Err(io::ErrorKind::Interrupted.into());
-            }
+        for group in missing.chunks(Embedder::batch_size()?) {
+            self.stopped.check()?;
 
-            lock(&worker).embed_batch(group)?;
+            embedder.embed_batch(group)?;
             self.progress.advance(group.len());
         }
 
-        self.attach_vectors(&worker)
+        self.attach_vectors(&embedder, &keys)
     }
 
-    // Every body is cached now, so this only copies vectors into the chunks.
-    fn attach_vectors(&mut self, worker: &std::sync::Mutex<Worker>) -> io::Result<()> {
-        let mut worker = lock(worker);
+    /// Every body is cached now, so this only copies vectors into the chunks,
+    /// visiting them in `unembedded` order to match `keys`.
+    fn attach_vectors(&mut self, embedder: &Embedder, keys: &[DocumentKey]) -> io::Result<()> {
+        let cache = embedder.cache();
+        let mut keys = keys.iter();
 
         for source in self.files.values_mut() {
             if source.chunks.iter().all(|chunk| !chunk.vector.is_empty()) {
@@ -76,7 +71,8 @@ impl Index {
 
             for chunk in &mut Arc::make_mut(source).chunks {
                 if chunk.vector.is_empty() {
-                    chunk.vector = worker.document(&chunk.body)?;
+                    let key = keys.next().ok_or(io::ErrorKind::InvalidData)?;
+                    chunk.vector = cache.get(key).ok_or(io::ErrorKind::InvalidData)?;
                 }
             }
         }
@@ -90,13 +86,12 @@ impl Index {
         previous: &Index,
         namespace: &vectors::Namespace,
     ) -> io::Result<()> {
-        let Some(worker) = self.worker.clone() else {
+        let Some(embedder) = self.worker.clone() else {
             return Ok(());
         };
 
         self.progress.begin("", "finalizing", 0);
-        let dimensions = lock(&worker).dimension();
-        let permit = self.publication_permit()?;
+        let dimensions = embedder.dimension();
 
         let neighbors = vectors::Neighbors::publish(
             previous.neighbors.as_deref(),
@@ -104,7 +99,9 @@ impl Index {
             namespace,
             dimensions,
         )?;
-        lock(&worker).cache.save()?;
+
+        let permit = self.stopped.permit()?;
+        embedder.cache().save()?;
         drop(permit);
 
         self.neighbors = neighbors;
@@ -118,7 +115,7 @@ mod tests {
     use crate::embeddings::WorkerConfig;
     use crate::index::watch::Changes;
     use crate::workspace::Repo;
-    use std::{fs, sync::Mutex};
+    use std::fs;
 
     #[test]
     fn an_edit_embeds_only_new_bodies_in_one_batch_and_updates_the_same_engine() {
@@ -148,16 +145,14 @@ mod tests {
         };
 
         let empty = Index::default();
-        let mut first = empty
-            .scan(&repos, &Changes::everything(), None, false)
-            .unwrap();
-        first.worker = Some(Arc::new(Mutex::new(Worker::start(config).unwrap())));
+        let mut first = empty.scan(&repos, &Changes::everything()).unwrap();
+        first.worker = Some(Arc::new(Embedder::start(config).unwrap()));
         first.embed().unwrap();
         first.publish_vectors(&empty, &namespace).unwrap();
 
         fs::write(root.join("a.rs"), "fn a() {}\nfn d() {}\nfn e() {}").unwrap();
         let changes = Changes::of([root.join("a.rs")]);
-        let mut next = first.scan(&repos, &changes, None, false).unwrap();
+        let mut next = first.scan(&repos, &changes).unwrap();
         next.embed().unwrap();
         next.publish_vectors(&first, &namespace).unwrap();
 

@@ -1,17 +1,11 @@
-use super::{Edge, Graph};
+use super::compact::EDGE_KINDS;
+use super::Graph;
 use crate::api::{number, string, Result, INVALID, MISSING};
-use crate::index::Chunk;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 
-const EDGE_KINDS: [&str; 6] = [
-    "contains",
-    "defines",
-    "calls",
-    "imports",
-    "inherits",
-    "references",
-];
+// Deeper traces return little beyond the hop limit and cost more each step.
+const MAX_DEPTH: usize = 16;
 
 #[derive(Clone, Copy)]
 pub(super) enum Direction {
@@ -30,16 +24,29 @@ impl Direction {
         }
     }
 
-    pub(super) fn neighbor<'a>(
-        self,
-        edge: &Edge<'a>,
-        frontier: &HashSet<u64>,
-    ) -> Option<&'a Chunk> {
+    fn follows(self) -> (bool, bool) {
         match self {
-            Self::Outgoing | Self::Both if frontier.contains(&edge.src.id) => Some(edge.dst),
-            Self::Incoming | Self::Both if frontier.contains(&edge.dst.id) => Some(edge.src),
+            Self::Incoming => (true, false),
+            Self::Outgoing => (false, true),
+            Self::Both => (true, true),
+        }
+    }
+
+    /// The node an edge `(src, dst)` reaches from `frontier`, if any.
+    pub(super) fn neighbor(self, (src, dst): (u32, u32), frontier: &HashSet<u32>) -> Option<u32> {
+        match self {
+            Self::Outgoing | Self::Both if frontier.contains(&src) => Some(dst),
+            Self::Incoming | Self::Both if frontier.contains(&dst) => Some(src),
             _ => None,
         }
+    }
+
+    /// Edges next to `frontier` this direction follows, in build order, so
+    /// results match a scan over every edge.
+    pub(super) fn edges(self, graph: &Graph, frontier: &HashSet<u32>) -> Vec<u32> {
+        let (incoming, outgoing) = self.follows();
+
+        graph.adjacent(frontier.iter().copied(), incoming, outgoing)
     }
 }
 
@@ -55,44 +62,53 @@ fn edge_kind(value: &str) -> Option<&'static str> {
     Some(kind.unwrap_or("calls"))
 }
 
-impl Graph<'_> {
+impl Graph {
     /// Trace from one definition. Same-named definitions in one repository are
     /// common (`run`, `New`), so the one at exactly `path_prefix` wins, then the
     /// first. Only matches spanning repositories need the caller to choose.
-    fn start(&self, args: &Value) -> Result<u64> {
+    fn start(&self, args: &Value) -> Result<u32> {
         let repo = string(args, "repo");
         let name = string(args, "name");
         let prefix = string(args, "path_prefix");
 
         let matches: Vec<_> = self
-            .nodes
+            .named(name)
             .iter()
-            .filter(|node| repo.is_empty() || node.repo == repo)
-            .filter(|node| node.symbol == name && node.path.starts_with(prefix))
+            .copied()
+            .filter(|&index| self.is_listed(index))
+            .filter(|&index| {
+                let node = self.node(index);
+                (repo.is_empty() || node.repo == repo) && node.path.starts_with(prefix)
+            })
             .collect();
 
-        let first = matches.first().ok_or_else(|| {
+        let first = *matches.first().ok_or_else(|| {
             MISSING.with(format!(
                 "no graph node named {name:?}; locate it with search_graph"
             ))
         })?;
 
-        if let Some(other) = matches.iter().find(|node| node.repo != first.repo) {
+        let first_repo = &self.node(first).repo;
+        if let Some(other) = matches.iter().find(|&&i| self.node(i).repo != *first_repo) {
             return Err(INVALID.with(format!(
-                "{name:?} is defined in repos {:?} and {:?}; pass repo to choose one",
-                first.repo, other.repo
+                "{name:?} is defined in repos {first_repo:?} and {:?}; pass repo to choose one",
+                self.node(*other).repo
             )));
         }
 
-        let exact = matches.iter().find(|node| node.path.as_os_str() == prefix);
-        Ok(exact.unwrap_or(first).id)
+        let exact = matches
+            .iter()
+            .copied()
+            .find(|&index| self.node(index).path.as_os_str() == prefix);
+
+        Ok(exact.unwrap_or(first))
     }
 
     pub(super) fn trace(&self, args: &Value) -> Result<Value> {
         let kind = edge_kind(string(args, "edge_kind"));
         let direction = Direction::parse(string(args, "direction"))?;
         let limit = number(args, "limit", 64).min(256);
-        let max_depth = number(args, "max_depth", 2);
+        let max_depth = number(args, "max_depth", 2).min(MAX_DEPTH);
 
         let mut frontier = HashSet::from([self.start(args)?]);
         let mut seen = frontier.clone();
@@ -101,21 +117,21 @@ impl Graph<'_> {
         for depth in 1..=max_depth {
             let mut next = HashSet::new();
 
-            for edge in self
-                .edges
-                .iter()
-                .filter(|edge| kind.is_none_or(|k| k == edge.kind))
-            {
-                let Some(target) = direction.neighbor(edge, &frontier) else {
-                    continue;
-                };
-
-                if !seen.insert(target.id) {
+            for edge in direction.edges(self, &frontier) {
+                if kind.is_some_and(|kind| kind != self.kind(edge)) {
                     continue;
                 }
 
-                next.insert(target.id);
-                let mut hop = edge.value();
+                let Some(target) = direction.neighbor(self.ends(edge), &frontier) else {
+                    continue;
+                };
+
+                if !seen.insert(target) {
+                    continue;
+                }
+
+                next.insert(target);
+                let mut hop = self.edge(edge).value();
                 hop["depth"] = json!(depth);
                 hops.push(hop);
 

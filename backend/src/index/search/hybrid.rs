@@ -185,10 +185,10 @@ impl Index {
         repos: &[Repo],
         limit: usize,
         hits: Vec<Value>,
+        matches: &[Value],
     ) -> Result<Value> {
         let query = string(args, "query").to_lowercase();
-        let matches = self.matches(args, repos, (4 * limit).min(64))?;
-        let candidates = merge(hits, &matches, &query);
+        let candidates = merge(hits, matches, &query);
         let mut results = ranked(&candidates, &query, limit);
 
         self.add_context(&mut results, repos);

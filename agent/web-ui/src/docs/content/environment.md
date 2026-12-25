@@ -86,7 +86,7 @@ Turns and subagents have no overall time limit; they run until they answer or yo
 | `CODEBERG_HTTP_PORT` | `48080` | Daemon API (`8080` for direct `codeberg-d`). |
 | `CODEBERG_DAEMON_URL` | `http://127.0.0.1:<port>` | Daemon used by the agent. |
 | `CBERG_POLL_MS` | `1000` | How often an idle indexer wakes for housekeeping, in milliseconds. |
-| `CBERG_RESCAN_MS` | `60000` | Interval for full fallback scans that catch changes file events missed. |
+| `CBERG_RESCAN_MS` | `600000` (`60000` without a file watcher) | Interval for full fallback scans that catch changes file events missed. Watcher overflow or errors rescan immediately. |
 | `CBERG_MAX_FILE_BYTES` | `1048576` | Largest file indexed; `0` removes the limit. See [What gets indexed](/docs/indexing#what-gets-indexed). |
 | `CODEBERG_GIT_PULL_INTERVAL_SEC` | Off | Periodically `git pull` served roots. |
 | `CODEBERG_GIT_DIR` | — | Pull this checkout instead of the project root that contains it. |

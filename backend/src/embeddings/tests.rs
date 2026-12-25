@@ -1,5 +1,7 @@
-use super::{Worker, WorkerConfig};
-use std::{fs, time::Duration};
+use super::{document_key, Embedder, WorkerConfig};
+use std::fs;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 fn config(dir: &tempfile::TempDir) -> WorkerConfig {
     WorkerConfig {
@@ -13,13 +15,21 @@ fn config(dir: &tempfile::TempDir) -> WorkerConfig {
 
 const GOOD: &str = include_str!("../../tests/fixtures/embed_worker_mock.py");
 
+/// Embed one document and return its cached vector.
+fn document(embedder: &Embedder, text: &str) -> std::io::Result<Arc<[f32]>> {
+    let key = document_key(text);
+    embedder.embed_batch(&[(key, text)])?;
+
+    Ok(embedder.cache().get(&key).unwrap())
+}
+
 #[test]
 fn failed_worker_frames_never_publish_bad_vectors() {
     let dir = tempfile::tempdir().unwrap();
     let cfg = config(&dir);
     for header in ["READY 0", "READY 999999", "not ready"] {
         fs::write(&cfg.script, format!("print('{header}')")).unwrap();
-        assert!(Worker::start(cfg.clone()).is_err());
+        assert!(Embedder::start(cfg.clone()).is_err());
     }
 
     for row in ["1.0", "0., 0., 0.", "float('nan'), 1., 0."] {
@@ -32,10 +42,10 @@ sys.stdout.buffer.write(struct.pack('= %df' % len(values), *values))
 "#
         );
         fs::write(&cfg.script, script).unwrap();
-        let mut worker = Worker::start(cfg.clone()).unwrap();
-        assert!(worker.document("body").is_err(), "{row}");
+        let embedder = Embedder::start(cfg.clone()).unwrap();
+        assert!(document(&embedder, "body").is_err(), "{row}");
         fs::write(&cfg.script, GOOD).unwrap();
-        assert!(worker.document("body").unwrap()[0] > 0.9);
+        assert!(document(&embedder, "body").unwrap()[0] > 0.9);
     }
 }
 
@@ -44,18 +54,54 @@ fn idle_eviction_keeps_documents_and_checks_reloaded_dimensions() {
     let dir = tempfile::tempdir().unwrap();
     let cfg = config(&dir);
     fs::write(&cfg.script, GOOD).unwrap();
-    let mut worker = Worker::start(cfg.clone()).unwrap();
-    let document = worker.document("body").unwrap();
+    let embedder = Embedder::start(cfg.clone()).unwrap();
+    let vector = document(&embedder, "body").unwrap();
 
-    worker.idle = Duration::from_secs(1);
-    worker.last -= Duration::from_secs(2);
-    worker.unload_idle();
+    embedder.worker().expire();
+    embedder.unload_idle();
     fs::write(&cfg.script, "print('READY 2')").unwrap();
-    assert_eq!(worker.document("body").unwrap(), document);
-    assert!(worker.query("body").is_err());
+    assert_eq!(embedder.cache().get(&document_key("body")), Some(vector));
+    assert!(embedder.query("body").is_err());
 
     fs::write(&cfg.script, GOOD).unwrap();
-    assert_eq!(worker.query("body").unwrap(), [0., 1., 0.]);
+    assert_eq!(*embedder.query("body").unwrap(), [0., 1., 0.]);
+}
+
+#[test]
+fn repeated_queries_skip_the_model() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = config(&dir);
+    fs::write(&cfg.script, GOOD).unwrap();
+    let embedder = Embedder::start(cfg.clone()).unwrap();
+    let first = embedder.query("body").unwrap();
+
+    // Any later inference would have to reload this broken worker.
+    embedder.worker().expire();
+    embedder.unload_idle();
+    fs::write(&cfg.script, "print('READY 2')").unwrap();
+
+    assert_eq!(embedder.query("body").unwrap(), first);
+    assert!(embedder.query("other").is_err());
+}
+
+#[test]
+fn activity_reloads_an_idle_model_in_the_background() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = config(&dir);
+    fs::write(&cfg.script, GOOD).unwrap();
+    let embedder = Arc::new(Embedder::start(cfg).unwrap());
+
+    embedder.worker().expire();
+    embedder.unload_idle();
+    assert!(!embedder.worker().loaded());
+
+    embedder.warm();
+    let started = Instant::now();
+    while !embedder.worker().loaded() && started.elapsed() < Duration::from_secs(10) {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    assert!(embedder.worker().loaded());
 }
 
 #[test]
@@ -70,11 +116,12 @@ sys.stdout.buffer.write(struct.pack("=6f", 0., 1., 0., 0., 0., 0.))
 "#;
     fs::write(&cfg.script, script).unwrap();
 
-    let mut worker = Worker::start(cfg.clone()).unwrap();
-    let group = ["body", "broken"].map(|text| (super::document_key(text), text));
-    let result = worker.embed_batch(&group);
+    let embedder = Embedder::start(cfg.clone()).unwrap();
+    let group = ["body", "broken"].map(|text| (document_key(text), text));
+    let result = embedder.embed_batch(&group);
     assert_eq!(result.unwrap_err().kind(), std::io::ErrorKind::InvalidData);
+    assert!(embedder.cache().get(&group[0].0).is_none());
 
     fs::write(&cfg.script, GOOD).unwrap();
-    assert!(worker.document("body").unwrap()[0] > 0.9);
+    assert!(document(&embedder, "body").unwrap()[0] > 0.9);
 }

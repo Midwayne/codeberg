@@ -10,7 +10,7 @@ type Location = (String, PathBuf, usize);
 // Incoming uses: calls, inheritance, imports and non-call references.
 const KINDS: [&str; 4] = ["calls", "inherits", "imports", "references"];
 
-impl Graph<'_> {
+impl Graph {
     pub(super) fn references(
         &self,
         args: &Value,
@@ -29,11 +29,12 @@ impl Graph<'_> {
         let mut graph = Vec::new();
 
         let edges = self
-            .edges
-            .iter()
+            .adjacent(self.named(symbol).iter().copied(), true, false)
+            .into_iter()
+            .map(|index| self.edge(index))
             .filter(|edge| KINDS.contains(&edge.kind))
             .filter(|edge| repo.is_empty() || edge.dst.repo == repo)
-            .filter(|edge| edge.dst.symbol == symbol && edge.dst.path.starts_with(prefix));
+            .filter(|edge| edge.dst.path.starts_with(prefix));
 
         for edge in edges.take(limit) {
             seen.insert((edge.src.repo.clone(), edge.src.path.clone(), edge.line));

@@ -1,68 +1,71 @@
 //! Disposable parse results. Never publish saved paths without walking the
-//! project again and checking the bytes that supply each chunk body.
+//! project again and checking the file each source was parsed from.
+//!
+//! The snapshot is a compact binary file guarded by a checksum over the
+//! format version, the project's roots and the graph setting.
 
 use super::{Index, Source};
 use crate::workspace::Repo;
 use serde::{Deserialize, Deserializer};
-use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
+use std::collections::HashMap;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use xxhash_rust::xxh3::Xxh3;
 
 // Bump when parsing rules, graph extraction or the disk format change.
-const VERSION: u32 = 2;
+const VERSION: u32 = 3;
+const CHECKSUM_BYTES: usize = 16;
 
 #[derive(Default)]
 pub(super) struct Saved {
     pub next_id: u64,
-    pub files: BTreeMap<PathBuf, Source>,
+    pub files: HashMap<PathBuf, Source>,
 }
 
-fn checksum(repos: &[Repo], graph: bool, payload: &[u8]) -> io::Result<[u8; 32]> {
-    let mut hash = Sha256::new();
-    hash.update(serde_json::to_vec(&(VERSION, repos, graph))?);
+fn checksum(repos: &[Repo], graph: bool, payload: &[u8]) -> io::Result<[u8; CHECKSUM_BYTES]> {
+    let mut hash = Xxh3::new();
+    hash.update(&serde_json::to_vec(&(VERSION, repos, graph))?);
     hash.update(payload);
 
-    Ok(hash.finalize().into())
+    Ok(hash.digest128().to_le_bytes())
 }
 
 impl Saved {
     pub fn load(path: &Path, repos: &[Repo], graph: bool) -> Option<Self> {
         let bytes = std::fs::read(path).ok()?;
-        let (expected, payload) = bytes.split_at_checked(32)?;
+        let (expected, payload) = bytes.split_at_checked(CHECKSUM_BYTES)?;
 
         if checksum(repos, graph, payload).ok()? != expected {
             return None;
         }
 
-        let (next_id, files) = serde_json::from_slice(payload).ok()?;
-        Some(Self { next_id, files })
+        let (next_id, files): (u64, Vec<(PathBuf, Source)>) = postcard::from_bytes(payload).ok()?;
+
+        Some(Self {
+            next_id,
+            files: files.into_iter().collect(),
+        })
+    }
+}
+
+/// Fill a saved source's chunk bodies from the file's current text.
+pub(super) fn restore(mut source: Source, data: &str) -> Option<Source> {
+    for chunk in &mut source.chunks {
+        chunk.body = data.get(chunk.range.clone())?.to_owned();
     }
 
-    pub fn restore(&mut self, path: &Path, digest: [u8; 32], data: &str) -> Option<Source> {
-        let mut source = self.files.remove(path)?;
-        if source.digest != digest {
-            return None;
-        }
-
-        for chunk in &mut source.chunks {
-            chunk.body = data.get(chunk.range.clone())?.to_owned();
-        }
-
-        Some(source)
-    }
+    Some(source)
 }
 
 impl Index {
     pub(super) fn save_parsed(&self, path: &Path, repos: &[Repo], graph: bool) -> io::Result<()> {
-        let files: BTreeMap<_, _> = self.files.iter().map(|(p, f)| (p, f.as_ref())).collect();
-        let payload = serde_json::to_vec(&(self.next_id, files))?;
+        let files: Vec<_> = self.files.iter().map(|(p, f)| (p, f.as_ref())).collect();
+        let payload = postcard::to_stdvec(&(self.next_id, files)).map_err(io::Error::other)?;
         let digest = checksum(repos, graph, &payload)?;
 
-        let stopped = crate::sync::lock(&self.stopped);
-        if *stopped {
+        let Ok(_permit) = self.stopped.permit() else {
             return Ok(());
-        }
+        };
 
         let dir = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
         std::fs::create_dir_all(dir)?;
@@ -92,7 +95,7 @@ mod tests {
     use std::fs;
 
     #[test]
-    fn unchanged_restart_restores_calls_and_document_ranges_without_rewriting_cache() {
+    fn unchanged_restart_restores_calls_and_document_ranges() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().canonicalize().unwrap();
         let path = root.join("snapshot");
@@ -107,17 +110,17 @@ mod tests {
         .unwrap();
         fs::write(root.join("data.json"), r#"{"α": 1, "β": 2}"#).unwrap();
 
-        let start = || {
-            Index::default()
-                .scan(&repos, &Changes::everything(), Some(&path), true)
-                .unwrap()
-        };
-        start();
-        let stamp = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1234567890);
-        fs::File::open(&path).unwrap().set_modified(stamp).unwrap();
+        let first = Index::default()
+            .scan(&repos, &Changes::everything())
+            .unwrap();
+        first.save_parsed(&path, &repos, true).unwrap();
 
-        let restored = start();
-        assert_eq!(fs::metadata(path).unwrap().modified().unwrap(), stamp);
+        let saved = Saved::load(&path, &repos, true).unwrap();
+        let (restored, changed) = Index::default()
+            .scan_with(&repos, &Changes::everything(), saved)
+            .unwrap();
+        assert!(!changed);
+
         let document = &restored.files[&root.join("data.json")];
         assert_eq!(document.chunks[1].body, r#""β": 2"#);
 

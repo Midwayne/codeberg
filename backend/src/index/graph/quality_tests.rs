@@ -1,4 +1,4 @@
-use super::Graph;
+use super::Builder;
 use crate::index::Index;
 use crate::workspace::Repo;
 use std::collections::HashSet;
@@ -20,14 +20,14 @@ fn resolve_legacy_graph_fixtures() {
         };
         let repos = std::slice::from_ref(&repo);
         let index = Index::default().refresh(repos).unwrap();
-        let mut graph = Graph::new(
+        let mut graph = Builder::new(
             index
                 .files
                 .values()
                 .flat_map(|f| f.chunks.iter().chain(f.file.iter()))
                 .collect(),
         );
-        graph.link_imports(&index, repos, "");
+        graph.link_imports(&index, repos);
         let mut missing = 0;
         let mut wrong = 0;
         for row in fs::read_to_string(repo.root.join("expected.tsv"))

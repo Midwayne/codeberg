@@ -1,7 +1,9 @@
 //! Shared index snapshot. Refresh builds its replacement before publication.
 
+mod cancel;
 mod export;
 mod graph;
+mod lookup;
 mod parsing;
 mod progress;
 mod publication;
@@ -14,29 +16,32 @@ mod watch;
 
 pub(crate) use watch::LiveIndex;
 
-use crate::{embeddings::Worker, workspace::Repo};
+use crate::{embeddings::Embedder, workspace::Repo};
 pub use export::export_chunks;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 use std::{path::PathBuf, sync::Arc};
 
 #[derive(Default, Clone)]
 pub struct Index {
-    stopped: Arc<Mutex<bool>>,
+    stopped: Arc<cancel::Cancel>,
     progress: Arc<progress::Progress>,
     files: BTreeMap<PathBuf, Arc<Source>>,
     next_id: u64,
     neighbors: Option<Arc<vectors::Neighbors>>,
-    worker: Option<Arc<Mutex<Worker>>>,
+    worker: Option<Arc<Embedder>>,
+    graph: graph::Cache,
+    lookup: lookup::Cache,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
 struct Source {
+    // Never trusted across restarts: an offline edit may keep both the
+    // timestamp and the size, so saved parses are checked by `digest`.
     #[serde(skip, default = "epoch")]
     stamp: SystemTime,
-    digest: [u8; 32],
+    digest: u128,
     size: u64,
     imports: graph::imports::Imports,
     file: Option<Chunk>,
@@ -118,6 +123,11 @@ struct Chunk {
 impl Index {
     fn chunks(&self) -> impl Iterator<Item = &Chunk> {
         self.files.values().flat_map(|source| &source.chunks)
+    }
+
+    /// Chunks still waiting for a vector, in a stable order.
+    fn unembedded(&self) -> impl Iterator<Item = &Chunk> {
+        self.chunks().filter(|chunk| chunk.vector.is_empty())
     }
 }
 

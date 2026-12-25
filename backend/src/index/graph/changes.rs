@@ -79,7 +79,7 @@ fn overlaps(node: &Chunk, paths: &Hunks) -> bool {
     })
 }
 
-impl Graph<'_> {
+impl Graph {
     pub(super) fn changes(&self, args: &Value, repos: &[Repo]) -> Result<Value> {
         let repo = workspace::select(repos, string(args, "repo"))?;
 
@@ -112,13 +112,14 @@ impl Graph<'_> {
         // Reserve half the budget so callers of a large change remain visible.
         let direct_limit = if limit >= 4 { limit / 2 } else { limit };
 
-        for node in self
-            .nodes
-            .iter()
-            .filter(|node| node.repo == repo.key && node.kind != "file" && overlaps(node, &paths))
-        {
-            direct.push(risk(node, "direct"));
-            seen.insert(node.id);
+        let changed = self.listed().filter(|&index| {
+            let node = self.node(index);
+            node.repo == repo.key && node.kind != "file" && overlaps(node, &paths)
+        });
+
+        for index in changed {
+            direct.push(risk(self.node(index), "direct"));
+            seen.insert(index);
 
             if seen.len() >= direct_limit {
                 break;
@@ -133,24 +134,28 @@ impl Graph<'_> {
         Ok(result)
     }
 
-    fn indirect_changes(&self, mut seen: HashSet<u64>, depth: usize, limit: usize) -> Value {
+    fn indirect_changes(&self, mut seen: HashSet<u32>, depth: usize, limit: usize) -> Value {
         let mut indirect = Vec::new();
 
         for _ in 0..depth {
             let previous = seen.clone();
             let found = seen.len();
 
-            for edge in self.edges.iter().filter(|edge| edge.kind == "calls") {
+            for edge in Direction::Both.edges(self, &previous) {
                 if seen.len() >= limit {
                     return Value::Array(indirect);
                 }
 
-                let Some(target) = Direction::Both.neighbor(edge, &previous) else {
+                if self.kind(edge) != "calls" {
+                    continue;
+                }
+
+                let Some(target) = Direction::Both.neighbor(self.ends(edge), &previous) else {
                     continue;
                 };
 
-                if seen.insert(target.id) {
-                    indirect.push(risk(target, "transitive"));
+                if seen.insert(target) {
+                    indirect.push(risk(self.node(target), "transitive"));
                 }
             }
 

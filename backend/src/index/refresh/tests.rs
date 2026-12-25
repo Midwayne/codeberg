@@ -42,7 +42,7 @@ fn scoped_changes_revisit_only_their_paths_and_drop_deleted_trees() {
     fs::write(root.join("unreported.rs"), "fn hidden() {}").unwrap();
 
     let changes = Changes::of([root.join("gone"), root.join("new.rs")]);
-    let next = first.scan(&repos, &changes, None, false).unwrap();
+    let next = first.scan(&repos, &changes).unwrap();
     let symbols: Vec<_> = next.chunks().map(|chunk| chunk.symbol.as_str()).collect();
 
     assert_eq!(symbols, ["kept", "fresh"]);
@@ -56,7 +56,7 @@ fn scans_report_progress_for_the_health_meter() {
     fs::write(root.join("b.md"), "# B").unwrap();
 
     let index = Index::default()
-        .scan(&repo(&root), &Changes::everything(), None, false)
+        .scan(&repo(&root), &Changes::everything())
         .unwrap();
 
     let report = index.progress.report().unwrap();

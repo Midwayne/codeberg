@@ -3,6 +3,7 @@
 mod architecture;
 mod calls;
 mod changes;
+mod compact;
 pub(super) mod imports;
 mod references;
 pub(super) mod resolve;
@@ -14,11 +15,13 @@ pub(super) mod uses;
 mod quality_tests;
 
 pub(super) use calls::call;
+pub(super) use compact::Graph;
 
 use crate::api::{string, Result};
 use crate::index::{Chunk, Index, Source};
 use crate::workspace::{self, Repo};
 use serde_json::{json, Value};
+use std::sync::{Arc, OnceLock};
 
 struct Edge<'a> {
     kind: &'static str,
@@ -75,7 +78,19 @@ impl<'a> Edge<'a> {
     }
 }
 
-struct Graph<'a> {
+/// A snapshot's resolved graph. A clone starts empty, since cloning is how
+/// the next snapshot begins.
+#[derive(Default)]
+pub(super) struct Cache(OnceLock<Graph>);
+
+impl Clone for Cache {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+
+/// Collects nodes and resolved edges before they are frozen into a [`Graph`].
+struct Builder<'a> {
     nodes: Vec<&'a Chunk>,
     edges: Vec<Edge<'a>>,
 }
@@ -87,9 +102,7 @@ impl Index {
             workspace::select(repos, repo)?;
         }
 
-        // Architecture is scoped before resolution. Other queries can cross roots.
-        let scope = if name == "get_architecture" { repo } else { "" };
-        let graph = Graph::build(self, repos, scope);
+        let graph = self.resolved_graph(repos);
 
         match name {
             "get_architecture" => {
@@ -98,7 +111,7 @@ impl Index {
                     _ => repo,
                 };
 
-                Ok(graph.architecture(args, label))
+                Ok(graph.architecture(args, repo, label))
             }
             "detect_changes" => graph.changes(args, repos),
             "trace_path" => graph.trace(args),
@@ -119,33 +132,40 @@ impl Index {
             workspace::select(repos, repo)?;
         }
 
-        Graph::new(Vec::new()).references(args, repos, Some(graph_error))
+        Graph::default().references(args, repos, Some(graph_error))
+    }
+
+    /// This snapshot's graph across every root, resolved on first use.
+    fn resolved_graph(&self, repos: &[Repo]) -> &Graph {
+        self.graph.0.get_or_init(|| {
+            let builder = Builder::build(self, repos);
+            let sources = self.files.values().map(Arc::clone).collect();
+
+            Graph::freeze(builder, sources)
+        })
     }
 }
 
-impl<'a> Graph<'a> {
-    /// Nodes and edges for `scope` ("" for every root), with imports linked.
-    fn build(index: &'a Index, repos: &[Repo], scope: &str) -> Self {
+impl<'a> Builder<'a> {
+    /// Nodes and edges for every root, with imports linked.
+    fn build(index: &'a Index, repos: &[Repo]) -> Self {
         let nodes = index
             .files
             .values()
             .flat_map(|source| source.chunks.iter().chain(&source.file))
             .filter(|node| node.is_graph_node())
-            .filter(|node| scope.is_empty() || node.repo == scope)
             .collect();
 
-        let mut graph = Self::new(nodes);
+        let mut builder = Self::new(nodes);
 
         for source in index.files.values() {
             if let Some(file) = &source.file {
-                if scope.is_empty() || file.repo == scope {
-                    graph.add_definitions(file, source);
-                }
+                builder.add_definitions(file, source);
             }
         }
 
-        graph.link_imports(index, repos, scope);
-        graph
+        builder.link_imports(index, repos);
+        builder
     }
 
     fn new(nodes: Vec<&'a Chunk>) -> Self {

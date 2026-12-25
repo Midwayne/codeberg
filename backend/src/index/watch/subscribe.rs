@@ -1,8 +1,10 @@
 //! File-system subscriptions. Bulky or ignored directories (`.git`,
 //! `node_modules`, `target`) are never watched, a directory that cannot be
-//! watched is logged and left to the periodic rescan, and events inside
-//! ignored directories never wake the indexer.
+//! watched is logged and left to the periodic rescan, and events that touch
+//! only ignored directories or files the index never reads (build outputs,
+//! logs, lock files) never wake the indexer.
 
+use super::super::parsing::Input;
 use super::super::refresh::ignored;
 use crate::sync::lock;
 use crate::workspace::{walk, Repo, Walk};
@@ -25,7 +27,7 @@ impl Watch {
     ) -> Self {
         let roots = repos.to_owned();
         let filtered = move |event: notify::Result<notify::Event>| {
-            if relevant(&event, &roots) {
+            if let Some(event) = relevant(event, &roots) {
                 handler(event);
             }
         };
@@ -68,6 +70,11 @@ impl Watch {
         }
     }
 
+    /// False when the platform watcher could not start.
+    pub(super) fn active(&self) -> bool {
+        lock(&self.watcher).is_some()
+    }
+
     pub(super) fn per_directory(&self) -> bool {
         PER_DIRECTORY
     }
@@ -79,16 +86,38 @@ fn subscribe(watcher: &mut notify::RecommendedWatcher, dir: &Path, mode: Recursi
     }
 }
 
-/// Errors and overflow always matter; ordinary events matter unless every
-/// path is inside an ignored directory or is only a read.
-fn relevant(event: &notify::Result<notify::Event>, repos: &[Repo]) -> bool {
-    let Ok(event) = event else {
-        return true;
+/// Errors and overflow always pass through. An ordinary event keeps only
+/// the paths indexing could read, and is dropped when none remain or when it
+/// is only a read.
+pub(super) fn relevant(
+    event: notify::Result<notify::Event>,
+    repos: &[Repo],
+) -> Option<notify::Result<notify::Event>> {
+    let Ok(mut event) = event else {
+        return Some(event);
     };
 
     if event.need_rescan() || event.paths.is_empty() {
-        return true;
+        return Some(Ok(event));
     }
 
-    !event.kind.is_access() && event.paths.iter().any(|path| !ignored(repos, path))
+    if event.kind.is_access() {
+        return None;
+    }
+
+    event.paths.retain(|path| indexable(repos, path));
+
+    (!event.paths.is_empty()).then_some(Ok(event))
+}
+
+/// A file indexing parses, or a directory, which may hold some. A path that
+/// no longer exists and has no extension may have been a directory.
+fn indexable(repos: &[Repo], path: &Path) -> bool {
+    if ignored(repos, path) {
+        return false;
+    }
+
+    Input::for_path(path).is_some()
+        || path.is_dir()
+        || (path.extension().is_none() && !path.exists())
 }

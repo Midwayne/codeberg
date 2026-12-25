@@ -1,4 +1,4 @@
-use super::Graph;
+use super::{Edge, Graph};
 use crate::api::number;
 use crate::index::Chunk;
 use serde::Serialize;
@@ -37,12 +37,24 @@ fn language(path: &Path) -> Option<&'static str> {
     crate::index::parsing::language_name(path.extension()?.to_str()?)
 }
 
-impl Graph<'_> {
-    fn languages(&self) -> Vec<Value> {
+impl Graph {
+    /// Nodes in `scope` ("" for every root).
+    fn nodes_in<'a>(&'a self, scope: &'a str) -> impl Iterator<Item = &'a Chunk> {
+        self.nodes()
+            .filter(move |node| scope.is_empty() || node.repo == scope)
+    }
+
+    /// Edges that start in `scope`, as resolving only that root would find.
+    fn edges_in<'a>(&'a self, scope: &'a str) -> impl Iterator<Item = Edge<'a>> {
+        self.edges()
+            .filter(move |edge| scope.is_empty() || edge.src.repo == scope)
+    }
+
+    fn languages(&self, scope: &str) -> Vec<Value> {
         let mut counts = BTreeMap::new();
         let mut files = HashSet::new();
 
-        for node in self.nodes.iter().filter(|node| node.kind == "file") {
+        for node in self.nodes_in(scope).filter(|node| node.kind == "file") {
             if let Some(lang) =
                 language(&node.path).filter(|_| files.insert((&node.repo, &node.path)))
             {
@@ -59,10 +71,10 @@ impl Graph<'_> {
             .collect()
     }
 
-    fn call_degrees(&self) -> HashMap<u64, usize> {
+    fn call_degrees(&self, scope: &str) -> HashMap<u64, usize> {
         let mut degrees = HashMap::new();
 
-        for edge in self.edges.iter().filter(|edge| edge.kind == "calls") {
+        for edge in self.edges_in(scope).filter(|edge| edge.kind == "calls") {
             for id in [edge.src.id, edge.dst.id] {
                 *degrees.entry(id).or_default() += 1;
             }
@@ -71,16 +83,20 @@ impl Graph<'_> {
         degrees
     }
 
-    pub(super) fn architecture(&self, args: &Value, repo: &str) -> Value {
-        let degrees = self.call_degrees();
+    /// Summarize `scope` ("" for every root), reported as `label`.
+    pub(super) fn architecture(&self, args: &Value, scope: &str, label: &str) -> Value {
+        let degrees = self.call_degrees(scope);
         let mut hubs = Vec::new();
         let mut entrypoints: Vec<Symbol> = Vec::new();
+        let mut nodes = 0;
 
-        for node in self
-            .nodes
-            .iter()
-            .filter(|node| !matches!(node.kind, "file" | "module"))
-        {
+        for node in self.nodes_in(scope) {
+            nodes += 1;
+
+            if matches!(node.kind, "file" | "module") {
+                continue;
+            }
+
             let named = ENTRYPOINTS.contains(&node.symbol.as_str());
             let room =
                 entrypoints.iter().filter(|e| e.name == node.symbol).count() < PER_ENTRYPOINT;
@@ -98,16 +114,15 @@ impl Graph<'_> {
         let hubs: Vec<_> = hubs.into_iter().map(|(_, hub)| hub).collect();
 
         let refs = self
-            .edges
-            .iter()
+            .edges_in(scope)
             .filter(|edge| edge.kind != "defines")
             .count();
 
         json!({
-            "repo": repo,
-            "nodes": self.nodes.len(),
+            "repo": label,
+            "nodes": nodes,
             "refs": refs,
-            "languages": self.languages(),
+            "languages": self.languages(scope),
             "hubs": hubs,
             "entrypoints": entrypoints,
         })

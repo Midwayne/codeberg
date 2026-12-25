@@ -28,33 +28,71 @@ fn scope<'a>(args: &'a Value, repos: &[Repo]) -> Result<&'a str> {
     Ok(repo)
 }
 
+/// Lexical candidates fetched for a page of `k` results.
+fn lexical_limit(k: usize) -> usize {
+    (4 * k).min(64)
+}
+
 impl Index {
     pub fn lexical(&self, args: &Value, repos: &[Repo]) -> Result<Value> {
         scope(args, repos)?;
-        self.fuse(args, repos, number(args, "k", 8).min(64), vec![])
+
+        let k = number(args, "k", 8).min(64);
+        let matches = self.matches(args, repos, lexical_limit(k))?;
+
+        self.fuse(args, repos, k, Vec::new(), &matches)
     }
 
+    /// Vector search, fused with lexical matches for `hybrid`. Hybrid search
+    /// greps while the query is embedded, so it costs the slower of the two.
     pub fn search(&self, args: &Value, repos: &[Repo], hybrid: bool) -> Result<Value> {
         let query = string(args, "query");
         if query.is_empty() {
             return Err(Error::new(400, "MISSING_QUERY", "missing query"));
         }
 
-        let repo = scope(args, repos)?;
+        scope(args, repos)?;
         let k = number(args, "k", if hybrid { 8 } else { 10 }).min(64);
+
+        if !hybrid {
+            return Ok(Value::Array(
+                self.dense(args, query, k, k)?.unwrap_or_default(),
+            ));
+        }
+
+        let (hits, matches) = std::thread::scope(|scope| {
+            let lexical = scope.spawn(|| self.matches(args, repos, lexical_limit(k)));
+            let hits = self.dense(args, query, k, (k * 2).min(64));
+
+            let matches = lexical
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+            (hits, matches)
+        });
+
+        // Without a vector index yet, hybrid search is lexical only.
+        let hits = hits?.unwrap_or_default();
+        self.fuse(args, repos, k, hits, &matches?)
+    }
+
+    /// Up to `limit` nearest chunks, reranked; `None` before vectors exist.
+    fn dense(
+        &self,
+        args: &Value,
+        query: &str,
+        k: usize,
+        limit: usize,
+    ) -> Result<Option<Vec<Value>>> {
+        let repo = string(args, "repo");
         let filter = PathFilter::new(string(args, "path_glob"), true)?;
         let kind = chunk_kind(string(args, "kind"));
         let threshold = args["min_score"].as_f64().unwrap_or(0.0) as f32;
 
-        let worker = self.worker.as_ref().ok_or(DISABLED)?;
-        let vector = crate::sync::lock(worker).query(query)?;
+        let embedder = self.worker.as_ref().ok_or(DISABLED)?;
+        let vector = embedder.query(query)?;
 
         let Some(neighbors) = &self.neighbors else {
-            return if hybrid {
-                self.lexical(args, repos)
-            } else {
-                Ok(json!([]))
-            };
+            return Ok(None);
         };
 
         let request = Query {
@@ -74,10 +112,9 @@ impl Index {
         }
         rank::reorder(&mut candidates, query);
 
-        let candidate_limit = if hybrid { (k * 2).min(64) } else { k };
         let hits = candidates
             .into_iter()
-            .take(candidate_limit)
+            .take(limit)
             .map(|(score, c)| {
                 let mut hit = c.hit();
                 hit["score"] = json!(score);
@@ -85,11 +122,7 @@ impl Index {
             })
             .collect();
 
-        if hybrid {
-            self.fuse(args, repos, k, hits)
-        } else {
-            Ok(Value::Array(hits))
-        }
+        Ok(Some(hits))
     }
 }
 

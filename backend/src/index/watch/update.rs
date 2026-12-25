@@ -3,19 +3,22 @@
 //! Each update publishes the parsed snapshot first, so outlines, symbols and
 //! the graph stay current even when embedding or a remote vector store fails.
 
-use super::{subscribe::Watch, Pending, SharedIndex, Status};
-use crate::embeddings::{Worker, WorkerConfig};
-use crate::index::{vectors::Namespace, Index};
+use super::{persist::Persist, subscribe::Watch, Pending, SharedIndex, Status};
+use crate::embeddings::{Embedder, WorkerConfig};
+use crate::index::{snapshot::Saved, vectors::Namespace, Index};
 use crate::sync::{lock, read, write};
 use crate::workspace::Repo;
+use std::cell::RefCell;
 use std::io;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
-use std::sync::{atomic::Ordering, mpsc, Arc, Mutex, Weak};
+use std::sync::{atomic::Ordering, mpsc, Arc, Weak};
 use std::time::{Duration, Instant};
 
-// Let a burst of writes settle before indexing it.
-const SETTLE: Duration = Duration::from_millis(100);
+// A burst of writes (a save, a checkout) is indexed once it has been quiet
+// this long, or once it has lasted `MAX_SETTLE`, whichever comes first.
+const QUIET: Duration = Duration::from_millis(100);
+const MAX_SETTLE: Duration = Duration::from_secs(2);
 
 pub(super) struct Updater {
     pub repos: Vec<Repo>,
@@ -25,6 +28,7 @@ pub(super) struct Updater {
     pub snapshot: SharedIndex,
     pub status: Arc<Status>,
     pub watch: Weak<Watch>,
+    pub persist: RefCell<Persist>,
 }
 
 fn millis(name: &str, default: u64) -> Duration {
@@ -32,8 +36,12 @@ fn millis(name: &str, default: u64) -> Duration {
 }
 
 /// A full walk catches anything the watcher missed (`CBERG_RESCAN_MS`).
-fn rescan_interval() -> Duration {
-    millis("CBERG_RESCAN_MS", 60_000)
+/// Overflow and watcher errors rescan at once, so a working watcher needs
+/// this only rarely; without one it is the only way to see changes.
+fn rescan_interval(watching: bool) -> Duration {
+    let default = if watching { 600_000 } else { 60_000 };
+
+    millis("CBERG_RESCAN_MS", default)
 }
 
 /// How often an idle indexer wakes for housekeeping (`CBERG_POLL_MS`).
@@ -43,7 +51,7 @@ fn idle_tick() -> Duration {
 
 impl Updater {
     pub(super) fn run(self, events: mpsc::Receiver<()>, done: mpsc::Sender<io::Result<()>>) {
-        let rescan = rescan_interval();
+        let rescan = rescan_interval(self.watching());
         let mut retry = Duration::from_secs(1);
         let mut first = Some(done);
         let mut everything = true;
@@ -90,29 +98,47 @@ impl Updater {
         changes.rescan |= everything;
         self.watch_new_directories(&changes);
 
+        let saved = if first {
+            self.persist.borrow().load()
+        } else {
+            Saved::default()
+        };
+
         let previous = read(&self.snapshot).clone();
-        let mut next = previous.scan(&self.repos, &changes, self.parsed_path.as_deref(), first)?;
+        let (mut next, changed) = previous.scan_with(&self.repos, &changes, saved)?;
 
         // Serve outlines, symbols and the graph before embedding.
         self.publish(next.clone());
         self.status.parsed.store(true, Ordering::Release);
 
+        if changed {
+            self.persist.borrow_mut().changed();
+        }
+
         if let (None, Some(config)) = (&next.worker, &self.config) {
-            next.worker = Some(Arc::new(Mutex::new(Worker::start(config.clone())?)));
+            next.worker = Some(Arc::new(Embedder::start(config.clone())?));
         }
 
         next.embed()?;
         let namespace = Namespace::new(self.parsed_path.as_deref(), &self.repos);
         next.publish_vectors(&previous, &namespace)?;
 
-        self.publish(next);
+        let published = self.publish(next);
         self.status.ready.store(true, Ordering::Release);
+        self.persist.borrow_mut().save_due(&published);
 
         Ok(())
     }
 
-    fn publish(&self, next: Index) {
-        *write(&self.snapshot) = Arc::new(next);
+    fn publish(&self, next: Index) -> Arc<Index> {
+        let next = Arc::new(next);
+        *write(&self.snapshot) = next.clone();
+
+        next
+    }
+
+    fn watching(&self) -> bool {
+        self.watch.upgrade().is_some_and(|watch| watch.active())
     }
 
     /// inotify does not follow new directories by itself.
@@ -146,23 +172,37 @@ impl Updater {
                 Ok(()) => break false,
                 Err(mpsc::RecvTimeoutError::Disconnected) => return None,
                 Err(mpsc::RecvTimeoutError::Timeout) if started.elapsed() >= delay => break true,
-                Err(mpsc::RecvTimeoutError::Timeout) => self.unload_idle(),
+                Err(mpsc::RecvTimeoutError::Timeout) => self.housekeeping(),
             }
         };
 
-        // Coalesce a burst of writes. The pending set retains every changed path.
-        std::thread::sleep(SETTLE);
-        match events.try_recv() {
-            Err(mpsc::TryRecvError::Disconnected) => None,
-            _ => Some(timed_out),
-        }
+        settle(events).then_some(timed_out)
     }
 
-    fn unload_idle(&self) {
-        if let Some(worker) = &read(&self.snapshot).worker {
-            if let Ok(mut worker) = worker.try_lock() {
-                worker.unload_idle();
-            }
+    /// Idle work: release an unused model and save a deferred snapshot.
+    fn housekeeping(&self) {
+        let snapshot = read(&self.snapshot).clone();
+
+        if let Some(embedder) = &snapshot.worker {
+            embedder.unload_idle();
+        }
+
+        self.persist.borrow_mut().save_due(&snapshot);
+    }
+}
+
+/// Wait until writes pause, so one burst becomes one refresh. The pending set
+/// retains every changed path meanwhile. `false` once the project has closed.
+pub(super) fn settle(events: &mpsc::Receiver<()>) -> bool {
+    let started = Instant::now();
+
+    loop {
+        let remaining = MAX_SETTLE.saturating_sub(started.elapsed());
+
+        match events.recv_timeout(QUIET.min(remaining)) {
+            Ok(()) if !remaining.is_zero() => continue,
+            Ok(()) | Err(mpsc::RecvTimeoutError::Timeout) => return true,
+            Err(mpsc::RecvTimeoutError::Disconnected) => return false,
         }
     }
 }
