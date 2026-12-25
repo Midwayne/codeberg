@@ -106,13 +106,24 @@ func collect(c *config.Config) (inventory, error) {
 
 		for tag, size := range group(base, files) {
 			if base != c.IndexPath {
-				tag = filepath.Base(filepath.Dir(filepath.Dir(base))) + ":" + tag
+				tag = projectOf(c, base) + ":" + tag
 			}
 			inv.sets[tag] += size
 		}
 	}
 
 	return inv, nil
+}
+
+// projectOf names the project directory a base lives in, whether it is the
+// C index (<project>/index/codeberg.usearch) or the Rust cache (<project>/rust-index.rust-v1).
+func projectOf(c *config.Config, base string) string {
+	rel, err := filepath.Rel(filepath.Join(c.Home, "projects"), base)
+	if err != nil {
+		return filepath.Base(filepath.Dir(base))
+	}
+
+	return strings.SplitN(filepath.ToSlash(rel), "/", 2)[0]
 }
 
 // report prints each set's size and the totals.

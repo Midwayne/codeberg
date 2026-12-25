@@ -1,18 +1,114 @@
-//! Local USearch construction and the fixed-width i8 distance callback.
+//! Local USearch index: incremental updates, per-query width and the
+//! fixed-width i8 distance callback.
 
-use crate::index::Index;
+use crate::index::Chunk;
 use std::io;
 use usearch::{IndexOptions, MetricKind, ScalarKind};
 
-pub(super) fn build(
-    snapshot: &Index,
+pub(super) struct Local {
+    engine: usearch::Index,
     dimensions: usize,
-    capacity: usize,
-) -> io::Result<usearch::Index> {
-    let quantization = match std::env::var("CBERG_INDEX_QUANT").as_deref() {
-        Ok("f32") => ScalarKind::F32,
-        Ok("i8" | "") | Err(_) => ScalarKind::I8,
-        _ => return Err(io::Error::other("invalid CBERG_INDEX_QUANT")),
+    live: usize,
+    retired: usize,
+}
+
+impl Local {
+    pub(super) fn build<'a>(
+        rows: impl ExactSizeIterator<Item = &'a Chunk>,
+        dimensions: usize,
+    ) -> io::Result<Self> {
+        let mut local = Self {
+            engine: new_engine(dimensions)?,
+            dimensions,
+            live: 0,
+            retired: 0,
+        };
+
+        local.reserve(rows.len())?;
+        for row in rows {
+            local.add(row)?;
+        }
+
+        Ok(local)
+    }
+
+    /// Too many removals degrade the graph; the caller then rebuilds.
+    pub(super) fn update(&mut self, added: &[&Chunk], removed: &[u64]) -> io::Result<bool> {
+        if self.retired + removed.len() > self.live.max(1024) {
+            return Ok(false);
+        }
+
+        for &id in removed {
+            self.engine.remove(id).map_err(io::Error::other)?;
+        }
+
+        self.live -= removed.len().min(self.live);
+        self.retired += removed.len();
+
+        self.reserve(added.len())?;
+        for row in added {
+            self.add(row)?;
+        }
+
+        Ok(true)
+    }
+
+    fn reserve(&mut self, extra: usize) -> io::Result<()> {
+        let needed = self.engine.size() + extra;
+
+        if needed > self.engine.capacity() {
+            let target = needed.max(self.engine.capacity() * 2);
+            self.engine.reserve(target).map_err(io::Error::other)?;
+        }
+
+        Ok(())
+    }
+
+    fn add(&mut self, row: &Chunk) -> io::Result<()> {
+        if row.vector.len() != self.dimensions {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+
+        self.engine
+            .add(row.id, row.vector.as_ref())
+            .map_err(io::Error::other)?;
+        self.live += 1;
+
+        Ok(())
+    }
+
+    /// Search `count` neighbors with a candidate list of `width`.
+    pub(super) fn search(
+        &self,
+        vector: &[f32],
+        count: usize,
+        width: usize,
+        allowed: impl Fn(u64) -> bool,
+    ) -> io::Result<Vec<(u64, f32)>> {
+        self.engine.change_expansion_search(width);
+
+        let found = self
+            .engine
+            .filtered_search(vector, count, allowed)
+            .map_err(io::Error::other)?;
+
+        Ok(found
+            .keys
+            .into_iter()
+            .zip(found.distances)
+            .map(|(id, distance)| (id, 1.0 - distance))
+            .collect())
+    }
+}
+
+fn new_engine(dimensions: usize) -> io::Result<usearch::Index> {
+    let quantization = match crate::settings::word("CBERG_INDEX_QUANT").as_str() {
+        "f32" => ScalarKind::F32,
+        "i8" | "int8" | "" => ScalarKind::I8,
+        other => {
+            eprintln!("Ignoring invalid CBERG_INDEX_QUANT={other:?}; using i8");
+            ScalarKind::I8
+        }
     };
 
     let options = IndexOptions {
@@ -29,18 +125,6 @@ pub(super) fn build(
 
     if quantization == ScalarKind::I8 {
         set_distance(&mut engine, dimensions);
-    }
-
-    engine.reserve(capacity).map_err(io::Error::other)?;
-
-    for chunk in snapshot.chunks() {
-        if chunk.vector.len() != dimensions {
-            return Err(io::ErrorKind::InvalidData.into());
-        }
-
-        engine
-            .add(chunk.id, chunk.vector.as_ref())
-            .map_err(io::Error::other)?;
     }
 
     Ok(engine)

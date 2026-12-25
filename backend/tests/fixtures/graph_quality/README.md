@@ -35,8 +35,7 @@ scenarios reject incorrect edges. Save/reload must preserve the same score.
 Run from the repository root:
 
 ```sh
-cmake --build core/build --target test_graph_quality
-core/build/test/test_graph_quality
+make test TEST=resolve_legacy_graph_fixtures
 ```
 
 Use `--report-only` for a baseline comparison. The

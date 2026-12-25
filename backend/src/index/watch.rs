@@ -1,42 +1,77 @@
 //! Watch source trees and share immutable snapshots with request handlers.
 
+mod subscribe;
 mod update;
 
 use crate::embeddings::WorkerConfig;
 use crate::index::Index;
+use crate::sync::{lock, read};
 use crate::workspace::Repo;
-use notify::{RecursiveMode, Watcher};
+use std::collections::HashSet;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     mpsc, Arc, Mutex, RwLock, RwLockReadGuard,
 };
 
-// Coalesce wakeups without dropping paths. Overflow or a watcher error
-// invalidates the metadata shortcut for one scan.
+const MAX_PENDING_PATHS: usize = 4096;
+
+// Coalesce wakeups without dropping paths. Overflow or a watcher error walks
+// every root and invalidates the metadata shortcut for one scan.
 #[derive(Default)]
 pub(super) struct Changes {
-    paths: std::collections::HashSet<PathBuf>,
-    all: bool,
+    paths: HashSet<PathBuf>,
+    rescan: bool,
+    distrust: bool,
 }
 
 impl Changes {
+    /// Walk every root, trusting unchanged timestamps and sizes.
+    pub(super) fn everything() -> Self {
+        Self {
+            rescan: true,
+            ..Self::default()
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn of(paths: impl IntoIterator<Item = PathBuf>) -> Self {
+        Self {
+            paths: paths.into_iter().collect(),
+            ..Self::default()
+        }
+    }
+
     fn record(&mut self, event: notify::Result<notify::Event>) {
         match event {
             Ok(e)
                 if !e.need_rescan()
                     && !e.paths.is_empty()
-                    && self.paths.len() + e.paths.len() <= 4096 =>
+                    && self.paths.len() + e.paths.len() <= MAX_PENDING_PATHS =>
             {
                 self.paths.extend(e.paths)
             }
-            _ => self.all = true,
+            _ => self.invalidate(),
         }
     }
 
-    pub(super) fn includes(&self, path: &std::path::Path) -> bool {
-        self.all || (!self.paths.is_empty() && path.ancestors().any(|p| self.paths.contains(p)))
+    fn invalidate(&mut self) {
+        self.rescan = true;
+        self.distrust = true;
+    }
+
+    pub(super) fn everything_changed(&self) -> bool {
+        self.rescan
+    }
+
+    pub(super) fn paths(&self) -> impl Iterator<Item = &Path> {
+        self.paths.iter().map(PathBuf::as_path)
+    }
+
+    pub(super) fn includes(&self, path: &Path) -> bool {
+        self.distrust
+            || (!self.paths.is_empty() && path.ancestors().any(|p| self.paths.contains(p)))
     }
 }
 
@@ -55,7 +90,9 @@ pub struct LiveIndex {
     snapshot: SharedIndex,
     status: Arc<Status>,
     pub vectors: bool,
-    _watcher: notify::RecommendedWatcher,
+    // The updater stops once the watcher and this sender are both gone.
+    _watch: Arc<subscribe::Watch>,
+    _alive: mpsc::SyncSender<()>,
 }
 
 impl LiveIndex {
@@ -75,8 +112,15 @@ impl LiveIndex {
         self.status.failed.load(Ordering::Acquire)
     }
 
+    /// The current phase and counts while indexing, for `/health`.
+    pub fn progress(&self) -> Option<serde_json::Value> {
+        self.indexing()
+            .then(|| self.snapshot().progress.report())
+            .flatten()
+    }
+
     pub(crate) fn snapshot(&self) -> RwLockReadGuard<'_, Arc<Index>> {
-        self.snapshot.read().unwrap()
+        read(&self.snapshot)
     }
 
     pub fn new(
@@ -88,7 +132,13 @@ impl LiveIndex {
         let vectors = config.is_some();
         let pending = Pending::default();
         let (signal, events) = mpsc::sync_channel(1);
-        let watcher = subscribe(repos, pending.clone(), signal)?;
+
+        let recorder = pending.clone();
+        let alive = signal.clone();
+        let watch = Arc::new(subscribe::Watch::start(repos, move |event| {
+            lock(&recorder).record(event);
+            let _ = signal.try_send(());
+        }));
 
         let status = Arc::new(Status::default());
         status.busy.store(true, Ordering::Release);
@@ -101,6 +151,7 @@ impl LiveIndex {
             pending,
             snapshot: snapshot.clone(),
             status: status.clone(),
+            watch: Arc::downgrade(&watch),
         };
 
         let (done, wait) = mpsc::channel();
@@ -116,43 +167,17 @@ impl LiveIndex {
             snapshot,
             status,
             vectors,
-            _watcher: watcher,
+            _watch: watch,
+            _alive: alive,
         })
     }
-}
-
-fn subscribe(
-    repos: &[Repo],
-    pending: Pending,
-    signal: mpsc::SyncSender<()>,
-) -> io::Result<notify::RecommendedWatcher> {
-    let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
-        if event
-            .as_ref()
-            .is_ok_and(|event| event.kind.is_access() && !event.need_rescan())
-        {
-            return;
-        }
-
-        pending.lock().unwrap().record(event);
-        let _ = signal.try_send(());
-    })
-    .map_err(io::Error::other)?;
-
-    for repo in repos {
-        watcher
-            .watch(&repo.root, RecursiveMode::Recursive)
-            .map_err(io::Error::other)?;
-    }
-
-    Ok(watcher)
 }
 
 impl Drop for LiveIndex {
     fn drop(&mut self) {
         // Serialize cancellation with cache writes and remote publication.
         let stopped = self.snapshot().stopped.clone();
-        *stopped.lock().unwrap() = true;
+        *lock(&stopped) = true;
     }
 }
 

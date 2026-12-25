@@ -41,3 +41,15 @@ func TestCleanupIncludesProjectCachesAndKeepsDurableData(t *testing.T) {
 		t.Fatal("durable data removed")
 	}
 }
+
+func TestProjectCachesAreLabelledByTheirProject(t *testing.T) {
+	home := t.TempDir()
+	c := &config.Config{Home: home, IndexPath: filepath.Join(home, "index", "codeberg.usearch")}
+	project := filepath.Join(home, "projects", "p-0123456789abcdef")
+
+	for _, base := range []string{filepath.Join(project, "index", "codeberg.usearch"), filepath.Join(project, "rust-index.rust-v1")} {
+		if got := projectOf(c, base); got != "p-0123456789abcdef" {
+			t.Fatalf("projectOf(%s) = %q", base, got)
+		}
+	}
+}

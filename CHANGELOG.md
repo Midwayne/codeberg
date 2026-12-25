@@ -9,11 +9,20 @@ are in the git history.
 ### Added
 
 - The Rust backend serves file tools during scanning and symbol tools while embeddings load.
+- Release packages include ONNX Runtime, so the Jina model works without a separate install.
+- `CBERG_RESCAN_MS` sets how often a full rescan catches changes the file watcher missed.
 
 ### Changed
 
 - The launcher and release packages now use one Rust backend. Existing projects rebuild search data on first use. Chats and learning data stay in place.
+- Upgrading parses every project and embeds every chunk again, which takes as long as a first index.
 - Training extraction uses `codeberg-d --export-chunks`. The C library and indexer socket have been retired.
+- `CBERG_POLL_MS` now only sets how often an idle indexer wakes; full rescans use `CBERG_RESCAN_MS`.
+- A `CODEBERG_GIT_DIR` checkout replaces only the project root that contains it in periodic pulls.
+
+### Removed
+
+- The `CBERG_SOCKET`, `CBERG_INDEX_BIN` and `CBERG_GRAPH_MODE` settings, which configured the retired indexer.
 
 ### Fixed
 
@@ -25,6 +34,25 @@ are in the git history.
 - Watched files now update even when edits preserve both size and modification time.
 - Read-only pipelines handle quoted paths, grouped filters and numeric sorting.
 - Stalled embedding workers now release their child processes before retrying.
+- Editing a file re-embeds only its changed chunks, in batches, instead of rebuilding every vector.
+- File watching skips `.git`, `node_modules` and build folders, and a folder that cannot be watched no longer stops a project.
+- Tool errors explain how to recover again, such as which repositories exist or to use `list_dir` for a folder.
+- Tool calls that send empty optional arguments or extra fields are accepted again.
+- The indexing meter shows progress again.
+- Tracing a name with several definitions, such as `run` or `New`, works again.
+- C parameters and forward declarations no longer appear as struct definitions.
+- Search finds the same number of results as before, keeps low-similarity hits unless a minimum score is set, and matches kinds in any letter case.
+- `grep` shows a preview of very long lines and searches large and non-UTF-8 files again; `glob` and `tree` list committed `vendor` and `build` folders.
+- `git_log` works for deleted and renamed files, and Git errors are shown.
+- Read-only pipelines accept common flags such as `grep --include` and `rg --vimgrep`, and report counts per file.
+- References include inheritance and imports, and calls to ambiguous names are linked again.
+- Imports resolve within the importing repository first, and Rust, JavaScript and TypeScript imports resolve more paths.
+- Ruby modules, `.pyi`, `.rake` and `.gemspec` files, and JSON with comments or trailing commas are indexed again.
+- Remote vector stores search faster, keep their collection when repositories change, and remove collections from the previous version.
+- A missing project root, or a remote vector store outage, no longer stops the other roots or symbol updates.
+- Projects saved before repository discovery are split into their repositories again.
+- The resource monitor names components, leaves out the browser, and waits for a second sample before showing CPU.
+- The folder picker opens on Windows.
 
 ## [2.1.0] - 2026-12-06
 

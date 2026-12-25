@@ -28,20 +28,13 @@ impl<'a> Symbol<'a> {
     }
 }
 
-fn language(path: &Path) -> &str {
-    match path
-        .extension()
-        .and_then(|ext| ext.to_str())
-        .unwrap_or_default()
-    {
-        "rs" => "rust",
-        "py" => "python",
-        "rb" => "ruby",
-        "ts" | "tsx" => "typescript",
-        "js" | "jsx" => "javascript",
-        "kt" => "kotlin",
-        other => other,
-    }
+const ENTRYPOINTS: [&str; 4] = ["main", "Main", "ServeHTTP", "Handler"];
+const PER_ENTRYPOINT: usize = 8;
+const MAX_HUBS: usize = 64;
+
+/// Code languages only; documents and configuration are not counted.
+fn language(path: &Path) -> Option<&'static str> {
+    crate::index::parsing::language_name(path.extension()?.to_str()?)
 }
 
 impl Graph<'_> {
@@ -49,9 +42,11 @@ impl Graph<'_> {
         let mut counts = BTreeMap::new();
         let mut files = HashSet::new();
 
-        for node in &self.nodes {
-            if files.insert((&node.repo, &node.path)) {
-                *counts.entry(language(&node.path)).or_insert(0usize) += 1;
+        for node in self.nodes.iter().filter(|node| node.kind == "file") {
+            if let Some(lang) =
+                language(&node.path).filter(|_| files.insert((&node.repo, &node.path)))
+            {
+                *counts.entry(lang).or_insert(0usize) += 1;
             }
         }
 
@@ -79,23 +74,28 @@ impl Graph<'_> {
     pub(super) fn architecture(&self, args: &Value, repo: &str) -> Value {
         let degrees = self.call_degrees();
         let mut hubs = Vec::new();
-        let mut entrypoints = Vec::new();
+        let mut entrypoints: Vec<Symbol> = Vec::new();
 
-        for node in self.nodes.iter().filter(|node| node.kind != "file") {
-            if matches!(
-                node.symbol.as_str(),
-                "main" | "Main" | "ServeHTTP" | "Handler"
-            ) {
+        for node in self
+            .nodes
+            .iter()
+            .filter(|node| !matches!(node.kind, "file" | "module"))
+        {
+            let named = ENTRYPOINTS.contains(&node.symbol.as_str());
+            let room =
+                entrypoints.iter().filter(|e| e.name == node.symbol).count() < PER_ENTRYPOINT;
+            if named && room {
                 entrypoints.push(Symbol::new(node, 0));
             }
 
             if let Some(&degree) = degrees.get(&node.id) {
-                hubs.push(Symbol::new(node, degree));
+                hubs.push((node.id, Symbol::new(node, degree)));
             }
         }
 
-        hubs.sort_by_key(|hub| Reverse(hub.degree));
-        hubs.truncate(number(args, "hub_limit", 10));
+        hubs.sort_by_key(|(id, hub)| (Reverse(hub.degree), *id));
+        hubs.truncate(number(args, "hub_limit", 10).min(MAX_HUBS));
+        let hubs: Vec<_> = hubs.into_iter().map(|(_, hub)| hub).collect();
 
         let refs = self
             .edges

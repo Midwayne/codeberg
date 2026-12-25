@@ -6,6 +6,7 @@ mod changes;
 pub(super) mod imports;
 mod references;
 pub(super) mod resolve;
+mod resolver;
 mod trace;
 pub(super) mod uses;
 
@@ -14,9 +15,9 @@ mod quality_tests;
 
 pub(super) use calls::call;
 
-use crate::api::{string, Result, MISSING};
+use crate::api::{string, Result};
 use crate::index::{Chunk, Index, Source};
-use crate::workspace::Repo;
+use crate::workspace::{self, Repo};
 use serde_json::{json, Value};
 
 struct Edge<'a> {
@@ -24,6 +25,8 @@ struct Edge<'a> {
     src: &'a Chunk,
     dst: &'a Chunk,
     line: usize,
+    // Set when a name matched several definitions.
+    confidence: Option<f64>,
 }
 
 impl<'a> Edge<'a> {
@@ -33,6 +36,7 @@ impl<'a> Edge<'a> {
             src,
             dst,
             line,
+            confidence: None,
         }
     }
 
@@ -42,6 +46,7 @@ impl<'a> Edge<'a> {
         }
 
         let confidence = match self.kind {
+            _ if self.confidence.is_some() => self.confidence.unwrap_or_default(),
             "contains" | "defines" | "imports" => 1.0,
             _ if self.src.path == self.dst.path => 0.9,
             _ => 0.75,
@@ -78,77 +83,94 @@ struct Graph<'a> {
 impl Index {
     pub fn graph(&self, name: &str, args: &Value, repos: &[Repo]) -> Result<Value> {
         let repo = string(args, "repo");
-        if !repo.is_empty() && !repos.iter().any(|root| root.key == repo) {
-            return Err(MISSING);
+        if !repo.is_empty() {
+            workspace::select(repos, repo)?;
         }
 
         // Architecture is scoped before resolution. Other queries can cross roots.
-        if name == "get_architecture" {
-            let label = match (repo, repos) {
-                ("", [only]) => &only.key,
-                _ => repo,
-            };
-
-            return Ok(Graph::build(self, repo).architecture(args, label));
-        }
-
-        let mut graph = Graph::build(self, "");
-        graph.link_imports(self, repos);
+        let scope = if name == "get_architecture" { repo } else { "" };
+        let graph = Graph::build(self, repos, scope);
 
         match name {
+            "get_architecture" => {
+                let label = match (repo, repos) {
+                    ("", [only]) => &only.key,
+                    _ => repo,
+                };
+
+                Ok(graph.architecture(args, label))
+            }
             "detect_changes" => graph.changes(args, repos),
             "trace_path" => graph.trace(args),
-            "find_references" => graph.references(args, repos),
-            _ => Err(MISSING),
+            _ => graph.references(args, repos, None),
         }
+    }
+
+    /// Reference lookup while the graph is unavailable: `graph_error` says
+    /// why, and text matches are still returned.
+    pub fn text_references(
+        &self,
+        args: &Value,
+        repos: &[Repo],
+        graph_error: String,
+    ) -> Result<Value> {
+        let repo = string(args, "repo");
+        if !repo.is_empty() {
+            workspace::select(repos, repo)?;
+        }
+
+        Graph::new(Vec::new()).references(args, repos, Some(graph_error))
     }
 }
 
 impl<'a> Graph<'a> {
-    fn build(index: &'a Index, repo: &str) -> Self {
+    /// Nodes and edges for `scope` ("" for every root), with imports linked.
+    fn build(index: &'a Index, repos: &[Repo], scope: &str) -> Self {
         let nodes = index
             .files
             .values()
             .flat_map(|source| source.chunks.iter().chain(&source.file))
             .filter(|node| node.is_graph_node())
-            .filter(|node| repo.is_empty() || node.repo == repo)
+            .filter(|node| scope.is_empty() || node.repo == scope)
             .collect();
 
         let mut graph = Self::new(nodes);
 
         for source in index.files.values() {
             if let Some(file) = &source.file {
-                if repo.is_empty() || file.repo == repo {
+                if scope.is_empty() || file.repo == scope {
                     graph.add_definitions(file, source);
                 }
             }
         }
 
+        graph.link_imports(index, repos, scope);
         graph
     }
 
     fn new(nodes: Vec<&'a Chunk>) -> Self {
-        let resolver = resolve::Resolver::new(&nodes);
+        let resolver = resolver::Resolver::new(&nodes);
         let mut edges = Vec::new();
 
         for &node in &nodes {
             for usage in node.other_uses().chain(node.call_sites()) {
-                let Some(target) = resolver.resolve(node, usage.name, usage.receiver, usage.line)
-                else {
-                    continue;
-                };
+                let targets = resolver.resolve(node, usage.name, usage.receiver, usage.line);
 
-                if node.id == target.id && usage.kind != "calls" {
-                    continue;
+                for target in targets.nodes {
+                    if node.id == target.id && usage.kind != "calls" {
+                        continue;
+                    }
+
+                    // Out-of-body methods point back to their owner during parsing.
+                    let (src, dst) = match usage.kind {
+                        "contains" => (target, node),
+                        _ => (node, target),
+                    };
+
+                    let mut edge = Edge::new(usage.kind, src, dst, usage.line);
+                    edge.confidence = targets.confidence;
+                    edges.push(edge);
                 }
-
-                // Out-of-body methods point back to their owner during parsing.
-                let (src, dst) = match usage.kind {
-                    "contains" => (target, node),
-                    _ => (node, target),
-                };
-
-                edges.push(Edge::new(usage.kind, src, dst, usage.line));
             }
         }
 

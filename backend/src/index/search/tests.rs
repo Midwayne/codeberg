@@ -203,3 +203,46 @@ fn repeated_lines_share_one_file_boost_without_replacing_vector_results() {
     assert_eq!(page.iter().filter(|v| v["hit"]["id"] == 0).count(), 2);
     assert!(page.iter().any(|v| v["hit"]["path"] == "model.rs"));
 }
+
+#[test]
+fn lexical_candidates_prefer_tests_whatever_the_query_case_and_kinds_ignore_case() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::create_dir(dir.path().join("tests")).unwrap();
+    fs::write(dir.path().join("lib.rs"), "fn parse_foo() {}").unwrap();
+    fs::write(
+        dir.path().join("tests/foo.rs"),
+        "fn check_parse_foo() { parse_foo(); }",
+    )
+    .unwrap();
+    let repos = [repo(&dir, "app")];
+    let index = Index::default().refresh(&repos).unwrap();
+
+    let found = index
+        .matches(&json!({"query": "Tests for parse_foo"}), &repos, 8)
+        .unwrap();
+    assert_eq!(found[0]["path"], "tests/foo.rs");
+
+    for (kind, count) in [
+        ("Function", 2),
+        ("FUNCTION", 2),
+        ("no-such-kind", 2),
+        ("class", 0),
+    ] {
+        let found = index
+            .matches(&json!({"query": "parse_foo", "kind": kind}), &repos, 8)
+            .unwrap();
+        assert_eq!(found.len(), count, "{kind}");
+    }
+}
+
+#[test]
+fn an_unknown_repository_is_reported_instead_of_returning_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let repos = [repo(&dir, "app")];
+    let index = Index::default().refresh(&repos).unwrap();
+
+    let error = index
+        .lexical(&json!({"query": "x", "repo": "typo"}), &repos)
+        .unwrap_err();
+    assert!(error.message().contains("available: app"), "{error}");
+}

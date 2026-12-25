@@ -43,7 +43,7 @@ impl Manager {
         let removal = match mode {
             "all" => Removal::All,
             "index" => Removal::Index,
-            _ => return Err(INVALID),
+            _ => return Err(INVALID.with("choose deletion mode: index or all")),
         };
 
         let mut next = self.data.clone();
@@ -54,7 +54,9 @@ impl Manager {
             || dir.is_symlink()
             || project.roots.iter().any(|repo| repo.root.starts_with(&dir))
         {
-            return Err(FORBIDDEN);
+            return Err(
+                FORBIDDEN.with("project data overlaps a project directory; delete it manually")
+            );
         }
 
         if self
@@ -62,7 +64,11 @@ impl Manager {
             .get(&project.id)
             .is_some_and(|runtime| Arc::strong_count(runtime) > 1)
         {
-            return Err(Error(409, "PROJECT_BUSY"));
+            return Err(Error::new(
+                409,
+                "PROJECT_BUSY",
+                "project is busy; retry when its requests finish",
+            ));
         }
 
         let previous = self.data.clone();
@@ -78,7 +84,7 @@ impl Manager {
     }
 
     fn cleanup(&self, project: &Project, dir: &Path, removal: Removal) -> io::Result<()> {
-        index::clear_remote(&project.roots)?;
+        index::clear_remote(&self.parsed_path(&project.id), &project.roots)?;
 
         if self.startup_id.as_ref() == Some(&project.id) {
             if let Some(base) = self

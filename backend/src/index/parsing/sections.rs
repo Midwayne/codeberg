@@ -113,13 +113,19 @@ impl Sections<'_> {
         let root = tree.root_node();
         let Some(object) = root
             .named_child(0)
-            .filter(|n| n.kind() == "object" && !n.has_error() && n.named_child_count() <= 256)
+            .filter(|n| n.kind() == "object" && n.named_child_count() <= 256)
+            .filter(|n| tolerable(*n, data))
         else {
             return;
         };
 
         let mut cursor = object.walk();
-        for pair in object.named_children(&mut cursor) {
+        let pairs: Vec<_> = object
+            .named_children(&mut cursor)
+            .filter(|n| n.kind() == "pair")
+            .collect();
+
+        for pair in pairs {
             let Some(key) = pair.child_by_field_name("key") else {
                 continue;
             };
@@ -146,4 +152,18 @@ impl Sections<'_> {
             );
         }
     }
+}
+
+/// JSONC files such as `tsconfig.json` have comments and trailing commas.
+/// Recovery leaves every pair intact, so only other syntax errors fall back
+/// to fixed windows.
+fn tolerable(object: tree_sitter::Node, data: &str) -> bool {
+    let mut cursor = object.walk();
+    let children: Vec<_> = object.named_children(&mut cursor).collect();
+
+    children.iter().all(|child| match child.kind() {
+        "pair" | "comment" => true,
+        "ERROR" => data[child.byte_range()].trim().chars().all(|c| c == ','),
+        _ => false,
+    })
 }

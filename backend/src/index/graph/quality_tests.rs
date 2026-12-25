@@ -27,7 +27,7 @@ fn resolve_legacy_graph_fixtures() {
                 .flat_map(|f| f.chunks.iter().chain(f.file.iter()))
                 .collect(),
         );
-        graph.link_imports(&index, repos);
+        graph.link_imports(&index, repos, "");
         let mut missing = 0;
         let mut wrong = 0;
         for row in fs::read_to_string(repo.root.join("expected.tsv"))

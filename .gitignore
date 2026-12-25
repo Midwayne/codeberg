@@ -16,3 +16,5 @@ __pycache__/
 # Excalidraw fonts copied from the installed package at build time
 agent/web-ui/public/excalidraw/
 /target/
+# Build output and submodules left by checkouts from before the Rust backend.
+/core/

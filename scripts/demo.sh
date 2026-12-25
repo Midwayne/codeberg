@@ -75,9 +75,8 @@ wait_for() {
 start_daemon() {
   log "daemon on $DAEMON_URL (chunk-only search)"
 
-  CODEBERG_HOME="$DEMO_HOME" CODEBERG_LOG_DIR="$DEMO_HOME/logs" \
+  CODEBERG_HOME="$DEMO_HOME" \
     CODEBERG_HTTP_PORT="$DAEMON_PORT" CODEBERG_VECTOR=false CODEBERG_ROOTS= \
-    CBERG_SOCKET="${TMPDIR:-/tmp}/codeberg-demo-$DAEMON_PORT.sock" \
     "$ROOT/target/release/codeberg-d" >>"$DEMO_HOME/logs/daemon.out" 2>&1 &
 
   wait_for "$DAEMON_URL/projects" "codeberg-d"

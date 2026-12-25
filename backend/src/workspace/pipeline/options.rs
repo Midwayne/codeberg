@@ -7,8 +7,12 @@ pub(super) struct Options {
     pub long: &'static str,
 }
 
+const COMMANDS: &str = "rg, grep, head, tail, wc, sort, uniq, cut, tr, nl, cat, paste or sed";
+
 // Each entry lists switches, short options taking values and exact long names.
 // A trailing '=' requires a value. Never pass long-option abbreviations through.
+// Options that follow symlinks, run programs, read pattern files or write
+// output files are deliberately absent.
 pub(super) fn for_command(cmd: &str) -> Result<Options> {
     let (switches, values, long) = match cmd {
         "sort" => (
@@ -20,22 +24,31 @@ pub(super) fn for_command(cmd: &str) -> Result<Options> {
              buffer-size= parallel= sort= batch-size=",
         ),
         "rg" => (
-            "abcFHiIlnNoqSsUuvVwx",
-            "ABCeEgmMrtT",
+            "abcFHiIlnNoqSsUuvVwxP0",
+            "ABCeEgjmMrtT",
             "files files-with-matches files-without-match count count-matches fixed-strings \
              ignore-case case-sensitive smart-case line-number no-line-number only-matching \
-             invert-match word-regexp line-regexp hidden no-ignore no-heading heading \
-             with-filename no-filename multiline multiline-dotall text quiet stats trim json glob= \
-             iglob= type= type-not= regexp= replace= context= before-context= after-context= \
-             max-count= max-depth= max-columns= sort= sortr= color= encoding=",
+             invert-match word-regexp line-regexp hidden no-hidden no-ignore no-ignore-vcs \
+             no-ignore-parent no-ignore-dot no-ignore-global no-ignore-exclude unrestricted \
+             no-heading heading with-filename no-filename multiline multiline-dotall text binary \
+             no-binary quiet stats json vimgrep column no-column byte-offset pcre2 no-pcre2 \
+             null null-data no-messages passthru trim pretty crlf include-zero sort-files \
+             line-buffered block-buffered max-columns-preview glob-case-insensitive \
+             one-file-system no-unicode type-list glob= iglob= type= type-not= regexp= \
+             replace= context= before-context= after-context= max-count= max-depth= \
+             max-columns= max-filesize= sort= sortr= color= colors= encoding= engine= \
+             threads= context-separator= field-match-separator= field-context-separator= \
+             path-separator=",
         ),
         "grep" => (
-            "abcEFGhiHIlLnoqsvwxZ",
-            "ABCem",
+            "abcEFGhiHIlLnoqsvwxyzZPTU",
+            "ABCemd",
             "files-with-matches files-without-match count fixed-strings extended-regexp \
-             basic-regexp ignore-case line-number only-matching invert-match word-regexp \
-             line-regexp with-filename no-filename text quiet regexp= context= before-context= \
-             after-context= max-count=",
+             basic-regexp perl-regexp ignore-case no-ignore-case line-number only-matching \
+             invert-match word-regexp line-regexp with-filename no-filename text quiet silent \
+             no-messages null null-data initial-tab byte-offset line-buffered recursive \
+             dereference-recursive regexp= context= before-context= after-context= max-count= \
+             include= exclude= exclude-dir= binary-files= directories= label= color= colour=",
         ),
         "head" | "tail" => (
             "qvz",
@@ -73,8 +86,8 @@ pub(super) fn for_command(cmd: &str) -> Result<Options> {
             "",
             "complement delete squeeze-repeats truncate-set1",
         ),
-        "sed" => ("n", "e", "quiet silent expression="),
-        _ => return Err(UNSAFE),
+        "sed" => ("nE", "e", "quiet silent regexp-extended expression="),
+        _ => return Err(UNSAFE.with(format!("command {cmd:?} is not allowed; use {COMMANDS}"))),
     };
 
     Ok(Options {
@@ -82,4 +95,20 @@ pub(super) fn for_command(cmd: &str) -> Result<Options> {
         values,
         long,
     })
+}
+
+/// Options whose value is a path glob and must stay inside the repository.
+pub(super) fn takes_glob(key: &str) -> bool {
+    matches!(
+        key,
+        "-g" | "--glob" | "--iglob" | "--include" | "--exclude" | "--exclude-dir"
+    )
+}
+
+pub(super) fn not_allowed(flag: &str, cmd: &str) -> crate::api::Error {
+    UNSAFE.with(format!("flag {flag:?} is not allowed for {cmd:?}"))
+}
+
+pub(super) fn needs_value(flag: &str) -> crate::api::Error {
+    UNSAFE.with(format!("flag {flag:?} requires a value"))
 }

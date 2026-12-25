@@ -39,9 +39,9 @@ codeberg --no-vector
 | --- | --- | --- |
 | EmbeddingGemma 2 | Python 3.10+, venv/pip, network, several GB free | `codeberg build --embedding embeddinggemma-2` |
 | EmbeddingGemma MLX | The same, on Apple Silicon | `codeberg build --embedding embeddinggemma-2-fp32-mlx` |
-| Jina ONNX (source) | ONNX Runtime via Homebrew, or `ONNXRUNTIME_ROOT` on Linux | `codeberg build --vector --embedding jina-onnx` |
+| Jina ONNX | Release packages bundle ONNX Runtime. Source installs need it via Homebrew, or `ONNXRUNTIME_ROOT` on Linux | `codeberg build --vector --embedding jina-onnx` |
 
-Prebuilt packages lack ONNX. If `jina-onnx` was saved, Codeberg runs without semantic search until you switch: `codeberg config set CODEBERG_EMBEDDING_MODEL=embeddinggemma-2`.
+If ONNX Runtime cannot be loaded, Codeberg reports it at startup and runs without semantic search. Set `ORT_DYLIB_PATH` to the library, or switch models: `codeberg config set CODEBERG_EMBEDDING_MODEL=embeddinggemma-2`.
 :::
 
 ::: details Slow or stale progress

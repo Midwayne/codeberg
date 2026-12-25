@@ -20,6 +20,23 @@ fn delimited(input: &mut Chars<'_>, delimiter: char) -> Result<()> {
     Err(BAD_SED)
 }
 
+// Labels are one word. Text after a label could otherwise reach a sed that
+// reads `:a w file` as a label followed by a write command.
+fn label(input: &mut Chars<'_>, required: bool) -> Result<()> {
+    let rest = input.as_str().trim_start_matches([' ', '\t']);
+    let length = rest
+        .find(|c: char| !(c.is_ascii_alphanumeric() || "_.-".contains(c)))
+        .unwrap_or(rest.len());
+    let after = rest[length..].trim_start_matches([' ', '\t']);
+
+    if (required && length == 0) || !(after.is_empty() || after.starts_with([';', '\n', '}'])) {
+        return Err(BAD_SED);
+    }
+
+    *input = after.chars();
+    Ok(())
+}
+
 pub(super) fn validate(script: &str) -> Result<()> {
     if script.trim().is_empty() || script.contains('\0') || script.len() > 65536 {
         return Err(BAD_SED);
@@ -36,14 +53,7 @@ pub(super) fn validate(script: &str) -> Result<()> {
             '#' => {
                 input.by_ref().find(|&c| c == '\n');
             }
-            ':' | 'b' | 't' | 'T' => {
-                while input
-                    .as_str()
-                    .starts_with(|c: char| c.is_ascii_alphanumeric() || " _-\t".contains(c))
-                {
-                    input.next();
-                }
-            }
+            ':' | 'b' | 't' | 'T' => label(&mut input, cmd == ':')?,
             '/' => delimited(&mut input, '/')?,
             '\\' => {
                 let delim = input.next().ok_or(BAD_SED)?;

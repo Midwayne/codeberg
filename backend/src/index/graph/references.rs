@@ -7,11 +7,19 @@ use std::path::PathBuf;
 
 type Location = (String, PathBuf, usize);
 
+// Incoming uses: calls, inheritance, imports and non-call references.
+const KINDS: [&str; 4] = ["calls", "inherits", "imports", "references"];
+
 impl Graph<'_> {
-    pub(super) fn references(&self, args: &Value, repos: &[Repo]) -> Result<Value> {
+    pub(super) fn references(
+        &self,
+        args: &Value,
+        repos: &[Repo],
+        graph_error: Option<String>,
+    ) -> Result<Value> {
         let symbol = string(args, "symbol");
         if symbol.is_empty() {
-            return Err(INVALID);
+            return Err(INVALID.with("find_references requires a symbol"));
         }
 
         let repo = string(args, "repo");
@@ -23,7 +31,7 @@ impl Graph<'_> {
         let edges = self
             .edges
             .iter()
-            .filter(|edge| matches!(edge.kind, "calls" | "references"))
+            .filter(|edge| KINDS.contains(&edge.kind))
             .filter(|edge| repo.is_empty() || edge.dst.repo == repo)
             .filter(|edge| edge.dst.symbol == symbol && edge.dst.path.starts_with(prefix));
 
@@ -32,67 +40,98 @@ impl Graph<'_> {
             graph.push(edge.value());
         }
 
-        let matches = text_matches(args, repos, seen, limit, limit - graph.len())?;
+        let lexical = text_matches(args, repos, seen, limit - graph.len());
+        let (matches, lexical_error) = (lexical.matches, lexical.error);
+
+        if let Some(error) = lexical
+            .failure
+            .filter(|_| graph.is_empty() && matches.is_empty())
+        {
+            return Err(error);
+        }
+
         let source = match (graph.is_empty(), matches.is_empty()) {
             (true, _) => "grep",
             (false, true) => "graph",
             (false, false) => "graph+grep",
         };
 
-        Ok(json!({
+        let mut result = json!({
             "graph": graph,
             "matches": matches,
             "partial": true,
             "limit_reached": graph.len() + matches.len() >= limit,
             "source": source,
-        }))
+        });
+
+        if let Some(error) = graph_error {
+            result["graph_error"] = json!(error);
+        }
+        if let Some(error) = lexical_error {
+            result["lexical_error"] = json!(error);
+        }
+
+        Ok(result)
     }
 }
 
+struct Lexical {
+    matches: Vec<Value>,
+    error: Option<String>,
+    failure: Option<crate::api::Error>,
+}
+
+/// Word-boundary matches the graph did not already report. A failing root
+/// is reported in `lexical_error` instead of discarding the other results.
 fn text_matches(
     args: &Value,
     repos: &[Repo],
     mut seen: HashSet<Location>,
-    limit: usize,
     remaining: usize,
-) -> Result<Vec<Value>> {
+) -> Lexical {
     let key = string(args, "repo");
     let pattern = format!(r"\b{}\b", regex::escape(string(args, "symbol")));
-    let mut matches = Vec::new();
+    let mut lexical = Lexical {
+        matches: Vec::new(),
+        error: None,
+        failure: None,
+    };
 
     for repo in repos
         .iter()
         .filter(|repo| key.is_empty() || repo.key == key)
     {
-        if matches.len() == remaining {
+        if lexical.matches.len() >= remaining {
             break;
         }
 
-        // Fetch the full limit since grep can repeat graph locations.
+        // Fetch extra since grep can repeat graph locations.
         let options = json!({
             "repo": repo.key,
             "pattern": pattern,
-            "limit": limit,
+            "limit": remaining + seen.len(),
             "path_glob": string(args, "path_glob"),
         });
 
-        let Value::Array(hits) = workspace::run(repos, "grep", &options)? else {
-            continue;
+        let hits = match workspace::run(repos, "grep", &options) {
+            Ok(Value::Array(hits)) => hits,
+            Ok(_) => continue,
+            Err(error) => {
+                lexical.error = Some(format!("{}: {}", repo.key, error.message()));
+                lexical.failure = Some(error);
+                continue;
+            }
         };
 
         for hit in hits {
             let path = PathBuf::from(string(&hit, "path"));
             let line = number(&hit, "line", 0);
 
-            if seen.insert((repo.key.clone(), path, line)) {
-                matches.push(hit);
-            }
-
-            if matches.len() == remaining {
-                break;
+            if lexical.matches.len() < remaining && seen.insert((repo.key.clone(), path, line)) {
+                lexical.matches.push(hit);
             }
         }
     }
 
-    Ok(matches)
+    lexical
 }

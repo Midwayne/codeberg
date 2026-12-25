@@ -62,7 +62,9 @@ def launch(binary, base, backend, url):
         wait_ready(0)
         assert not get("search?q=needle")["results"]
         if backend == "qdrant":
-            key = hashlib.sha256(os.fsencode(root) + b"\0" + os.fsencode(base / "index"))
+            # Collections are named after the project, not its roots.
+            project = get("projects")["defaultId"]
+            key = hashlib.sha256(os.fsencode(base / "home" / "projects" / project / "index"))
             collection = f"codeberg_rust_{key.hexdigest()[:16]}_3"
             with urllib.request.urlopen(f"{url}/collections/{collection}", timeout=5) as response:
                 assert json.load(response)["result"]["points_count"] == 0

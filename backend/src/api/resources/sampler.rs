@@ -1,10 +1,11 @@
+use super::labels;
 use super::{timestamp, History, DISK_INTERVAL, SAMPLE_INTERVAL};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::path::Path;
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::Instant;
-use sysinfo::{Disks, Pid, ProcessesToUpdate, System};
+use sysinfo::{Disks, Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
 pub(super) fn collect(home: &Path, history: Arc<Mutex<History>>, events: mpsc::Receiver<()>) {
     let mut system = System::new();
@@ -21,8 +22,13 @@ pub(super) fn collect(home: &Path, history: Arc<Mutex<History>>, events: mpsc::R
             last_scan = Instant::now();
         }
 
-        system.refresh_processes(ProcessesToUpdate::All, true);
-        history.lock().unwrap().sample(&system, &volume);
+        let kind = ProcessRefreshKind::nothing()
+            .with_cpu()
+            .with_memory()
+            .with_cmd(UpdateKind::OnlyIfNotSet)
+            .with_exe(UpdateKind::OnlyIfNotSet);
+        system.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
+        crate::sync::lock(&history).sample(&system, &volume);
 
         refresh = match events.recv_timeout(SAMPLE_INTERVAL) {
             Ok(()) => true,
@@ -60,7 +66,20 @@ fn disk(home: &Path) -> Value {
 }
 
 impl History {
-    fn selected_processes(&mut self, system: &System) -> (HashSet<Pid>, &'static str) {
+    /// The launcher (or the daemon's parent) is the managed stack's root.
+    fn root(system: &System, daemon: Pid) -> Option<Pid> {
+        let configured = std::env::var("CODEBERG_RESOURCE_ROOT_PID")
+            .ok()
+            .and_then(|pid| pid.trim().parse::<u32>().ok())
+            .map(Pid::from_u32);
+
+        configured.or_else(|| system.process(daemon)?.parent())
+    }
+
+    fn selected_processes(
+        &mut self,
+        system: &System,
+    ) -> (HashSet<Pid>, HashSet<Pid>, &'static str) {
         let daemon = Pid::from_u32(std::process::id());
         let mut selected = HashSet::from([daemon]);
 
@@ -80,53 +99,44 @@ impl History {
             true
         });
 
-        let mut scope = if self.clients.is_empty() {
+        let web: HashSet<_> = self.clients.keys().copied().collect();
+        let mut scope = if web.is_empty() {
             "daemon-process-tree"
         } else {
             "web-and-daemon"
         };
 
-        if let Some(parent) = system
-            .process(daemon)
-            .and_then(|p| p.parent())
-            .and_then(|pid| system.process(pid))
-        {
-            if parent.name() == "codeberg" {
-                selected.insert(parent.pid());
-                scope = "managed-stack";
-            }
+        let root = Self::root(system, daemon).and_then(|pid| system.process(pid));
+        if let Some(root) = root.filter(|p| p.name() == "codeberg") {
+            selected.insert(root.pid());
+            scope = "managed-stack";
         }
 
-        loop {
-            let count = selected.len();
-            for p in system.processes().values() {
-                if p.parent().is_some_and(|pid| selected.contains(&pid)) {
-                    selected.insert(p.pid());
-                }
-            }
-
-            if selected.len() == count {
-                break;
-            }
-        }
-
-        (selected, scope)
+        (descendants(system, selected), web, scope)
     }
 
     pub(super) fn sample(&mut self, system: &System, disk: &Value) {
-        let (selected, scope) = self.selected_processes(system);
+        let (selected, web, scope) = self.selected_processes(system);
+        let previous = std::mem::take(&mut self.seen);
+        let mut complete = !previous.is_empty();
         let mut processes = Vec::new();
         let mut usage = 0.0;
         let mut memory = 0;
 
         for process in selected.into_iter().filter_map(|pid| system.process(pid)) {
-            usage += process.cpu_usage();
+            let identity = (process.pid(), process.start_time());
+            self.seen.insert(identity);
             memory += process.memory();
+
+            // CPU needs two samples of the same process; report none until then.
+            let cpu = previous.contains(&identity).then(|| process.cpu_usage());
+            usage += cpu.unwrap_or_default();
+            complete &= cpu.is_some();
 
             processes.push(json!({
                 "pid": process.pid().as_u32(),
-                "name": process.name().to_string_lossy(),
-                "cpuPercent": process.cpu_usage(),
+                "name": labels::label(process, web.contains(&process.pid())),
+                "cpuPercent": cpu,
                 "memoryBytes": process.memory(),
             }));
         }
@@ -140,8 +150,8 @@ impl History {
             "processes": [],
             "cpu": {
                 "cores": cores,
-                "corePercent": usage,
-                "usedPercent": usage / cores as f32,
+                "corePercent": complete.then_some(usage),
+                "usedPercent": complete.then_some(usage / cores as f32),
             },
             "memory": {
                 "totalBytes": system.total_memory(),
@@ -151,4 +161,35 @@ impl History {
 
         self.record(now, point, processes);
     }
+}
+
+/// The roots and their descendants, minus browsers and whatever they start.
+fn descendants(system: &System, mut selected: HashSet<Pid>) -> HashSet<Pid> {
+    let mut blocked: HashSet<Pid> = system
+        .processes()
+        .values()
+        .filter(|p| labels::excluded(p))
+        .map(|p| p.pid())
+        .collect();
+
+    loop {
+        let count = selected.len() + blocked.len();
+
+        for p in system.processes().values() {
+            let Some(parent) = p.parent() else { continue };
+
+            if blocked.contains(&parent) {
+                blocked.insert(p.pid());
+            } else if selected.contains(&parent) && !blocked.contains(&p.pid()) {
+                selected.insert(p.pid());
+            }
+        }
+
+        if selected.len() + blocked.len() == count {
+            break;
+        }
+    }
+
+    selected.retain(|pid| !blocked.contains(pid));
+    selected
 }
