@@ -242,7 +242,7 @@ impl<'a> Scan<'a> {
         }
 
         let digest = digest(&bytes);
-        let data = workspace::decode(bytes);
+        let data: Arc<str> = workspace::decode(bytes).into();
 
         // Watcher events can identify edits with unchanged size and timestamp.
         if let Some(source) = old.filter(|source| source.digest == digest) {

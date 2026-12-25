@@ -11,7 +11,7 @@ pub(super) use code::{canonical_ext, language_name};
 use super::{graph, Chunk, Kind};
 use crate::workspace::Repo;
 use std::ops::{Range, RangeInclusive};
-use std::{collections::HashMap, io, path::Path};
+use std::{collections::HashMap, io, path::Path, sync::Arc};
 use tree_sitter::{Language, Parser};
 
 /// Reuse one parser per extension during a scan.
@@ -56,14 +56,16 @@ impl Parsers {
         repo: &Repo,
         rel: &Path,
         input: Input<'_>,
-        data: &str,
+        text: &Arc<str>,
         graph: bool,
     ) -> io::Result<Option<Parsed>> {
         let Input { ext, language } = input;
+        let data: &str = text;
         let source = Text {
             repo,
             path: rel,
             data,
+            text,
             ext,
         };
 
@@ -92,6 +94,8 @@ struct Text<'a> {
     repo: &'a Repo,
     path: &'a Path,
     data: &'a str,
+    // The same text, shared by every chunk of the file.
+    text: &'a Arc<str>,
     ext: &'a str,
 }
 
@@ -111,7 +115,7 @@ impl Text<'_> {
             symbol: symbol.into(),
             start_line: *lines.start(),
             end_line: *lines.end(),
-            body: self.data[range.clone()].into(),
+            text: self.text.clone(),
             key: crate::embeddings::document_key(&self.data[range.clone()]),
             range,
             calls: Vec::new(),

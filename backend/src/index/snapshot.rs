@@ -10,6 +10,7 @@ use serde::{Deserialize, Deserializer};
 use std::collections::HashMap;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use xxhash_rust::xxh3::Xxh3;
 
 // Bump when parsing rules, graph extraction or the disk format change.
@@ -48,11 +49,13 @@ impl Saved {
     }
 }
 
-/// Fill a saved source's chunk bodies from the file's current text.
-pub(super) fn restore(mut source: Source, data: &str) -> Option<Source> {
+/// Give a saved source's chunks the file's current text.
+pub(super) fn restore(mut source: Source, text: &Arc<str>) -> Option<Source> {
     for chunk in &mut source.chunks {
-        chunk.body = data.get(chunk.range.clone())?.to_owned();
-        chunk.key = crate::embeddings::document_key(&chunk.body);
+        let body = text.get(chunk.range.clone())?;
+
+        chunk.key = crate::embeddings::document_key(body);
+        chunk.text = text.clone();
     }
 
     Some(source)
@@ -123,7 +126,7 @@ mod tests {
         assert!(!changed);
 
         let document = &restored.files[&root.join("data.json")];
-        assert_eq!(document.chunks[1].body, r#""β": 2"#);
+        assert_eq!(document.chunks[1].body(), r#""β": 2"#);
 
         let args = serde_json::json!({"name": "target", "direction": "in"});
         let hops = restored.graph("trace_path", &args, &repos).unwrap();
