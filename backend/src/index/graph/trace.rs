@@ -78,7 +78,7 @@ impl Graph {
             .filter(|&index| self.is_listed(index))
             .filter(|&index| {
                 let node = self.node(index);
-                (repo.is_empty() || node.repo == repo) && node.path.starts_with(prefix)
+                (repo.is_empty() || *node.repo == *repo) && node.path.starts_with(prefix)
             })
             .collect();
 

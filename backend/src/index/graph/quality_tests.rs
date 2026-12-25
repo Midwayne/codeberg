@@ -40,9 +40,9 @@ fn resolve_legacy_graph_fixtures() {
                 .edges
                 .iter()
                 .filter(|e| {
-                    e.kind == fields[0] && e.line == line && e.src.path == Path::new(fields[1])
+                    e.kind == fields[0] && e.line == line && *e.src.path == *Path::new(fields[1])
                 })
-                .map(|e| (e.dst.path.as_path(), e.dst.start_line))
+                .map(|e| (&*e.dst.path, e.dst.start_line))
                 .collect();
             let found =
                 fields[3] == "-" || got.remove(&(Path::new(fields[3]), fields[4].parse().unwrap()));

@@ -115,7 +115,7 @@ impl<'a> Builder<'a> {
             let Some(lang) = language(&file.path) else {
                 continue;
             };
-            let Some(repo) = repos.iter().find(|repo| repo.key == file.repo) else {
+            let Some(repo) = repos.iter().find(|repo| *repo.key == *file.repo) else {
                 continue;
             };
 

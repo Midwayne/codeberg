@@ -75,7 +75,7 @@ impl Lookup {
 
         if let Some(first) = source.chunks.first().or(source.file.as_ref()) {
             self.paths
-                .entry(first.path.clone())
+                .entry(first.path.to_path_buf())
                 .or_default()
                 .push(index);
         }

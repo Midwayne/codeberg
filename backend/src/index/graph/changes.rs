@@ -114,7 +114,7 @@ impl Graph {
 
         let changed = self.listed().filter(|&index| {
             let node = self.node(index);
-            node.repo == repo.key && node.kind != "file" && overlaps(node, &paths)
+            *node.repo == *repo.key && node.kind != "file" && overlaps(node, &paths)
         });
 
         for index in changed {

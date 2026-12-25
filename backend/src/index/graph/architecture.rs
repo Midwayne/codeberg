@@ -41,13 +41,13 @@ impl Graph {
     /// Nodes in `scope` ("" for every root).
     fn nodes_in<'a>(&'a self, scope: &'a str) -> impl Iterator<Item = &'a Chunk> {
         self.nodes()
-            .filter(move |node| scope.is_empty() || node.repo == scope)
+            .filter(move |node| scope.is_empty() || *node.repo == *scope)
     }
 
     /// Edges that start in `scope`, as resolving only that root would find.
     fn edges_in<'a>(&'a self, scope: &'a str) -> impl Iterator<Item = Edge<'a>> {
         self.edges()
-            .filter(move |edge| scope.is_empty() || edge.src.repo == scope)
+            .filter(move |edge| scope.is_empty() || *edge.src.repo == *scope)
     }
 
     fn languages(&self, scope: &str) -> Vec<Value> {

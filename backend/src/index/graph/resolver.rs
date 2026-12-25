@@ -52,7 +52,7 @@ impl<'a> Resolver<'a> {
                 .or_default()
                 .push(node);
             for u in node.uses.iter().filter(|u| u.kind == "inherits") {
-                parents.insert((node.repo.as_str(), node.symbol.as_str()), u.name.as_str());
+                parents.insert((&*node.repo, node.symbol.as_str()), u.name.as_str());
             }
         }
         Self { defs, parents }
@@ -65,7 +65,7 @@ impl<'a> Resolver<'a> {
         receiver: Option<&str>,
         line: usize,
     ) -> Candidates<'a> {
-        let Some(candidates) = self.defs.get(&(src.repo.as_str(), name)) else {
+        let Some(candidates) = self.defs.get(&(&*src.repo, name)) else {
             return Candidates::none();
         };
 
@@ -115,7 +115,7 @@ impl<'a> Resolver<'a> {
                 return Candidates::of(methods, false);
             }
 
-            let Some(parent) = self.parents.get(&(src.repo.as_str(), ty)) else {
+            let Some(parent) = self.parents.get(&(&*src.repo, ty)) else {
                 break;
             };
             ty = parent;
@@ -125,12 +125,10 @@ impl<'a> Resolver<'a> {
     }
 
     fn is_type(&self, src: &Chunk, name: &str) -> bool {
-        self.defs
-            .get(&(src.repo.as_str(), name))
-            .is_some_and(|defs| {
-                defs.iter()
-                    .any(|d| matches!(d.kind, "class" | "struct" | "interface"))
-            })
+        self.defs.get(&(&*src.repo, name)).is_some_and(|defs| {
+            defs.iter()
+                .any(|d| matches!(d.kind, "class" | "struct" | "interface"))
+        })
     }
 
     /// A bare name: the innermost visible definition wins; ties link them all.

@@ -20,8 +20,9 @@ use crate::{embeddings::Embedder, workspace::Repo};
 pub use export::export_chunks;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
-use std::{path::PathBuf, sync::Arc};
 
 #[derive(Default, Clone)]
 pub struct Index {
@@ -101,8 +102,9 @@ pub(super) fn chunk_kind(value: &str) -> Option<Kind> {
 #[derive(Serialize, Deserialize, Clone)]
 struct Chunk {
     id: u64,
-    repo: String,
-    path: PathBuf,
+    // Shared by every chunk of a file.
+    repo: Arc<str>,
+    path: Arc<Path>,
     symbol: String,
     #[serde(deserialize_with = "snapshot::kind")]
     kind: Kind,

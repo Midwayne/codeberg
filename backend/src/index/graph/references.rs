@@ -33,11 +33,15 @@ impl Graph {
             .into_iter()
             .map(|index| self.edge(index))
             .filter(|edge| KINDS.contains(&edge.kind))
-            .filter(|edge| repo.is_empty() || edge.dst.repo == repo)
+            .filter(|edge| repo.is_empty() || *edge.dst.repo == *repo)
             .filter(|edge| edge.dst.path.starts_with(prefix));
 
         for edge in edges.take(limit) {
-            seen.insert((edge.src.repo.clone(), edge.src.path.clone(), edge.line));
+            seen.insert((
+                edge.src.repo.to_string(),
+                edge.src.path.to_path_buf(),
+                edge.line,
+            ));
             graph.push(edge.value());
         }
 

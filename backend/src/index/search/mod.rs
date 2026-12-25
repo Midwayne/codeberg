@@ -101,7 +101,7 @@ impl Index {
             filtered: !repo.is_empty() || kind.is_some() || !string(args, "path_glob").is_empty(),
         };
         let mut candidates = neighbors.search(&request, |c| {
-            (repo.is_empty() || repo == c.repo)
+            (repo.is_empty() || *repo == *c.repo)
                 && kind.is_none_or(|kind| kind == c.kind)
                 && filter.matches(&c.path)
         })?;
