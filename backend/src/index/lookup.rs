@@ -192,12 +192,12 @@ mod tests {
 
         let unused = Index::default().refresh(&repos).unwrap();
         let next = unused.refresh(&repos).unwrap();
-        next.prepare_like(&unused, &repos);
+        next.prepare_like(&unused);
         assert!(!next.lookup.is_built());
 
         next.lookup();
         let after = next.refresh(&repos).unwrap();
-        after.prepare_like(&next, &repos);
+        after.prepare_like(&next);
         assert!(after.lookup.is_built());
         assert!(!after.graph.is_built());
     }
