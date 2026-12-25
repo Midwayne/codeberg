@@ -1,7 +1,8 @@
-import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
+import { RunJournal } from '../runs/journal.js';
 import { WebSessionStore } from './store.js';
 
 it.skipIf(!process.env.CODEBERG_AGENT_WORKER)('indexes deltas and drops edited text and deleted chats', async () => {
@@ -41,8 +42,16 @@ it.skipIf(!process.env.CODEBERG_AGENT_WORKER)('round trips legacy blobs and expo
     const sqlite = new WebSessionStore(db, true);
     expect(await sqlite.load('a')).toEqual(await source.load('a'));
     await sqlite.rename('a', 'new title');
+    const journal = new RunJournal(join(db, '.runs', 'a', 'r'));
+    await journal.create({ id: 'r', chatId: 'a', requestId: 'r', fingerprint: 'a', createdAt: 1, status: 'completed' });
+    const event = { kind: 'tool' as const, state: 'completed' as const, id: 'c', name: 'test', output: 'y'.repeat(70000) };
+    await journal.append(event);
+    await journal.close();
+
     const backup = join(root, 'backup');
     await copySessions(db, backup, false);
+    const raw = await readFile(join(backup, '.runs', 'a', 'r', 'events.jsonl'), 'utf8');
+    expect(JSON.parse(raw)).toEqual(event);
     expect(await new WebSessionStore(backup, false).load('a')).toEqual(await sqlite.load('a'));
   } finally {
     await rm(root, { recursive: true, force: true });
