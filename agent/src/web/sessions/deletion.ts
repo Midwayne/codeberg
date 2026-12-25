@@ -16,7 +16,8 @@ export async function remove(state: WebSessionStoreState, id: string): Promise<v
     await closeBrowserSessions({ owner: join(state.dir, id) });
 
     // Each file goes on its own, so a chat whose record is already gone still loses its runs and stats.
-    await unlink(join(state.dir, `${id}.json`)).catch(() => undefined);
+    if (state.native) await state.native.delete(id);
+    else await unlink(join(state.dir, `${id}.json`)).catch(() => undefined);
     state.metas.delete(id);
     await removeChatFiles(state.dir, id);
   });
@@ -38,17 +39,18 @@ export async function removeOlder(
 ): Promise<number | undefined> {
   return serial(state, id, async () => {
     const path = join(state.dir, `${id}.json`);
-    const info = await lstat(path).catch(ifMissing(undefined));
+    const info = state.native ? undefined : await lstat(path).catch(ifMissing(undefined));
 
-    if (!info?.isFile()) return undefined;
+    if (!state.native && !info?.isFile()) return undefined;
 
     const record = await meta(state, id);
     if (!record || record.pinned || !(record.updatedAt < cutoff)) return undefined;
 
-    const bytes = info.size + await sessionRunBytes(state.dir, id);
+    const runs = await sessionRunBytes(state.dir, id);
     await closeBrowserSessions({ owner: join(state.dir, id) });
 
-    await unlink(path);
+    const bytes = runs + (state.native ? await state.native.delete(id) : info!.size);
+    if (!state.native) await unlink(path);
     state.metas.delete(id);
     await removeChatFiles(state.dir, id);
 

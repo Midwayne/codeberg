@@ -43,6 +43,7 @@ tree-sitter-typescript = "0.23"
 ureq = { version = "2.12", features = ["json"] }
 usearch = { version = "=2.25.3", default-features = false }
 xxhash-rust = { version = "0.8", features = ["xxh3"] }
+rusqlite = { version = "0.37", features = ["bundled"] }
 
 [features]
 onnx = ["dep:ort", "dep:tokenizers"]

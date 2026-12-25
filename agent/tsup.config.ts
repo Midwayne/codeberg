@@ -4,6 +4,7 @@ export default defineConfig({
   entry: {
     index: 'src/index.ts',
     web: 'src/web/main.ts',
+    migrate: 'src/web/sessions/migrate.ts',
     'resource-worker': 'src/web/resource-worker.ts',
   },
   format: ['esm'],

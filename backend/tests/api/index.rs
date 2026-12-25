@@ -315,7 +315,7 @@ async fn batch_keeps_lookup_order_and_individual_failures() {
     let root = tempfile::tempdir().unwrap();
     fs::write(root.path().join("a.rs"), "fn hello() {}").unwrap();
     let app = codeberg_d::app(&format!("a\t{}", root.path().display())).unwrap();
-    let lookup = json!({"name":"file_outline","args":{"path":"a.rs"}});
+    let lookup = json!({"name":"file_outline","args":{"repo":"a","path":"a.rs"}});
     let body = json!({"calls":[lookup,{"name":"read_file","args":{}},lookup]});
     let result = request(&app, "/tools/batch", body, 200).await;
     assert_eq!(result["results"][0]["result"][0]["symbol"], "hello");

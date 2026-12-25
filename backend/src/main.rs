@@ -1,3 +1,5 @@
+mod agent;
+
 use serde_json::json;
 use std::env;
 use std::ffi::OsString;
@@ -10,8 +12,15 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 // In-flight requests get this long to finish after a shutdown signal.
 const SHUTDOWN_DEADLINE: Duration = Duration::from_secs(10);
 
+fn main() -> Result<()> {
+    if env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--agent-worker")) {
+        return agent::run();
+    }
+    start()
+}
+
 #[tokio::main]
-async fn main() -> Result<()> {
+async fn start() -> Result<()> {
     let mut args = env::args_os().skip(1);
 
     match args.next().as_deref().and_then(|arg| arg.to_str()) {

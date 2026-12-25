@@ -37,7 +37,11 @@ export async function routeSessions(
 
   switch (req.method) {
     case 'GET': {
-      const record = await store.load(id);
+      const params = new URL(req.url ?? '/', 'http://localhost').searchParams;
+      const offset = Number(params.get('offset'));
+      const limit = Number(params.get('limit') ?? 100);
+      if (![offset, limit].every(Number.isSafeInteger) || offset < 0 || limit < 1) return sendText(res, 400, 'invalid page');
+      const record = params.has('offset') ? await store.page(id, offset, limit) : await store.load(id);
 
       return record ? sendJson(res, 200, record) : sendText(res, 404, 'not found');
     }

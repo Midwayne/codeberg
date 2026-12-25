@@ -11,8 +11,8 @@ import type { ModelSelection } from '../../core/model-types.js';
 
 /**
  * File-backed store of browser chat sessions under `<CODEBERG_HOME>/web-sessions/`,
- * one JSON file per session (`<id>.json`). Read/write failures on an individual
- * file are swallowed where that keeps the UI usable (a corrupt file must not hide
+ * JSON by default, or a local SQLite worker for migrated stores.
+ * Legacy file errors are swallowed where that keeps the UI usable (a corrupt file must not hide
  * the other sessions or break the live chat).
  *
  * Persists the browser's native UI-message format so resume remains lossless.
@@ -20,8 +20,8 @@ import type { ModelSelection } from '../../core/model-types.js';
 export class WebSessionStore {
   private readonly state: WebSessionStoreState;
 
-  constructor(dir?: string) {
-    this.state = new WebSessionStoreState(dir);
+  constructor(dir?: string, sqlite?: boolean) {
+    this.state = new WebSessionStoreState(dir, sqlite);
   }
 
   get dir(): string {
@@ -71,6 +71,15 @@ export class WebSessionStore {
   /** A title from run `runId`, made from the questions fingerprinted as `questions`; a later rename still replaces it. */
   retitle(id: string, title: string, runId: string, questions: string): Promise<WebSessionRecord | null> {
     return retitle(this.state, id, title, runId, questions);
+  }
+
+  async page(id: string, offset: number, limit = 100) {
+    if (this.state.native) return this.state.native.load(id, offset, limit);
+
+    const record = await this.load(id);
+    const start = Math.max(0, offset);
+
+    return record && { ...record, messages: record.messages.slice(start, start + Math.min(400, Math.max(1, limit))) };
   }
 
   load(id: string): Promise<WebSessionRecord | null> {

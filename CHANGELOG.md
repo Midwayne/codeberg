@@ -8,6 +8,8 @@ are in the git history.
 
 ### Added
 
+- Saved chats can use an optional local SQLite store with indexed text search.
+
 - The Rust backend serves file tools during scanning and symbol tools while embeddings load.
 - Release packages include ONNX Runtime, so the Jina model works without a separate install.
 - `CBERG_RESCAN_MS` sets how often a full rescan catches changes the file watcher missed.
