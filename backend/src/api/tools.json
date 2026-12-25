@@ -217,7 +217,7 @@
         },
         "max_depth": {
           "type": "integer",
-          "description": "1 for direct relationships, 2 for one additional step (default 2)"
+          "description": "1 for direct relationships, 2 for one additional step (default 2, at most 16)"
         },
         "limit": {
           "type": "integer",
