@@ -79,14 +79,14 @@ impl<'a> Edge<'a> {
     }
 }
 
-/// A snapshot's resolved graph. A clone starts empty, since cloning is how
-/// the next snapshot begins.
-#[derive(Default)]
-pub(super) struct Cache(OnceLock<Graph>);
+/// A snapshot's resolved graph, shared by clones of the same snapshot (the
+/// parsed and the embedded publication). A new snapshot starts empty.
+#[derive(Default, Clone)]
+pub(super) struct Cache(Arc<OnceLock<Graph>>);
 
-impl Clone for Cache {
-    fn clone(&self) -> Self {
-        Self::default()
+impl Cache {
+    pub(super) fn is_built(&self) -> bool {
+        self.0.get().is_some()
     }
 }
 
@@ -137,7 +137,7 @@ impl Index {
     }
 
     /// This snapshot's graph across every root, resolved on first use.
-    fn resolved_graph(&self, repos: &[Repo]) -> &Graph {
+    pub(super) fn resolved_graph(&self, repos: &[Repo]) -> &Graph {
         self.graph.0.get_or_init(|| {
             let builder = Builder::build(self, repos);
             let sources = self.files.values().map(Arc::clone).collect();

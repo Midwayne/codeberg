@@ -140,6 +140,18 @@ impl Chunk {
 }
 
 impl Index {
+    /// Build this snapshot's lookups and graph now if `previous`'s were in
+    /// use, so the first query after an edit does not wait for them.
+    pub(super) fn prepare_like(&self, previous: &Index, repos: &[Repo]) {
+        if previous.lookup.is_built() {
+            self.lookup();
+        }
+
+        if previous.graph.is_built() && graph_enabled() {
+            self.resolved_graph(repos);
+        }
+    }
+
     fn chunks(&self) -> impl Iterator<Item = &Chunk> {
         self.files.values().flat_map(|source| &source.chunks)
     }
