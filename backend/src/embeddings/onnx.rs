@@ -7,6 +7,17 @@ pub(super) struct Model {
     session: Session,
 }
 
+const MAX_TOKENS: usize = 512;
+
+// Generous for code and prose: a 3,072-byte prefix gave the same first 511
+// tokens as the whole text for 300 source files with the Qwen3 tokenizer.
+const BYTES_PER_TOKEN: usize = 6;
+
+/// The first `bytes` of `text`, cut on a character boundary.
+fn prefix(text: &str, bytes: usize) -> &str {
+    &text[..text.floor_char_boundary(bytes.min(text.len()))]
+}
+
 struct EncodedBatch {
     tokens: Vec<i64>,
     mask: Vec<i64>,
@@ -117,12 +128,18 @@ impl Model {
     }
 
     fn encode(&self, texts: &[&str]) -> io::Result<EncodedBatch> {
-        let encodings = texts
+        // Only the first MAX_TOKENS tokens are used, so tokenize only a prefix
+        // long enough to produce them.
+        let prefixes: Vec<_> = texts
             .iter()
-            .map(|text| self.tokenizer.encode(*text, true).map_err(invalid))
-            .collect::<io::Result<Vec<_>>>()?;
+            .map(|text| prefix(text, MAX_TOKENS * BYTES_PER_TOKEN))
+            .collect();
+        let encodings = self
+            .tokenizer
+            .encode_batch(prefixes, true)
+            .map_err(invalid)?;
 
-        let lengths: Vec<_> = encodings.iter().map(|e| e.len().min(512)).collect();
+        let lengths: Vec<_> = encodings.iter().map(|e| e.len().min(MAX_TOKENS)).collect();
         if lengths.contains(&0) {
             return Err(io::ErrorKind::InvalidData.into());
         }
