@@ -88,12 +88,12 @@ from code review, not measurement, so each one must be proven before it lands.
 | ID | Change | Where | Status |
 |---|---|---|---|
 | P4-1 | Filtered local search: brute force when the filter is <~5% selective, otherwise raise `expansion_search` | `vectors/mod.rs:~69`, `vectors/local.rs:~24` | [ ] Not started: needs a recall evaluation for selective filters, not just latency |
-| P4-2 | i8 distance metric accumulates in `i32` (vectorizable), or return to the native metric with a zero-norm guard | `vectors/local.rs:~50-80` | [~] Implemented (i32 accumulators), bench pending |
-| P4-3 | BM25 rerank without per-token `String` allocation | `index/search/rank.rs` | [~] Implemented (one reusable token buffer), bench pending |
+| P4-2 | i8 distance metric accumulates in `i32` (vectorizable), or return to the native metric with a zero-norm guard | `vectors/local.rs:~50-80` | [x] Done (343b2301). Large: CPU to ready 191 → 102 s and ready 20.9 → 12.1 s (the HNSW build calls this metric constantly); restart ready 14.3 → 5.2 s. Edge-case test for 16,384 dims of −128 |
+| P4-3 | BM25 rerank without per-token `String` allocation | `index/search/rank.rs` | [x] Done (343b2301). Small: `search` p50 1.07 → 0.93 ms (−13%), repeated 0.71 → 0.62 ms; large within noise (0.97 → 0.96 ms) |
 | P4-4 | `sort_by_cached_key` instead of allocating in comparators; top-k select in `get_architecture` | `search/lexical.rs`, `search/hybrid.rs`, `graph/architecture.rs` | [-] Not landed: the sorts cover at most 64 hits; projected saving is microseconds, below the harness noise |
 | P4-5 | Typed `Serialize` response structs instead of `json!` trees | `api/` | [-] Not landed: large refactor of every response with no measurable latency share (`search` p50 ≈ 1 ms end to end) |
 | P4-6 | Snapshot the project list for routing (no `Mutex` + `is_dir` per request) | `projects/routes.rs` | [-] Not landed: removes one `stat` per root per request (µs); not measurable with the harness. Tried and reverted |
-| P4-7 | Cache the JSON tree-sitter parser instead of creating one per file | `index/parsing/sections.rs:~101` | [~] Implemented (thread-local JSON parser), bench pending |
+| P4-7 | Cache the JSON tree-sitter parser instead of creating one per file | `index/parsing/sections.rs:~101` | [-] Reverted (d6ed6cfb): 20,000 JSON files cold-parsed in 2.40 s before vs 2.53 s after (medians of 3), no gain |
 
 ## Not doing now
 
