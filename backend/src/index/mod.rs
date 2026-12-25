@@ -109,8 +109,9 @@ struct Chunk {
     start_line: usize,
     end_line: usize,
     range: std::ops::Range<usize>,
+    // The whole file; the body is `text[range]`. Nested chunks share it.
     #[serde(skip)]
-    body: String,
+    text: Arc<str>,
     // The embedding cache key of `body`.
     #[serde(skip)]
     key: crate::embeddings::DocumentKey,
@@ -119,6 +120,12 @@ struct Chunk {
     uses: Vec<graph::uses::Usage>,
     parent: Option<usize>,
     occurrence: usize,
+}
+
+impl Chunk {
+    fn body(&self) -> &str {
+        self.text.get(self.range.clone()).unwrap_or_default()
+    }
 }
 
 impl Index {

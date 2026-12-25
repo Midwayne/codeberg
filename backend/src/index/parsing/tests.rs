@@ -11,7 +11,7 @@ fn chunks(name: &str, data: &str) -> Vec<(&'static str, String)> {
     let input = Input::for_path(path).expect("indexed extension");
 
     let parsed = Parsers::default()
-        .parse(&repo, path, input, data, true)
+        .parse(&repo, path, input, &data.into(), true)
         .unwrap()
         .unwrap();
 

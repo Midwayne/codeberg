@@ -83,7 +83,7 @@ impl<'a> Document<'a> {
 fn bm25(hits: &[(f32, &Chunk)], terms: &BTreeSet<String>) -> Vec<f64> {
     let documents: Vec<_> = hits
         .iter()
-        .map(|(_, chunk)| Document::from_body(&chunk.body, terms))
+        .map(|(_, chunk)| Document::from_body(chunk.body(), terms))
         .collect();
 
     let mut frequencies = HashMap::new();

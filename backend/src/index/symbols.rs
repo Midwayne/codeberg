@@ -172,15 +172,15 @@ impl Chunk {
     fn summary(&self) -> Value {
         let mut summary = self.metadata();
         summary["symbol"] = json!(self.symbol);
-        summary["snippet"] = json!(truncate(&self.body, SNIPPET_BYTES));
+        summary["snippet"] = json!(truncate(self.body(), SNIPPET_BYTES));
 
         summary
     }
 
     fn detail(&self) -> Value {
         let mut detail = self.summary();
-        detail["body"] = json!(truncate(&self.body, MAX_BODY_BYTES));
-        detail["truncated"] = json!(self.body.len() > MAX_BODY_BYTES);
+        detail["body"] = json!(truncate(self.body(), MAX_BODY_BYTES));
+        detail["truncated"] = json!(self.body().len() > MAX_BODY_BYTES);
 
         detail
     }

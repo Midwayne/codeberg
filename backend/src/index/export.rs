@@ -34,7 +34,7 @@ pub fn export_chunks(key: String, path: PathBuf) -> io::Result<()> {
             "kind": chunk.kind,
             "line": chunk.start_line,
             "end_line": chunk.end_line,
-            "text": chunk.body,
+            "text": chunk.body(),
         });
 
         serde_json::to_writer(&mut output, &row)?;

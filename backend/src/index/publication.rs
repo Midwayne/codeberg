@@ -37,7 +37,7 @@ impl Index {
             return Ok(());
         };
 
-        let bodies = self.chunks().map(|chunk| (chunk.body.as_str(), &chunk.key));
+        let bodies = self.chunks().map(|chunk| (chunk.body(), &chunk.key));
         let missing = embedder.missing(bodies);
 
         self.progress.begin("", "embedding", missing.len());
