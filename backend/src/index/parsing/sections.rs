@@ -1,21 +1,7 @@
 use super::headings::{table, yaml, Headings};
 use super::Text;
 use crate::index::Chunk;
-use std::cell::RefCell;
 use tree_sitter::Parser;
-
-thread_local! {
-    // One JSON parser per indexing thread, reused for every document.
-    static JSON: RefCell<Parser> = RefCell::new(json_parser());
-}
-
-/// Without the grammar, `parse` returns `None` and no keys are emitted.
-fn json_parser() -> Parser {
-    let mut parser = Parser::new();
-    let _ = parser.set_language(&tree_sitter_json::LANGUAGE.into());
-
-    parser
-}
 
 pub(super) fn parse(source: &Text) -> Vec<Chunk> {
     let mut output = Sections {
@@ -112,8 +98,15 @@ impl Sections<'_> {
 
     fn json(&mut self) {
         let data = self.source.data;
+        let mut parser = Parser::new();
+        if parser
+            .set_language(&tree_sitter_json::LANGUAGE.into())
+            .is_err()
+        {
+            return;
+        }
 
-        let Some(tree) = JSON.with_borrow_mut(|parser| parser.parse(data, None)) else {
+        let Some(tree) = parser.parse(data, None) else {
             return;
         };
 
