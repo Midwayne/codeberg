@@ -68,7 +68,16 @@ export class DaemonClient {
   }
 
   async search(query: string, opts: SearchOptions = {}, signal?: AbortSignal): Promise<SearchResult[]> {
+    return (await this.searchPage(query, opts, signal)).results;
+  }
+
+  async expandedSearch(query: string, opts: SearchOptions, signal?: AbortSignal) {
+    return this.searchPage(query, opts, signal, true);
+  }
+
+  private async searchPage(query: string, opts: SearchOptions, signal?: AbortSignal, expand = false) {
     const url = this.endpoint('/search');
+    if (expand) url.searchParams.set('expand', '1');
     url.searchParams.set('q', query);
     if (opts.k != null) {
       url.searchParams.set('k', String(opts.k));
@@ -93,14 +102,24 @@ export class DaemonClient {
     const res = await fetch(url, { signal });
     const body = (await res.json()) as {
       results: SearchResult[];
+      expansions?: Record<string, { body: string; truncated: boolean }>;
     } & DaemonErrorBody;
     if (!res.ok) {
       throw parseError(res.status, body);
     }
 
-    return body.results
-      .map((r) => normalizeSearchHit(r))
-      .filter((r): r is SearchResult => r != null);
+    const results: SearchResult[] = [];
+    const expanded = body.expansions && new Map<number, { body: string; truncated: boolean }>();
+    body.results.forEach((raw, i) => {
+      const hit = normalizeSearchHit(raw);
+      if (!hit) return;
+
+      const detail = body.expansions?.[i];
+      if (detail) expanded?.set(results.length, detail);
+      results.push(hit);
+    });
+
+    return { results, expanded };
   }
 
   async listTools(): Promise<ToolSpec[]> {

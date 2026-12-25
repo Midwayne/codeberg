@@ -2,6 +2,7 @@
 
 mod arguments;
 mod error;
+mod expand;
 mod resources;
 mod tools;
 
@@ -160,14 +161,16 @@ async fn search(
         return Err(NOT_READY);
     }
 
-    let hits = tokio::task::spawn_blocking(move || {
-        backend
-            .index
-            .snapshot()
-            .search(&args, &backend.repos, false)
+    tokio::task::spawn_blocking(move || {
+        let index = backend.index.snapshot();
+        let hits = index.search(&args, &backend.repos, false)?;
+        let mut response = json!({});
+        if params.get("expand").is_some_and(|v| v == "1") {
+            response["expansions"] = expand::expansions(&index, string(&args, "query"), &hits);
+        }
+        response["results"] = hits;
+        Ok(Json(response))
     })
     .await
-    .map_err(|_| INTERNAL)??;
-
-    Ok(Json(json!({ "results": hits })))
+    .map_err(|_| INTERNAL)?
 }

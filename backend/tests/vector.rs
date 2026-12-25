@@ -28,7 +28,7 @@ async fn worker_protocol_filters_and_independent_lexical_results() {
         let response = app
             .clone()
             .oneshot(
-                Request::get("/search?q=needle&path_glob=x.rs")
+                Request::get("/search?q=needle&path_glob=x.rs&expand=1")
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -39,6 +39,10 @@ async fn worker_protocol_filters_and_independent_lexical_results() {
         let hits = result["results"].as_array().unwrap();
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0]["symbol"], "needle");
+        assert_eq!(
+            result["expansions"]["0"]["body"].as_str().unwrap().trim(),
+            "fn needle() {}"
+        );
         let score = hits[0]["score"].as_f64().unwrap();
         if backend == "mlx" {
             assert!(score > 0.9 && score < 1.0)

@@ -300,3 +300,11 @@ daemon omits `search`, the agent omits `search_code` and `search_bundle` and use
 lexical search guidance. No readiness wait is needed to choose the tool list.
 
 See [agent/README.md](../../agent/README.md) for the recommended search workflow.
+
+### Optional search expansion
+
+`GET /search?expand=1&q=...` keeps the ordered results unchanged and adds
+`expansions`, keyed by zero-based result position. Each entry contains
+`body` and `truncated`. Up to three hits share 6,000 UTF-16 units with
+2,500 per hit, rounded down at scalar boundaries. An empty map means no
+bodies were available. A missing map signals a legacy server.

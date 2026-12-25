@@ -81,16 +81,20 @@ function searchCodeTool(opts: SearchCodeOptions) {
 async function executeSearch(opts: SearchCodeOptions, input: SearchCodeInput, signal?: AbortSignal) {
   try {
     const { query, k, repo, path_glob, kind, min_score } = input;
-    const results = await opts.daemon.search(query, {
+    const filters = {
       k: k ?? opts.defaultK,
       repo,
       path_glob,
       kind,
       min_score,
-    }, ...(signal ? [signal] as const : []));
+    };
+    const page = opts.daemon.expandedSearch
+      ? await opts.daemon.expandedSearch(query, filters, signal)
+      : { results: await opts.daemon.search(query, filters, ...(signal ? [signal] as const : [])) };
+    const { results } = page;
 
     opts.onResults(results);
-    const expanded = await expandResults(opts.daemon, results, query, signal);
+    const expanded = page.expanded ?? await expandResults(opts.daemon, results, query, signal);
 
     return results.map((hit, i) => ({ ...toToolChunk(hit), ...expanded.get(i) }));
   } catch (error) {
