@@ -1,5 +1,6 @@
 import { closeBrowserSessions } from '../../core/browser/sessions.js';
 import { type Server } from 'node:http';
+import { flushLogs } from '../../core/log-writer.js';
 import { writeModuleLog } from '../../core/module-log.js';
 import type { OwnedRuntime } from './types.js';
 import { conflict } from '../../core/http-error.js';
@@ -46,6 +47,7 @@ export function installShutdown(server: Server, owned: OwnedRuntime[], env: Node
       await runtime.pool.close();
     }));
 
+    await flushLogs();
     clearTimeout(limit);
     process.exit(EXIT_CODES[signal]);
   };

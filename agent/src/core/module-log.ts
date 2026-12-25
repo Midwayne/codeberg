@@ -1,8 +1,8 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { redactSecrets } from './learning/redact.js';
+import { appendLogLine } from './log-writer.js';
 
 const projectLog = new AsyncLocalStorage<string>();
 
@@ -25,16 +25,10 @@ export function writeModuleLog(
 ): void {
   if (!dir) return;
 
-  try {
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
-    appendFileSync(
-      join(dir, `${module}.log`),
-      JSON.stringify({ timestamp: new Date().toISOString(), event, ...fields }) + '\n',
-      { mode: 0o600 },
-    );
-  } catch (error) {
-    console.error(`cannot write ${module} log:`, error);
-  }
+  appendLogLine(
+    join(dir, `${module}.log`),
+    JSON.stringify({ timestamp: new Date().toISOString(), event, ...fields }) + '\n',
+  );
 }
 
 /** Local diagnostic trace: unlike lifecycle logs this includes redacted model input and output. */
@@ -46,7 +40,6 @@ export function writeLearningTrace(
   if (!dir) return;
 
   try {
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
     const safeFields = Object.fromEntries(
       Object.entries(fields).map(([key, value]) => {
         if ((key === 'prompt' || key === 'raw') && typeof value === 'string') {
@@ -62,10 +55,9 @@ export function writeLearningTrace(
       }),
     );
 
-    appendFileSync(
+    appendLogLine(
       join(dir, 'learning-agent-trace.log'),
       JSON.stringify({ timestamp: new Date().toISOString(), event, ...safeFields }) + '\n',
-      { mode: 0o600 },
     );
   } catch (error) {
     console.error('cannot write learning-agent trace:', error);

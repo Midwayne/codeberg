@@ -3,15 +3,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import { flushLogs } from './log-writer.js';
 import { withProjectLog, writeLearningTrace, writeModuleLog } from './module-log.js';
 
 describe('module logs', () => {
-  it('appends scoped events across calls without mixing agent and learning events', () => {
+  it('appends scoped events across calls without mixing agent and learning events', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'codeberg-logs-'));
     try {
       writeModuleLog('agent', 'turn_started', { id: 'one' }, dir);
       writeModuleLog('learning-agent', 'job_failed', { id: 'job-1' }, dir);
       writeModuleLog('agent', 'turn_completed', { id: 'one' }, dir);
+      await flushLogs();
 
       const agent = readFileSync(join(dir, 'agent.log'), 'utf8')
         .trim()
@@ -32,7 +34,7 @@ describe('module logs', () => {
     }
   });
 
-  it('writes a redacted and private knowledge trace separately from lifecycle logs', () => {
+  it('writes a redacted and private knowledge trace separately from lifecycle logs', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'codeberg-trace-'));
     try {
       writeLearningTrace(
@@ -40,6 +42,7 @@ describe('module logs', () => {
         { job_id: 'job-1', raw: 'Bearer abcde12345secret' },
         dir,
       );
+      await flushLogs();
       const trace = JSON.parse(readFileSync(join(dir, 'learning-agent-trace.log'), 'utf8'));
       expect(trace).toMatchObject({
         event: 'model_response',
@@ -52,6 +55,7 @@ describe('module logs', () => {
         { raw: '{"action":"none","reason":"API_KEY=abcdefghi"}' },
         dir,
       );
+      await flushLogs();
       const second = readFileSync(join(dir, 'learning-agent-trace.log'), 'utf8')
         .trim()
         .split('\n')
@@ -75,6 +79,7 @@ it('keeps overlapping background work in its captured project log directory', as
 
     withProjectLog(b, () => writeLearningTrace('current', { project: 'b' }));
     await late;
+    await flushLogs();
     expect(JSON.parse(readFileSync(join(a, 'learning-agent-trace.log'), 'utf8')).project).toBe('a');
     expect(JSON.parse(readFileSync(join(b, 'learning-agent-trace.log'), 'utf8')).project).toBe('b');
   } finally {
