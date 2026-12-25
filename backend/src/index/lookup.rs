@@ -23,14 +23,14 @@ pub(super) struct Lookup {
     symbols: BTreeMap<String, Vec<Entry>>,
 }
 
-/// A snapshot's lookups. A clone starts empty, since cloning is how the next
-/// snapshot begins.
-#[derive(Default)]
-pub(super) struct Cache(OnceLock<Lookup>);
+/// A snapshot's lookups, shared by clones of the same snapshot (the parsed
+/// and the embedded publication). A new snapshot starts empty.
+#[derive(Default, Clone)]
+pub(super) struct Cache(Arc<OnceLock<Lookup>>);
 
-impl Clone for Cache {
-    fn clone(&self) -> Self {
-        Self::default()
+impl Cache {
+    pub(super) fn is_built(&self) -> bool {
+        self.0.get().is_some()
     }
 }
 
@@ -178,5 +178,27 @@ mod tests {
             .collect();
 
         assert_eq!(symbols, ["run", "run_all", "rerun_0"]);
+    }
+
+    #[test]
+    fn a_snapshot_prepares_the_lookups_its_predecessor_used() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        std::fs::write(root.join("a.rs"), "fn a() {}").unwrap();
+        let repos = [Repo {
+            key: "app".into(),
+            root,
+        }];
+
+        let unused = Index::default().refresh(&repos).unwrap();
+        let next = unused.refresh(&repos).unwrap();
+        next.prepare_like(&unused, &repos);
+        assert!(!next.lookup.is_built());
+
+        next.lookup();
+        let after = next.refresh(&repos).unwrap();
+        after.prepare_like(&next, &repos);
+        assert!(after.lookup.is_built());
+        assert!(!after.graph.is_built());
     }
 }
