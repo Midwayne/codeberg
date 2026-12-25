@@ -5,14 +5,13 @@
 
 use super::{persist::Persist, subscribe::Watch, Pending, SharedIndex, Status};
 use crate::embeddings::{Embedder, WorkerConfig};
-use crate::index::{snapshot::Saved, vectors::Namespace, Index};
+use crate::index::{snapshot::Saved, threads, vectors::Namespace, Index};
 use crate::sync::{lock, read, write};
 use crate::workspace::Repo;
-use std::cell::RefCell;
 use std::io;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
-use std::sync::{atomic::Ordering, mpsc, Arc, Weak};
+use std::sync::{atomic::Ordering, mpsc, Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 // A burst of writes (a save, a checkout) is indexed once it has been quiet
@@ -28,7 +27,7 @@ pub(super) struct Updater {
     pub snapshot: SharedIndex,
     pub status: Arc<Status>,
     pub watch: Weak<Watch>,
-    pub persist: RefCell<Persist>,
+    pub persist: Mutex<Persist>,
 }
 
 fn millis(name: &str, default: u64) -> Duration {
@@ -60,8 +59,9 @@ impl Updater {
             self.status.busy.store(true, Ordering::Release);
 
             // A panic must not silently end live updates; treat it as a failure.
+            let cold = first.is_some();
             let result = catch_unwind(AssertUnwindSafe(|| {
-                self.refresh(first.is_some(), everything)
+                threads::run(cold, || self.refresh(cold, everything))
             }))
             .unwrap_or_else(|_| Err(io::Error::other("index update panicked")));
             let failed = result.is_err();
@@ -99,7 +99,7 @@ impl Updater {
         self.watch_new_directories(&changes);
 
         let saved = if first {
-            self.persist.borrow().load()
+            lock(&self.persist).load()
         } else {
             Saved::default()
         };
@@ -112,7 +112,7 @@ impl Updater {
         self.status.parsed.store(true, Ordering::Release);
 
         if changed {
-            self.persist.borrow_mut().changed();
+            lock(&self.persist).changed();
         }
 
         if let (None, Some(config)) = (&next.worker, &self.config) {
@@ -125,7 +125,7 @@ impl Updater {
 
         let published = self.publish(next);
         self.status.ready.store(true, Ordering::Release);
-        self.persist.borrow_mut().save_due(&published);
+        lock(&self.persist).save_due(&published);
 
         Ok(())
     }
@@ -187,7 +187,7 @@ impl Updater {
             embedder.unload_idle();
         }
 
-        self.persist.borrow_mut().save_due(&snapshot);
+        lock(&self.persist).save_due(&snapshot);
     }
 }
 
