@@ -62,10 +62,10 @@ impl Parsers {
         let Input { ext, language } = input;
         let data: &str = text;
         let source = Text {
-            repo,
             path: rel,
             data,
             text,
+            shared: (repo.key.as_str().into(), rel.into()),
             ext,
         };
 
@@ -91,11 +91,12 @@ impl Parsers {
 }
 
 struct Text<'a> {
-    repo: &'a Repo,
     path: &'a Path,
     data: &'a str,
     // The same text, shared by every chunk of the file.
     text: &'a Arc<str>,
+    // The repository key and path, shared by every chunk of the file.
+    shared: (Arc<str>, Arc<Path>),
     ext: &'a str,
 }
 
@@ -109,8 +110,8 @@ impl Text<'_> {
     ) -> Chunk {
         Chunk {
             id: 0,
-            repo: self.repo.key.clone(),
-            path: self.path.into(),
+            repo: self.shared.0.clone(),
+            path: self.shared.1.clone(),
             kind,
             symbol: symbol.into(),
             start_line: *lines.start(),

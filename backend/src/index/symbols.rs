@@ -47,7 +47,12 @@ impl Index {
     pub fn count(&self, key: &str) -> usize {
         self.files
             .values()
-            .filter(|source| source.chunks.first().is_some_and(|chunk| chunk.repo == key))
+            .filter(|source| {
+                source
+                    .chunks
+                    .first()
+                    .is_some_and(|chunk| *chunk.repo == *key)
+            })
             .map(|source| source.chunks.len())
             .sum()
     }
@@ -56,7 +61,7 @@ impl Index {
         let repo = string(args, "repo");
         let kind = NodeKind::parse(string(args, "kind"));
         let wanted =
-            |chunk: &&Chunk| (repo.is_empty() || chunk.repo == repo) && kind.matches(chunk.kind);
+            |chunk: &&Chunk| (repo.is_empty() || *chunk.repo == *repo) && kind.matches(chunk.kind);
 
         let lookup = self.lookup();
         let symbol = string(args, "name");
@@ -95,7 +100,7 @@ impl Index {
 
         id.as_u64()
             .and_then(|id| self.lookup().chunk(id))
-            .filter(|chunk| repo.is_empty() || chunk.repo == repo)
+            .filter(|chunk| repo.is_empty() || *chunk.repo == *repo)
             .map(Chunk::detail)
             .ok_or_else(|| {
                 MISSING.with(format!(

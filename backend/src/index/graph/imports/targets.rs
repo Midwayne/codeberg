@@ -176,7 +176,7 @@ impl Import {
 /// A module name several roots provide resolves to the importer's own root,
 /// and a Python stub yields to the module it describes.
 fn prefer_local<'a>(found: Vec<&'a Source>, repo: &str) -> Vec<&'a Source> {
-    let in_repo = |source: &&Source| source.file.as_ref().is_some_and(|file| file.repo == repo);
+    let in_repo = |source: &&Source| source.file.as_ref().is_some_and(|file| *file.repo == *repo);
 
     let mut kept: Vec<_> = if found.iter().any(in_repo) && found.len() > 1 {
         found.into_iter().filter(in_repo).collect()

@@ -7,6 +7,8 @@ mod targets;
 
 use crate::index::Chunk;
 use std::collections::HashMap;
+use std::path::Path;
+use std::sync::Arc;
 use tree_sitter::Node;
 
 #[derive(Default, Clone, serde::Serialize, serde::Deserialize)]
@@ -76,7 +78,7 @@ impl Imports {
             .map(|import| Chunk {
                 id: 0,
                 repo: file.repo.clone(),
-                path: Default::default(),
+                path: Arc::from(Path::new("")),
                 symbol: import.module.clone(),
                 kind: "module",
                 start_line: 0,

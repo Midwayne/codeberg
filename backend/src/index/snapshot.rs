@@ -50,12 +50,25 @@ impl Saved {
 }
 
 /// Give a saved source's chunks the file's current text.
+/// Chunks loaded from disk each own their repository key and path; they
+/// share one copy again, as freshly parsed chunks do.
 pub(super) fn restore(mut source: Source, text: &Arc<str>) -> Option<Source> {
-    for chunk in &mut source.chunks {
+    let shared = source
+        .file
+        .as_ref()
+        .or(source.chunks.first())
+        .map(|chunk| (chunk.repo.clone(), chunk.path.clone()));
+
+    for chunk in source.chunks.iter_mut().chain(source.file.as_mut()) {
         let body = text.get(chunk.range.clone())?;
 
         chunk.key = crate::embeddings::document_key(body);
         chunk.text = text.clone();
+
+        if let Some((repo, path)) = &shared {
+            chunk.repo = repo.clone();
+            chunk.path = path.clone();
+        }
     }
 
     Some(source)
