@@ -8,8 +8,8 @@ use rayon::prelude::*;
 use std::io;
 use usearch::{IndexOptions, MetricKind, ScalarKind};
 
-// Below this many rows a parallel build costs more than it saves.
-const PARALLEL_ROWS: usize = 1024;
+// Below this many rows parallel inserts cost more than they save.
+const PARALLEL_ROWS: usize = 256;
 
 pub(super) struct Local {
     engine: usearch::Index,
@@ -34,25 +34,31 @@ impl Local {
             retired: 0,
         };
 
-        let threads = rayon::current_num_threads();
-        local
-            .engine
-            .reserve_capacity_and_threads(rows.len(), threads)
-            .map_err(io::Error::other)?;
-
-        let insert = |row: &&Chunk| {
-            cancel.check()?;
-            local.insert(row, cache)
-        };
-
-        if rows.len() < PARALLEL_ROWS {
-            rows.iter().try_for_each(insert)?;
-        } else {
-            rows.par_iter().try_for_each(insert)?;
-        }
+        local.reserve(rows.len())?;
+        local.insert_all(rows, cache, Some(cancel))?;
 
         local.live = rows.len();
         Ok(local)
+    }
+
+    /// Insert rows, in parallel when there are enough of them. Searches wait
+    /// on the engine lock meanwhile, so this keeps that wait short.
+    fn insert_all(
+        &self,
+        rows: &[&Chunk],
+        cache: &Cache,
+        cancel: Option<&Cancel>,
+    ) -> io::Result<()> {
+        let insert = |row: &&Chunk| {
+            cancel.map_or(Ok(()), Cancel::check)?;
+            self.insert(row, cache)
+        };
+
+        if rows.len() < PARALLEL_ROWS {
+            rows.iter().try_for_each(insert)
+        } else {
+            rows.par_iter().try_for_each(insert)
+        }
     }
 
     /// Too many removals degrade the graph; the caller then rebuilds.
@@ -74,23 +80,27 @@ impl Local {
         self.retired += removed.len();
 
         self.reserve(added.len())?;
-        for row in added {
-            self.insert(row, cache)?;
-        }
+        self.insert_all(added, cache, None)?;
 
         self.live += added.len();
         Ok(true)
     }
 
-    fn reserve(&mut self, extra: usize) -> io::Result<()> {
+    /// Room for `extra` more rows, with a thread context for every thread
+    /// that may insert them.
+    fn reserve(&self, extra: usize) -> io::Result<()> {
         let needed = self.engine.size() + extra;
+        let threads = rayon::current_num_threads();
 
-        if needed > self.engine.capacity() {
-            let target = needed.max(self.engine.capacity() * 2);
-            self.engine.reserve(target).map_err(io::Error::other)?;
-        }
+        let target = if needed > self.engine.capacity() {
+            needed.max(self.engine.capacity() * 2)
+        } else {
+            self.engine.capacity()
+        };
 
-        Ok(())
+        self.engine
+            .reserve_capacity_and_threads(target, threads)
+            .map_err(io::Error::other)
     }
 
     fn insert(&self, row: &Chunk, cache: &Cache) -> io::Result<()> {
