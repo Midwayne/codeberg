@@ -128,6 +128,7 @@ pub(super) fn collect(
                 kind,
                 start_line: node.start_position().row + 1,
                 end_line: node.end_position().row + 1,
+                range: node.byte_range(),
                 body: data[node.byte_range()].into(),
                 vector: Arc::default(),
                 calls: vec![],

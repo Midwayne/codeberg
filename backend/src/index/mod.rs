@@ -4,6 +4,7 @@ mod graph;
 mod parsing;
 mod refresh;
 mod search;
+mod snapshot;
 mod symbols;
 mod vectors;
 mod watch;
@@ -24,8 +25,9 @@ pub struct Index {
     pub worker: Option<Arc<std::sync::Mutex<Worker>>>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Serialize, serde::Deserialize)]
 struct Source {
+    #[serde(skip, default = "epoch")]
     stamp: std::time::SystemTime,
     digest: [u8; 32],
     size: u64,
@@ -34,28 +36,31 @@ struct Source {
     chunks: Vec<Chunk>,
 }
 
-#[derive(Serialize, Clone)]
+fn epoch() -> std::time::SystemTime {
+    std::time::UNIX_EPOCH
+}
+
+type Kind = &'static str;
+
+#[derive(Serialize, serde::Deserialize, Clone)]
 struct Chunk {
     id: u64,
     repo: String,
     path: PathBuf,
     symbol: String,
-    kind: &'static str,
+    #[serde(deserialize_with = "snapshot::kind")]
+    kind: Kind,
     start_line: usize,
     end_line: usize,
+    range: std::ops::Range<usize>,
     #[serde(skip)]
     body: String,
     #[serde(skip)]
     vector: Arc<[f32]>,
-    #[serde(skip)]
     calls: Vec<(String, usize, Option<String>)>,
-    #[serde(skip)]
     scope: graph::resolve::Scope,
-    #[serde(skip)]
     uses: Vec<graph::uses::Usage>,
-    #[serde(skip)]
     parent: Option<usize>,
-    #[serde(skip)]
     occurrence: usize,
 }
 

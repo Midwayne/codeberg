@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
 
 // A declaration with no inferred type still shadows an outer binding.
-#[derive(Default, Clone)]
+#[derive(Default, Clone, serde::Serialize, serde::Deserialize)]
 pub(in crate::index) struct Scope {
     bindings: HashMap<String, String>,
     owner: Option<String>,

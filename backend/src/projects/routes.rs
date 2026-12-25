@@ -71,7 +71,7 @@ pub(super) async fn route(
         .map_err(|_| Error(500, "INTERNAL"))?;
     }
 
-    let (runtime, project, worker) = {
+    let (runtime, project, worker, parsed_path) = {
         let mut manager = state.lock().unwrap();
         let key = if id.is_empty() {
             manager.data.default_id.as_str()
@@ -107,7 +107,8 @@ pub(super) async fn route(
             );
             c
         });
-        (runtime, project, worker)
+        let parsed_path = manager.parsed_path(&project.id);
+        (runtime, project, worker, parsed_path)
     };
     let router = runtime
         .get_or_try_init(|| async move {
@@ -118,7 +119,7 @@ pub(super) async fn route(
                     .map(|r| format!("{}\t{}", r.key, r.root.display()))
                     .collect::<Vec<_>>()
                     .join("\n");
-                build_router(&config, worker, true)
+                build_router(&config, worker, Some(parsed_path))
             })
             .await
             .map_err(io::Error::other)?

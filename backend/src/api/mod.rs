@@ -33,20 +33,21 @@ pub fn app(config: &str) -> std::io::Result<Router> {
 }
 
 pub fn with_worker(config: &str, worker: Option<WorkerConfig>) -> std::io::Result<Router> {
-    build_router(config, worker, false)
+    build_router(config, worker, None)
 }
 
 pub(crate) fn build_router(
     config: &str,
     worker: Option<WorkerConfig>,
-    background: bool,
+    parsed_path: Option<std::path::PathBuf>,
 ) -> std::io::Result<Router> {
     let repos = parse_roots(config)?;
     let mut tools: Vec<Value> = serde_json::from_str(include_str!("tools.json"))?;
     if worker.is_none() {
         tools.retain(|t| !matches!(string(t, "name"), "search" | "hybrid_search"))
     }
-    let index = index::LiveIndex::new(&repos, worker, background)?;
+    let background = parsed_path.is_some();
+    let index = index::LiveIndex::new(&repos, worker, parsed_path)?;
     let _pull = if background {
         pull::start(&repos)?
     } else {

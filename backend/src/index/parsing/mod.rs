@@ -82,6 +82,7 @@ impl Parsers {
                 kind: "file",
                 start_line: 0,
                 end_line: 0,
+                range: 0..0,
                 body: String::new(),
                 vector: Arc::default(),
                 calls: vec![],

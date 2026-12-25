@@ -15,6 +15,9 @@ async fn graph_distinguishes_calls_from_text_and_follows_two_hops() {
     let hops = call(&app, "trace_path", json!({"name":"leaf","direction":"in"})).await;
     assert_eq!(hops[0]["src_name"], "mid");
     assert_eq!(hops[0]["line"], 2);
+    assert_eq!(hops[0]["resolution"], "textual");
+    assert_eq!(hops[0]["confidence"], 0.9);
+
     assert_eq!(hops[1]["src_name"], "main");
     assert_eq!(hops[1]["depth"], 2);
 
@@ -113,6 +116,8 @@ async fn imports_select_the_provider_across_project_roots() {
         if hops.as_array().unwrap().len() != 1
             || hops[0]["dst_repo"] != "storage"
             || hops[0]["dst_path"] != target
+            || hops[0]["resolution"] != "import"
+            || hops[0]["confidence"] != 0.95
         {
             failures.push((lang, hops));
         }

@@ -70,8 +70,16 @@ impl Index {
 }
 
 impl Chunk {
+    fn metadata(&self) -> Value {
+        json!({
+            "id": self.id, "repo": self.repo, "path": self.path,
+            "symbol": self.symbol, "kind": self.kind,
+            "start_line": self.start_line, "end_line": self.end_line,
+        })
+    }
+
     pub(super) fn graph_node(&self) -> Value {
-        let mut v = json!(self);
+        let mut v = self.metadata();
         v.as_object_mut().unwrap().remove("symbol");
         v["name"] = json!(self.symbol);
         let kind = match self.kind {
@@ -96,7 +104,7 @@ impl Chunk {
     }
 
     pub(super) fn hit(&self) -> Value {
-        let mut v = json!(self);
+        let mut v = self.metadata();
         v["score"] = json!(1.0);
         v["snippet"] = json!(self.body.chars().take(256).collect::<String>());
         v
