@@ -1,14 +1,18 @@
 //! Vector search backends. Local USearch is the default.
+
+mod local;
 mod pgvector;
 mod qdrant;
 pub(super) mod remote;
+
 use crate::api::{Error, Result};
 use crate::index::{Chunk, Index, Source};
 use crate::workspace::Repo;
 use std::collections::HashMap;
 use std::io;
 use std::sync::Arc;
-use usearch::{IndexOptions, MetricKind, ScalarKind};
+
+pub(super) const MAX_HITS: usize = 64;
 
 pub(super) struct Neighbors {
     engine: Engine,
@@ -28,63 +32,26 @@ impl Neighbors {
         dimensions: usize,
     ) -> io::Result<Option<Arc<Self>>> {
         let mut locations = HashMap::new();
+
         for source in snapshot.files.values() {
-            for (i, c) in source.chunks.iter().enumerate() {
-                locations.insert(c.id, (source.clone(), i));
+            for (position, chunk) in source.chunks.iter().enumerate() {
+                locations.insert(chunk.id, (source.clone(), position));
             }
         }
-        if let Some(remote) = remote::Remote::publish(snapshot, dimensions, repos)? {
-            return Ok(Some(Arc::new(Self {
-                engine: Engine::Remote(Box::new(remote)),
-                locations,
-            })));
-        }
-        if locations.is_empty() {
-            return Ok(None);
-        }
-        let quantization = match std::env::var("CBERG_INDEX_QUANT").as_deref() {
-            Ok("f32") => ScalarKind::F32,
-            Ok("i8" | "") | Err(_) => ScalarKind::I8,
-            _ => return Err(io::Error::other("invalid CBERG_INDEX_QUANT")),
+
+        // An empty remote snapshot must still retire the previous generation.
+        let engine = match remote::Remote::publish(snapshot, dimensions, repos)? {
+            Some(remote) => Engine::Remote(Box::new(remote)),
+            None if locations.is_empty() => return Ok(None),
+            None => Engine::Local(local::build(snapshot, dimensions, locations.len())?),
         };
-        let options = IndexOptions {
-            dimensions,
-            metric: MetricKind::Cos,
-            quantization,
-            connectivity: 16,
-            expansion_add: 128,
-            expansion_search: 64,
-            multi: false,
-        };
-        let mut engine = usearch::new_index(&options).map_err(io::Error::other)?;
-        if quantization == ScalarKind::I8 {
-            // USearch 2.25.3 treats orthogonal i8 vectors as an exact match.
-            // Mirror the norm checks in the legacy provider.
-            engine.change_metric::<i8>(Box::new(move |a, b| {
-                // SAFETY: This callback is attached only to this fixed-width i8 index.
-                // USearch supplies two vectors valid for the duration of the call.
-                let (x, y) = unsafe {
-                    (
-                        std::slice::from_raw_parts(a, dimensions),
-                        std::slice::from_raw_parts(b, dimensions),
-                    )
-                };
-                cosine_distance(x, y)
-            }));
-        }
-        engine.reserve(locations.len()).map_err(io::Error::other)?;
-        for chunk in snapshot.files.values().flat_map(|f| &f.chunks) {
-            if chunk.vector.len() != dimensions {
-                return Err(io::ErrorKind::InvalidData.into());
-            }
-            engine
-                .add(chunk.id, chunk.vector.as_ref())
-                .map_err(io::Error::other)?;
-        }
-        Ok(Some(Arc::new(Self {
-            engine: Engine::Local(engine),
-            locations,
-        })))
+
+        Ok(Some(Arc::new(Self { engine, locations })))
+    }
+
+    fn chunk(&self, id: u64) -> Option<&Chunk> {
+        let (source, position) = self.locations.get(&id)?;
+        source.chunks.get(*position)
     }
 
     pub(super) fn search(
@@ -92,49 +59,39 @@ impl Neighbors {
         vector: &[f32],
         filter: impl Fn(&Chunk) -> bool,
     ) -> Result<Vec<(f32, &Chunk)>> {
-        let chunk = |id: &u64| {
-            let (source, i) = self.locations.get(id)?;
-            source.chunks.get(*i)
-        };
-        let engine = match &self.engine {
-            Engine::Local(engine) => engine,
+        let allowed = |id| self.chunk(id).is_some_and(&filter);
+
+        match &self.engine {
+            Engine::Local(engine) => {
+                let found = engine
+                    .filtered_search(vector, MAX_HITS, allowed)
+                    .map_err(|_| Error(500, "IO_ERROR"))?;
+
+                Ok(found
+                    .keys
+                    .into_iter()
+                    .zip(found.distances)
+                    .filter_map(|(id, distance)| Some((1.0 - distance, self.chunk(id)?)))
+                    .collect())
+            }
             Engine::Remote(remote) => {
-                let allowed: Vec<_> = self
+                let ids: Vec<_> = self
                     .locations
                     .keys()
-                    .filter(|id| chunk(id).is_some_and(&filter))
                     .copied()
+                    .filter(|&id| allowed(id))
                     .collect();
-                let hits = remote.nearest(vector, &allowed)?;
-                return Ok(hits
-                    .into_iter()
-                    .filter_map(|(id, score)| chunk(&id).filter(|c| filter(c)).map(|c| (score, c)))
-                    .collect());
-            }
-        };
-        let found = engine
-            .filtered_search(vector, 64, |id| chunk(&id).is_some_and(&filter))
-            .map_err(|_| Error(500, "IO_ERROR"))?;
-        Ok(found
-            .keys
-            .iter()
-            .zip(found.distances)
-            .filter_map(|(id, distance)| Some((1.0 - distance, chunk(id)?)))
-            .collect())
-    }
-}
+                let hits = remote.nearest(vector, &ids)?;
 
-fn cosine_distance(x: &[i8], y: &[i8]) -> f32 {
-    let (mut dot, mut xx, mut yy) = (0i64, 0i64, 0i64);
-    for (&a, &b) in x.iter().zip(y) {
-        let (a, b) = (i64::from(a), i64::from(b));
-        dot += a * b;
-        xx += a * a;
-        yy += b * b;
-    }
-    match (xx, yy) {
-        (0, 0) => 0.0,
-        (0, _) | (_, 0) => 1.0,
-        _ => 1.0 - dot as f32 / (xx as f32 * yy as f32).sqrt(),
+                Ok(hits
+                    .into_iter()
+                    .filter_map(|(id, score)| {
+                        let chunk = self.chunk(id).filter(|chunk| filter(chunk))?;
+
+                        Some((score, chunk))
+                    })
+                    .collect())
+            }
+        }
     }
 }

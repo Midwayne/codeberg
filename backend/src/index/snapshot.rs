@@ -1,5 +1,6 @@
 //! Disposable parse results. Never publish saved paths without walking the
 //! project again and checking the bytes that supply each chunk body.
+
 use super::{Index, Source};
 use crate::workspace::Repo;
 use serde::{Deserialize, Deserializer};
@@ -17,18 +18,20 @@ pub(super) struct Saved {
     pub files: BTreeMap<PathBuf, Source>,
 }
 
-fn header(repos: &[Repo], graph: bool) -> io::Result<Vec<u8>> {
-    Ok(serde_json::to_vec(&(VERSION, repos, graph))?)
+fn checksum(repos: &[Repo], graph: bool, payload: &[u8]) -> io::Result<[u8; 32]> {
+    let mut hash = Sha256::new();
+    hash.update(serde_json::to_vec(&(VERSION, repos, graph))?);
+    hash.update(payload);
+
+    Ok(hash.finalize().into())
 }
 
 impl Saved {
     pub fn load(path: &Path, repos: &[Repo], graph: bool) -> Option<Self> {
         let bytes = std::fs::read(path).ok()?;
-        let (checksum, payload) = bytes.split_at_checked(32)?;
-        let mut hash = Sha256::new();
-        hash.update(header(repos, graph).ok()?);
-        hash.update(payload);
-        if hash.finalize()[..] != *checksum {
+        let (expected, payload) = bytes.split_at_checked(32)?;
+
+        if checksum(repos, graph, payload).ok()? != expected {
             return None;
         }
 
@@ -45,6 +48,7 @@ impl Saved {
         for chunk in &mut source.chunks {
             chunk.body = data.get(chunk.range.clone())?.to_owned();
         }
+
         Some(source)
     }
 }
@@ -53,9 +57,7 @@ impl Index {
     pub(super) fn save_parsed(&self, path: &Path, repos: &[Repo], graph: bool) -> io::Result<()> {
         let files: BTreeMap<_, _> = self.files.iter().map(|(p, f)| (p, f.as_ref())).collect();
         let payload = serde_json::to_vec(&(self.next_id, files))?;
-        let mut hash = Sha256::new();
-        hash.update(header(repos, graph)?);
-        hash.update(&payload);
+        let digest = checksum(repos, graph, &payload)?;
 
         let stopped = self.stopped.lock().unwrap();
         if *stopped {
@@ -64,10 +66,12 @@ impl Index {
 
         let dir = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
         std::fs::create_dir_all(dir)?;
+
         let mut temp = tempfile::NamedTempFile::new_in(dir)?;
-        temp.write_all(&hash.finalize())?;
+        temp.write_all(&digest)?;
         temp.write_all(&payload)?;
         temp.persist(path).map_err(|e| e.error)?;
+
         Ok(())
     }
 }

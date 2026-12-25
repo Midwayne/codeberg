@@ -1,4 +1,6 @@
 //! Project catalog, persisted identities and lazily started project routers.
+
+mod deletion;
 mod discovery;
 mod mutations;
 mod picker;
@@ -11,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 pub use startup::{catalog, startup};
 
+use sha2::{Digest, Sha256};
 use std::{collections::HashMap, fs, io, path::PathBuf, sync::Arc};
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -38,6 +41,11 @@ struct Catalog {
 }
 
 type Runtime = Arc<tokio::sync::OnceCell<Router>>;
+fn project_id(identity: &str) -> String {
+    let digest = Sha256::digest(identity.as_bytes());
+    format!("p-{:.16}", format!("{digest:x}"))
+}
+
 struct Manager {
     home: PathBuf,
     worker: Option<WorkerConfig>,
@@ -47,28 +55,32 @@ struct Manager {
 }
 
 impl Manager {
+    fn project_dir(&self, id: &str) -> PathBuf {
+        self.home.join("projects").join(id)
+    }
+
     fn parsed_path(&self, id: &str) -> PathBuf {
-        self.home
-            .join("projects")
-            .join(id)
+        self.project_dir(id)
             .join("index")
             .join("codeberg.usearch.parsed")
     }
 
     fn save(&mut self, data: Catalog) -> Result<()> {
         fs::create_dir_all(&self.home)?;
+
         let file = tempfile::NamedTempFile::new_in(&self.home)?;
         serde_json::to_writer_pretty(&file, &data).map_err(io::Error::other)?;
         file.as_file().sync_all()?;
         file.persist(self.home.join("projects.json"))
             .map_err(|e| e.error)?;
+
         self.data = data;
         Ok(())
     }
 
     fn view(&self) -> Value {
-        let mut v = json!(self.data);
-        v["vectorsEnabled"] = json!(self.worker.is_some());
-        v
+        let mut view = json!(self.data);
+        view["vectorsEnabled"] = json!(self.worker.is_some());
+        view
     }
 }

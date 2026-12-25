@@ -1,4 +1,5 @@
 //! Select a remote provider and scope its data to this project and model.
+
 use super::{
     pgvector::{self, PgVector},
     qdrant::{self, Qdrant},
@@ -37,12 +38,15 @@ pub(super) fn failed<T>(_: T) -> io::Error {
 
 impl Remote {
     pub(super) fn publish(index: &Index, dims: usize, repos: &[Repo]) -> io::Result<Option<Self>> {
-        if backend() == "usearch" {
+        let provider = backend();
+        if provider == "usearch" {
             return Ok(None);
         }
+
         let name = format!("{}{dims}", namespace(repos));
-        let rows: Vec<_> = index.files.values().flat_map(|file| &file.chunks).collect();
-        let remote = match backend() {
+        let rows: Vec<_> = index.chunks().collect();
+
+        let remote = match provider {
             "qdrant" => {
                 let service = Qdrant::new(&name)?;
                 service.publish(&rows, dims)?;
@@ -51,6 +55,7 @@ impl Remote {
             "pgvector" => Self::Postgres(PgVector::publish(name, &rows, dims)?),
             _ => return Err(io::Error::other("invalid CBERG_INDEX_BACKEND")),
         };
+
         Ok(Some(remote))
     }
 
@@ -58,6 +63,7 @@ impl Remote {
         if allowed.is_empty() {
             return Ok(vec![]);
         }
+
         match self {
             Self::Qdrant(q) => q.nearest(vector, allowed),
             Self::Postgres(db) => db.nearest(vector, allowed),
@@ -67,11 +73,14 @@ impl Remote {
 
 fn namespace(repos: &[Repo]) -> String {
     let mut digest = Sha256::new();
-    for r in repos {
-        digest.update(r.root.as_os_str().as_encoded_bytes());
+
+    for repo in repos {
+        digest.update(repo.root.as_os_str().as_encoded_bytes());
         digest.update([0]);
     }
+
     digest.update(env::var("CBERG_INDEX_PATH").unwrap_or_default());
+
     format!("codeberg_rust_{:.16}_", format!("{:x}", digest.finalize()))
 }
 
@@ -83,6 +92,7 @@ pub(in crate::index) fn clear(repos: &[Repo]) -> io::Result<()> {
         s.strip_prefix(&prefix)
             .is_some_and(|d| !d.is_empty() && d.bytes().all(|c| c.is_ascii_digit()))
     };
+
     match backend() {
         "usearch" => Ok(()),
         "qdrant" => qdrant::clear(owned),

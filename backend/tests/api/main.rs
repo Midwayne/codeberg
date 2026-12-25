@@ -42,3 +42,29 @@ async fn send(app: &Router, method: &str, path: &str, body: Value, status: u16) 
 async fn call(app: &Router, name: &str, args: Value) -> Value {
     request(app, "/tools/call", json!({"name":name,"args":args}), 200).await["result"].take()
 }
+
+#[tokio::test]
+async fn health_counts_chunks_per_root_and_excludes_graph_file_nodes() {
+    let first = tempfile::tempdir().unwrap();
+    let second = tempfile::tempdir().unwrap();
+
+    std::fs::write(first.path().join("lib.rs"), "fn a() {}\nfn b() {}").unwrap();
+    std::fs::write(second.path().join("lib.rs"), "fn c() {}").unwrap();
+
+    let config = format!(
+        "first\t{}\nsecond\t{}",
+        first.path().display(),
+        second.path().display()
+    );
+    let app = codeberg_d::app(&config).unwrap();
+    let health = request(&app, "/health", Value::Null, 200).await;
+
+    assert_eq!(health["chunks"], 3);
+    assert_eq!(
+        health["repos"],
+        json!([
+            { "key": "first", "ready": true, "chunks": 2 },
+            { "key": "second", "ready": true, "chunks": 1 },
+        ])
+    );
+}

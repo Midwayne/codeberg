@@ -1,7 +1,5 @@
+use super::{Parsed, Text};
 use crate::index::{graph, Chunk};
-use crate::workspace::Repo;
-use std::path::Path;
-use std::sync::Arc;
 use tree_sitter::{Language, Node};
 
 pub(super) fn language(ext: &str) -> Option<Language> {
@@ -56,6 +54,7 @@ fn definition(node: Node<'_>) -> Option<(&'static str, Node<'_>)> {
         }
         _ => return None,
     };
+
     let mut name = node
         .child_by_field_name("name")
         .or_else(|| node.child_by_field_name("declarator"))
@@ -66,85 +65,92 @@ fn definition(node: Node<'_>) -> Option<(&'static str, Node<'_>)> {
                 .find(|n| n.kind() == "identifier");
             found
         })?;
+
     while let Some(child) = name.child_by_field_name("declarator") {
-        name = child
+        name = child;
     }
+
     Some((kind, name))
 }
 
-pub(super) fn collect(
-    chunks: &mut Vec<Chunk>,
-    repo: &Repo,
-    path: &Path,
-    data: &str,
-    root: Node,
-    imports: &mut graph::imports::Imports,
-    (top_level, graph): (&mut Vec<graph::uses::Usage>, bool),
-) {
-    let ext = path.extension().unwrap().to_str().unwrap();
+pub(super) fn collect(source: &Text, root: Node, graph: bool) -> Parsed {
+    let name = source
+        .path
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy();
+    let mut file = source.chunk("file", &name, 0..0, 0..=0);
+    let mut parsed = Parsed::default();
+    let mut scopes: Vec<(usize, usize)> = Vec::new();
     let mut cursor = root.walk();
-    let mut scopes = vec![];
+
     loop {
         let node = cursor.node();
-        if graph {
-            imports.observe(node, data, ext)
-        }
+
         while scopes
             .last()
             .is_some_and(|&(end, _)| node.start_byte() >= end)
         {
             scopes.pop();
         }
-        if let Some((_, parent)) = scopes.last().copied().filter(|_| graph) {
-            let owner: &mut Chunk = &mut chunks[parent];
-            owner.scope.observe(node, data, ext);
-            if let Some(usage) = graph::uses::usage(node, data, ext) {
-                let owner: &mut Chunk = &mut chunks[parent];
-                owner.uses.push(usage);
-            }
-            if let Some(call) = graph::call(node, data) {
-                let owner: &mut Chunk = &mut chunks[parent];
-                owner.calls.push(call);
-            }
+
+        let parent = scopes.last().map(|&(_, index)| index);
+
+        if graph {
+            parsed.imports.observe(node, source.data, source.ext);
+            let owner = parent.map(|index| &mut parsed.chunks[index]);
+            observe(source, node, owner, &mut file);
         }
-        if graph
-            && scopes.is_empty()
-            && node.parent().is_some_and(|p| {
-                p.kind() == "variable_declarator" && p.child_by_field_name("value") == Some(node)
-            })
-        {
-            if let Some(usage) = graph::uses::usage(node, data, ext) {
-                top_level.push(usage)
-            }
-        }
+
         if let Some((kind, name)) = definition(node) {
-            let parent = scopes.last().map(|&(_, index)| index);
-            scopes.push((node.end_byte(), chunks.len()));
-            chunks.push(Chunk {
-                id: 0,
-                repo: repo.key.clone(),
-                path: path.into(),
-                symbol: data[name.byte_range()].into(),
+            let lines = node.start_position().row + 1..=node.end_position().row + 1;
+            let mut chunk = source.chunk(
                 kind,
-                start_line: node.start_position().row + 1,
-                end_line: node.end_position().row + 1,
-                range: node.byte_range(),
-                body: data[node.byte_range()].into(),
-                vector: Arc::default(),
-                calls: vec![],
-                scope: graph::resolve::Scope::new(node, data, parent.map(|i| &chunks[i])),
-                uses: graph::uses::owner(node, data).into_iter().collect(),
-                parent,
-                occurrence: 0,
-            });
+                &source.data[name.byte_range()],
+                node.byte_range(),
+                lines,
+            );
+            chunk.parent = parent;
+            chunk.scope = graph::resolve::Scope::new(
+                node,
+                source.data,
+                parent.map(|index| &parsed.chunks[index]),
+            );
+            chunk.uses.extend(graph::uses::owner(node, source.data));
+
+            scopes.push((node.end_byte(), parsed.chunks.len()));
+            parsed.chunks.push(chunk);
         }
+
         if cursor.goto_first_child() {
             continue;
         }
+
         while !cursor.goto_next_sibling() {
             if !cursor.goto_parent() {
-                return;
+                parsed.file = Some(file);
+                return parsed;
             }
         }
+    }
+}
+
+fn observe(source: &Text, node: Node, owner: Option<&mut Chunk>, file: &mut Chunk) {
+    let data = source.data;
+    let ext = source.ext;
+
+    if let Some(owner) = owner {
+        owner.scope.observe(node, data, ext);
+        owner.uses.extend(graph::uses::usage(node, data, ext));
+        owner.calls.extend(graph::call(node, data));
+        return;
+    }
+
+    let initializer = node.parent().is_some_and(|parent| {
+        parent.kind() == "variable_declarator" && parent.child_by_field_name("value") == Some(node)
+    });
+
+    if initializer {
+        file.uses.extend(graph::uses::usage(node, data, ext));
     }
 }
