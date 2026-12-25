@@ -1,11 +1,12 @@
 use crate::api::{Result, FORBIDDEN, INVALID};
 use crate::workspace::Repo;
-use std::path::PathBuf;
 use std::{
     fs,
     io::Read,
-    path::{Component, Path},
+    path::{Component, Path, PathBuf},
 };
+
+pub(super) const MAX_FILE_BYTES: usize = 4 * 1024 * 1024;
 
 pub fn walk(root: &Path, repos: &[Repo], depth: Option<usize>) -> ignore::Walk {
     let nested: Vec<_> = repos
@@ -13,6 +14,7 @@ pub fn walk(root: &Path, repos: &[Repo], depth: Option<usize>) -> ignore::Walk {
         .filter(|r| r.root != root && r.root.starts_with(root))
         .map(|r| r.root.clone())
         .collect();
+
     ignore::WalkBuilder::new(root)
         .hidden(false)
         .require_git(false)
@@ -36,24 +38,28 @@ pub(super) fn resolve(root: &Path, path: &str) -> Result<PathBuf> {
     {
         return Err(FORBIDDEN);
     }
+
     let full = root.join(path).canonicalize()?;
     if !full.starts_with(root) {
         return Err(FORBIDDEN);
     }
+
     Ok(full)
 }
 
 pub fn read(path: &Path) -> Result<String> {
-    const MAX: u64 = 4 * 1024 * 1024;
     if !path.is_file() {
         return Err(INVALID);
     }
+
     let mut data = String::new();
     fs::File::open(path)?
-        .take(MAX + 1)
+        .take(MAX_FILE_BYTES as u64 + 1)
         .read_to_string(&mut data)?;
-    if data.len() as u64 > MAX {
+
+    if data.len() > MAX_FILE_BYTES {
         return Err(INVALID);
     }
+
     Ok(data)
 }

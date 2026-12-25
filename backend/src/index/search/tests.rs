@@ -74,6 +74,12 @@ fn overlapping_lines_boost_only_the_matching_sibling_and_keep_context() {
     assert_eq!(top["grep_boost"], 2);
     assert_eq!(results[1]["grep_boost"], 0);
     assert_eq!(top["match_line"], 47);
+
+    // The sibling inherits only part of the file's lexical score.
+    let lexical = 1.01 / 61.0;
+    let sibling = results[1]["final_score"].as_f64().unwrap();
+    assert!((sibling - (1.0 / 61.0 + 0.3 * lexical)).abs() < 1e-10);
+
     assert_eq!(top["context_truncated"], true);
     let offset = 47 - top["context_start_line"].as_u64().unwrap();
     assert_eq!(

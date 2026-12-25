@@ -8,6 +8,7 @@ impl Deadline {
     pub(super) fn start(child: Child, timeout: Duration) -> io::Result<Self> {
         let guard = Guard(child);
         let (tx, rx) = mpsc::channel();
+
         std::thread::Builder::new()
             .name("embedding-deadline".into())
             .spawn(move || {
@@ -19,13 +20,16 @@ impl Deadline {
                     } else {
                         rx.recv().ok()
                     };
+
                     match event {
                         Some(state) => active = state,
                         None => break,
                     }
                 }
+
                 drop(guard);
             })?;
+
         Ok(Self(tx))
     }
 
@@ -48,16 +52,20 @@ mod groups {
 
     pub(super) fn spawn(command: &mut std::process::Command) -> io::Result<Child> {
         use std::os::unix::process::CommandExt;
+
         let mut active = ACTIVE.lock().unwrap();
         let groups = active.as_mut().ok_or(io::ErrorKind::Interrupted)?;
+
         let child = command.process_group(0).spawn()?;
         groups.push(Pid::from_child(&child));
+
         Ok(child)
     }
 
     pub(super) fn stop(child: &Child) {
         let mut active = ACTIVE.lock().unwrap();
         let pid = Pid::from_child(child);
+
         if let Some(groups) = active.as_mut() {
             groups.retain(|&id| id != pid);
             let _ = kill_process_group(pid, Signal::KILL);
@@ -93,6 +101,7 @@ impl Drop for Guard {
     fn drop(&mut self) {
         #[cfg(unix)]
         groups::stop(&self.0);
+
         let _ = self.0.kill();
         let _ = self.0.wait();
     }

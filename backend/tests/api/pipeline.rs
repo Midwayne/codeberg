@@ -63,6 +63,7 @@ async fn chained_text_filters_accept_only_stdin() {
             "CAT,DOG\n",
         ),
         ("cat data | grep -i DOG | wc -l", "2\n"),
+        (r#"cat data | grep -E "cat|dog" | head -1"#, "a:cat\n"),
         ("cat data | nl | tail -1", "     3\tc:dog\n"),
         (
             "cat data | cut -d: -f2 | uniq -c",

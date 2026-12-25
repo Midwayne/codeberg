@@ -1,5 +1,6 @@
 //! Binary protocol shared with scripts/embedding_worker.py.
-use super::{deadline, WorkerConfig};
+
+use super::{config, deadline, runtime::Task, WorkerConfig};
 use std::{
     io::{self, BufRead, BufReader, Read, Write},
     process::{ChildStdin, ChildStdout, Command, Stdio},
@@ -14,34 +15,28 @@ pub(super) struct Process {
 }
 
 impl Process {
-    pub(super) fn start(config: WorkerConfig) -> io::Result<Self> {
-        let timeout = std::env::var("CBERG_EMBED_TIMEOUT_MS")
-            .ok()
-            .filter(|s| !s.is_empty())
-            .map_or(Ok(300_000), |s| s.parse::<u64>())
-            .map_err(io::Error::other)?;
-        if !(1..=3_600_000).contains(&timeout) {
-            return Err(io::Error::other("invalid CBERG_EMBED_TIMEOUT_MS"));
-        }
+    pub(super) fn start(config: &WorkerConfig) -> io::Result<Self> {
+        let timeout = config::request_timeout()?;
         let mut child = deadline::spawn(
-            Command::new(config.python)
-                .args([config.script, config.backend.clone(), config.model])
+            Command::new(&config.python)
+                .args([&config.script, &config.backend, &config.model])
                 .env("CBERG_EMBED_BACKEND", &config.backend)
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped()),
         )?;
+
         let output = BufReader::new(child.stdout.take().unwrap());
         let mut worker = Self {
             input: child.stdin.take().unwrap(),
-            deadline: deadline::Deadline::start(child, std::time::Duration::from_millis(timeout))?,
+            deadline: deadline::Deadline::start(child, timeout)?,
             output,
             dim: 0,
-
             task_protocol: matches!(
                 config.backend.as_str(),
                 "gemma-mlx" | "sentence-transformers"
             ),
         };
+
         let mut header = String::new();
         worker.output.by_ref().take(64).read_line(&mut header)?;
         worker.dim = header
@@ -51,38 +46,49 @@ impl Process {
             .filter(|v| (1..=16384).contains(v))
             .ok_or(io::ErrorKind::InvalidData)?;
         worker.deadline.active(false)?;
+
         Ok(worker)
     }
-    pub(super) fn batch(&mut self, texts: &[&str], query: bool) -> io::Result<Vec<Vec<f32>>> {
-        let count = texts.len() as u32
-            | if query && self.task_protocol {
-                1 << 31
-            } else {
-                0
-            };
+
+    pub(super) fn batch(&mut self, texts: &[&str], task: Task) -> io::Result<Vec<Vec<f32>>> {
         self.deadline.active(true)?;
-        let stdin = &mut self.input;
-        stdin.write_all(&count.to_ne_bytes())?;
+        self.write_request(texts, task)?;
+        let rows = self.read_rows(texts.len())?;
+        self.deadline.active(false)?;
+
+        Ok(rows)
+    }
+
+    fn write_request(&mut self, texts: &[&str], task: Task) -> io::Result<()> {
+        let mut count = u32::try_from(texts.len()).map_err(io::Error::other)?;
+
+        // Task-aware workers reserve the high bit for query embeddings.
+        if task == Task::Query && self.task_protocol {
+            count |= 1 << 31;
+        }
+
+        self.input.write_all(&count.to_ne_bytes())?;
+
         for text in texts {
             let len = u32::try_from(text.len()).map_err(io::Error::other)?;
-            stdin.write_all(&len.to_ne_bytes())?;
-            stdin.write_all(text.as_bytes())?;
+            self.input.write_all(&len.to_ne_bytes())?;
+            self.input.write_all(text.as_bytes())?;
         }
-        stdin.flush()?;
-        let mut rows = Vec::with_capacity(texts.len());
+
+        self.input.flush()
+    }
+
+    fn read_rows(&mut self, count: usize) -> io::Result<Vec<Vec<f32>>> {
+        let mut rows = Vec::with_capacity(count);
         let mut buffer = vec![0; self.dim * 4];
-        for _ in texts {
+
+        for _ in 0..count {
             self.output.read_exact(&mut buffer)?;
-            rows.push(
-                buffer
-                    .as_chunks::<4>()
-                    .0
-                    .iter()
-                    .map(|v| f32::from_ne_bytes(*v))
-                    .collect(),
-            );
+
+            let (values, _) = buffer.as_chunks::<4>();
+            rows.push(values.iter().copied().map(f32::from_ne_bytes).collect());
         }
-        self.deadline.active(false)?;
+
         Ok(rows)
     }
 }

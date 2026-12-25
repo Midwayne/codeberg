@@ -1,77 +1,9 @@
-use super::{sed, UNSAFE};
+use super::{
+    options::{self, Options},
+    sed, UNSAFE,
+};
 use crate::api::{Result, FORBIDDEN, INVALID};
 use crate::workspace::{read, resolve, Repo};
-
-// Each entry lists switches, short options taking values and exact long names.
-// A trailing '=' requires a value. Never pass long-option abbreviations through.
-fn options(cmd: &str) -> Result<(&'static str, &'static str, &'static str)> {
-    Ok(match cmd {
-        "sort" => (
-            "bdfghinMrRsucCmVz",
-            "ktS",
-            "ignore-leading-blanks dictionary-order ignore-case general-numeric-sort \
-             human-numeric-sort ignore-nonprinting month-sort numeric-sort reverse version-sort \
-             stable unique zero-terminated check merge random-sort debug key= field-separator= \
-             buffer-size= parallel= sort= batch-size=",
-        ),
-        "rg" => (
-            "abcFHiIlnNoqSsUuvVwx",
-            "ABCeEgmMrtT",
-            "files files-with-matches files-without-match count count-matches fixed-strings \
-             ignore-case case-sensitive smart-case line-number no-line-number only-matching \
-             invert-match word-regexp line-regexp hidden no-ignore no-heading heading \
-             with-filename no-filename multiline multiline-dotall text quiet stats trim json glob= \
-             iglob= type= type-not= regexp= replace= context= before-context= after-context= \
-             max-count= max-depth= max-columns= sort= sortr= color= encoding=",
-        ),
-        "grep" => (
-            "abcEFGhiHIlLnoqsvwxZ",
-            "ABCem",
-            "files-with-matches files-without-match count fixed-strings extended-regexp \
-             basic-regexp ignore-case line-number only-matching invert-match word-regexp \
-             line-regexp with-filename no-filename text quiet regexp= context= before-context= \
-             after-context= max-count=",
-        ),
-        "head" | "tail" => (
-            "qvz",
-            "nc",
-            "lines= bytes= quiet silent verbose zero-terminated",
-        ),
-        "uniq" => (
-            "cdDiuz",
-            "fsw",
-            "count repeated ignore-case unique zero-terminated skip-fields= skip-chars= \
-             check-chars=",
-        ),
-        "cut" => (
-            "nsz",
-            "bcdf",
-            "bytes= characters= delimiter= fields= complement only-delimited output-delimiter= \
-             zero-terminated",
-        ),
-        "wc" => ("clmwL", "", "bytes chars lines max-line-length words"),
-        "cat" => (
-            "AbEenstTuv",
-            "",
-            "number number-nonblank squeeze-blank show-all show-ends show-tabs show-nonprinting",
-        ),
-        "nl" => (
-            "p",
-            "bdfhilnsvw",
-            "body-numbering= section-delimiter= footer-numbering= header-numbering= \
-             line-increment= join-blank-lines= number-format= no-renumber number-separator= \
-             starting-line-number= number-width=",
-        ),
-        "paste" => ("sz", "d", "serial delimiters= zero-terminated"),
-        "tr" => (
-            "cCdst",
-            "",
-            "complement delete squeeze-repeats truncate-set1",
-        ),
-        "sed" => ("n", "e", "quiet silent expression="),
-        _ => return Err(UNSAFE),
-    })
-}
 
 #[derive(Default)]
 struct Parsed {
@@ -83,6 +15,48 @@ struct Parsed {
 }
 
 impl Parsed {
+    fn prepare(&mut self, cmd: &str, first: bool) -> Result<()> {
+        let files = self.flags.iter().any(|flag| flag == "--files");
+
+        if matches!(cmd, "rg" | "grep" | "sed") && self.expressions.is_empty() && !files {
+            if self.operands.is_empty() {
+                return Err(UNSAFE);
+            }
+
+            self.expressions.push(self.operands.remove(0));
+        }
+
+        match cmd {
+            "sed" => self.flags = sed::arguments(&self.expressions.join("\n"), self.quiet)?,
+            "tr" => {
+                if !(1..=2).contains(&self.operands.len()) {
+                    return Err(UNSAFE);
+                }
+
+                self.flags.push("--".into());
+                self.flags.append(&mut self.operands);
+            }
+            "rg" | "grep" => {
+                if !first && (files || self.recursive) {
+                    return Err(UNSAFE);
+                }
+
+                if self.recursive {
+                    self.flags.push("-r".into());
+                }
+
+                for expression in self.expressions.drain(..) {
+                    self.flags.extend(["-e".into(), expression]);
+                }
+
+                self.flags.push("--".into());
+            }
+            _ => {}
+        }
+
+        Ok(())
+    }
+
     fn option(&mut self, key: &str, value: Option<&str>) -> Result<()> {
         if matches!(key, "-g" | "--glob" | "--iglob") {
             let pattern = value.ok_or(UNSAFE)?.trim_start_matches('!');
@@ -93,7 +67,7 @@ impl Parsed {
 
         match key {
             "-e" | "--expression" | "--regexp" => {
-                self.expressions.push(value.ok_or(UNSAFE)?.into())
+                self.expressions.push(value.ok_or(UNSAFE)?.into());
             }
             "-n" | "--quiet" | "--silent" if value.is_none() => {
                 self.quiet = true;
@@ -102,71 +76,103 @@ impl Parsed {
             _ => {
                 self.flags.push(key.into());
                 if let Some(value) = value {
-                    self.flags.push(value.into())
+                    self.flags.push(value.into());
                 }
             }
         }
+
         Ok(())
     }
 
     fn collect(cmd: &str, args: &[String]) -> Result<Self> {
-        let (switches, values, long) = options(cmd)?;
-        let mut p = Self::default();
+        let allowed = options::for_command(cmd)?;
+        let mut parsed = Self::default();
         let mut iter = args.iter().map(String::as_str);
+
         while let Some(arg) = iter.next() {
             if arg == "--" {
-                p.operands.extend(iter.map(str::to_owned));
+                parsed.operands.extend(iter.map(str::to_owned));
                 break;
             }
+
             if arg == "-" || !arg.starts_with('-') {
-                p.operands.push(arg.into());
+                parsed.operands.push(arg.into());
                 continue;
             }
+
             if matches!(cmd, "head" | "tail") && arg[1..].bytes().all(|b| b.is_ascii_digit()) {
-                p.option("-n", Some(&arg[1..]))?;
+                parsed.option("-n", Some(&arg[1..]))?;
                 continue;
             }
+
             if let Some(name) = arg.strip_prefix("--") {
-                let (name, inline) = name
-                    .split_once('=')
-                    .map_or((name, None), |(k, v)| (k, Some(v)));
-                let spec = long
-                    .split_whitespace()
-                    .find(|s| s.trim_end_matches('=') == name)
-                    .ok_or(UNSAFE)?;
-                let value = if spec.ends_with('=') {
-                    Some(inline.or_else(|| iter.next()).ok_or(UNSAFE)?)
-                } else if inline.is_some() {
-                    return Err(UNSAFE);
-                } else {
-                    None
-                };
-                p.option(&format!("--{name}"), value)?;
-                continue;
-            }
-            let mut letters = arg[1..].chars();
-            while let Some(c) = letters.next() {
-                if cmd == "grep" && matches!(c, 'r' | 'R') {
-                    p.recursive = true;
-                    continue;
-                }
-                let key = format!("-{c}");
-                if values.contains(c) {
-                    let v = if letters.as_str().is_empty() {
-                        iter.next().ok_or(UNSAFE)?
-                    } else {
-                        letters.as_str()
-                    };
-                    p.option(&key, Some(v))?;
-                    break;
-                }
-                if !switches.contains(c) {
-                    return Err(UNSAFE);
-                }
-                p.option(&key, None)?;
+                parsed.long_option(name, &allowed, &mut iter)?;
+            } else {
+                parsed.short_options(cmd, &arg[1..], &allowed, &mut iter)?;
             }
         }
-        Ok(p)
+
+        Ok(parsed)
+    }
+
+    fn long_option<'a>(
+        &mut self,
+        arg: &'a str,
+        allowed: &Options,
+        args: &mut impl Iterator<Item = &'a str>,
+    ) -> Result<()> {
+        let (name, inline) = arg
+            .split_once('=')
+            .map_or((arg, None), |(key, value)| (key, Some(value)));
+        let spec = allowed
+            .long
+            .split_whitespace()
+            .find(|spec| spec.trim_end_matches('=') == name)
+            .ok_or(UNSAFE)?;
+
+        let value = match (spec.ends_with('='), inline) {
+            (true, value) => Some(value.or_else(|| args.next()).ok_or(UNSAFE)?),
+            (false, Some(_)) => return Err(UNSAFE),
+            (false, None) => None,
+        };
+
+        self.option(&format!("--{name}"), value)
+    }
+
+    fn short_options<'a>(
+        &mut self,
+        cmd: &str,
+        arg: &'a str,
+        allowed: &Options,
+        args: &mut impl Iterator<Item = &'a str>,
+    ) -> Result<()> {
+        let mut letters = arg.chars();
+
+        while let Some(letter) = letters.next() {
+            if cmd == "grep" && matches!(letter, 'r' | 'R') {
+                self.recursive = true;
+                continue;
+            }
+
+            let key = format!("-{letter}");
+
+            if allowed.values.contains(letter) {
+                let value = match letters.as_str() {
+                    "" => args.next().ok_or(UNSAFE)?,
+                    rest => rest,
+                };
+
+                return self.option(&key, Some(value));
+            }
+
+            if !allowed.switches.contains(letter) {
+                return Err(UNSAFE);
+            }
+
+            self.option(&key, None)?;
+        }
+
+        Ok(())
     }
 }
 
@@ -177,63 +183,51 @@ pub(super) fn parse(
     first: bool,
     input: &mut Vec<u8>,
 ) -> Result<Vec<String>> {
-    let mut p = Parsed::collect(cmd, args)?;
-    let search = matches!(cmd, "rg" | "grep");
-    let files = p.flags.iter().any(|a| a == "--files");
-    if (search || cmd == "sed") && p.expressions.is_empty() && !files {
-        if p.operands.is_empty() {
-            return Err(UNSAFE);
-        }
-        p.expressions.push(p.operands.remove(0));
-    }
-    if cmd == "sed" {
-        p.flags = sed::arguments(&p.expressions.join("\n"), p.quiet)?;
-    }
-    if cmd == "tr" {
-        if !(1..=2).contains(&p.operands.len()) {
-            return Err(UNSAFE);
-        }
-        p.flags.push("--".into());
-        p.flags.extend(p.operands);
-        return Ok(p.flags);
-    }
-    if search {
-        if !first && (files || p.recursive) {
-            return Err(UNSAFE);
-        }
-        if p.recursive {
-            p.flags.push("-r".into())
-        }
-        for expr in p.expressions {
-            p.flags.extend(["-e".into(), expr]);
-        }
-        p.flags.push("--".into());
-    }
+    let mut parsed = Parsed::collect(cmd, args)?;
+    parsed.prepare(cmd, first)?;
 
-    for operand in p.operands {
+    let Parsed {
+        mut flags,
+        operands,
+        ..
+    } = parsed;
+
+    for operand in operands {
         if operand == "-" {
             if cmd == "paste" {
-                p.flags.push(operand);
+                flags.push(operand);
             }
+
             continue;
         }
+
         if !first {
             return Err(UNSAFE);
         }
 
         let path = resolve(&repo.root, &operand)?;
-        if search {
+
+        if matches!(cmd, "rg" | "grep") {
             if !path.is_file() && !path.is_dir() {
                 return Err(UNSAFE);
             }
-            p.flags.push(operand)
+
+            flags.push(operand);
         } else {
-            let data = read(&path)?;
-            if input.len() + data.len() > 4 * 1024 * 1024 {
-                return Err(INVALID);
-            }
-            input.extend_from_slice(data.as_bytes());
+            append_file(input, &path)?;
         }
     }
-    Ok(p.flags)
+
+    Ok(flags)
+}
+
+fn append_file(input: &mut Vec<u8>, path: &std::path::Path) -> Result<()> {
+    let data = read(path)?;
+
+    if input.len() + data.len() > crate::workspace::files::MAX_FILE_BYTES {
+        return Err(INVALID);
+    }
+
+    input.extend_from_slice(data.as_bytes());
+    Ok(())
 }
