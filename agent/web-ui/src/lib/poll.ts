@@ -9,6 +9,8 @@ type PollOptions<T> = {
   timeoutMs?: number;
   /** Load at once (default), or wait for the first `wake()`. */
   start?: boolean;
+  /** Keep polling while the tab is hidden. By default a hidden tab pauses and resumes on return. */
+  whileHidden?: boolean;
 };
 
 export type Poll = {
@@ -17,17 +19,48 @@ export type Poll = {
   wake(): void;
 };
 
+function pageHidden(): boolean {
+  return typeof document !== 'undefined' && document.hidden;
+}
+
+type VisibilityGate = { run(): void; close(): void };
+
+/** Runs `action` now, or once the tab is visible again when it is hidden. */
+function visibilityGate(action: () => void, whileHidden = false): VisibilityGate {
+  let paused = false;
+  const listener = () => {
+    if (paused && !pageHidden()) {
+      paused = false;
+      action();
+    }
+  };
+
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', listener);
+
+  return {
+    run() {
+      paused = pageHidden() && !whileHidden;
+      if (!paused) action();
+    },
+    close() {
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', listener);
+    },
+  };
+}
+
 /**
  * Repeats one request at a time. Results and failures that arrive after
- * `stop()` are dropped, so a late reply cannot overwrite newer state.
+ * `stop()` are dropped, so a late reply cannot overwrite newer state. A
+ * hidden tab skips its timed attempts and loads again once visible.
  */
 export function startPoll<T>(options: PollOptions<T>): Poll {
   const stopped = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let running = false;
+  const gate = visibilityGate(() => void attempt(), options.whileHidden);
 
   const schedule = (delay: number | undefined) => {
-    if (delay !== undefined && !stopped.signal.aborted) timer = setTimeout(() => void attempt(), delay);
+    if (delay !== undefined && !stopped.signal.aborted) timer = setTimeout(() => gate.run(), delay);
   };
 
   const attempt = async () => {
@@ -54,6 +87,7 @@ export function startPoll<T>(options: PollOptions<T>): Poll {
     stop() {
       stopped.abort();
       clearTimeout(timer);
+      gate.close();
     },
     wake() {
       void attempt();

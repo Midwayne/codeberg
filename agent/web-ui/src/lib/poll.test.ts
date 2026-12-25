@@ -56,4 +56,25 @@ describe('startPoll', () => {
     expect(load).toHaveBeenCalledTimes(1);
     poll.stop();
   });
+
+  it('pauses timed attempts while the tab is hidden and loads on return', async () => {
+    vi.useFakeTimers();
+    const page = Object.assign(new EventTarget(), { hidden: false });
+    vi.stubGlobal('document', page);
+    const load = vi.fn(async () => 'ok');
+    const poll = startPoll({ load, done: () => 100, fail: () => 100 });
+    await vi.advanceTimersByTimeAsync(0);
+
+    page.hidden = true;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(load).toHaveBeenCalledTimes(1);
+
+    page.hidden = false;
+    page.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(load).toHaveBeenCalledTimes(2);
+
+    poll.stop();
+    vi.unstubAllGlobals();
+  });
 });
