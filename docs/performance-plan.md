@@ -80,7 +80,7 @@ from code review, not measurement, so each one must be proven before it lands.
 | ID | Change | Where | Benefit | Verify with | Status |
 |---|---|---|---|---|---|
 | P3-1 | Upsert only new IDs and delete removed ones; Qdrant batches of 256–1000 with several in flight, `wait=true` only on the last | `vectors/remote.rs:~40`, `vectors/qdrant.rs:~59` | Edits sync in seconds, not minutes | Sync time per save | [x] Done (4fce7587). Qdrant, medium corpus (20,910 chunks, 3 trials): vectors published 1.73 → 0.97 s after the parse (ready − first answer); save → searchable 192 → 161 ms; CPU per save 0.06 → 0.02 s |
-| P3-2 | pgvector: `COPY … BINARY` or `unnest` bulk insert; create an HNSW index; `ORDER BY embedding <=> $1 LIMIT k`; small connection pool | `vectors/pgvector.rs` | 10–100x faster queries; concurrent searches | Query p50 at 100k rows | [~] Implemented (4fce7587): HNSW index and `ORDER BY <=>` were already in place; inserts now 1,000 rows per `unnest` statement instead of one per row. No pool yet. Bench pending |
+| P3-2 | pgvector: `COPY … BINARY` or `unnest` bulk insert; create an HNSW index; `ORDER BY embedding <=> $1 LIMIT k`; small connection pool | `vectors/pgvector.rs` | 10–100x faster queries; concurrent searches | Query p50 at 100k rows | [~] Done in part (4fce7587): HNSW index and `ORDER BY <=>` were already in place; inserts now 1,000 rows per `unnest` statement. pgvector, medium corpus (20,910 chunks, 3 trials): ready 27.3 → 14.0 s, save → searchable 188 → 158 ms, CPU per save 0.05 → 0.02 s. No connection pool yet (searches still share one connection) |
 | P3-3 | Don't send every chunk ID per query: no filter when unfiltered; payload filters (repo/path/kind) otherwise | `vectors/mod.rs:~79`, `vectors/qdrant.rs:~92`, `vectors/pgvector.rs:~52` | Remote search from seconds to ~50 ms | Query p50 | [~] Partly already in place: unfiltered queries send no IDs, filtered ones try 512 oversampled neighbors first. Payload filters (repo/kind) need a remote schema change and are not done |
 
 ## P4 — small wins (only if the bench shows a gain)
@@ -192,3 +192,11 @@ Notes:
 - Idle CPU on the large corpus includes the deferred snapshot save from the preceding
   scenario (it now happens up to 30 s after publication), so the 30 s window is not a
   clean measure of P2-10.
+
+### Regression found and fixed: graph rebuilt on every save
+
+An intermediate commit (bb31c1d2) also rebuilt the graph after every edit when
+the previous snapshot's graph had been used. On the large corpus that took
+save → searchable from 299 to 1,946 ms and CPU per save from 0.33 to 4.61 s.
+801345e1 keeps the cheap lookup preparation and leaves the graph to its first
+query (≈1.3 s on 418k chunks after P1-6). See the final run below.

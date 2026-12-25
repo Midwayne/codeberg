@@ -1,0 +1,60 @@
+{
+  "label": "heavy-parupdate",
+  "commit": "cb14fdf4",
+  "repo": "/var/folders/bk/_1yh9p094xjdq0d89zpv4rmh0000gn/T/opencode/corpus/large",
+  "embed_ms": 0.0,
+  "medians": {
+    "first_answer_s": 10.953,
+    "ready_s": 23.745,
+    "cpu_to_ready_s": 186.13,
+    "peak_rss_mib": 1838.531,
+    "steady_rss_mib": 1838.531,
+    "chunks": 418158,
+    "busy_reindex_s": 2.822,
+    "busy_search_p50_ms": 0.931,
+    "busy_search_p99_ms": 3.388,
+    "busy_find_symbol_p50_ms": 4.356,
+    "busy_find_symbol_p99_ms": 8.261
+  },
+  "trials": [
+    {
+      "first_answer_s": 11.248629582987633,
+      "ready_s": 23.968630499963183,
+      "cpu_to_ready_s": 186.63,
+      "peak_rss_mib": 1838.53125,
+      "steady_rss_mib": 1838.53125,
+      "chunks": 418158,
+      "busy_reindex_s": 2.822333458054345,
+      "busy_search_p50_ms": 0.9313960035797209,
+      "busy_search_p99_ms": 3.3427909947931767,
+      "busy_find_symbol_p50_ms": 4.3563130020629615,
+      "busy_find_symbol_p99_ms": 8.261249982751906
+    },
+    {
+      "first_answer_s": 10.953413208015263,
+      "ready_s": 23.745216791983694,
+      "cpu_to_ready_s": 186.13,
+      "peak_rss_mib": 1871.890625,
+      "steady_rss_mib": 1871.890625,
+      "chunks": 418158,
+      "busy_reindex_s": 3.130261290993076,
+      "busy_search_p50_ms": 1.0211250046268106,
+      "busy_search_p99_ms": 3.6873749922960997,
+      "busy_find_symbol_p50_ms": 4.789291007909924,
+      "busy_find_symbol_p99_ms": 9.830790979322046
+    },
+    {
+      "first_answer_s": 5.486196500016376,
+      "ready_s": 13.625048832967877,
+      "cpu_to_ready_s": 105.14,
+      "peak_rss_mib": 1822.734375,
+      "steady_rss_mib": 1822.734375,
+      "chunks": 418158,
+      "busy_reindex_s": 2.3925278749666177,
+      "busy_search_p50_ms": 0.8857915236148983,
+      "busy_search_p99_ms": 3.3877919777296484,
+      "busy_find_symbol_p50_ms": 3.733457997441292,
+      "busy_find_symbol_p99_ms": 8.031916979234666
+    }
+  ]
+}
