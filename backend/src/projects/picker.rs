@@ -8,48 +8,83 @@ use std::time::Duration;
 use tokio::process::Command;
 
 static ACTIVE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-const UNAVAILABLE: Error = Error(501, "PICKER_UNAVAILABLE");
+const UNAVAILABLE: Error = Error::new(
+    501,
+    "PICKER_UNAVAILABLE",
+    "Native folder picker is unavailable. Enter the directory path manually",
+);
+const BUSY: Error = Error::new(
+    409,
+    "PICKER_BUSY",
+    "A folder picker is already open. Finish or cancel it, then try again",
+);
+const TIMED_OUT: Error = Error::new(
+    408,
+    "TIMEOUT",
+    "Folder selection timed out. Choose a folder again or enter the path manually",
+);
+const FAILED: Error = Error::new(
+    503,
+    "PICKER_FAILED",
+    "Could not open the folder picker. Enter the directory path manually",
+);
+const UNAVAILABLE_SELECTION: Error = Error::new(
+    502,
+    "INVALID_DIRECTORY",
+    "The selected folder is unavailable. Choose another folder or enter its path manually",
+);
 
 pub(super) async fn pick(body: &Value) -> Result<Response> {
     if !body.is_object() || body.get("initialPath").is_some_and(|p| !p.is_string()) {
-        return Err(INVALID);
+        return Err(INVALID.with("invalid folder selection request"));
     }
 
     let initial = string(body, "initialPath");
     if !initial.is_empty()
         && (!Path::new(initial).is_absolute() || initial.contains(['\r', '\n', '\t', '\0']))
     {
-        return Err(INVALID);
+        return Err(INVALID.with("Choose an absolute directory path"));
     }
 
-    let _guard = ACTIVE.try_lock().map_err(|_| Error(409, "PICKER_BUSY"))?;
+    let _guard = ACTIVE.try_lock().map_err(|_| BUSY)?;
     let path = Path::new(initial)
         .canonicalize()
         .ok()
         .filter(|p| p.is_dir())
-        .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
+        .or_else(home_directory)
         .ok_or(UNAVAILABLE)?;
 
     let output = tokio::time::timeout(Duration::from_secs(300), choose(&path))
         .await
-        .map_err(|_| Error(408, "TIMEOUT"))??;
+        .map_err(|_| TIMED_OUT)??;
     if output.is_empty() {
         return Ok(Json(json!({ "cancelled": true })).into_response());
     }
 
     let selected = Path::new(&output);
     if !selected.is_absolute() || !selected.is_dir() || output.contains(['\r', '\n', '\t']) {
-        return Err(Error(502, "INVALID_DIRECTORY"));
+        return Err(UNAVAILABLE_SELECTION);
     }
 
-    Ok(Json(json!({ "path": selected.canonicalize()? })).into_response())
+    let path = selected.canonicalize().map_err(|_| UNAVAILABLE_SELECTION)?;
+
+    Ok(Json(json!({ "path": path })).into_response())
+}
+
+// Windows sets USERPROFILE rather than HOME.
+fn home_directory() -> Option<PathBuf> {
+    ["HOME", "USERPROFILE"]
+        .into_iter()
+        .filter_map(std::env::var_os)
+        .map(PathBuf::from)
+        .find(|path| path.is_dir())
 }
 
 async fn choose(path: &Path) -> Result<String> {
     for mut cmd in commands(path)? {
         let result = match cmd.kill_on_drop(true).output().await {
             Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
-            result => result?,
+            result => result.map_err(|_| FAILED)?,
         };
 
         if result.status.success() {
@@ -62,7 +97,7 @@ async fn choose(path: &Path) -> Result<String> {
             return Ok(String::new());
         }
 
-        return Err(Error(503, "PICKER_FAILED"));
+        return Err(FAILED);
     }
 
     Err(UNAVAILABLE)

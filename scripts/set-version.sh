@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
-# The VERSION file is the single source of truth for the release version. CMake
-# reads it when configuring core/ and defines CBERG_VERSION for cberg_version().
+# The VERSION file is the single source of truth for the release version. The
+# Rust backend embeds it at compile time and reports it from /health.
 #
 # Usage:
 #   scripts/set-version.sh v0.2.0   # update VERSION

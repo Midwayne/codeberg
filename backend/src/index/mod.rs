@@ -3,6 +3,7 @@
 mod export;
 mod graph;
 mod parsing;
+mod progress;
 mod publication;
 mod refresh;
 mod search;
@@ -24,6 +25,7 @@ use std::{path::PathBuf, sync::Arc};
 #[derive(Default, Clone)]
 pub struct Index {
     stopped: Arc<Mutex<bool>>,
+    progress: Arc<progress::Progress>,
     files: BTreeMap<PathBuf, Arc<Source>>,
     next_id: u64,
     neighbors: Option<Arc<vectors::Neighbors>>,
@@ -38,6 +40,8 @@ struct Source {
     size: u64,
     imports: graph::imports::Imports,
     file: Option<Chunk>,
+    #[serde(default)]
+    modules: Vec<Chunk>,
     chunks: Vec<Chunk>,
 }
 
@@ -46,6 +50,48 @@ fn epoch() -> SystemTime {
 }
 
 type Kind = &'static str;
+
+/// Chunk categories search filters accept, compared case-insensitively.
+const CHUNK_KINDS: [Kind; 8] = [
+    "function",
+    "method",
+    "class",
+    "struct",
+    "interface",
+    "window",
+    "section",
+    "key",
+];
+
+/// Every static label a snapshot may store: chunk, graph node and edge kinds.
+const LABELS: [Kind; 14] = [
+    "function",
+    "method",
+    "class",
+    "struct",
+    "interface",
+    "window",
+    "section",
+    "key",
+    "file",
+    "module",
+    "inherits",
+    "references",
+    "contains",
+    "calls",
+];
+
+fn label(value: &str, labels: &[Kind]) -> Option<Kind> {
+    labels
+        .iter()
+        .copied()
+        .find(|known| known.eq_ignore_ascii_case(value))
+}
+
+/// A chunk-kind filter. Empty or unknown kinds do not filter, as before.
+pub(super) fn chunk_kind(value: &str) -> Option<Kind> {
+    label(value, &CHUNK_KINDS)
+}
 
 #[derive(Serialize, Deserialize, Clone)]
 struct Chunk {
@@ -79,17 +125,11 @@ pub(crate) fn backend_name() -> &'static str {
     vectors::remote::backend()
 }
 
-pub(super) fn clear_remote(repos: &[Repo]) -> std::io::Result<()> {
-    vectors::remote::clear(repos)
+/// Delete a project's remote vectors, including those the C indexer left.
+pub(super) fn clear_remote(store: &std::path::Path, repos: &[Repo]) -> std::io::Result<()> {
+    vectors::remote::clear(&vectors::Namespace::new(Some(store), repos))
 }
 
 pub(super) fn graph_enabled() -> bool {
-    !matches!(
-        std::env::var("CBERG_GRAPH")
-            .unwrap_or_default()
-            .trim()
-            .to_ascii_lowercase()
-            .as_str(),
-        "0" | "off" | "false" | "no"
-    )
+    crate::settings::not_disabled("CBERG_GRAPH")
 }

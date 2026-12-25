@@ -243,3 +243,108 @@ async fn project_serves_files_while_worker_loads() {
     }
     assert_eq!(health().await["chunks"], 1);
 }
+
+#[tokio::test]
+async fn dissimilar_hits_are_kept_unless_a_positive_min_score_is_given() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("x.rs"), "fn opposite() {}\n").unwrap();
+    let worker = codeberg_d::WorkerConfig {
+        cache: None,
+        python: "python3".into(),
+        script: concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/embed_worker_mock.py"
+        )
+        .into(),
+        model: "fixture".into(),
+        backend: "sentence-transformers".into(),
+    };
+    let app =
+        codeberg_d::with_worker(&format!("a\t{}", dir.path().display()), Some(worker)).unwrap();
+
+    for (url, expected) in [
+        ("/search?q=anything", 1),
+        ("/search?q=anything&min_score=0.1", 0),
+    ] {
+        let response = app
+            .clone()
+            .oneshot(Request::get(url).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let result: Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap();
+        let hits = result["results"].as_array().unwrap();
+
+        assert_eq!(hits.len(), expected, "{url}");
+        if let Some(hit) = hits.first() {
+            assert!(hit["score"].as_f64().unwrap() < 0.0);
+        }
+    }
+}
+
+#[tokio::test]
+async fn retrying_the_startup_project_keeps_its_embedding_cache() {
+    let home = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("lib.rs"), "fn lookup() {}").unwrap();
+    let cache = home.path().join("startup-index");
+    let cfg = codeberg_d::WorkerConfig {
+        cache: Some(cache.clone()),
+        backend: "mlx".into(),
+        python: "python3".into(),
+        model: "fixture".into(),
+        script: concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/embed_worker_mock.py"
+        )
+        .into(),
+    };
+    let app = codeberg_d::startup(
+        home.path(),
+        &format!("a\t{}", root.path().display()),
+        Some(cfg),
+    )
+    .unwrap();
+
+    let get = |url: String| {
+        let app = app.clone();
+        async move {
+            let request = Request::get(url).body(Body::empty()).unwrap();
+            let response = app.oneshot(request).await.unwrap();
+            serde_json::from_slice::<Value>(&to_bytes(response.into_body(), 65536).await.unwrap())
+                .unwrap()
+        }
+    };
+    let ready = || async {
+        for _ in 0..100 {
+            if get("/health".into()).await["ready"] == true {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        panic!("project never became ready");
+    };
+
+    ready().await;
+    let id = get("/projects".into()).await["defaultId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let retry = Request::post(format!("/projects/{id}/retry"))
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(app.clone().oneshot(retry).await.unwrap().status(), 200);
+    ready().await;
+
+    let moved = home
+        .path()
+        .join("projects")
+        .join(&id)
+        .join("rust-index.rust-v1");
+    assert!(
+        !moved.exists(),
+        "retry moved the cache to {}",
+        moved.display()
+    );
+    assert!(cache.with_extension("rust-v1").exists());
+}

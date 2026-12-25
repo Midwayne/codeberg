@@ -3,6 +3,10 @@
 mod code;
 mod headings;
 mod sections;
+#[cfg(test)]
+mod tests;
+
+pub(super) use code::{canonical_ext, language_name};
 
 use super::{graph, Chunk, Kind};
 use crate::workspace::Repo;
@@ -24,6 +28,8 @@ pub(super) struct Parsed {
     pub chunks: Vec<Chunk>,
     pub imports: graph::imports::Imports,
     pub file: Option<Chunk>,
+    // Graph nodes for imported modules that may not resolve to a file.
+    pub modules: Vec<Chunk>,
 }
 
 impl<'a> Input<'a> {
@@ -70,6 +76,11 @@ impl Parsers {
 
         let parser = self.0.entry(ext.to_owned()).or_default();
         parser.set_language(&language).map_err(io::Error::other)?;
+
+        let source = Text {
+            ext: canonical_ext(ext),
+            ..source
+        };
 
         Ok(parser
             .parse(data, None)

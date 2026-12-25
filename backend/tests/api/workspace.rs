@@ -143,8 +143,6 @@ async fn nested_checkouts_are_scanned_once_by_the_owning_repository() {
     let nested = dir.path().join("lib");
     fs::create_dir(&nested).unwrap();
     fs::write(nested.join("main.rs"), "fn needle() {}").unwrap();
-    fs::write(dir.path().join(".gitignore"), "ignored.rs\n").unwrap();
-    fs::write(dir.path().join("ignored.rs"), "fn needle() {}").unwrap();
     #[cfg(unix)]
     std::os::unix::fs::symlink(&nested, dir.path().join("alias")).unwrap();
     let app = codeberg_d::app(&format!(
@@ -153,25 +151,35 @@ async fn nested_checkouts_are_scanned_once_by_the_owning_repository() {
         nested.display()
     ))
     .unwrap();
+
     for (tool, args) in [
         ("glob", json!({"pattern":"**/*.rs"})),
         ("grep", json!({"pattern":"needle","path_glob":"*.rs"})),
-        ("tree", json!({})),
     ] {
         let mut args = args;
         args["repo"] = json!("outer");
-        let outer = call(&app, tool, args.clone()).await;
-        assert!(
-            outer
-                .as_array()
-                .unwrap()
-                .iter()
-                .all(|item| item["path"] == ".gitignore"),
-            "{outer}"
-        );
+        assert_eq!(call(&app, tool, args.clone()).await, json!([]));
+
         args["repo"] = json!("inner");
         assert_eq!(call(&app, tool, args).await[0]["path"], "main.rs");
     }
+
+    // The nested root is listed as a folder; its files belong to it.
+    let tree = call(&app, "tree", json!({"repo":"outer"})).await;
+    let paths: Vec<_> = tree
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| &n["path"])
+        .collect();
+    assert!(paths.contains(&&json!("lib")), "{tree}");
+    assert!(
+        !paths
+            .iter()
+            .any(|p| p.as_str().unwrap().starts_with("lib/")),
+        "{tree}"
+    );
+
     let hits = call(&app, "find_symbol", json!({"name":"needle"})).await;
     assert_eq!(hits.as_array().unwrap().len(), 1);
     assert_eq!(hits[0]["repo"], "inner");
@@ -185,7 +193,55 @@ async fn nested_checkouts_are_scanned_once_by_the_owning_repository() {
 }
 
 #[tokio::test]
-async fn grep_skips_minified_lines_and_distinguishes_literal_from_invalid_regex() {
+async fn ignore_files_apply_to_grep_only_inside_git_and_never_to_glob_or_tree() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join(".gitignore"), "ignored.rs\n").unwrap();
+    fs::create_dir_all(dir.path().join("vendor/dep")).unwrap();
+    fs::write(dir.path().join("vendor/dep/lib.rs"), "fn needle() {}").unwrap();
+    fs::write(dir.path().join("ignored.rs"), "fn needle() {}").unwrap();
+    fs::write(dir.path().join("build"), "needle").unwrap();
+    let app = codeberg_d::app(&format!("a\t{}", dir.path().display())).unwrap();
+
+    let paths = |value: Value| {
+        let mut paths: Vec<_> = value
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|hit| hit["path"].as_str().unwrap().to_owned())
+            .collect();
+        paths.sort();
+        paths
+    };
+
+    // Outside a Git repository ripgrep ignores .gitignore, and committed
+    // vendor folders and files named like skipped folders stay visible.
+    let expected = ["build", "ignored.rs", "vendor/dep/lib.rs"];
+    assert_eq!(
+        paths(call(&app, "grep", json!({"pattern":"needle"})).await),
+        expected
+    );
+    assert_eq!(
+        paths(call(&app, "glob", json!({"pattern":"**/*.rs"})).await),
+        expected[1..]
+    );
+
+    std::process::Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(dir.path())
+        .status()
+        .unwrap();
+    assert_eq!(
+        paths(call(&app, "grep", json!({"pattern":"needle"})).await),
+        ["build", "vendor/dep/lib.rs"]
+    );
+    assert_eq!(
+        paths(call(&app, "glob", json!({"pattern":"*.rs"})).await),
+        ["ignored.rs"]
+    );
+}
+
+#[tokio::test]
+async fn grep_previews_minified_lines_and_distinguishes_literal_from_invalid_regex() {
     let dir = tempfile::tempdir().unwrap();
     let data = format!("[{}\r\nother\r\n[abc]\r\n[def]", "a".repeat(520));
     fs::write(dir.path().join("data"), data).unwrap();
@@ -193,21 +249,30 @@ async fn grep_skips_minified_lines_and_distinguishes_literal_from_invalid_regex(
     let hits = call(
         &app,
         "grep",
-        json!({"pattern":"[","literal":true,"limit":1}),
+        json!({"pattern":"[","literal":true,"limit":2}),
     )
     .await;
+    let preview = hits[0]["text"].as_str().unwrap();
+    assert!(preview.starts_with("[aaa") && preview.ends_with("[... omitted end of long line]"));
     assert_eq!(
-        hits,
-        json!([{"repo":"a","line":3,"path":"data","text":"[abc]"}])
+        hits[1],
+        json!({"repo":"a","line":3,"path":"data","text":"[abc]"})
     );
     assert_eq!(
         call(&app, "grep", json!({"pattern":"absent"})).await,
         json!([])
     );
+    // Model tool calls send null optional fields and stray keys.
+    call(
+        &app,
+        "grep",
+        json!({"pattern":"other","limit":null,"unknown":true}),
+    )
+    .await;
+
     for args in [
         json!({"pattern":"["}),
         json!({"pattern":"a","limit":"1"}),
-        json!({"pattern":"a","unknown":true}),
         json!({}),
     ] {
         let err = request(&app, "/tools/call", json!({"name":"grep","args":args}), 400).await;
@@ -262,4 +327,115 @@ async fn path_globs_agree_across_dense_and_lexical_search() {
             assert_eq!(paths, expected, "{tool} {pattern}");
         }
     }
+}
+
+#[tokio::test]
+async fn repo_selection_aliases_isolation_and_recovery_hints() {
+    let alpha = tempfile::tempdir().unwrap();
+    let beta = tempfile::tempdir().unwrap();
+    fs::write(alpha.path().join("only-a.txt"), "alpha\n").unwrap();
+    fs::write(beta.path().join("only-b.txt"), "beta\n").unwrap();
+    fs::create_dir(alpha.path().join("dir")).unwrap();
+
+    let single = codeberg_d::app(&format!("alpha\t{}", alpha.path().display())).unwrap();
+    for repo in ["", "root", "alpha"] {
+        call(
+            &single,
+            "read_file",
+            json!({"repo":repo,"path":"only-a.txt"}),
+        )
+        .await;
+    }
+
+    let config = format!(
+        "alpha\t{}\nbeta\t{}",
+        alpha.path().display(),
+        beta.path().display()
+    );
+    let app = codeberg_d::app(&config).unwrap();
+    let error = |args: Value, status| {
+        let app = app.clone();
+        async move {
+            let body = json!({"name":"read_file","args":args});
+            request(&app, "/tools/call", body, status).await["message"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        }
+    };
+
+    assert!(error(json!({"path":"only-a.txt"}), 404)
+        .await
+        .contains("available: alpha, beta"));
+    assert!(error(json!({"repo":"gamma","path":"x"}), 404)
+        .await
+        .contains("unknown repo"));
+    assert!(error(json!({"repo":"alpha","path":"only-b.txt"}), 404)
+        .await
+        .contains("only-b.txt"));
+    assert!(error(json!({"repo":"alpha","path":"dir"}), 404)
+        .await
+        .contains("use list_dir"));
+
+    let files = call(&app, "glob", json!({"repo":"beta","pattern":"*.txt"})).await;
+    assert_eq!(files, json!([{"repo":"beta","path":"only-b.txt"}]));
+}
+
+#[tokio::test]
+async fn glob_caps_results_at_five_hundred() {
+    let root = tempfile::tempdir().unwrap();
+    for i in 0..510 {
+        fs::write(root.path().join(format!("file{i:03}.txt")), "x").unwrap();
+    }
+    let app = codeberg_d::app(&format!("a\t{}", root.path().display())).unwrap();
+
+    let files = call(&app, "glob", json!({"pattern":"file*.txt"})).await;
+    assert_eq!(files.as_array().unwrap().len(), 500);
+}
+
+#[tokio::test]
+async fn history_names_deleted_files_and_paths_may_step_back_inside_the_repo() {
+    let root = tempfile::tempdir().unwrap();
+    let git = |args: &[&str]| {
+        std::process::Command::new("git")
+            .args([
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .current_dir(root.path())
+            .output()
+            .unwrap()
+    };
+    fs::create_dir(root.path().join("src")).unwrap();
+    fs::write(root.path().join("src/gone.rs"), "fn gone() {}\n").unwrap();
+    git(&["init", "-q"]);
+    git(&["add", "."]);
+    git(&["commit", "-qm", "add gone"]);
+    fs::remove_file(root.path().join("src/gone.rs")).unwrap();
+    git(&["commit", "-qam", "remove gone"]);
+    fs::write(root.path().join("lib.rs"), "fn lib() {}\n").unwrap();
+    let app = codeberg_d::app(&format!("a\t{}", root.path().display())).unwrap();
+
+    let log = call(&app, "git_log", json!({"path":"src/gone.rs"})).await;
+    assert_eq!(log[0]["subject"], "remove gone");
+
+    let read = call(&app, "read_file", json!({"path":"src/../lib.rs"})).await;
+    assert_eq!(read["content"], "fn lib() {}\n");
+
+    let blame = request(
+        &app,
+        "/tools/call",
+        json!({"name":"git_blame","args":{"path":"src/gone.rs"}}),
+        500,
+    )
+    .await;
+    assert!(
+        blame["message"].as_str().unwrap().contains("git blame"),
+        "{blame}"
+    );
 }

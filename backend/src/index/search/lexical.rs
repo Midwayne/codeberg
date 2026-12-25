@@ -1,5 +1,5 @@
 use crate::api::{number, string, Result};
-use crate::index::Index;
+use crate::index::{chunk_kind, Index};
 use crate::workspace::{self, Repo};
 use serde_json::{json, Value};
 
@@ -102,7 +102,8 @@ impl Index {
         };
 
         let scope = string(args, "repo");
-        let kind = string(args, "kind");
+        let kind = chunk_kind(string(args, "kind"));
+        let lowered = query.to_lowercase();
         let roots: Vec<_> = repos
             .iter()
             .filter(|repo| scope.is_empty() || repo.key == scope)
@@ -133,7 +134,7 @@ impl Index {
             }
         }
 
-        let order = |hit: &Value| priority(string(hit, "path"), query).0;
+        let order = |hit: &Value| priority(string(hit, "path"), &lowered).0;
         found.sort_by(|left, right| {
             order(left)
                 .cmp(&order(right))
@@ -144,10 +145,10 @@ impl Index {
         Ok(found)
     }
 
-    fn matches_kind(&self, repo: &Repo, hit: &Value, kind: &str) -> bool {
-        if kind.is_empty() {
+    fn matches_kind(&self, repo: &Repo, hit: &Value, kind: Option<&str>) -> bool {
+        let Some(kind) = kind else {
             return true;
-        }
+        };
 
         let path = repo.root.join(string(hit, "path"));
         let line = number(hit, "line", 0);

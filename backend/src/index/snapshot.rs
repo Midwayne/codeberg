@@ -10,7 +10,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 // Bump when parsing rules, graph extraction or the disk format change.
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 
 #[derive(Default)]
 pub(super) struct Saved {
@@ -59,7 +59,7 @@ impl Index {
         let payload = serde_json::to_vec(&(self.next_id, files))?;
         let digest = checksum(repos, graph, &payload)?;
 
-        let stopped = self.stopped.lock().unwrap();
+        let stopped = crate::sync::lock(&self.stopped);
         if *stopped {
             return Ok(());
         }
@@ -79,28 +79,16 @@ impl Index {
 // Keep the parser's static labels without leaking strings from disk.
 pub(super) fn kind<'de, D: Deserializer<'de>>(d: D) -> Result<&'static str, D::Error> {
     let value = <&str>::deserialize(d)?;
-    [
-        "function",
-        "method",
-        "class",
-        "struct",
-        "interface",
-        "file",
-        "key",
-        "section",
-        "window",
-        "inherits",
-        "references",
-        "contains",
-    ]
-    .into_iter()
-    .find(|k| *k == value)
-    .ok_or_else(|| serde::de::Error::custom("unknown cached kind"))
+
+    super::label(value, &super::LABELS)
+        .filter(|known| *known == value)
+        .ok_or_else(|| serde::de::Error::custom("unknown cached kind"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::index::watch::Changes;
     use std::fs;
 
     #[test]
@@ -121,7 +109,7 @@ mod tests {
 
         let start = || {
             Index::default()
-                .refresh_changed(&repos, &Default::default(), Some(&path), true)
+                .scan(&repos, &Changes::everything(), Some(&path), true)
                 .unwrap()
         };
         start();

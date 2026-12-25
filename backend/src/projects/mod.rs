@@ -7,7 +7,11 @@ mod picker;
 mod routes;
 mod startup;
 
-use crate::{api::Result, workspace::Repo, WorkerConfig};
+use crate::{
+    api::{Error, Result},
+    workspace::Repo,
+    WorkerConfig,
+};
 use axum::Router;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -39,6 +43,8 @@ struct Catalog {
     #[serde(flatten)]
     extra: HashMap<String, Value>,
 }
+
+const PROJECT_NOT_FOUND: Error = Error::new(404, "NOT_FOUND", "project not found");
 
 type Runtime = Arc<tokio::sync::OnceCell<Router>>;
 fn project_id(identity: &str) -> String {

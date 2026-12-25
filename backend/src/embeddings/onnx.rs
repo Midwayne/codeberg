@@ -14,6 +14,40 @@ struct EncodedBatch {
     sequence_len: usize,
 }
 
+/// Load the runtime library once. A missing library panics inside `ort`.
+pub(super) fn runtime_loads() -> bool {
+    let hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(|_| {}));
+
+    let loaded =
+        std::panic::catch_unwind(|| ort::init().commit()).is_ok_and(|result| result.is_ok());
+
+    std::panic::set_hook(hook);
+    loaded
+}
+
+/// Exported models name their inputs inconsistently (`input_ids`, `input_ids:0`,
+/// `attention_mask`, `mask`); classify them by substring like the C adapter.
+enum InputKind {
+    Ids,
+    Mask,
+    Types,
+}
+
+impl InputKind {
+    fn of(name: &str) -> Self {
+        let name = name.to_ascii_lowercase();
+
+        if name.contains("token_type") {
+            Self::Types
+        } else if name.contains("attention") || name.contains("mask") {
+            Self::Mask
+        } else {
+            Self::Ids
+        }
+    }
+}
+
 fn invalid(error: impl std::fmt::Display) -> io::Error {
     io::Error::other(error.to_string())
 }
@@ -33,8 +67,7 @@ impl Model {
             .map_err(invalid)?
             .with_intra_threads(threads)
             .map_err(invalid)?;
-        let builder = if cfg!(target_os = "macos")
-            && std::env::var("CBERG_EMBED_COREML").as_deref() == Ok("1")
+        let builder = if cfg!(target_os = "macos") && crate::settings::enabled("CBERG_EMBED_COREML")
         {
             builder
                 .with_execution_providers([
@@ -59,11 +92,10 @@ impl Model {
 
         let mut inputs = Vec::new();
         for input in &self.session.inputs {
-            let values = match input.name.as_str() {
-                "input_ids" => tokens.clone(),
-                "attention_mask" => mask.clone(),
-                "token_type_ids" => vec![0; tokens.len()],
-                _ => return Err(invalid("unrecognized ONNX model input")),
+            let values = match InputKind::of(&input.name) {
+                InputKind::Ids => tokens.clone(),
+                InputKind::Mask => mask.clone(),
+                InputKind::Types => vec![0; tokens.len()],
             };
             let tensor =
                 Tensor::from_array(([texts.len(), sequence_len], values)).map_err(invalid)?;

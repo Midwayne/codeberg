@@ -60,6 +60,20 @@ jobs:
       - name: Check agent and web UI
         run: make agent-check
 
+  backend-macos:
+    name: Rust backend on macOS (format, Clippy, tests)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check Rust backend
+        run: |
+          brew install ripgrep
+          rustup update stable --no-self-update
+          rustup default stable
+          make check
+
   index-providers:
     name: Index provider integration (usearch + qdrant + pgvector)
     runs-on: ubuntu-latest

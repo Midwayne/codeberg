@@ -72,7 +72,7 @@ sys.stdout.buffer.write(struct.pack("=6f", 0., 1., 0., 0., 0., 0.))
 
     let mut worker = Worker::start(cfg.clone()).unwrap();
     let group = ["body", "broken"].map(|text| (super::document_key(text), text));
-    let result = worker.cache_batch(&group);
+    let result = worker.embed_batch(&group);
     assert_eq!(result.unwrap_err().kind(), std::io::ErrorKind::InvalidData);
 
     fs::write(&cfg.script, GOOD).unwrap();

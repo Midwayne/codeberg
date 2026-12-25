@@ -90,8 +90,11 @@ Response:
 Failed requests return structured JSON:
 
 ```json
-{"ok": false, "code": "NOT_FOUND", "message": "indexer: not found (NOT_FOUND)"}
+{"ok": false, "code": "NOT_FOUND", "message": "unknown repo \"web\" (available: api, ui)"}
 ```
+
+`code` is stable for programs; `message` explains the cause and how to recover,
+and is shown to the model and the user.
 
 | HTTP | Code | Typical cause |
 |------|------|---------------|
@@ -142,8 +145,12 @@ Success:
 Error (same envelope as other endpoints):
 
 ```json
-{"ok": false, "code": "INVALID_ARGS", "message": "..."}
+{"ok": false, "code": "INVALID_ARGS", "message": "argument \"limit\" must be of type integer"}
 ```
+
+Arguments set to `null` and keys a tool's schema does not list are ignored, so
+optional fields may be sent empty. Integer limits that are zero or negative use
+the tool's default.
 
 ## Tools
 

@@ -56,6 +56,21 @@ def check_project(root, port):
     assert hits["result"][0]["symbol"] == "demo", hits
 
 
+def check_bundled_onnx(dist, env):
+    """The probe loads ONNX Runtime, so a broken bundled library fails here."""
+    libraries = sorted((dist / "libexec/lib").glob("libonnxruntime.*"))
+    assert libraries, "release is missing the bundled ONNX Runtime"
+
+    for binary in ("codeberg-d", "cberg-index"):
+        path = dist / "libexec/core/build/bin" / binary
+        probe = lambda library: json.loads(subprocess.check_output(
+            [path, "--capabilities"], env={**env, "ORT_DYLIB_PATH": str(library)}))
+
+        caps = probe(libraries[0])
+        assert caps["backend"] == "rust" and caps["onnx"], caps
+        assert not probe(dist / "missing-onnxruntime")["onnx"], "probe ignores a missing runtime"
+
+
 def smoke(archive):
     with tempfile.TemporaryDirectory(prefix="codeberg smoke ") as work:
         root = Path(work)
@@ -79,10 +94,7 @@ def smoke(archive):
         node = dist / "libexec/runtime/bin/node"
         subprocess.run([node, "-e", "if (!AbortSignal.any) process.exit(1)"], env=env, check=True)
         subprocess.run([dist / "libexec/runtime/bin/rg", "--version"], env=env, check=True)
-        for binary in ("codeberg-d", "cberg-index"):
-            path = dist / "libexec/core/build/bin" / binary
-            caps = json.loads(subprocess.check_output([path, "--capabilities"], env=env))
-            assert caps["backend"] == "rust" and caps["onnx"], caps
+        check_bundled_onnx(dist, env)
         port, web_port = free_port(), free_port()
         with (root / "startup.log").open("w+") as log:
             process = subprocess.Popen([

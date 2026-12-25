@@ -6,7 +6,7 @@ mod resources;
 mod tools;
 
 pub(crate) use arguments::{number, string};
-pub(crate) use error::{Error, Result, FORBIDDEN, INVALID, MISSING};
+pub(crate) use error::{Error, Result, FORBIDDEN, INTERNAL, INVALID, MISSING, NOT_READY};
 pub use resources::monitor;
 
 use crate::{
@@ -93,7 +93,7 @@ async fn health(State(backend): State<Arc<Backend>>) -> Json<Value> {
         }));
     }
 
-    Json(json!({
+    let mut body = json!({
         "status": if backend.index.failed() { "error" } else { "ok" },
         "pid": std::process::id(),
         "ready": ready && !repos.is_empty(),
@@ -103,14 +103,20 @@ async fn health(State(backend): State<Arc<Backend>>) -> Json<Value> {
         "chunks": count,
         "repos": repos,
         "version": include_str!("../../../VERSION").trim()
-    }))
+    });
+
+    if let Some(progress) = backend.index.progress() {
+        body["progress"] = progress;
+    }
+
+    Json(body)
 }
 
 fn search_arguments(params: &HashMap<String, String>) -> Result<Value> {
     let query = params
         .get("q")
         .filter(|value| !value.is_empty())
-        .ok_or(Error(400, "MISSING_QUERY"))?;
+        .ok_or(Error::new(400, "MISSING_QUERY", "missing query"))?;
 
     let k = match params.get("k").map(String::as_str) {
         None | Some("") => 10,
@@ -118,7 +124,7 @@ fn search_arguments(params: &HashMap<String, String>) -> Result<Value> {
             .parse::<i64>()
             .ok()
             .filter(|&k| k > 0)
-            .ok_or(Error(400, "INVALID_K"))?,
+            .ok_or(Error::new(400, "INVALID_K", "k must be a positive integer"))?,
     };
 
     let min_score = match params.get("min_score").map(String::as_str) {
@@ -127,7 +133,11 @@ fn search_arguments(params: &HashMap<String, String>) -> Result<Value> {
             .parse::<f32>()
             .ok()
             .filter(|score| score.is_finite())
-            .ok_or(Error(400, "INVALID_MIN_SCORE"))?,
+            .ok_or(Error::new(
+                400,
+                "INVALID_MIN_SCORE",
+                "min_score must be a finite number",
+            ))?,
     };
 
     Ok(json!({
@@ -147,7 +157,7 @@ async fn search(
     let args = search_arguments(&params)?;
 
     if !backend.index.ready() {
-        return Err(Error(503, "NOT_READY"));
+        return Err(NOT_READY);
     }
 
     let hits = tokio::task::spawn_blocking(move || {
@@ -157,7 +167,7 @@ async fn search(
             .search(&args, &backend.repos, false)
     })
     .await
-    .map_err(|_| Error(500, "INTERNAL"))??;
+    .map_err(|_| INTERNAL)??;
 
     Ok(Json(json!({ "results": hits })))
 }

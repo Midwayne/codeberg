@@ -23,10 +23,10 @@ pub fn start(repos: &[Repo]) -> io::Result<Option<Schedule>> {
         return Ok(None);
     }
 
-    let dirs: Vec<_> = match std::env::var_os("CODEBERG_GIT_DIR").filter(|s| !s.is_empty()) {
-        Some(path) => vec![PathBuf::from(path)],
-        None => repos.iter().map(|r| r.root.clone()).collect(),
-    };
+    let override_dir = std::env::var_os("CODEBERG_GIT_DIR")
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from);
+    let dirs = pull_dirs(repos, override_dir.as_deref());
 
     let runtime = tokio::runtime::Handle::try_current().map_err(io::Error::other)?;
 
@@ -45,6 +45,18 @@ pub fn start(repos: &[Repo]) -> io::Result<Option<Schedule>> {
     Ok(Some(Schedule(task)))
 }
 
+/// Each project pulls its own roots. `CODEBERG_GIT_DIR` names the checkout to
+/// pull instead of the root that contains it, so it affects one project only.
+fn pull_dirs(repos: &[Repo], override_dir: Option<&Path>) -> Vec<PathBuf> {
+    repos
+        .iter()
+        .map(|repo| match override_dir {
+            Some(dir) if dir.starts_with(&repo.root) => dir.to_path_buf(),
+            _ => repo.root.clone(),
+        })
+        .collect()
+}
+
 async fn pull(dir: &Path) {
     let result = tokio::process::Command::new("git")
         .current_dir(dir)
@@ -56,5 +68,31 @@ async fn pull(dir: &Path) {
 
     if !result.is_ok_and(|status| status.success()) {
         eprintln!("Git pull failed for {}", dir.display());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_git_dir_override_replaces_only_the_root_that_contains_it() {
+        let repo = |root: &str| Repo {
+            key: root.into(),
+            root: root.into(),
+        };
+        let repos = [repo("/src/app"), repo("/src/lib")];
+
+        let dirs = pull_dirs(&repos, Some(Path::new("/src/app/mirror")));
+        assert_eq!(
+            dirs,
+            [PathBuf::from("/src/app/mirror"), PathBuf::from("/src/lib")]
+        );
+
+        let other = pull_dirs(&repos, Some(Path::new("/elsewhere")));
+        assert_eq!(
+            other,
+            [PathBuf::from("/src/app"), PathBuf::from("/src/lib")]
+        );
     }
 }

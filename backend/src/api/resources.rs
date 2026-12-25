@@ -1,8 +1,10 @@
 //! HTTP access to bounded resource history and on-demand refreshes.
 
+mod labels;
 mod sampler;
 
 use super::{Result, INVALID};
+use crate::sync::lock;
 use axum::{
     body::Bytes,
     extract::{Query, State},
@@ -28,6 +30,8 @@ const MAX_POINTS: usize = (RETENTION.as_secs() / SAMPLE_INTERVAL.as_secs()) as u
 #[derive(Default)]
 struct History {
     clients: HashMap<Pid, Option<u64>>,
+    // Processes in the previous sample, identified by PID and start time.
+    seen: std::collections::HashSet<(Pid, u64)>,
     points: VecDeque<Value>,
     current: Value,
 }
@@ -71,7 +75,7 @@ async fn usage(
         .map_or(Ok(0), |s| s.parse::<u64>())
         .map_err(|_| INVALID)?;
 
-    let history = collector.history.lock().unwrap();
+    let history = lock(&collector.history);
     let latest = history.current["timestamp"].as_u64().unwrap_or_default();
     let points: Vec<_> = history
         .points
@@ -106,7 +110,7 @@ async fn register(State(collector): State<Arc<Collector>>, body: Bytes) -> Resul
         return Err(INVALID);
     }
 
-    let mut history = collector.history.lock().unwrap();
+    let mut history = lock(&collector.history);
     let pid = Pid::from_u32(pid);
     if history.clients.len() >= 32 && !history.clients.contains_key(&pid) {
         return Err(INVALID);

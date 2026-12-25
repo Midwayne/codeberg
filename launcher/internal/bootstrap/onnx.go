@@ -4,23 +4,36 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"os/exec"
 	"time"
 
 	"codeberg.org/codeberg/launcher/internal/config"
+	"codeberg.org/codeberg/launcher/internal/deps"
 )
 
 func needsONNXBuild(c *config.Config, indexer string) bool {
-	return c.Vector && c.EmbedBackend == "onnx" && !indexerHasONNX(indexer)
+	if !c.Vector || c.EmbedBackend != "onnx" {
+		return false
+	}
+
+	root, _ := c.ResolveRoot()
+	return !indexerHasONNX(indexer, deps.OnnxLibrary(root))
 }
 
 // Query the binary directly because an older executable may still be
 // present after a failed rebuild or a change to installed native libraries.
-func indexerHasONNX(indexer string) bool {
+// The probe loads ONNX Runtime from the library the daemon will be given.
+func indexerHasONNX(indexer, library string) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	output, err := exec.CommandContext(ctx, indexer, "--capabilities").Output()
+	probe := exec.CommandContext(ctx, indexer, "--capabilities")
+	if library != "" {
+		probe.Env = append(os.Environ(), "ORT_DYLIB_PATH="+library)
+	}
+
+	output, err := probe.Output()
 	if err != nil {
 		return false
 	}

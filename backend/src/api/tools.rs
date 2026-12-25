@@ -1,17 +1,24 @@
 //! Validate tool calls against tools.json and dispatch them to the project.
 
 use super::arguments::validate;
-use super::{string, Backend, Error, Result, MISSING};
+use super::{string, Backend, Error, Result, INTERNAL, MISSING, NOT_READY};
 use crate::{index, workspace};
 use axum::{body::Bytes, extract::State, Json};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
+const GRAPH_DISABLED: Error = Error::new(
+    501,
+    "GRAPH_DISABLED",
+    "graph disabled; set CBERG_GRAPH=on, or use grep and find_symbol",
+);
+
 pub(super) async fn call(State(backend): State<Arc<Backend>>, bytes: Bytes) -> Result<Json<Value>> {
-    let request: Value = serde_json::from_slice(&bytes).map_err(|_| Error(400, "INVALID_JSON"))?;
+    let request: Value = serde_json::from_slice(&bytes)
+        .map_err(|_| Error::new(400, "INVALID_JSON", "invalid json"))?;
     let result = tokio::task::spawn_blocking(move || backend.run(&request))
         .await
-        .map_err(|_| Error(500, "INTERNAL"))??;
+        .map_err(|_| INTERNAL)??;
 
     Ok(Json(json!({ "result": result })))
 }
@@ -20,19 +27,18 @@ impl Backend {
     fn run(&self, request: &Value) -> Result<Value> {
         let name = string(request, "name");
         if name.is_empty() {
-            return Err(Error(400, "MISSING_NAME"));
+            return Err(Error::new(400, "MISSING_NAME", "missing name"));
         }
 
         let tool = self
             .tools
             .iter()
             .find(|tool| tool["name"] == name)
-            .ok_or(MISSING)?;
+            .ok_or_else(|| MISSING.with(format!("unknown tool {name:?}")))?;
         let empty = json!({});
-        let args = request.get("args").unwrap_or(&empty);
+        let args = &validate(request.get("args").unwrap_or(&empty), &tool["schema"])?;
 
-        validate(args, &tool["schema"])?;
-        self.check_availability(name)?;
+        self.check_availability(name, args)?;
 
         match name {
             "repos" => Ok(json!(self.repos)),
@@ -47,28 +53,47 @@ impl Backend {
             "find_symbol" | "get_chunk" | "file_outline" | "search_graph" => {
                 self.index.snapshot().query(name, args)
             }
-            "detect_changes" | "trace_path" | "get_architecture" | "find_references" => {
+            "find_references" => match self.graph_unavailable() {
+                Some(error) => {
+                    let message = error.message().to_owned();
+                    self.index
+                        .snapshot()
+                        .text_references(args, &self.repos, message)
+                }
+                None => self.index.snapshot().graph(name, args, &self.repos),
+            },
+            "detect_changes" | "trace_path" | "get_architecture" => {
                 self.index.snapshot().graph(name, args, &self.repos)
             }
             _ => workspace::run(&self.repos, name, args),
         }
     }
 
-    fn check_availability(&self, name: &str) -> Result<()> {
+    fn graph_unavailable(&self) -> Option<Error> {
+        if !index::graph_enabled() {
+            return Some(GRAPH_DISABLED);
+        }
+
+        (!self.index.parsed()).then_some(NOT_READY)
+    }
+
+    fn check_availability(&self, name: &str, args: &Value) -> Result<()> {
         // Reference lookup and hybrid search can fall back to text during startup.
         let needs_graph = matches!(
             name,
             "search_graph" | "trace_path" | "detect_changes" | "get_architecture"
         );
-        let needs_parse =
-            needs_graph || matches!(name, "find_symbol" | "get_chunk" | "file_outline");
+        let filters_kinds = name == "hybrid_search" && !string(args, "kind").is_empty();
+        let needs_parse = needs_graph
+            || filters_kinds
+            || matches!(name, "find_symbol" | "get_chunk" | "file_outline");
 
         if needs_graph && !index::graph_enabled() {
-            return Err(Error(501, "GRAPH_DISABLED"));
+            return Err(GRAPH_DISABLED);
         }
 
         if (needs_parse && !self.index.parsed()) || (name == "search" && !self.index.ready()) {
-            return Err(Error(503, "NOT_READY"));
+            return Err(NOT_READY);
         }
 
         Ok(())

@@ -191,3 +191,64 @@ async fn pipeline_expression_blocks_and_file_operands() {
     .await;
     assert_eq!(result["content"], "b <2>\na <10>\n");
 }
+
+#[tokio::test]
+async fn common_search_flags_and_per_file_operands_work_like_a_shell() {
+    let root = tempfile::tempdir().unwrap();
+    fs::create_dir(root.path().join("src")).unwrap();
+    fs::write(root.path().join("src/a.rs"), "needle\n").unwrap();
+    fs::write(root.path().join("notes.txt"), "needle\nneedle\n").unwrap();
+    let app = codeberg_d::app(&format!("a\t{}", root.path().display())).unwrap();
+
+    let stdout = |result: serde_json::Value| result["stdout"].as_str().unwrap().to_owned();
+
+    let included = call(
+        &app,
+        "pipe",
+        json!({"command":"grep -rn --include=*.rs needle ."}),
+    )
+    .await;
+    assert_eq!(
+        stdout(included).trim_start_matches("./"),
+        "src/a.rs:1:needle\n"
+    );
+
+    let vim = call(&app, "pipe", json!({"command":"rg --vimgrep needle src"})).await;
+    assert_eq!(stdout(vim), "src/a.rs:1:1:needle\n");
+
+    // Each file keeps its own line instead of being concatenated on stdin.
+    let counts = stdout(call(&app, "pipe", json!({"command":"wc -l src/a.rs notes.txt"})).await);
+    let rows: Vec<_> = counts
+        .lines()
+        .map(|line| line.split_whitespace().collect::<Vec<_>>())
+        .collect();
+    assert_eq!(rows[0], ["1", "src/a.rs"]);
+    assert_eq!(rows[1], ["2", "notes.txt"]);
+
+    let error = request(
+        &app,
+        "/tools/call",
+        json!({"name":"pipe","args":{"command":"grep --exec=x needle"}}),
+        400,
+    )
+    .await;
+    assert!(error["message"].as_str().unwrap().contains("--exec"));
+
+    for script in [":a w out", "b end w out"] {
+        request(
+            &app,
+            "/tools/call",
+            json!({"name":"sed","args":{"path":"notes.txt","script":script}}),
+            400,
+        )
+        .await;
+    }
+    request(
+        &app,
+        "/tools/call",
+        json!({"name":"pipe","args":{"command":"uniq notes.txt out"}}),
+        400,
+    )
+    .await;
+    assert!(!root.path().join("out").exists());
+}

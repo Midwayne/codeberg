@@ -75,9 +75,9 @@ impl LineWindow {
     }
 }
 
-pub fn read(path: &Path, args: &Value) -> Result<Value> {
-    if !path.is_file() {
-        return Err(MISSING);
+pub fn read(path: &Path, label: &str, args: &Value) -> Result<Value> {
+    if path.is_dir() {
+        return Err(MISSING.with(format!("{label} is a directory (use list_dir)")));
     }
 
     let mut file = std::fs::File::open(path)?;
@@ -96,4 +96,65 @@ pub fn read(path: &Path, args: &Value) -> Result<Value> {
     }
 
     Ok(window.finish())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The original whole-file algorithm the streaming window must match.
+    fn reference(data: &str, start: usize, end: usize) -> Value {
+        let lines: Vec<_> = data.split('\n').collect();
+        let total = lines.len();
+
+        let start = start.max(1).min(total);
+        let end = if end == 0 { total } else { end.min(total) }.max(start);
+
+        let content = lines[start - 1..end].join("\n");
+        let truncated = content.len() > LIMIT;
+        let cut = &content.as_bytes()[..content.len().min(LIMIT)];
+
+        let mut result = json!({
+            "content": String::from_utf8_lossy(cut),
+            "start_line": start,
+            "end_line": end,
+            "total_lines": total,
+        });
+        if truncated {
+            result["truncated"] = json!(true);
+        }
+        result
+    }
+
+    #[test]
+    fn line_windows_match_whole_file_semantics_for_every_range() {
+        let long = format!("{}\n", "y".repeat(40)).repeat(30);
+        let bodies = [
+            "",
+            "\n",
+            "one\ntwo\nthree",
+            "one\ntwo\nthree\n",
+            "\n\na\n\n\nb\n\n",
+            &long,
+            &format!("short\n{}", "z".repeat(300)),
+            "a\r\nb\r\nc\r\n",
+            &format!("{}\n{}", "é".repeat(100), "ü".repeat(100)),
+        ];
+        let bounds = [0, 1, 2, 3, 5, 7, 30, 31, 32, 100];
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("f.txt");
+
+        for body in bodies {
+            std::fs::write(&path, body).unwrap();
+
+            for start in bounds {
+                for end in bounds {
+                    let args = json!({"start_line": start, "end_line": end});
+                    let got = read(&path, "f.txt", &args).unwrap();
+
+                    assert_eq!(got, reference(body, start, end), "{body:?} [{start},{end}]");
+                }
+            }
+        }
+    }
 }

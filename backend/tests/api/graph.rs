@@ -277,7 +277,7 @@ async fn references_share_a_limit_and_deduplicate_by_repository_path_and_line() 
 }
 
 #[tokio::test]
-async fn trace_requires_an_unambiguous_start_but_can_leave_the_selected_directory() {
+async fn trace_starts_from_one_of_several_definitions_and_can_leave_the_selected_directory() {
     let dir = tempfile::tempdir().unwrap();
     for (folder, callee) in [("left", "read"), ("right", "write")] {
         fs::create_dir(dir.path().join(folder)).unwrap();
@@ -289,22 +289,57 @@ async fn trace_requires_an_unambiguous_start_but_can_leave_the_selected_director
     }
     fs::write(dir.path().join("io.rs"), "fn read() {}\nfn write() {}").unwrap();
     let app = codeberg_d::app(&format!("a\t{}", dir.path().display())).unwrap();
-    super::request(
+
+    // Common names have many definitions; the first one is traced.
+    let first = call(&app, "trace_path", json!({"name":"run","direction":"out"})).await;
+    assert_eq!(first[0]["src_path"], "left/lib.rs");
+
+    let edges = call(
+        &app,
+        "trace_path",
+        json!({"name":"run","path_prefix":"right","direction":"out"}),
+    )
+    .await;
+    assert_eq!(edges.as_array().unwrap().len(), 1);
+    assert_eq!(edges[0]["dst_name"], "write");
+    assert_eq!(edges[0]["dst_path"], "io.rs");
+
+    let missing = super::request(
+        &app,
+        "/tools/call",
+        json!({"name":"trace_path","args":{"name":"absent"}}),
+        404,
+    )
+    .await;
+    assert!(missing["message"]
+        .as_str()
+        .unwrap()
+        .contains("search_graph"));
+}
+
+#[tokio::test]
+async fn trace_asks_for_a_repo_only_when_definitions_span_repositories() {
+    let first = tempfile::tempdir().unwrap();
+    let second = tempfile::tempdir().unwrap();
+    for dir in [&first, &second] {
+        fs::write(dir.path().join("lib.rs"), "fn run() {}").unwrap();
+    }
+    let config = format!(
+        "one\t{}\ntwo\t{}",
+        first.path().display(),
+        second.path().display()
+    );
+    let app = codeberg_d::app(&config).unwrap();
+
+    let error = super::request(
         &app,
         "/tools/call",
         json!({"name":"trace_path","args":{"name":"run"}}),
         400,
     )
     .await;
-    let edges = call(
-        &app,
-        "trace_path",
-        json!({"name":"run","path_prefix":"left","direction":"out"}),
-    )
-    .await;
-    assert_eq!(edges.as_array().unwrap().len(), 1);
-    assert_eq!(edges[0]["dst_name"], "read");
-    assert_eq!(edges[0]["dst_path"], "io.rs");
+    assert!(error["message"].as_str().unwrap().contains("pass repo"));
+    call(&app, "trace_path", json!({"name":"run","repo":"two"})).await;
 }
 
 #[tokio::test]
@@ -350,4 +385,87 @@ async fn diff_keeps_identically_named_callers_in_other_repositories() {
     assert_eq!(names, ["Save", "Remove"]);
     assert_eq!(impact["indirect"][0]["name"], "Save");
     assert_eq!(impact["indirect"][0]["repo"], "api");
+}
+
+#[tokio::test]
+async fn ambiguous_names_link_every_candidate_at_lower_confidence() {
+    let root = tempfile::tempdir().unwrap();
+    for file in ["a.c", "b.c", "c.c", "d.c"] {
+        fs::write(root.path().join(file), "int helper(void) { return 0; }\n").unwrap();
+    }
+    fs::write(
+        root.path().join("main.c"),
+        "int main(void) { return helper(); }\n",
+    )
+    .unwrap();
+    let app = codeberg_d::app(&format!("a\t{}", root.path().display())).unwrap();
+
+    let hops = call(&app, "trace_path", json!({"name":"main","direction":"out"})).await;
+    let hops = hops.as_array().unwrap();
+
+    assert_eq!(hops.len(), 4);
+    assert!(
+        hops.iter().all(|hop| hop["confidence"] == 0.5625),
+        "{hops:?}"
+    );
+}
+
+#[tokio::test]
+async fn references_include_inheritance_and_report_unavailable_sources() {
+    let root = tempfile::tempdir().unwrap();
+    fs::write(
+        root.path().join("shapes.ts"),
+        "export class Shape {}\nexport class Square extends Shape {}\n",
+    )
+    .unwrap();
+    let app = codeberg_d::app(&format!("a\t{}", root.path().display())).unwrap();
+
+    let refs = call(&app, "find_references", json!({"symbol":"Shape"})).await;
+    assert_eq!(refs["graph"][0]["kind"], "inherits");
+    assert_eq!(refs["graph"][0]["src_name"], "Square");
+
+    let bad_glob = call(
+        &app,
+        "find_references",
+        json!({"symbol":"Shape","path_glob":"["}),
+    )
+    .await;
+    assert_eq!(bad_glob["graph"].as_array().unwrap().len(), 1);
+    assert!(bad_glob["lexical_error"]
+        .as_str()
+        .unwrap()
+        .contains("invalid glob"));
+}
+
+#[tokio::test]
+async fn architecture_names_languages_bounds_lists_and_counts_imported_calls() {
+    let root = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("util.h"), "int helper(void);\n").unwrap();
+    fs::write(root.path().join("README.md"), "# Notes\n").unwrap();
+    fs::write(root.path().join("util.ts"), "export function save() {}\n").unwrap();
+    fs::write(root.path().join("decoy.ts"), "export function save() {}\n").unwrap();
+    let callers: String = (0..12)
+        .map(|i| format!("export function main{i}() {{ save(); }}\n"))
+        .collect();
+    fs::write(
+        root.path().join("main.ts"),
+        format!("import {{ save }} from './util';\n{callers}export function main() {{}}\n"),
+    )
+    .unwrap();
+    let app = codeberg_d::app(&format!("a\t{}", root.path().display())).unwrap();
+
+    let arch = call(&app, "get_architecture", json!({"hub_limit":1000})).await;
+    let languages: Vec<_> = arch["languages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| &l["lang"])
+        .collect();
+    assert_eq!(languages, [&json!("typescript"), &json!("c")]);
+
+    // Import linking resolves each call to util.ts alone.
+    assert_eq!(arch["hubs"][0]["path"], "util.ts");
+    assert_eq!(arch["hubs"][0]["degree"], 12);
+    assert!(arch["hubs"].as_array().unwrap().len() <= 64);
+    assert_eq!(arch["entrypoints"].as_array().unwrap().len(), 1);
 }

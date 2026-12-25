@@ -17,6 +17,10 @@ async fn resource_history_and_client_validation() {
     }
     assert_eq!(current["collector"], "daemon");
     assert_eq!(current["history"][0]["processes"], json!([]));
+
+    // One sample cannot measure CPU; report nothing rather than 0%.
+    assert!(current["current"]["cpu"]["corePercent"].is_null());
+    assert!(current["current"]["processes"][0]["cpuPercent"].is_null());
     assert!(current["current"]["processes"]
         .as_array()
         .unwrap()

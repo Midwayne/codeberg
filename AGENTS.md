@@ -63,16 +63,17 @@ TypeScript agent and web UI. Match the relevant layer for local verification.
   line or removing useful whitespace to satisfy the limits; extract focused
   helpers and split files by responsibility instead. Readability-only changes
   must preserve functionality.
-- **Go daemon and launcher:** production files must be at most 199 lines and
+- **Rust backend:** keep modules focused on one responsibility and split a
+  file rather than letting it grow past roughly 200 lines. Format with
+  `cargo fmt` and keep Clippy clean (`make daemon-lint`). API errors carry a
+  stable code and an actionable `message`; the agent shows both to the model
+  and the user. Use exhaustive `match` on enums.
+- **Go launcher:** production files must be at most 199 lines and
   functions at most 50 lines, including comments and blank lines
-  (`make daemon-lint`, `make launcher-lint`). Methods and anonymous functions
-  count too; test and generated files are excluded from size checks. Use `gofmt`, space logical steps, and extract focused helpers.
-- **C core:** production functions must be at most 50 lines, including
-  comments and blank lines (`make core-lint`; tests, benchmarks, and
-  `third_party/` are excluded). Keep `codeberg.h` stable; document memory
-  ownership; use exhaustive `switch` with a `default:` `never` check for
-  discriminated unions and enums.
-- **Imports:** `#include` at the top of C files; TypeScript imports at module top.
+  (`make launcher-lint`). Methods and anonymous functions count too; test and
+  generated files are excluded from size checks. Use `gofmt`, space logical
+  steps, and extract focused helpers.
+- **Imports:** `use` items at the top of Rust modules; TypeScript imports at module top.
 - **Secrets:** never commit API keys, tokens, or model credentials.
 - **Terminology:** in user-facing text, a *project* is a directory that can hold
   several repositories. Say "project" or "project directory", never "each
@@ -84,12 +85,11 @@ TypeScript agent and web UI. Match the relevant layer for local verification.
 - **Performance changes need evidence.** Do not land alignment, cache-line,
   packing, SoA/AoS, or allocator “optimizations” on intuition alone. For each
   claimed win: (1) state a falsifiable claim, (2) capture a **baseline** on the
-  parent commit with the relevant microbench (e.g. `core/build/bench/bench_graph`)
-  or a focused harness, (3) apply the change, (4) re-run the same bench (≥3–5
-  trials; compare medians), (5) run the matching tests (`ctest` / `make check` /
-  layer tests). Keep the change only when the median improves outside noise and
-  tests stay green; otherwise revert and document the negative result. Prefer
-  existing benches under `core/bench/` over one-off scripts.
+  parent commit with a focused harness or Criterion-style benchmark, (3) apply
+  the change, (4) re-run the same benchmark (≥3–5 trials; compare medians),
+  (5) run the matching tests (`make check` / layer tests). Keep the change only
+  when the median improves outside noise and tests stay green; otherwise revert
+  and document the negative result.
 
 ## User-facing documentation
 

@@ -2,23 +2,49 @@ use super::{Parsed, Text};
 use crate::index::{graph, Chunk};
 use tree_sitter::{Language, Node};
 
+/// The language name a code file extension belongs to.
+pub(in crate::index) fn language_name(ext: &str) -> Option<&'static str> {
+    Some(match ext {
+        "go" => "go",
+        "py" | "pyi" => "python",
+        "rs" => "rust",
+        "js" | "jsx" | "mjs" | "cjs" => "javascript",
+        "ts" | "tsx" => "typescript",
+        "c" | "h" => "c",
+        "java" => "java",
+        "rb" | "rake" | "gemspec" => "ruby",
+        "kt" | "kts" => "kotlin",
+        _ => return None,
+    })
+}
+
+/// One spelling per language for graph extraction, which matches on extensions.
+pub(in crate::index) fn canonical_ext(ext: &str) -> &str {
+    match ext {
+        "pyi" => "py",
+        "rake" | "gemspec" => "rb",
+        "mjs" | "cjs" => "js",
+        "kts" => "kt",
+        "h" => "c",
+        other => other,
+    }
+}
+
 pub(super) fn language(ext: &str) -> Option<Language> {
-    Some(
-        match ext {
-            "go" => tree_sitter_go::LANGUAGE,
-            "py" => tree_sitter_python::LANGUAGE,
-            "rs" => tree_sitter_rust::LANGUAGE,
-            "js" | "jsx" | "mjs" | "cjs" => tree_sitter_javascript::LANGUAGE,
-            "ts" => tree_sitter_typescript::LANGUAGE_TYPESCRIPT,
-            "tsx" => tree_sitter_typescript::LANGUAGE_TSX,
-            "c" | "h" => tree_sitter_c::LANGUAGE,
-            "java" => tree_sitter_java::LANGUAGE,
-            "rb" => tree_sitter_ruby::LANGUAGE,
-            "kt" | "kts" => tree_sitter_kotlin_ng::LANGUAGE,
-            _ => return None,
-        }
-        .into(),
-    )
+    let language = match (language_name(ext)?, ext) {
+        ("go", _) => tree_sitter_go::LANGUAGE,
+        ("python", _) => tree_sitter_python::LANGUAGE,
+        ("rust", _) => tree_sitter_rust::LANGUAGE,
+        ("javascript", _) => tree_sitter_javascript::LANGUAGE,
+        ("typescript", "tsx") => tree_sitter_typescript::LANGUAGE_TSX,
+        ("typescript", _) => tree_sitter_typescript::LANGUAGE_TYPESCRIPT,
+        ("c", _) => tree_sitter_c::LANGUAGE,
+        ("java", _) => tree_sitter_java::LANGUAGE,
+        ("ruby", _) => tree_sitter_ruby::LANGUAGE,
+        _ => tree_sitter_kotlin_ng::LANGUAGE,
+    };
+
+    Some(language.into())
 }
 
 fn definition(node: Node<'_>) -> Option<(&'static str, Node<'_>)> {
@@ -33,7 +59,11 @@ fn definition(node: Node<'_>) -> Option<(&'static str, Node<'_>)> {
         | "method_declaration"
         | "constructor_declaration" => "method",
         "class_declaration" | "class_definition" | "class" | "enum_item" => "class",
-        "struct_item" | "struct_specifier" => "struct",
+        // Ruby modules. Python's root node is also `module` but has no name.
+        "module" if node.child_by_field_name("name").is_some() => "class",
+        "struct_item" => "struct",
+        // `struct X` in a parameter, local or forward declaration is a use.
+        "struct_specifier" if node.child_by_field_name("body").is_some() => "struct",
         "trait_item" | "interface_declaration" => "interface",
         "type_spec" => match node.child_by_field_name("type")?.kind() {
             "struct_type" => "struct",
@@ -128,6 +158,7 @@ pub(super) fn collect(source: &Text, root: Node, graph: bool) -> Parsed {
 
         while !cursor.goto_next_sibling() {
             if !cursor.goto_parent() {
+                parsed.modules = parsed.imports.modules(&file);
                 parsed.file = Some(file);
                 return parsed;
             }

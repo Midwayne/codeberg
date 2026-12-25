@@ -18,12 +18,12 @@ fn quoted(chars: &mut Peekable<Chars<'_>>, delimiter: char, token: &mut String) 
         }
     }
 
-    Err(UNSAFE)
+    Err(UNSAFE.with(format!("unterminated {delimiter} quote")))
 }
 
 pub(super) fn stages(command: &str) -> Result<Vec<Vec<String>>> {
     if command.len() > 8192 || command.contains(['\n', '\r', '\0']) {
-        return Err(UNSAFE);
+        return Err(UNSAFE.with("command must be one line of at most 8192 bytes"));
     }
 
     let mut stages = Vec::new();
@@ -38,8 +38,12 @@ pub(super) fn stages(command: &str) -> Result<Vec<Vec<String>>> {
             }
 
             if ch == '|' {
-                if stage.is_empty() || stages.len() >= 15 {
-                    return Err(UNSAFE);
+                if stage.is_empty() {
+                    return Err(UNSAFE.with("empty pipeline stage"));
+                }
+
+                if stages.len() >= 15 {
+                    return Err(UNSAFE.with("a pipeline has at most 16 stages"));
                 }
 
                 stages.push(std::mem::take(&mut stage));
@@ -51,8 +55,10 @@ pub(super) fn stages(command: &str) -> Result<Vec<Vec<String>>> {
         let word = token.get_or_insert_with(String::new);
         match ch {
             '\'' | '"' => quoted(&mut chars, ch, word)?,
-            '\\' => word.push(chars.next().ok_or(UNSAFE)?),
-            ';' | '&' | '>' | '<' | '$' | '`' | '{' | '}' | '(' | ')' => return Err(UNSAFE),
+            '\\' => word.push(chars.next().ok_or(UNSAFE.with("trailing backslash"))?),
+            ';' | '&' | '>' | '<' | '$' | '`' | '{' | '}' | '(' | ')' => {
+                return Err(UNSAFE.with(format!("shell operator {ch:?} is not allowed")));
+            }
             _ => word.push(ch),
         }
     }
@@ -62,7 +68,7 @@ pub(super) fn stages(command: &str) -> Result<Vec<Vec<String>>> {
     }
 
     if stage.is_empty() {
-        return Err(UNSAFE);
+        return Err(UNSAFE.with("empty pipeline stage"));
     }
 
     stages.push(stage);

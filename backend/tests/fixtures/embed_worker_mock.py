@@ -23,6 +23,11 @@ while header := sys.stdin.buffer.read(4):
     for _ in range(count):
         size = struct.unpack("=I", exact(4))[0]
         text = exact(size)
-        vector = (0.0, 1.0, 0.0) if query else (float(len(text)), 0.0, 1.0)
+        if query:
+            vector = (0.0, 1.0, 0.0)
+        elif b"opposite" in text:
+            vector = (0.0, -1.0, 0.0)
+        else:
+            vector = (float(len(text)), 0.0, 1.0)
         sys.stdout.buffer.write(struct.pack("=3f", *vector))
     sys.stdout.buffer.flush()

@@ -1,7 +1,8 @@
 # Agent accuracy & response quality — roadmap
 
 Status: **partially implemented.** This document records the 2026-07-01 audit;
-the table below is historical. Search now expands a few top chunks within a
+the table below is historical, and its `core/` and `daemon/` paths refer to the
+C core and Go daemon that the Rust backend (`backend/`) has since replaced. Search now expands a few top chunks within a
 shared output budget, and `hybrid_search` fuses independent vector and bounded
 lexical candidates with file diversity and nearby context. The eval harness,
 sampling changes, and citation verification remain planned.

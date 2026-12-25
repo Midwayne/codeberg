@@ -1,15 +1,14 @@
 use super::{trace::Direction, Graph};
-use crate::api::{number, string, Error, Result, MISSING};
+use crate::api::{number, string, Result};
 use crate::index::Chunk;
-use crate::workspace::Repo;
+use crate::workspace::{self, Repo};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
-use std::process::Command;
 
 fn diff(repo: &Repo, spec: &str) -> Result<String> {
-    let output = Command::new("git")
-        .current_dir(&repo.root)
-        .args([
+    workspace::git(
+        &repo.root,
+        &[
             "-c",
             "core.quotePath=false",
             "diff",
@@ -20,14 +19,8 @@ fn diff(repo: &Repo, spec: &str) -> Result<String> {
             "--end-of-options",
             spec,
             "--",
-        ])
-        .output()?;
-
-    if !output.status.success() {
-        return Err(Error(500, "IO_ERROR"));
-    }
-
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+        ],
+    )
 }
 
 type Hunks<'a> = BTreeMap<&'a str, Vec<std::ops::RangeInclusive<usize>>>;
@@ -88,10 +81,7 @@ fn overlaps(node: &Chunk, paths: &Hunks) -> bool {
 
 impl Graph<'_> {
     pub(super) fn changes(&self, args: &Value, repos: &[Repo]) -> Result<Value> {
-        let repo = match (string(args, "repo"), repos) {
-            ("", [repo]) => repo,
-            (key, _) => repos.iter().find(|root| root.key == key).ok_or(MISSING)?,
-        };
+        let repo = workspace::select(repos, string(args, "repo"))?;
 
         let base = args["base"]
             .as_str()
@@ -115,19 +105,22 @@ impl Graph<'_> {
 
         let paths = hunks(&data);
         let limit = number(args, "limit", 40).min(200);
-        let depth = number(args, "depth", 2).min(2);
+        let depth = number(args, "depth", 2);
         let mut seen = HashSet::new();
         let mut direct = Vec::new();
+
+        // Reserve half the budget so callers of a large change remain visible.
+        let direct_limit = if limit >= 4 { limit / 2 } else { limit };
 
         for node in self
             .nodes
             .iter()
-            .filter(|node| node.repo == repo.key && overlaps(node, &paths))
+            .filter(|node| node.repo == repo.key && node.kind != "file" && overlaps(node, &paths))
         {
             direct.push(risk(node, "direct"));
             seen.insert(node.id);
 
-            if seen.len() >= limit {
+            if seen.len() >= direct_limit {
                 break;
             }
         }
@@ -145,6 +138,7 @@ impl Graph<'_> {
 
         for _ in 0..depth {
             let previous = seen.clone();
+            let found = seen.len();
 
             for edge in self.edges.iter().filter(|edge| edge.kind == "calls") {
                 if seen.len() >= limit {
@@ -158,6 +152,10 @@ impl Graph<'_> {
                 if seen.insert(target.id) {
                     indirect.push(risk(target, "transitive"));
                 }
+            }
+
+            if seen.len() == found {
+                break;
             }
         }
 

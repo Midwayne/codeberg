@@ -4,7 +4,7 @@ use super::DocumentKey;
 use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
-    fs::File,
+    fs::{File, OpenOptions},
     io::{self, BufReader, BufWriter, Read, Write},
     path::PathBuf,
     sync::Arc,
@@ -15,7 +15,11 @@ pub struct Cache {
     header: [u8; 32],
     dim: usize,
     vectors: HashMap<DocumentKey, Arc<[f32]>>,
-    dirty: bool,
+    // Keys inserted since the last write, and records the file holds.
+    pending: Vec<DocumentKey>,
+    stored: usize,
+    // Appending is safe only to a well-formed file with this model's header.
+    appendable: bool,
 }
 
 impl Cache {
@@ -32,11 +36,15 @@ impl Cache {
             header,
             dim,
             vectors: HashMap::new(),
-            dirty: false,
+            pending: Vec::new(),
+            stored: 0,
+            appendable: false,
         };
 
         if cache.load().is_err() {
             cache.vectors.clear();
+            cache.stored = 0;
+            cache.appendable = false;
         }
 
         cache
@@ -50,7 +58,9 @@ impl Cache {
             return Ok(());
         }
 
-        let mut input = BufReader::new(File::open(path)?);
+        let file = File::open(path)?;
+        let length = file.metadata()?.len();
+        let mut input = BufReader::new(file);
         let mut header = [0; 32];
         input.read_exact(&mut header)?;
         if header != self.header {
@@ -62,6 +72,8 @@ impl Cache {
 
         while input.read_exact(&mut record).is_ok() {
             input.read_exact(&mut checksum)?;
+            self.stored += 1;
+
             if Sha256::digest(&record)[..] != checksum {
                 continue;
             }
@@ -79,6 +91,9 @@ impl Cache {
             }
         }
 
+        let size = (record.len() + checksum.len()) as u64;
+        self.appendable = length == 32 + self.stored as u64 * size;
+
         Ok(())
     }
 
@@ -87,34 +102,64 @@ impl Cache {
     }
 
     pub fn insert(&mut self, key: DocumentKey, values: Arc<[f32]>) {
-        self.dirty = true;
+        self.pending.push(key);
         self.vectors.insert(key, values);
     }
 
+    /// Drop vectors no snapshot references, then append new records. The file
+    /// is rewritten only when stale records would outnumber live ones.
     pub fn save(&mut self) -> io::Result<()> {
         self.vectors.retain(|_, v| Arc::strong_count(v) > 1);
+        self.pending.retain(|key| self.vectors.contains_key(key));
 
         let Some(path) = &self.path else {
+            self.pending.clear();
             return Ok(());
         };
-        if !self.dirty {
+        if self.pending.is_empty() {
             return Ok(());
         }
 
+        let garbage = self.stored + self.pending.len() > 2 * self.vectors.len();
+        let compact = !self.appendable || !path.is_file() || garbage;
+        if compact {
+            self.rewrite()?;
+        } else {
+            self.append()?;
+        }
+
+        self.pending.clear();
+        Ok(())
+    }
+
+    fn append(&mut self) -> io::Result<()> {
+        let path = self.path.as_ref().ok_or(io::ErrorKind::NotFound)?;
+        let file = OpenOptions::new().append(true).open(path)?;
+        let mut out = BufWriter::new(&file);
+
+        for key in &self.pending {
+            self.write_record(&mut out, key)?;
+        }
+
+        out.flush()?;
+        drop(out);
+        file.sync_all()?;
+
+        self.stored += self.pending.len();
+        Ok(())
+    }
+
+    fn rewrite(&mut self) -> io::Result<()> {
+        let path = self.path.as_ref().ok_or(io::ErrorKind::NotFound)?;
         let parent = path.parent().unwrap_or_else(|| std::path::Path::new("."));
         std::fs::create_dir_all(parent)?;
+
         let temp = tempfile::NamedTempFile::new_in(parent)?;
         let mut out = BufWriter::new(&temp);
         out.write_all(&self.header)?;
 
-        for (key, values) in &self.vectors {
-            let mut record = Vec::with_capacity(32 + 4 * self.dim);
-            record.extend_from_slice(key);
-            for x in values.iter() {
-                record.extend_from_slice(&x.to_le_bytes());
-            }
-            out.write_all(&record)?;
-            out.write_all(&Sha256::digest(&record))?;
+        for key in self.vectors.keys() {
+            self.write_record(&mut out, key)?;
         }
 
         out.flush()?;
@@ -122,9 +167,21 @@ impl Cache {
         temp.as_file().sync_all()?;
         temp.persist(path).map_err(|e| e.error)?;
 
-        self.dirty = false;
-
+        self.stored = self.vectors.len();
+        self.appendable = true;
         Ok(())
+    }
+
+    fn write_record(&self, out: &mut impl Write, key: &DocumentKey) -> io::Result<()> {
+        let mut record = Vec::with_capacity(32 + 4 * self.dim);
+        record.extend_from_slice(key);
+
+        for x in self.vectors[key].iter() {
+            record.extend_from_slice(&x.to_le_bytes());
+        }
+
+        out.write_all(&record)?;
+        out.write_all(&Sha256::digest(&record))
     }
 }
 

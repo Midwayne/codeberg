@@ -1,5 +1,5 @@
-use super::{discovery::discover, project_id, Catalog, Manager, Project};
-use crate::api::{string, Error, Result, INVALID, MISSING};
+use super::{discovery::discover, project_id, Catalog, Manager, Project, PROJECT_NOT_FOUND};
+use crate::api::{string, Error, Result, INVALID};
 use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
@@ -10,12 +10,13 @@ use std::path::{Path, PathBuf};
 
 fn directory(raw: &str) -> Result<PathBuf> {
     if !Path::new(raw).is_absolute() || raw.contains(['\r', '\n', '\t', '\0']) {
-        return Err(INVALID);
+        return Err(INVALID.with("choose an absolute directory path"));
     }
 
-    let dir = fs::canonicalize(raw).map_err(|_| INVALID)?;
+    let dir = fs::canonicalize(raw)
+        .map_err(|error| INVALID.with(format!("directory is unavailable: {error}")))?;
     if !dir.is_dir() {
-        return Err(INVALID);
+        return Err(INVALID.with("choose an existing directory"));
     }
 
     Ok(dir)
@@ -26,7 +27,7 @@ fn project_name(body: &Value, fallback: &str) -> Result<String> {
     let name = if name.is_empty() { fallback } else { name };
 
     if name.is_empty() || name.chars().count() > 120 {
-        return Err(INVALID);
+        return Err(INVALID.with("project name must contain 1 to 120 characters"));
     }
 
     Ok(name.to_owned())
@@ -51,18 +52,21 @@ impl Catalog {
 impl Manager {
     fn add(&mut self, body: &Value) -> Result<Response> {
         let dir = directory(string(body, "root"))?;
-        let id = project_id(dir.to_str().ok_or(INVALID)?);
+        let id = project_id(
+            dir.to_str()
+                .ok_or_else(|| INVALID.with("directory path must be valid UTF-8"))?,
+        );
 
         if let Some(existing) = self.data.projects.iter().find(|project| project.id == id) {
             let conflict = json!({
-                "message": "project already exists",
+                "message": format!("\"{}\" already uses this directory", existing.name),
                 "project": existing,
             });
 
             return Ok((StatusCode::CONFLICT, Json(conflict)).into_response());
         }
 
-        let roots = discover(&dir);
+        let roots = discover(&dir, None);
         let name = project_name(body, &roots[0].key)?;
         let mut data = self.data.clone();
 
@@ -90,13 +94,13 @@ impl Manager {
         }
 
         let mut parts = path.trim_start_matches("/projects/").split('/');
-        let id = parts.next().ok_or(MISSING)?;
+        let id = parts.next().ok_or(PROJECT_NOT_FOUND)?;
         let position = self
             .data
             .projects
             .iter()
             .position(|project| project.id == id)
-            .ok_or(MISSING)?;
+            .ok_or(PROJECT_NOT_FOUND)?;
 
         match (method, parts.next()) {
             (Method::POST, Some("retry")) => {
@@ -111,7 +115,7 @@ impl Manager {
                 Ok(Json(&self.data.projects[position]).into_response())
             }
             (Method::DELETE, None) => self.delete(position, string(&body, "mode")),
-            _ => Err(Error(405, "METHOD_NOT_ALLOWED")),
+            _ => Err(Error::new(405, "METHOD_NOT_ALLOWED", "method not allowed")),
         }
     }
 }

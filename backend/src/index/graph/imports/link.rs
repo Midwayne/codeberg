@@ -1,78 +1,13 @@
-use super::providers::{canonical, destinations, Targets};
+//! Link import edges and let unique imported definitions replace name-based
+//! call edges.
+
+use super::providers::Providers;
+use super::targets::language;
 use super::Import;
-use crate::index::graph::calls::Occurrence;
 use crate::index::graph::{Edge, Graph};
 use crate::index::{Chunk, Index, Source};
 use crate::workspace::Repo;
 use std::collections::{BTreeMap, HashSet};
-use std::path::Path;
-
-fn relative_target<'a>(
-    index: &'a Index,
-    path: &Path,
-    module: &str,
-    lang: &str,
-) -> Option<&'a Source> {
-    let candidate = canonical(&path.parent()?.join(module));
-
-    if let Some(source) = index.files.get(&candidate) {
-        return Some(source);
-    }
-
-    if lang == "js" && candidate.extension().is_some_and(|ext| ext == "js") {
-        if let Some(source) = index.files.get(&candidate.with_extension("ts")) {
-            return Some(source);
-        }
-    }
-
-    let suffixes: &[&str] = match lang {
-        "js" => &[".ts", ".js", ".tsx", "/index.ts", "/index.js"],
-        "rb" => &[".rb"],
-        _ => &[],
-    };
-
-    suffixes.iter().find_map(|suffix| {
-        let mut path = candidate.as_os_str().to_owned();
-        path.push(suffix);
-
-        index.files.get(Path::new(&path)).map(AsRef::as_ref)
-    })
-}
-
-impl Import {
-    fn targets<'a>(
-        &self,
-        index: &'a Index,
-        providers: &Targets<'a>,
-        path: &Path,
-        lang: &str,
-    ) -> Vec<&'a Source> {
-        if self.module.starts_with('.') || matches!(lang, "c" | "h" | "rb") {
-            return relative_target(index, path, &self.module, lang)
-                .into_iter()
-                .collect();
-        }
-
-        providers
-            .get(&(lang, self.module.clone()))
-            .cloned()
-            .unwrap_or_default()
-    }
-
-    fn symbol<'a>(&'a self, usage: &Occurrence<'a>, lang: &str) -> Option<&'a str> {
-        match self.namespace.as_deref() {
-            Some(namespace) if usage.receiver != Some(namespace) => return None,
-            None if lang == "js" && usage.receiver.is_some() => return None,
-            _ => {}
-        }
-
-        if self.aliases.is_empty() {
-            Some(usage.name)
-        } else {
-            self.aliases.get(usage.name).map(String::as_str)
-        }
-    }
-}
 
 #[derive(PartialEq, Eq, PartialOrd, Ord, Hash)]
 struct Site<'a> {
@@ -113,13 +48,20 @@ impl<'a> Bindings<'a> {
         }
     }
 
-    fn record(&mut self, import: &Import, lang: &str, caller: &'a Chunk, target: &'a Source) {
+    fn record(
+        &mut self,
+        import: &Import,
+        lang: &str,
+        caller: &'a Chunk,
+        target: (&'a Source, bool),
+    ) {
+        let (source, whole) = target;
         let references = caller
             .other_uses()
             .filter(|usage| usage.kind == "references");
 
         for usage in caller.call_sites().chain(references) {
-            let Some(symbol) = import.symbol(&usage, lang) else {
+            let Some(symbol) = import.symbol(&usage, lang, whole) else {
                 continue;
             };
 
@@ -135,7 +77,7 @@ impl<'a> Bindings<'a> {
                 continue;
             }
 
-            let mut candidates = target.chunks.iter().filter(|node| node.symbol == symbol);
+            let mut candidates = source.chunks.iter().filter(|node| node.symbol == symbol);
             let Some(dst) = candidates.next() else {
                 continue;
             };
@@ -158,29 +100,55 @@ impl<'a> Bindings<'a> {
 }
 
 impl<'a> Graph<'a> {
-    pub(in crate::index::graph) fn link_imports(&mut self, index: &'a Index, repos: &[Repo]) {
-        let providers = destinations(index, repos);
+    /// Link imports from files in `scope` ("" for every root). An import that
+    /// names no file links to a module node, one per repository and module.
+    pub(in crate::index::graph) fn link_imports(
+        &mut self,
+        index: &'a Index,
+        repos: &[Repo],
+        scope: &str,
+    ) {
+        let providers = Providers::new(index, repos);
         let mut bindings = Bindings::new(&self.edges);
-        let mut imports = HashSet::new();
+        let mut linked = HashSet::new();
+        let mut modules: BTreeMap<(&str, &str), &'a Chunk> = BTreeMap::new();
 
         for (path, source) in &index.files {
-            let Some(file) = &source.file else { continue };
-            let lang = match file.path.extension().and_then(|ext| ext.to_str()) {
-                Some("ts" | "tsx" | "jsx" | "mjs") => "js",
-                Some(ext) => ext,
-                None => continue,
+            let Some(file) = source
+                .file
+                .as_ref()
+                .filter(|f| scope.is_empty() || f.repo == scope)
+            else {
+                continue;
+            };
+            let Some(lang) = language(&file.path) else {
+                continue;
+            };
+            let Some(repo) = repos.iter().find(|repo| repo.key == file.repo) else {
+                continue;
             };
 
             for import in &source.imports.entries {
-                for target in import.targets(index, &providers, path, lang) {
-                    let Some(dst) = &target.file else { continue };
+                let targets = import.targets(index, &providers, path, repo, lang);
 
-                    if !imports.insert((file.id, dst.id, import.line)) {
-                        continue;
+                if targets.is_empty() {
+                    let module = source.modules.iter().find(|m| m.symbol == import.module);
+                    if let Some(module) = module {
+                        let node = *modules
+                            .entry((&file.repo, &module.symbol))
+                            .or_insert(module);
+                        self.edges
+                            .push(Edge::new("imports", file, node, import.line));
                     }
+                }
 
-                    self.edges
-                        .push(Edge::new("imports", file, dst, import.line));
+                for target in targets {
+                    let Some(dst) = &target.0.file else { continue };
+
+                    if linked.insert((file.id, dst.id, import.line)) {
+                        self.edges
+                            .push(Edge::new("imports", file, dst, import.line));
+                    }
 
                     for caller in &source.chunks {
                         bindings.record(import, lang, caller, target);
@@ -189,6 +157,7 @@ impl<'a> Graph<'a> {
             }
         }
 
+        self.nodes.extend(modules.into_values());
         bindings.apply(&mut self.edges);
     }
 }

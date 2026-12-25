@@ -53,7 +53,7 @@ mod groups {
     pub(super) fn spawn(command: &mut std::process::Command) -> io::Result<Child> {
         use std::os::unix::process::CommandExt;
 
-        let mut active = ACTIVE.lock().unwrap();
+        let mut active = crate::sync::lock(&ACTIVE);
         let groups = active.as_mut().ok_or(io::ErrorKind::Interrupted)?;
 
         let child = command.process_group(0).spawn()?;
@@ -63,7 +63,7 @@ mod groups {
     }
 
     pub(super) fn stop(child: &Child) {
-        let mut active = ACTIVE.lock().unwrap();
+        let mut active = crate::sync::lock(&ACTIVE);
         let pid = Pid::from_child(child);
 
         if let Some(groups) = active.as_mut() {
@@ -73,7 +73,7 @@ mod groups {
     }
 
     pub(crate) fn shutdown() {
-        if let Some(groups) = ACTIVE.lock().unwrap().take() {
+        if let Some(groups) = crate::sync::lock(&ACTIVE).take() {
             for pid in groups {
                 let _ = kill_process_group(pid, Signal::KILL);
             }

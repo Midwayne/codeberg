@@ -50,7 +50,7 @@ To start without embedding downloads:
 codeberg --no-vector
 ```
 
-Exact text, file, symbol, and graph tools still work. For the bundled ONNX model without Python, use `codeberg --embedding jina-onnx` (source installs). See [Indexing and search](/docs/indexing).
+Exact text, file, symbol, and graph tools still work. For an embedding model that needs no Python, use `codeberg --embedding jina-onnx`; release packages include ONNX Runtime. See [Indexing and search](/docs/indexing).
 :::
 
 ## Connect a model

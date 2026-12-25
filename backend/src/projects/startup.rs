@@ -24,13 +24,30 @@ pub fn startup(home: &Path, config: &str, worker: Option<WorkerConfig>) -> io::R
     };
 
     let roots = parse_roots(config)?;
-    if !roots.is_empty() {
-        manager.start_configured(config, roots)?;
+    if roots.is_empty() && !config.trim().is_empty() {
+        return Err(io::Error::other("none of the configured roots exist"));
+    }
+
+    let configured = (!roots.is_empty()).then(|| configured_id(&roots));
+    manager.data.rediscover(configured.as_deref());
+
+    if let Some(id) = configured {
+        manager.start_configured(config, id, roots)?;
     }
 
     Ok(Router::new()
         .fallback(route)
         .with_state(Arc::new(Mutex::new(manager))))
+}
+
+fn configured_id(roots: &[Repo]) -> String {
+    let identity = roots
+        .iter()
+        .map(|repo| repo.root.to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("\0");
+
+    project_id(&identity)
 }
 
 fn valid_id(id: &str) -> bool {
@@ -42,7 +59,7 @@ fn valid_id(id: &str) -> bool {
 
 impl Catalog {
     fn load(home: &Path) -> io::Result<Self> {
-        let mut catalog: Self = match fs::read(home.join("projects.json")) {
+        let catalog: Self = match fs::read(home.join("projects.json")) {
             Ok(bytes) => serde_json::from_slice(&bytes)?,
             Err(error) if error.kind() == io::ErrorKind::NotFound => Self {
                 version: 1,
@@ -56,14 +73,18 @@ impl Catalog {
         };
 
         catalog.validate()?;
+        Ok(catalog)
+    }
 
-        for project in &mut catalog.projects {
-            if let Some(dir) = project.directory.as_deref().filter(|dir| dir.is_dir()) {
-                project.roots = discover(dir);
+    /// Launch-configured projects keep exactly the roots and keys they were given.
+    fn rediscover(&mut self, configured: Option<&str>) {
+        let legacy = self.legacy_id.clone();
+
+        for project in &mut self.projects {
+            if project.id != legacy && Some(project.id.as_str()) != configured {
+                project.rediscover();
             }
         }
-
-        Ok(catalog)
     }
 
     fn validate(&self) -> io::Result<()> {
@@ -94,14 +115,7 @@ impl Catalog {
 }
 
 impl Manager {
-    fn start_configured(&mut self, config: &str, roots: Vec<Repo>) -> io::Result<()> {
-        let identity = roots
-            .iter()
-            .map(|repo| repo.root.to_string_lossy())
-            .collect::<Vec<_>>()
-            .join("\0");
-        let id = project_id(&identity);
-
+    fn start_configured(&mut self, config: &str, id: String, roots: Vec<Repo>) -> io::Result<()> {
         // Explicit deletion takes precedence over inherited startup settings.
         if self.data.removed.iter().any(|entry| entry["id"] == id) {
             return Ok(());
@@ -130,6 +144,31 @@ impl Manager {
 }
 
 impl Project {
+    /// Pick up repositories cloned or removed while Codeberg was stopped. A
+    /// project added before discovery existed has one root and no directory;
+    /// it is split now. The ID never changes, so chats and knowledge stay.
+    fn rediscover(&mut self) {
+        let dir = match (&self.directory, self.roots.as_slice()) {
+            (Some(dir), _) => dir.clone(),
+            (None, [only]) => only.root.clone(),
+            _ => return,
+        };
+
+        // An unmounted drive or missing folder keeps the roots it had.
+        if dir.read_dir().is_err() {
+            return;
+        }
+
+        let key = self
+            .roots
+            .first()
+            .filter(|repo| repo.root == dir)
+            .map(|repo| repo.key.clone());
+
+        self.roots = discover(&dir, key.as_deref());
+        self.directory = Some(dir);
+    }
+
     fn configured(id: String, roots: Vec<Repo>) -> Self {
         let name = match roots.as_slice() {
             [repo] => repo

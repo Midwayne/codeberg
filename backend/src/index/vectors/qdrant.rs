@@ -1,18 +1,20 @@
 use super::remote::{failed, required};
-use super::MAX_HITS;
 use crate::index::Chunk;
 use serde_json::{json, Value};
 use std::env;
 use std::{io, time::Duration};
 
+const BATCH: usize = 64;
+
 pub(super) struct Qdrant {
     agent: ureq::Agent,
     url: String,
+    name: String,
     key: Option<String>,
 }
 
 impl Qdrant {
-    pub(super) fn new(name: &str) -> io::Result<Self> {
+    fn new(name: &str) -> io::Result<Self> {
         let base = required("CBERG_VECTORDB_URL")?;
         let url = format!("{}/collections/{name}", base.trim_end_matches('/'));
         let agent = ureq::AgentBuilder::new()
@@ -23,25 +25,20 @@ impl Qdrant {
         Ok(Self {
             agent,
             url,
+            name: name.to_owned(),
             key: env::var("CBERG_VECTORDB_API_KEY").ok(),
         })
     }
 
-    fn request(&self, method: &str, path: &str) -> ureq::Request {
-        let request = self.agent.request(method, &format!("{}{path}", self.url));
+    /// Connect to a collection, creating it when it does not exist yet.
+    pub(super) fn open(name: &str, dims: usize) -> io::Result<Self> {
+        let service = Self::new(name)?;
 
-        if let Some(key) = &self.key {
-            request.set("api-key", key)
-        } else {
-            request
-        }
-    }
-
-    pub(super) fn publish(&self, rows: &[&Chunk], dims: usize) -> io::Result<()> {
-        match self.request("GET", "").call() {
+        match service.request("GET", "").call() {
             Ok(_) => {}
             Err(ureq::Error::Status(404, _)) => {
-                self.request("PUT", "")
+                service
+                    .request("PUT", "")
                     .send_json(json!({
                         "vectors": { "size": dims, "distance": "Cosine" },
                     }))
@@ -50,13 +47,24 @@ impl Qdrant {
             Err(e) => return Err(failed(e)),
         }
 
-        let generation = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_err(failed)?
-            .as_nanos()
-            .to_string();
+        Ok(service)
+    }
 
-        for batch in rows.chunks(64) {
+    pub(super) fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn request(&self, method: &str, path: &str) -> ureq::Request {
+        let request = self.agent.request(method, &format!("{}{path}", self.url));
+
+        match &self.key {
+            Some(key) => request.set("api-key", key),
+            None => request,
+        }
+    }
+
+    fn upsert(&self, rows: &[&Chunk], generation: &str) -> io::Result<()> {
+        for batch in rows.chunks(BATCH) {
             let points: Vec<_> = batch
                 .iter()
                 .map(|chunk| {
@@ -73,26 +81,60 @@ impl Qdrant {
                 .map_err(failed)?;
         }
 
-        let current = json!({ "key": "generation", "match": { "value": generation } });
+        Ok(())
+    }
 
+    fn delete(&self, selector: Value) -> io::Result<()> {
         self.request("POST", "/points/delete?wait=true")
-            .send_json(json!({ "filter": { "must_not": [current] } }))
+            .send_json(selector)
             .map_err(failed)?;
 
         Ok(())
     }
 
-    pub(super) fn nearest(&self, vector: &[f32], allowed: &[u64]) -> io::Result<Vec<(u64, f32)>> {
-        let mut results = vec![];
+    /// Upload every row under a new generation, then delete older points.
+    pub(super) fn replace(&self, rows: &[&Chunk]) -> io::Result<()> {
+        let generation = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(failed)?
+            .as_nanos()
+            .to_string();
 
-        for ids in allowed.chunks(8192) {
+        self.upsert(rows, &generation)?;
+
+        let current = json!({ "key": "generation", "match": { "value": generation } });
+        self.delete(json!({ "filter": { "must_not": [current] } }))
+    }
+
+    pub(super) fn update(&self, added: &[&Chunk], removed: &[u64]) -> io::Result<()> {
+        for batch in removed.chunks(1024) {
+            self.delete(json!({ "points": batch }))?;
+        }
+
+        self.upsert(added, "incremental")
+    }
+
+    pub(super) fn nearest(
+        &self,
+        vector: &[f32],
+        limit: usize,
+        allowed: Option<&[u64]>,
+    ) -> io::Result<Vec<(u64, f32)>> {
+        let mut results = vec![];
+        let groups: Vec<Option<&[u64]>> = match allowed {
+            Some(ids) => ids.chunks(8192).map(Some).collect(),
+            None => vec![None],
+        };
+
+        for ids in groups {
+            let mut body = json!({ "vector": vector, "limit": limit });
+            if let Some(ids) = ids {
+                body["filter"] = json!({ "must": [{ "has_id": ids }] });
+            }
+
             let data: Value = self
                 .request("POST", "/points/search")
-                .send_json(json!({
-                    "vector": vector,
-                    "limit": MAX_HITS,
-                    "filter": { "must": [{ "has_id": ids }] },
-                }))
+                .send_json(body)
                 .map_err(failed)?
                 .into_json()
                 .map_err(failed)?;
@@ -108,7 +150,7 @@ impl Qdrant {
         }
 
         results.sort_by(|a, b| b.1.total_cmp(&a.1));
-        results.truncate(MAX_HITS);
+        results.truncate(limit);
 
         Ok(results)
     }

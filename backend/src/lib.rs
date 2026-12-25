@@ -4,9 +4,11 @@ mod api;
 mod embeddings;
 mod index;
 mod projects;
+mod settings;
+mod sync;
 mod workspace;
 
 pub use api::{app, monitor, with_worker};
-pub use embeddings::{shutdown_workers, WorkerConfig};
+pub use embeddings::{onnx_available, shutdown_workers, WorkerConfig};
 pub use index::export_chunks;
 pub use projects::{catalog, startup};

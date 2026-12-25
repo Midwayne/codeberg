@@ -54,10 +54,10 @@ evidence arrays survive extraction.
 ## Oracle and limits
 
 Fixtures and their manually specified oracle are in
-[`core/test/fixtures/graph_quality`](../../../core/test/fixtures/graph_quality).
+[`backend/tests/fixtures/graph_quality`](../../../backend/tests/fixtures/graph_quality).
 `expected.tsv` identifies edge kind, source file, source line, target file, and
 target definition start line. `-` means no resolved edge. See the
-[fixture guide](../../../core/test/fixtures/graph_quality/README.md).
+[fixture guide](../../../backend/tests/fixtures/graph_quality/README.md).
 
 The evaluator scores unique edge tuples at annotated sites only. It counts
 wrong additional destinations as FP, even if the correct edge is also present.
@@ -101,60 +101,27 @@ are retained so the medians and noise can be inspected.
 
 ## Reproduce
 
-From the repository root, with normal C build prerequisites installed:
+The C evaluator that produced these numbers was removed with the C core; the
+recipe below is kept for the record and needs a checkout from before the Rust
+backend. The Rust backend enforces the same fixtures and miss budgets:
+
+```sh
+make test TEST=resolve_legacy_graph_fixtures
+```
+
+Historical C recipe (checkouts with `core/` only):
 
 ```sh
 cmake -S core -B core/build -DCMAKE_BUILD_TYPE=Release
 cmake --build core/build --target test_graph_quality test_graph_scope_lifecycle bench_graph -j4
 core/build/test/test_graph_quality
-ctest --test-dir core/build -R '^test_graph' --output-on-failure
 for trial in 1 2 3 4 5; do core/build/bench/bench_graph; done
 ```
-
-`test_graph_quality --report-only` emits the same JSONL but permits quality
-failures; harness/load failures still fail. Normal test mode enforces the
-per-scenario miss budgets in `cases.txt`.
-
-To reproduce the comparison, build `libcodeberg.a` at the baseline commit before
-applying this change and preserve it as `/tmp/codeberg-graph-parent.a`. Preserve
-five baseline `bench_graph` runs too. Build the updated tree above, then compile
-the final evaluator against the baseline archive using the generated CMake link
-command. The comparison used this recipe (same architecture/toolchain required):
-
-```sh
-python3 - <<'PY'
-from pathlib import Path
-import shlex, subprocess
-
-root = Path.cwd()
-obj = '/tmp/codeberg-graph-quality-parent.o'
-includes = ['-I' + str(root / p) for p in (
-    'core/include', 'core/src/common', 'core/test')]
-fixture = root / 'core/test/fixtures/graph_quality'
-subprocess.run(['cc', '-std=gnu11', *includes,
-    f'-DCBERG_GRAPH_QUALITY_DIR="{fixture}"', '-c',
-    str(root / 'core/test/test_graph_quality.c'), '-o', obj], check=True)
-
-linkfile = root / 'core/build/test/CMakeFiles/test_graph_quality.dir/link.txt'
-link = shlex.split(linkfile.read_text())
-link = [obj if a.endswith('test_graph_quality.c.o') else
-    '/tmp/codeberg-graph-parent.a' if a == '../libcodeberg.a' else a
-    for a in link]
-link[link.index('-o') + 1] = '/tmp/codeberg-graph-quality-parent'
-subprocess.run(link, cwd=root / 'core/build/test', check=True)
-subprocess.run(['/tmp/codeberg-graph-quality-parent', '--report-only'], check=True)
-PY
-```
-
-This link recipe assumes CMake's Makefile generator. An isolated baseline
-checkout can instead build the same evaluator with its own generated link
-command and matching dependencies. Keep the final corpus identical on both runs.
 
 ## Recorded artifacts and verification
 
 - [Baseline scores](baseline.jsonl), [updated scores](current.jsonl).
 - [Baseline benchmark trials](baseline-bench.json), [updated trials](current-bench.json).
 - [Machine-readable summary and corpus checksum](summary.json).
-- Core: `make check`; embedding/search model tests skip without model weights.
-- Daemon: `make daemon-check`.
+- Backend: `make check`; embedding/search model tests skip without model weights.
 - Agent/UI: `make agent-check` (includes documentation link/anchor tests).

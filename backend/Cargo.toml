@@ -35,6 +35,7 @@ tree-sitter-rust = "0.24"
 tree-sitter-typescript = "0.23"
 ureq = { version = "2.12", features = ["json"] }
 usearch = { version = "=2.25.3", default-features = false }
+xxhash-rust = { version = "0.8", features = ["xxh3"] }
 
 [features]
 onnx = ["dep:ort", "dep:tokenizers"]

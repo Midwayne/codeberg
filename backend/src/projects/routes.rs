@@ -1,7 +1,8 @@
 //! Route catalog mutations and lazily initialize a router per project.
 
-use super::{picker, Manager, Project, Runtime};
-use crate::api::{build_router, Error, Result, FORBIDDEN, INVALID, MISSING};
+use super::{picker, Manager, Project, Runtime, PROJECT_NOT_FOUND};
+use crate::api::{build_router, Error, Result, FORBIDDEN, INTERNAL, INVALID};
+use crate::sync::lock;
 use crate::WorkerConfig;
 use axum::{
     body::to_bytes,
@@ -25,7 +26,7 @@ pub(super) async fn route(
     let path = request.uri().path().to_owned();
 
     if path == "/projects" && request.method() == Method::GET {
-        return Ok(Json(state.lock().unwrap().view()).into_response());
+        return Ok(Json(lock(&state).view()).into_response());
     }
 
     let (id, endpoint) = match path.strip_prefix("/projects/") {
@@ -38,23 +39,28 @@ pub(super) async fn route(
     }
 
     let target = {
-        let mut manager = state.lock().unwrap();
+        let mut manager = lock(&state);
         let key = if id.is_empty() {
             &manager.data.default_id
         } else {
             id
         };
 
-        if endpoint == "health" && key.is_empty() {
-            return Ok(
-                Json(json!({ "status": "idle", "ready": true, "chunks": 0 })).into_response(),
-            );
+        if key.is_empty() {
+            return match endpoint {
+                "health" => Ok(
+                    Json(json!({ "status": "idle", "ready": true, "chunks": 0 })).into_response(),
+                ),
+                _ => Err(PROJECT_NOT_FOUND.with("add a project first")),
+            };
         }
 
         let project = manager.project(key)?.clone();
-        if endpoint == "health" && project.roots.iter().any(|repo| !repo.root.is_dir()) {
+        let missing = project.roots.iter().find(|repo| !repo.root.is_dir());
+        if let Some(repo) = missing.filter(|_| endpoint == "health") {
+            let response = unavailable(&repo.root);
             manager.active.remove(&project.id);
-            return Ok(unavailable());
+            return Ok(response);
         }
 
         manager.target(project)
@@ -70,11 +76,11 @@ pub(super) async fn route(
     target.forward(request).await
 }
 
-fn unavailable() -> Response {
+fn unavailable(root: &std::path::Path) -> Response {
     let body = json!({
         "ready": false,
         "status": "error",
-        "message": "Project directory is unavailable",
+        "message": format!("Project directory is unavailable: {}", root.display()),
     });
 
     (StatusCode::SERVICE_UNAVAILABLE, Json(body)).into_response()
@@ -95,7 +101,7 @@ fn validate_origin(request: &Request) -> Result<()> {
         || !(origin == format!("http://{host}").as_str()
             || origin == format!("https://{host}").as_str())
     {
-        return Err(FORBIDDEN);
+        return Err(FORBIDDEN.with("cross-origin project changes are not allowed"));
     }
 
     Ok(())
@@ -109,31 +115,35 @@ async fn mutate(state: SharedManager, request: Request, path: String) -> Result<
 
     if picking {
         if method != Method::POST {
-            return Err(Error(405, "METHOD_NOT_ALLOWED"));
+            return Err(Error::new(405, "METHOD_NOT_ALLOWED", "method not allowed"));
         }
 
         let content_type = request.headers().get("content-type");
         if !content_type.is_some_and(|value| value.as_bytes().starts_with(b"application/json")) {
-            return Err(Error(415, "INVALID_CONTENT_TYPE"));
+            return Err(Error::new(
+                415,
+                "INVALID_CONTENT_TYPE",
+                "application/json required",
+            ));
         }
     }
 
     let bytes = to_bytes(request.into_body(), 8192)
         .await
-        .map_err(|_| INVALID)?;
+        .map_err(|_| INVALID.with("invalid project request"))?;
     let body = if bytes.is_empty() {
         Value::Null
     } else {
-        serde_json::from_slice(&bytes).map_err(|_| INVALID)?
+        serde_json::from_slice(&bytes).map_err(|_| INVALID.with("invalid project request"))?
     };
 
     if picking {
         return picker::pick(&body).await;
     }
 
-    tokio::task::spawn_blocking(move || state.lock().unwrap().mutate(method, &path, body))
+    tokio::task::spawn_blocking(move || lock(&state).mutate(method, &path, body))
         .await
-        .map_err(|_| Error(500, "INTERNAL"))?
+        .map_err(|_| INTERNAL)?
 }
 
 // Keep the runtime alive through the request so deletion can detect busy projects.
@@ -150,14 +160,17 @@ impl Manager {
             .projects
             .iter()
             .find(|project| project.id == key)
-            .ok_or(MISSING)
+            .ok_or(PROJECT_NOT_FOUND)
     }
 
     fn target(&mut self, project: Project) -> Target {
         let runtime = self.active.entry(project.id.clone()).or_default().clone();
         let mut worker = self.worker.clone();
+        let configured = self.startup_id.as_ref() == Some(&project.id);
 
-        if let Some(config) = &mut worker {
+        // A launch-configured project keeps the cache it started with, so a
+        // retry does not move it and force every chunk to be embedded again.
+        if let Some(config) = worker.as_mut().filter(|_| !configured) {
             config.cache = Some(self.project_dir(&project.id).join("rust-index"));
         }
 

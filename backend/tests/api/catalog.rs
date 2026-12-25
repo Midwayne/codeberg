@@ -166,3 +166,41 @@ async fn deleting_a_symlinked_project_directory_never_follows_it() {
         id
     );
 }
+
+#[tokio::test]
+async fn a_missing_startup_root_is_skipped_and_old_single_root_projects_are_split() {
+    let home = tempfile::tempdir().unwrap();
+    let live = tempfile::tempdir().unwrap();
+    let old = tempfile::tempdir().unwrap();
+    fs::create_dir_all(old.path().join("svc/.git")).unwrap();
+    let old_root = old.path().canonicalize().unwrap();
+
+    // A project saved before discovery existed: one root, no directory.
+    let saved = json!({
+        "version": 1,
+        "defaultId": "p-0123456789abcdef",
+        "legacyId": "",
+        "projects": [{
+            "id": "p-0123456789abcdef",
+            "name": "old",
+            "roots": [{"key": "mine", "root": old_root}],
+        }],
+    });
+    fs::write(home.path().join("projects.json"), saved.to_string()).unwrap();
+
+    let roots = format!(
+        "live\t{}\ngone\t{}",
+        live.path().display(),
+        live.path().join("missing").display()
+    );
+    let app = startup(home.path(), &roots, None).unwrap();
+
+    let catalog = request(&app, "/projects", Value::Null, 200).await;
+    let old = &catalog["projects"][0];
+    assert_eq!(old["roots"][0]["key"], "mine");
+    assert_eq!(old["roots"][1]["key"], "svc");
+
+    let started = call(&app, "repos", json!({})).await;
+    assert_eq!(started.as_array().unwrap().len(), 1);
+    assert_eq!(started[0]["key"], "live");
+}

@@ -1,12 +1,21 @@
-//! Refresh the index on notifications, periodic polls and retries.
+//! Refresh the index on notifications, periodic rescans and retries.
+//!
+//! Each update publishes the parsed snapshot first, so outlines, symbols and
+//! the graph stay current even when embedding or a remote vector store fails.
 
-use super::{Pending, SharedIndex, Status};
-use crate::embeddings::WorkerConfig;
+use super::{subscribe::Watch, Pending, SharedIndex, Status};
+use crate::embeddings::{Worker, WorkerConfig};
+use crate::index::{vectors::Namespace, Index};
+use crate::sync::{lock, read, write};
 use crate::workspace::Repo;
 use std::io;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
-use std::sync::{atomic::Ordering, mpsc, Arc};
+use std::sync::{atomic::Ordering, mpsc, Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
+
+// Let a burst of writes settle before indexing it.
+const SETTLE: Duration = Duration::from_millis(100);
 
 pub(super) struct Updater {
     pub repos: Vec<Repo>,
@@ -15,34 +24,46 @@ pub(super) struct Updater {
     pub pending: Pending,
     pub snapshot: SharedIndex,
     pub status: Arc<Status>,
+    pub watch: Weak<Watch>,
 }
 
-fn poll_interval() -> Duration {
-    let millis = std::env::var("CBERG_POLL_MS")
-        .ok()
-        .and_then(|value| value.parse().ok())
-        .filter(|&value| value > 0)
-        .unwrap_or(60_000);
+fn millis(name: &str, default: u64) -> Duration {
+    Duration::from_millis(crate::settings::number(name, default).max(1))
+}
 
-    Duration::from_millis(millis)
+/// A full walk catches anything the watcher missed (`CBERG_RESCAN_MS`).
+fn rescan_interval() -> Duration {
+    millis("CBERG_RESCAN_MS", 60_000)
+}
+
+/// How often an idle indexer wakes for housekeeping (`CBERG_POLL_MS`).
+fn idle_tick() -> Duration {
+    millis("CBERG_POLL_MS", 1_000)
 }
 
 impl Updater {
     pub(super) fn run(self, events: mpsc::Receiver<()>, done: mpsc::Sender<io::Result<()>>) {
-        let poll = poll_interval();
+        let rescan = rescan_interval();
         let mut retry = Duration::from_secs(1);
         let mut first = Some(done);
+        let mut everything = true;
 
         loop {
             self.status.busy.store(true, Ordering::Release);
-            let result = self.refresh(first.is_some());
+
+            // A panic must not silently end live updates; treat it as a failure.
+            let result = catch_unwind(AssertUnwindSafe(|| {
+                self.refresh(first.is_some(), everything)
+            }))
+            .unwrap_or_else(|_| Err(io::Error::other("index update panicked")));
             let failed = result.is_err();
 
             if let Err(error) = &result {
-                self.pending.lock().unwrap().all = true;
+                lock(&self.pending).invalidate();
                 eprintln!("Index update failed: {error}");
             }
 
+            read(&self.snapshot).progress.clear();
             self.status.failed.store(failed, Ordering::Release);
             self.status.busy.store(false, Ordering::Release);
 
@@ -50,63 +71,95 @@ impl Updater {
                 let _ = sender.send(result);
             }
 
-            let delay = if failed { retry } else { poll };
+            let delay = if failed { retry } else { rescan };
             retry = if failed {
                 (retry * 2).min(Duration::from_secs(60))
             } else {
                 Duration::from_secs(1)
             };
 
-            if !self.wait_for_update(&events, delay) {
-                return;
+            match self.wait_for_update(&events, delay) {
+                Some(timed_out) => everything = timed_out,
+                None => return,
             }
         }
     }
 
-    fn refresh(&self, first: bool) -> io::Result<()> {
-        let changes = std::mem::take(&mut *self.pending.lock().unwrap());
-        let previous = self.snapshot.read().unwrap().clone();
-        let mut next =
-            previous.refresh_changed(&self.repos, &changes, self.parsed_path.as_deref(), first)?;
-        drop(previous);
+    fn refresh(&self, first: bool, everything: bool) -> io::Result<()> {
+        let mut changes = std::mem::take(&mut *lock(&self.pending));
+        changes.rescan |= everything;
+        self.watch_new_directories(&changes);
 
-        // Serve outlines and symbols while the first embedding batch is loading.
-        if !self.status.ready.load(Ordering::Acquire) {
-            *self.snapshot.write().unwrap() = Arc::new(next.clone());
-            self.status.parsed.store(true, Ordering::Release);
+        let previous = read(&self.snapshot).clone();
+        let mut next = previous.scan(&self.repos, &changes, self.parsed_path.as_deref(), first)?;
 
-            if let Some(config) = &self.config {
-                next = next.embed_initial(&self.repos, config.clone())?;
-            }
+        // Serve outlines, symbols and the graph before embedding.
+        self.publish(next.clone());
+        self.status.parsed.store(true, Ordering::Release);
+
+        if let (None, Some(config)) = (&next.worker, &self.config) {
+            next.worker = Some(Arc::new(Mutex::new(Worker::start(config.clone())?)));
         }
 
-        *self.snapshot.write().unwrap() = Arc::new(next);
+        next.embed()?;
+        let namespace = Namespace::new(self.parsed_path.as_deref(), &self.repos);
+        next.publish_vectors(&previous, &namespace)?;
+
+        self.publish(next);
         self.status.ready.store(true, Ordering::Release);
 
         Ok(())
     }
 
-    fn wait_for_update(&self, events: &mpsc::Receiver<()>, delay: Duration) -> bool {
-        let started = Instant::now();
+    fn publish(&self, next: Index) {
+        *write(&self.snapshot) = Arc::new(next);
+    }
 
-        loop {
-            let remaining = delay.saturating_sub(started.elapsed());
+    /// inotify does not follow new directories by itself.
+    fn watch_new_directories(&self, changes: &super::Changes) {
+        let Some(watch) = self.watch.upgrade().filter(|watch| watch.per_directory()) else {
+            return;
+        };
 
-            match events.recv_timeout(Duration::from_secs(1).min(remaining)) {
-                Ok(()) => break,
-                Err(mpsc::RecvTimeoutError::Disconnected) => return false,
-                Err(mpsc::RecvTimeoutError::Timeout) if started.elapsed() >= delay => break,
-                Err(mpsc::RecvTimeoutError::Timeout) => self.unload_idle(),
+        if changes.rescan {
+            for repo in &self.repos {
+                watch.add(&repo.root, &self.repos);
             }
+            return;
         }
 
+        for path in changes.paths().filter(|path| path.is_dir()) {
+            watch.add(path, &self.repos);
+        }
+    }
+
+    /// `Some(true)` when the rescan interval passed, `Some(false)` on an event,
+    /// and `None` once the project has closed.
+    fn wait_for_update(&self, events: &mpsc::Receiver<()>, delay: Duration) -> Option<bool> {
+        let started = Instant::now();
+        let tick = idle_tick();
+
+        let timed_out = loop {
+            let remaining = delay.saturating_sub(started.elapsed());
+
+            match events.recv_timeout(tick.min(remaining)) {
+                Ok(()) => break false,
+                Err(mpsc::RecvTimeoutError::Disconnected) => return None,
+                Err(mpsc::RecvTimeoutError::Timeout) if started.elapsed() >= delay => break true,
+                Err(mpsc::RecvTimeoutError::Timeout) => self.unload_idle(),
+            }
+        };
+
         // Coalesce a burst of writes. The pending set retains every changed path.
-        std::thread::sleep(Duration::from_millis(100));
-        !matches!(events.try_recv(), Err(mpsc::TryRecvError::Disconnected))
+        std::thread::sleep(SETTLE);
+        match events.try_recv() {
+            Err(mpsc::TryRecvError::Disconnected) => None,
+            _ => Some(timed_out),
+        }
     }
 
     fn unload_idle(&self) {
-        if let Some(worker) = &self.snapshot.read().unwrap().worker {
+        if let Some(worker) = &read(&self.snapshot).worker {
             if let Ok(mut worker) = worker.try_lock() {
                 worker.unload_idle();
             }

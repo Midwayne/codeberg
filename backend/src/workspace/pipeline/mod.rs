@@ -14,8 +14,8 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 const TIMEOUT: Duration = Duration::from_secs(15);
-const UNSAFE: Error = Error(400, "UNSAFE_PIPE");
-const BAD_SED: Error = Error(400, "UNSAFE_SED");
+const UNSAFE: Error = Error::new(400, "UNSAFE_PIPE", "pipeline command is not allowed");
+const BAD_SED: Error = Error::new(400, "UNSAFE_SED", "sed script uses a disallowed command");
 const MAX_SED_BYTES: usize = 64 * 1024;
 const MAX: usize = 256 * 1024;
 
@@ -29,7 +29,7 @@ pub(super) fn run(repo: &Repo, request: &Value) -> Result<Value> {
     for (i, stage) in parser::stages(command)?.into_iter().enumerate() {
         let (cmd, args) = stage.split_first().ok_or(UNSAFE)?;
         let first = i == 0;
-        let flags = filters::parse(repo, cmd, args, first, &mut stdout)?;
+        let flags = filters::parse(repo, cmd, args, first)?;
         let (mut next, code) = execute(cmd, &flags, &repo.root, stdout, first, deadline)?;
 
         if next.len() > MAX {

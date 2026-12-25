@@ -1,7 +1,44 @@
-use super::{Chunk, Index};
+use super::{chunk_kind, Chunk, Index, Kind};
 use crate::api::{number, string, Result, MISSING};
 use serde_json::{json, Value};
 use std::path::Path;
+
+const SNIPPET_BYTES: usize = 399;
+const MAX_BODY_BYTES: usize = 64 * 1024;
+
+/// A search_graph kind: a node category, `symbol` for any code symbol, or
+/// no filter when empty or unknown.
+enum NodeKind {
+    Any,
+    Symbol,
+    Only(Kind),
+}
+
+impl NodeKind {
+    fn parse(value: &str) -> Self {
+        if value.eq_ignore_ascii_case("symbol") {
+            return Self::Symbol;
+        }
+
+        match chunk_kind(value) {
+            Some(kind) => Self::Only(kind),
+            None if value.eq_ignore_ascii_case("file") => Self::Only("file"),
+            None => Self::Any,
+        }
+    }
+
+    fn matches(&self, kind: Kind) -> bool {
+        match self {
+            Self::Any => true,
+            Self::Symbol => kind != "file",
+            Self::Only(only) => *only == kind,
+        }
+    }
+}
+
+fn truncate(text: &str, bytes: usize) -> &str {
+    &text[..text.floor_char_boundary(bytes.min(text.len()))]
+}
 
 enum Lookup<'a> {
     Outline(&'a Path),
@@ -36,24 +73,28 @@ impl Index {
 
     pub fn query(&self, name: &str, args: &Value) -> Result<Value> {
         let repo = string(args, "repo");
-        let kind = string(args, "kind");
         let graph = name == "search_graph";
-        let symbols_only = graph && kind == "symbol";
+        let kind = NodeKind::parse(string(args, "kind"));
         let mut candidates = self
             .files
             .values()
             .flat_map(|source| {
-                let file = source.file.iter().filter(|_| graph && !symbols_only);
+                let file = source.file.iter().filter(|_| graph);
                 file.chain(&source.chunks)
             })
             .filter(|chunk| repo.is_empty() || chunk.repo == repo)
-            .filter(|chunk| kind.is_empty() || symbols_only || kind == chunk.kind);
+            .filter(|chunk| kind.matches(chunk.kind));
 
         if name == "get_chunk" {
+            let id = &args["id"];
             return candidates
-                .find(|chunk| args["id"] == chunk.id)
+                .find(|chunk| *id == chunk.id)
                 .map(Chunk::detail)
-                .ok_or(MISSING);
+                .ok_or_else(|| {
+                    MISSING.with(format!(
+                        "no chunk with id {id}; it may have been re-indexed"
+                    ))
+                });
         }
 
         let symbol = string(args, "name");
@@ -80,7 +121,8 @@ impl Index {
             .collect();
 
         if name == "file_outline" && hits.is_empty() {
-            return Err(MISSING);
+            let path = string(args, "path");
+            return Err(MISSING.with(format!("no indexed symbols in {path}; use read_file")));
         }
 
         Ok(Value::Array(hits))
@@ -136,15 +178,15 @@ impl Chunk {
     fn summary(&self) -> Value {
         let mut summary = self.metadata();
         summary["symbol"] = json!(self.symbol);
-        summary["snippet"] = json!(self.body.chars().take(256).collect::<String>());
+        summary["snippet"] = json!(truncate(&self.body, SNIPPET_BYTES));
 
         summary
     }
 
     fn detail(&self) -> Value {
         let mut detail = self.summary();
-        detail["body"] = json!(self.body);
-        detail["truncated"] = json!(false);
+        detail["body"] = json!(truncate(&self.body, MAX_BODY_BYTES));
+        detail["truncated"] = json!(self.body.len() > MAX_BODY_BYTES);
 
         detail
     }

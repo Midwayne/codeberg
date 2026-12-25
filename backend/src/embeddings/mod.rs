@@ -17,7 +17,7 @@ use runtime::{Runtime, Task};
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::io;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// Stop model subprocesses before the runtime exits, even during initial indexing.
@@ -25,7 +25,17 @@ pub fn shutdown_workers() {
     deadline::shutdown_workers()
 }
 
-type DocumentKey = [u8; 32];
+/// Whether ONNX support is compiled in and the ONNX Runtime library loads.
+/// The launcher asks before choosing the ONNX backend.
+pub fn onnx_available() -> bool {
+    #[cfg(feature = "onnx")]
+    return onnx::runtime_loads();
+
+    #[cfg(not(feature = "onnx"))]
+    false
+}
+
+pub(crate) type DocumentKey = [u8; 32];
 
 fn document_key(text: &str) -> DocumentKey {
     Sha256::digest(text.as_bytes()).into()
@@ -85,12 +95,14 @@ impl Worker {
         self.embed(text, Task::Query)
     }
 
-    pub fn prefill<'a>(
-        &mut self,
-        texts: impl Iterator<Item = &'a str>,
-        stopped: &Mutex<bool>,
-    ) -> io::Result<()> {
-        let size = config::batch_size()?;
+    /// Rows per inference call (`CBERG_EMBED_BATCH`).
+    pub fn batch_size() -> io::Result<usize> {
+        config::batch_size()
+    }
+
+    /// Distinct texts without a cached vector, shortest first so each batch
+    /// pads little. Identical bodies are embedded once.
+    pub fn missing<'a>(&self, texts: impl Iterator<Item = &'a str>) -> Vec<(DocumentKey, &'a str)> {
         let mut seen = HashSet::new();
         let mut missing = Vec::new();
 
@@ -103,19 +115,11 @@ impl Worker {
         }
 
         missing.sort_by_key(|(_, text)| text.len());
-
-        for group in missing.chunks(size) {
-            if *stopped.lock().unwrap() {
-                return Err(io::ErrorKind::Interrupted.into());
-            }
-
-            self.cache_batch(group)?;
-        }
-
-        Ok(())
+        missing
     }
 
-    fn cache_batch(&mut self, group: &[(DocumentKey, &str)]) -> io::Result<()> {
+    /// Embed one group from `missing` and cache every row.
+    pub fn embed_batch(&mut self, group: &[(DocumentKey, &str)]) -> io::Result<()> {
         let inputs: Vec<_> = group.iter().map(|(_, text)| *text).collect();
         let vectors = self.batch(&inputs, Task::Document)?;
 

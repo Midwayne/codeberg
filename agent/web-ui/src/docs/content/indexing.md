@@ -32,7 +32,7 @@ codeberg config set CODEBERG_VECTOR=false # every launch
 Semantic tools (`search_code`, `hybrid_search`, `search_bundle`) are removed. `grep`, `glob`, and `read_file` work at once; symbols, outlines, and graph tools arrive as parsing finishes. Routine indexing progress is hidden, but real failures still show **Retry**. Existing downloads and indexes are kept. To switch back, start with `codeberg --vector` or save `CODEBERG_VECTOR=true`.
 
 ::: details Upgrading to the Rust backend
-Indexing now runs inside `codeberg-d`. Your project IDs, chats and learning data stay in place. The first run rebuilds search data from source. Keep existing caches until you have checked the results. For a source install using Jina, set `ORT_DYLIB_PATH` to the ONNX Runtime shared library. Release packages include it.
+Indexing now runs inside `codeberg-d`. Your project IDs, chats and learning data stay in place. The first run parses every project again and embeds every chunk again, which takes as long as a first index; remote Qdrant or pgvector collections from the previous version are replaced. Keep existing caches until you have checked the results. For a source install using Jina, set `ORT_DYLIB_PATH` to the ONNX Runtime shared library. Release packages include it.
 :::
 
 ## Follow callers and references
@@ -85,7 +85,7 @@ New installs use **EmbeddingGemma 2** (text encoder, FP32). Existing choices are
 | --- | --- | --- |
 | `embeddinggemma-2-fp32-mlx` | MLX; default on Apple Silicon | Apple Silicon, Python 3.10+ |
 | `embeddinggemma-2` | PyTorch; default elsewhere | Python 3.10+, CPU or CUDA |
-| `jina-onnx` | ONNX Runtime | Source install; no Python |
+| `jina-onnx` | ONNX Runtime | No Python; bundled in release packages, source installs need ONNX Runtime |
 | `qwen3-fp16-mlx`, `qwen3-fp16-llama` | MLX or llama.cpp | Managed Python, or `llama-server` |
 
 ```sh
