@@ -340,11 +340,11 @@ async fn retrying_the_startup_project_keeps_its_embedding_cache() {
         .path()
         .join("projects")
         .join(&id)
-        .join("rust-index.rust-v1");
+        .join("rust-index.rust-v2");
     assert!(
         !moved.exists(),
         "retry moved the cache to {}",
         moved.display()
     );
-    assert!(cache.with_extension("rust-v1").exists());
+    assert!(cache.with_extension("rust-v2").exists());
 }

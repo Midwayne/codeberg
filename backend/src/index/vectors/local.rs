@@ -1,6 +1,8 @@
 //! Local USearch index: parallel builds, incremental updates, per-query
 //! width and the fixed-width i8 distance callback.
 
+use super::vector_of;
+use crate::embeddings::Cache;
 use crate::index::{cancel::Cancel, Chunk};
 use rayon::prelude::*;
 use std::io;
@@ -19,7 +21,12 @@ pub(super) struct Local {
 impl Local {
     /// Insert `rows` from every indexing thread; USearch's graph accepts
     /// concurrent inserts once it has reserved a context per thread.
-    pub(super) fn build(rows: &[&Chunk], dimensions: usize, cancel: &Cancel) -> io::Result<Self> {
+    pub(super) fn build(
+        rows: &[&Chunk],
+        dimensions: usize,
+        cache: &Cache,
+        cancel: &Cancel,
+    ) -> io::Result<Self> {
         let mut local = Self {
             engine: new_engine(dimensions)?,
             dimensions,
@@ -35,7 +42,7 @@ impl Local {
 
         let insert = |row: &&Chunk| {
             cancel.check()?;
-            local.insert(row)
+            local.insert(row, cache)
         };
 
         if rows.len() < PARALLEL_ROWS {
@@ -49,7 +56,12 @@ impl Local {
     }
 
     /// Too many removals degrade the graph; the caller then rebuilds.
-    pub(super) fn update(&mut self, added: &[&Chunk], removed: &[u64]) -> io::Result<bool> {
+    pub(super) fn update(
+        &mut self,
+        added: &[&Chunk],
+        removed: &[u64],
+        cache: &Cache,
+    ) -> io::Result<bool> {
         if self.retired + removed.len() > self.live.max(1024) {
             return Ok(false);
         }
@@ -63,7 +75,7 @@ impl Local {
 
         self.reserve(added.len())?;
         for row in added {
-            self.insert(row)?;
+            self.insert(row, cache)?;
         }
 
         self.live += added.len();
@@ -81,14 +93,14 @@ impl Local {
         Ok(())
     }
 
-    fn insert(&self, row: &Chunk) -> io::Result<()> {
-        if row.vector.len() != self.dimensions {
+    fn insert(&self, row: &Chunk, cache: &Cache) -> io::Result<()> {
+        let vector = vector_of(cache, row)?;
+
+        if vector.len() != self.dimensions {
             return Err(io::ErrorKind::InvalidData.into());
         }
 
-        self.engine
-            .add(row.id, row.vector.as_ref())
-            .map_err(io::Error::other)
+        self.engine.add(row.id, &vector).map_err(io::Error::other)
     }
 
     /// Search `count` neighbors with a candidate list of `width`.

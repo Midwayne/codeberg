@@ -83,7 +83,7 @@ impl Imports {
                 end_line: 0,
                 range: 0..0,
                 body: String::new(),
-                vector: Default::default(),
+                key: Default::default(),
                 calls: Vec::new(),
                 scope: Default::default(),
                 uses: Vec::new(),

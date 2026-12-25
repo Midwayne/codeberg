@@ -1,4 +1,6 @@
 use super::remote::{failed, required};
+use super::vector_of;
+use crate::embeddings::Cache;
 use crate::index::Chunk;
 use serde_json::{json, Value};
 use std::env;
@@ -63,18 +65,18 @@ impl Qdrant {
         }
     }
 
-    fn upsert(&self, rows: &[&Chunk], generation: &str) -> io::Result<()> {
+    fn upsert(&self, rows: &[&Chunk], generation: &str, cache: &Cache) -> io::Result<()> {
         for batch in rows.chunks(BATCH) {
-            let points: Vec<_> = batch
+            let points = batch
                 .iter()
                 .map(|chunk| {
-                    json!({
+                    Ok(json!({
                         "id": chunk.id,
-                        "vector": chunk.vector.as_ref(),
+                        "vector": vector_of(cache, chunk)?,
                         "payload": { "generation": generation },
-                    })
+                    }))
                 })
-                .collect();
+                .collect::<io::Result<Vec<_>>>()?;
 
             self.request("PUT", "/points?wait=true")
                 .send_json(json!({ "points": points }))
@@ -93,25 +95,30 @@ impl Qdrant {
     }
 
     /// Upload every row under a new generation, then delete older points.
-    pub(super) fn replace(&self, rows: &[&Chunk]) -> io::Result<()> {
+    pub(super) fn replace(&self, rows: &[&Chunk], cache: &Cache) -> io::Result<()> {
         let generation = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_err(failed)?
             .as_nanos()
             .to_string();
 
-        self.upsert(rows, &generation)?;
+        self.upsert(rows, &generation, cache)?;
 
         let current = json!({ "key": "generation", "match": { "value": generation } });
         self.delete(json!({ "filter": { "must_not": [current] } }))
     }
 
-    pub(super) fn update(&self, added: &[&Chunk], removed: &[u64]) -> io::Result<()> {
+    pub(super) fn update(
+        &self,
+        added: &[&Chunk],
+        removed: &[u64],
+        cache: &Cache,
+    ) -> io::Result<()> {
         for batch in removed.chunks(1024) {
             self.delete(json!({ "points": batch }))?;
         }
 
-        self.upsert(added, "incremental")
+        self.upsert(added, "incremental", cache)
     }
 
     pub(super) fn nearest(

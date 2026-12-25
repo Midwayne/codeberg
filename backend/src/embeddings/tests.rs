@@ -20,7 +20,7 @@ fn document(embedder: &Embedder, text: &str) -> std::io::Result<Arc<[f32]>> {
     let key = document_key(text);
     embedder.embed_batch(&[(key, text)])?;
 
-    Ok(embedder.cache().get(&key).unwrap())
+    Ok(embedder.cache().vector(&key).unwrap().into())
 }
 
 #[test]
@@ -60,7 +60,10 @@ fn idle_eviction_keeps_documents_and_checks_reloaded_dimensions() {
     embedder.worker().expire();
     embedder.unload_idle();
     fs::write(&cfg.script, "print('READY 2')").unwrap();
-    assert_eq!(embedder.cache().get(&document_key("body")), Some(vector));
+    assert_eq!(
+        embedder.cache().vector(&document_key("body")).as_deref(),
+        Some(&*vector)
+    );
     assert!(embedder.query("body").is_err());
 
     fs::write(&cfg.script, GOOD).unwrap();
@@ -120,7 +123,7 @@ sys.stdout.buffer.write(struct.pack("=6f", 0., 1., 0., 0., 0., 0.))
     let group = ["body", "broken"].map(|text| (document_key(text), text));
     let result = embedder.embed_batch(&group);
     assert_eq!(result.unwrap_err().kind(), std::io::ErrorKind::InvalidData);
-    assert!(embedder.cache().get(&group[0].0).is_none());
+    assert!(!embedder.cache().contains(&group[0].0));
 
     fs::write(&cfg.script, GOOD).unwrap();
     assert!(document(&embedder, "body").unwrap()[0] > 0.9);
