@@ -19,22 +19,23 @@ export function fingerprintMessage(value: unknown): string {
   return hash(canonical(message));
 }
 
-const promptPrints = new WeakMap<readonly unknown[], readonly string[]>();
+type PromptPrints = { rows: readonly unknown[]; hashes: readonly string[] };
+const promptPrints = new WeakMap<readonly unknown[], PromptPrints>();
 
-/**
- * Fingerprints of every message in a prompt, computed once per prompt array.
- * Checkpoint restore, the budget estimate and usage recording all see the same
- * array within a model step. Prompts are rebuilt, never edited in place, so an
- * array's fingerprints cannot go stale.
- */
+/** Provider messages are immutable, but callers can splice or append to
+ * an existing history array. Reuse only rows with the same identity. */
 export function promptFingerprints(prompt: readonly unknown[]): readonly string[] {
-  let prints = promptPrints.get(prompt);
-  if (!prints) {
-    prints = prompt.map(fingerprintMessage);
-    promptPrints.set(prompt, prints);
+  const prior = promptPrints.get(prompt);
+  if (prior && prior.rows.length === prompt.length && prior.rows.every((row, i) => row === prompt[i])) {
+    return prior.hashes;
   }
 
-  return prints;
+  const hashes = prompt.map((row, i) => prior && i < prior.rows.length && prior.rows[i] === row
+    ? prior.hashes[i]!
+    : fingerprintMessage(row));
+  promptPrints.set(prompt, { rows: prompt.slice(), hashes });
+
+  return hashes;
 }
 
 /** Chained prefix keys: entry i identifies messages[0..i] as a whole. */

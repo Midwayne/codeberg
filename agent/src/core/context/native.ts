@@ -1,5 +1,5 @@
 import { LocalWorker } from '../local-worker.js';
-import type { Match } from './grep.js';
+import type { FileMatcher, Match } from './grep.js';
 import type { ContextStore } from './store.js';
 import type { TextSegment } from './text-stream.js';
 
@@ -45,4 +45,18 @@ export function nativePage(store: ContextStore, file: string, start: number, lim
 
 export function nativeTail(store: ContextStore, file: string, limit: number) {
   return scan<TextSegment>(store, file, { mode: 'tail', limit });
+}
+
+// Restrict to syntax shared by JS and Rust. Native scans additionally check
+// each line for ASCII so byte and UTF-16 offsets coincide.
+export function nativeRegex(store: ContextStore, pattern: string, fallback: FileMatcher): FileMatcher {
+  if (!process.env.CODEBERG_AGENT_WORKER || pattern.length > 256 ||
+    !/^[a-zA-Z0-9 _.$*+?^\[\]-]+$/.test(pattern) || !/[.\[]/.test(pattern) ||
+    pattern.includes('--') || pattern.includes('**') || pattern.includes('[[')) return fallback;
+
+  return async function* (file, limit, signal) {
+    const matches = await scan<Match>(store, file, { mode: 'regex', pattern, limit }, signal);
+    if (matches) yield* matches;
+    else yield* fallback(file, limit, signal);
+  };
 }

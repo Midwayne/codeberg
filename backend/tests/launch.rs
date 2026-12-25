@@ -67,6 +67,7 @@ fn capability_probe_does_not_start_a_server_or_claim_a_missing_runtime() {
     let caps: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
     assert_eq!(caps["onnx"], false);
     assert_eq!(caps["backend"], "rust");
+    assert_eq!(caps["agent_worker"], 1);
 }
 
 #[test]

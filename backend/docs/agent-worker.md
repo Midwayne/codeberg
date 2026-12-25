@@ -1,0 +1,81 @@
+# Local agent worker
+
+The agent can start the matching Rust binary over private stdin/stdout
+pipes for operations on local user data. This avoids exposing chat storage,
+journals or context paths through the project HTTP API. The index daemon
+continues to serve search, tool calls and read-only lookup batches over HTTP.
+
+## Enable or disable
+
+Build the matching `codeberg-d` and agent. Set `CODEBERG_AGENT_WORKER` to
+the **absolute path** of this trusted binary in the agent's environment.
+The agent checks for `agent_worker: 1` in `--capabilities`. Keep the
+binary and agent on the same version. The worker reads newline-delimited
+JSON requests under `--agent-worker` without starting a server, indexing a
+project, loading embeddings or binding a socket. Each request receives one
+`value` or `error` reply in order. An idle connection closes after a second.
+
+Setting the binary enables the local context, history, journal, bulk dataset
+and daemon output transfer paths. SQLite is a separate storage choice.
+Unset the worker variable to disable optional acceleration **after exporting
+any converted sessions**. Search expansion and batches use HTTP capability
+detection and work independently.
+
+## Boundaries and recovery
+
+| Operation | State held by Rust | Recovery |
+|---|---|---|
+| Context | A bounded file scan under the worker's current directory | The agent still resolves allowed roots and determines traversal order. Extra skill roots, unsupported regex syntax, long lines and worker errors use the existing TS path. Cancellation stops the scan. |
+| History | Prefix hashes, cumulative estimates and user exchange boundaries | Only changed suffixes and numeric estimates cross the pipe. On a prefix miss, resend the accounting rows. Explicit keep counts, short histories and restored summaries keep the existing selection path. |
+| Sessions | One SQLite connection per active store, WAL, revisions and trigram index | Each transaction checks its base revision. Stale writes fail. After an uncertain commit, reload the chat. Never write a JSON fallback into a SQLite store. |
+| Tool results | One use of a caller-created transfer directory | The daemon syncs the payload before returning a preview. The agent links it into the context store. Missing local capability keeps ordinary inline results. |
+| Run journal | Immutable output files under the run's `.outputs` | Completed tool events of at least 64 KiB use a digest. The payload is synced before the existing group commit. Replay verifies hashes. The 32 MiB cap still counts reconstructed events. Run deletion removes its payloads. |
+| Dataset | One page of at most 128 files and 8 MiB | The agent preserves directory ordering, JSON numeric semantics and revision filtering. Incomplete, unreadable or oversized pages fall back to individual reads. |
+
+Keep a chat's context and run files with its backup. Shared context files
+and run-local output files have different lifetimes. A crash between file
+publication and journal sync can leave an unreferenced file inside the run.
+The worker never follows a journal reference into another run. In-flight
+operations must finish before an offline conversion. Older clients cannot
+hydrate journal references. Do not resume an active run in an older client.
+
+## Session cutover
+
+See the [storage guide](../../agent/web-ui/src/docs/content/storage.md)
+for conversion and export. The command requires a new directory, checks
+source blobs, verifies each round trip and copies ancillary files. A failed
+copy leaves the source authoritative. Retry into another fresh directory.
+Keep old clients stopped throughout migration and after cutover. A mixed
+JSON and SQLite directory is rejected on open.
+
+The existing browser endpoints keep returning complete conversations by
+default. For bounded reads, `GET /api/sessions/{id}?offset=0&limit=100`
+returns the metadata and the requested slice of messages in order, capped
+at 400. A page is read-only and must never be sent as a full replacement.
+Session writes still receive the browser's complete message array. Only
+changed message payloads are sent to SQLite. Search indexes the title and
+visible user/assistant text folded in the agent's locale. Long substring
+queries use FTS5 trigram candidates with exact matching. Short strings use
+SQLite substring scanning. TS retains final snippet formatting and pin scope.
+
+## Verification
+
+Run from the repository root with both npm dependency trees installed.
+
+```sh
+cargo build --release --locked --all-features
+make check
+make agent-check
+python3 scripts/perf/agent.py
+export CODEBERG_AGENT_WORKER="$PWD/target/release/codeberg-d"
+cd agent
+npx vitest run sessions/native.test history-native history-storage context/ native-batch native-search
+AGENT_REPLAY=1 npx vitest run replay-local replay-context history-native replay.test --maxWorkers=1 --reporter verbose
+```
+
+The Python replay creates a temporary project, a separate home and synthetic
+files. It starts the actual release daemon with the performance harness's
+deterministic embedding worker and cleans up on exit. The legacy comparison
+uses separate HTTP calls against the same index. Report transport times
+separately from model latency. The local replays print five measured trials
+after warm-up. Run them without competing builds.

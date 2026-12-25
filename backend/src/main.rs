@@ -28,6 +28,7 @@ async fn start() -> Result<()> {
             let capabilities = json!({
                 "onnx": codeberg_d::onnx_available(),
                 "backend": "rust",
+                "agent_worker": 1,
             });
 
             println!("{capabilities}");

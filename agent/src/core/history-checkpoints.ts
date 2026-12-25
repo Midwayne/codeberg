@@ -1,3 +1,4 @@
+import { HistoryIndex } from './history-native.js';
 import type { ModelMessage } from 'ai';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -19,7 +20,11 @@ interface Checkpoint {
 export class HistoryCheckpoints {
   private readonly pending = new Map<string, Promise<ModelMessage[]>>();
 
-  constructor(private readonly store: ContextStore) {}
+  private readonly index: HistoryIndex;
+
+  constructor(private readonly store: ContextStore) {
+    this.index = new HistoryIndex(store.root);
+  }
 
   fit(messages: ModelMessage[], options: FitOptions, policy: string): Promise<ModelMessage[]> {
     const hashes = prefixHashes(messages);
@@ -43,7 +48,8 @@ export class HistoryCheckpoints {
     const directory = join(this.store.root, 'checkpoints', key);
     const saved = await this.load(directory, hashes);
     const restored = saved ? [saved.marker, ...messages.slice(saved.count)] : messages;
-    const fitted = await fitHistory(restored, options);
+    const plan = saved ? undefined : await this.index.plan(restored, hashes, options, key);
+    const fitted = await fitHistory(restored, options, plan);
     if (fitted === restored || fitted[0]?.role !== 'user' || typeof fitted[0].content !== 'string') {
       return fitted;
     }

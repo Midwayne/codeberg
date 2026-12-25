@@ -1,3 +1,4 @@
+import { LocalWorker } from '../../local-worker.js';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { EXTRACTION_VERSION } from '../dataset-extract.js';
@@ -19,6 +20,22 @@ export async function list(
     files = (await readdir(dir)).filter((file) => file.endsWith('.json'));
   } catch {
     return [];
+  }
+
+  const binary = process.env.CODEBERG_AGENT_WORKER;
+  if (binary && files.length >= 64) {
+    const worker = new LocalWorker(dir, binary);
+    try {
+      const rows: DatasetExample[] = [];
+      for (let i = 0; i < files.length; i += 128) {
+        const page = await worker.request<string[]>({ op: 'dataset', files: files.slice(i, i + 128) });
+        for (const raw of page) rows.push(JSON.parse(raw));
+      }
+
+      return rows;
+    } catch {
+      // Oversized pages and incomplete files retain per-file recovery below.
+    }
   }
 
   const examples: DatasetExample[] = [];

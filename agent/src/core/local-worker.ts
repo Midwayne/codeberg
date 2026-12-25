@@ -1,6 +1,14 @@
-import { spawn } from 'node:child_process';
+import { promisify } from 'node:util';
+import { execFile, spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { isAbsolute } from 'node:path';
+
+const verified = new Map<string, Promise<void>>();
+
+async function verify(binary: string) {
+  const { stdout } = await promisify(execFile)(binary, ['--capabilities'], { timeout: 5000 });
+  if (JSON.parse(stdout).agent_worker !== 1) throw new Error('Update codeberg-d to use the local agent worker');
+}
 
 interface Pending {
   resolve: (value: unknown) => void;
@@ -20,6 +28,9 @@ export class LocalWorker {
   }
 
   async request<T>(input: object): Promise<T> {
+    if (!verified.has(this.binary)) verified.set(this.binary, verify(this.binary));
+    await verified.get(this.binary);
+
     const line = JSON.stringify(input) + '\n';
     this.connection ??= connect(this.root, this.binary, () => {
       this.connection = undefined;

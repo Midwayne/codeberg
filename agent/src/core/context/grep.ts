@@ -1,4 +1,4 @@
-import { nativeMatches } from './native.js';
+import { nativeMatches, nativeRegex } from './native.js';
 import { collectFiles } from './files.js';
 import { createRegexMatcher, exceedsRegexGroupDepth, MAX_REGEX_GROUP_DEPTH, RegexMatchError } from './grep-regex.js';
 import { clampInt, MAX_CONTEXT_CHARS, MAX_SEGMENT_CHARS, safeCut, safeStart } from './limits.js';
@@ -83,7 +83,7 @@ function buildMatcher(store: ContextStore, input: GrepInput): FileMatcher | stri
   try {
     const regex = new RegExp(input.pattern);
 
-    return createRegexMatcher(regex);
+    return nativeRegex(store, input.pattern, createRegexMatcher(regex));
   } catch (error) {
     if (!(error instanceof SyntaxError)) throw error;
 

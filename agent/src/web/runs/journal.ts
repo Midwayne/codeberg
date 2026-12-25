@@ -1,3 +1,4 @@
+import { completeLines, JournalPayloads, type Pending } from './payloads.js';
 import { createHash } from 'node:crypto';
 import { mkdir, open, readFile, rm, rmdir, unlink, utimes, type FileHandle } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -6,8 +7,6 @@ import { ifMissing, writeAtomic, writeJsonAtomic } from '../../core/fs.js';
 import type { JournalEntry, RunRecord } from './types.js';
 
 const MAX_JOURNAL_BYTES = 32 * 1024 * 1024;
-
-type Pending = { line: string; bytes: number; resolve: () => void; reject: (error: unknown) => void };
 
 /**
  * Each tool start/result and stream event is flushed before being acknowledged.
@@ -24,7 +23,10 @@ export class RunJournal {
   /** Message files this journal added, so a discarded admission leaves none behind. */
   private readonly created: string[] = [];
 
-  constructor(readonly directory: string) {}
+  private readonly payloads: JournalPayloads;
+  constructor(readonly directory: string) {
+    this.payloads = new JournalPayloads(directory);
+  }
 
   async create(record: RunRecord): Promise<void> {
     await mkdir(this.directory, { recursive: true, mode: 0o700 });
@@ -140,7 +142,7 @@ export class RunJournal {
   private async commit(batch: Pending[]): Promise<void> {
     try {
       this.file ??= await open(join(this.directory, 'events.jsonl'), 'a', 0o600);
-      await this.file.writeFile(batch.map((entry) => entry.line).join(''));
+      await this.file.writeFile(await this.payloads.encode(batch));
       await this.file.sync();
       if (this.closed) await this.release();
     } catch (error) {
@@ -161,23 +163,11 @@ export class RunJournal {
     const json = await readFile(join(this.directory, 'run.json'), 'utf8').catch(ifMissing(undefined));
     if (json === undefined) return undefined;
 
-    const text = await readFile(join(this.directory, 'events.jsonl'), 'utf8').catch(ifMissing(undefined)) ?? '';
-    this.bytes = Buffer.byteLength(text);
-    const lines = text.split('\n');
-    // Quarantine an incomplete final write before appending recovery observations.
-    const tail = lines.pop();
-    if (tail) {
-      const file = await open(join(this.directory, 'events.jsonl'), 'r+');
-      try {
-        this.bytes -= Buffer.byteLength(tail);
-        await file.truncate(this.bytes);
-        await file.sync();
-      } finally {
-        await file.close();
-      }
-    }
+    const lines = await completeLines(this.directory);
+    const decoded = await this.payloads.decode(lines);
+    this.bytes = decoded.bytes;
 
-    return { record: await this.compact(JSON.parse(json) as RunRecord), entries: lines.filter(Boolean).map((line) => JSON.parse(line)) };
+    return { record: await this.compact(JSON.parse(json) as RunRecord), entries: decoded.entries };
   }
 
   /** Runs saved with their history inline are rewritten to reference the shared message folder. */

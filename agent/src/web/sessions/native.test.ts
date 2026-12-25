@@ -48,3 +48,37 @@ it.skipIf(!process.env.CODEBERG_AGENT_WORKER)('round trips legacy blobs and expo
     await rm(root, { recursive: true, force: true });
   }
 });
+
+it.skipIf(!process.env.CODEBERG_AGENT_WORKER)('rejects a stale writer and preserves the committed revision', async () => {
+  const { openSessions } = await import('./native.js');
+  const dir = await mkdtemp(join(tmpdir(), 'session-conflict-'));
+  try {
+    const first = openSessions(dir, true)!;
+    const second = new WebSessionStore(dir, true);
+    const record = await second.upsert({ id: 'a', messages: [] });
+    await expect(first.editing('a', async () => {
+      await second.rename('a', 'later');
+      await first.save({ ...record, title: 'stale' });
+    })).rejects.toThrow('chat changed');
+    expect((await second.meta('a'))?.title).toBe('later');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+it.skipIf(!process.env.CODEBERG_AGENT_WORKER)('preserves literal Unicode matches, paging and server ownership', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'session-unicode-'));
+  try {
+    const store = new WebSessionStore(dir, true);
+    const messages = ['İstanbul', '雪🍊"大', 'other'].map((text, i) => ({
+      role: 'user' as const, id: String(i), parts: [{ type: 'text' as const, text }],
+    }));
+    await store.upsert({ id: 'a', messages, serverRunId: 'active' });
+    await store.upsert({ id: 'a', messages: [] });
+    expect((await store.page('a', 1, 1))?.messages).toEqual([messages[1]]);
+    expect(await store.search('雪🍊"大')).toMatchObject([{ messageId: '1' }]);
+    expect(await store.search('STAN')).toMatchObject([{ messageId: '0' }]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

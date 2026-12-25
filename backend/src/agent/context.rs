@@ -27,6 +27,19 @@ pub(super) fn scan(req: &Value) -> Result<Value> {
     let start = req["start"].as_u64().unwrap_or(1);
     let limit = req["limit"].as_u64().unwrap_or(100).clamp(1, 401) as usize;
     let needle = req["pattern"].as_str().unwrap_or_default().as_bytes();
+    let regex = if mode == "regex" {
+        if info.len() < 262144 {
+            return Ok(Value::Null);
+        }
+        Some(
+            regex::bytes::RegexBuilder::new(std::str::from_utf8(needle)?)
+                .unicode(false)
+                .size_limit(1024 * 1024)
+                .build()?,
+        )
+    } else {
+        None
+    };
     let finder = memchr::memmem::Finder::new(needle);
     let mut rows = Vec::new();
     let mut tail = VecDeque::new();
@@ -69,13 +82,22 @@ pub(super) fn scan(req: &Value) -> Result<Value> {
             };
             continue;
         }
-        let at = if mode == "grep" {
+        let (at, length) = if let Some(regex) = &regex {
+            // On ASCII lines the byte offsets equal JS UTF-16 offsets.
+            if !bytes.is_ascii() || bytes.contains(&b'\r') {
+                return Ok(Value::Null);
+            }
+            let Some(found) = regex.find(&bytes) else {
+                continue;
+            };
+            (found.start(), found.len())
+        } else if mode == "grep" {
             let Some(pos) = finder.find(&bytes) else {
                 continue;
             };
-            pos
+            (pos, req["length"].as_u64().unwrap_or(0) as usize)
         } else {
-            0
+            (0, 0)
         };
         let text = std::str::from_utf8(&bytes)?;
         let units = text.encode_utf16().count();
@@ -83,7 +105,7 @@ pub(super) fn scan(req: &Value) -> Result<Value> {
             return Ok(Value::Null);
         }
         rows.push(json!({"line":line,"text":text,"column":1,"end":true,
-            "index":text[..at].encode_utf16().count(),"length":req["length"]}));
+            "index":text[..at].encode_utf16().count(),"length":length}));
         size += units;
         if rows.len() >= limit || (mode == "read" && size > 12000) {
             break;
