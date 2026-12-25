@@ -116,7 +116,7 @@ impl Index {
             }
             "detect_changes" => graph.changes(args, repos),
             "trace_path" => graph.trace(args),
-            _ => graph.references(args, repos, None),
+            _ => graph.references(self, args, repos, None),
         }
     }
 
@@ -133,7 +133,7 @@ impl Index {
             workspace::select(repos, repo)?;
         }
 
-        Graph::default().references(args, repos, Some(graph_error))
+        Graph::default().references(self, args, repos, Some(graph_error))
     }
 
     /// This snapshot's graph across every root, resolved on first use.

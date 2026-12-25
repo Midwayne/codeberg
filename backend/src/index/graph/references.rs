@@ -1,6 +1,8 @@
 use super::Graph;
 use crate::api::{number, string, Result, INVALID};
-use crate::workspace::{self, Repo};
+use crate::index::{text_search::TextQuery, Index};
+use crate::workspace::{self, PathFilter, Repo};
+use regex::Regex;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -13,6 +15,7 @@ const KINDS: [&str; 4] = ["calls", "inherits", "imports", "references"];
 impl Graph {
     pub(super) fn references(
         &self,
+        index: &Index,
         args: &Value,
         repos: &[Repo],
         graph_error: Option<String>,
@@ -45,7 +48,7 @@ impl Graph {
             graph.push(edge.value());
         }
 
-        let lexical = text_matches(args, repos, seen, limit - graph.len());
+        let lexical = text_matches(index, args, repos, seen, limit - graph.len());
         let (matches, lexical_error) = (lexical.matches, lexical.error);
 
         if let Some(error) = lexical
@@ -89,6 +92,7 @@ struct Lexical {
 /// Word-boundary matches the graph did not already report. A failing root
 /// is reported in `lexical_error` instead of discarding the other results.
 fn text_matches(
+    index: &Index,
     args: &Value,
     repos: &[Repo],
     mut seen: HashSet<Location>,
@@ -111,16 +115,8 @@ fn text_matches(
         }
 
         // Fetch extra since grep can repeat graph locations.
-        let options = json!({
-            "repo": repo.key,
-            "pattern": pattern,
-            "limit": remaining + seen.len(),
-            "path_glob": string(args, "path_glob"),
-        });
-
-        let hits = match workspace::run(repos, "grep", &options) {
-            Ok(Value::Array(hits)) => hits,
-            Ok(_) => continue,
+        let hits = match search(index, repos, repo, &pattern, args, remaining + seen.len()) {
+            Ok(hits) => hits,
             Err(error) => {
                 lexical.error = Some(format!("{}: {}", repo.key, error.message()));
                 lexical.failure = Some(error);
@@ -139,4 +135,35 @@ fn text_matches(
     }
 
     lexical
+}
+
+/// Matches in indexed text, or on disk before anything is indexed.
+fn search(
+    index: &Index,
+    repos: &[Repo],
+    repo: &Repo,
+    pattern: &str,
+    args: &Value,
+    limit: usize,
+) -> Result<Vec<Value>> {
+    let path_glob = string(args, "path_glob");
+    let expression = Regex::new(pattern).map_err(|error| INVALID.with(error.to_string()))?;
+    let filter = PathFilter::new(path_glob, true)?;
+    let query = TextQuery {
+        expression: &expression,
+        filter: &filter,
+        limit,
+        per_file: limit,
+    };
+
+    if let Some(lines) = index.grep_indexed(repo, &query) {
+        return Ok(lines);
+    }
+
+    let options =
+        json!({ "repo": repo.key, "pattern": pattern, "limit": limit, "path_glob": path_glob });
+    match workspace::run(repos, "grep", &options)? {
+        Value::Array(lines) => Ok(lines),
+        _ => Ok(Vec::new()),
+    }
 }

@@ -82,7 +82,7 @@ impl Grep {
 }
 
 /// Minified bundles put megabytes on one line; keep the location and a preview.
-pub(super) fn preview(text: &str) -> String {
+pub(crate) fn preview(text: &str) -> String {
     if text.len() <= PREVIEW_BYTES {
         return text.to_owned();
     }

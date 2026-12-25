@@ -11,6 +11,7 @@ mod refresh;
 mod search;
 mod snapshot;
 mod symbols;
+mod text_search;
 mod vectors;
 mod watch;
 
