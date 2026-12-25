@@ -140,15 +140,13 @@ impl Chunk {
 }
 
 impl Index {
-    /// Build this snapshot's lookups and graph now if `previous`'s were in
-    /// use, so the first query after an edit does not wait for them.
-    pub(super) fn prepare_like(&self, previous: &Index, repos: &[Repo]) {
+    /// Build this snapshot's lookups now if `previous`'s were in use, so the
+    /// first symbol query after an edit does not wait for them. The graph is
+    /// left to its first query: rebuilding it on every save would cost
+    /// seconds of CPU on large projects even when nobody asks.
+    pub(super) fn prepare_like(&self, previous: &Index) {
         if previous.lookup.is_built() {
             self.lookup();
-        }
-
-        if previous.graph.is_built() && graph_enabled() {
-            self.resolved_graph(repos);
         }
     }
 
