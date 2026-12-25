@@ -34,12 +34,15 @@ pub(super) fn discover(root: &Path) -> Vec<Repo> {
         key,
         root: root.into(),
     }];
+
     if marker(root) {
         return roots;
     }
+
     for entry in workspace::walk(root, &[], Some(3)).flatten().skip(1) {
         let path = entry.path();
         let rel = path.strip_prefix(root).unwrap();
+
         if !path.is_dir()
             || rel
                 .components()
@@ -49,23 +52,37 @@ pub(super) fn discover(root: &Path) -> Vec<Repo> {
         {
             continue;
         }
-        let mut key = entry.file_name().to_string_lossy().into_owned();
-        let fallback = rel.to_string_lossy().replace('/', "-");
-        if roots.iter().any(|r| r.key == key) {
-            key = fallback.clone()
-        }
-        let mut i = 2;
-        while roots.iter().any(|r| r.key == key) {
-            key = format!("{fallback}-{i}");
-            i += 1;
-        }
+
+        let key = unique_key(&roots, rel);
         roots.push(Repo {
             key,
             root: path.into(),
         });
+
         if roots.len() > 200 {
             break;
         }
     }
+
     roots
+}
+
+fn unique_key(roots: &[Repo], relative: &Path) -> String {
+    let used = |key: &str| roots.iter().any(|repo| repo.key == key);
+    let name = relative.file_name().unwrap_or_default().to_string_lossy();
+
+    if !used(&name) {
+        return name.into_owned();
+    }
+
+    let fallback = relative.to_string_lossy().replace('/', "-");
+    let mut key = fallback.clone();
+    let mut suffix = 2;
+
+    while used(&key) {
+        key = format!("{fallback}-{suffix}");
+        suffix += 1;
+    }
+
+    key
 }

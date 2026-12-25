@@ -18,17 +18,20 @@ pub(super) fn validate(args: &Value, schema: &Value) -> Result<()> {
             return Err(INVALID);
         }
     }
-    for (key, v) in args.as_object().ok_or(INVALID)? {
+
+    for (key, value) in args.as_object().ok_or(INVALID)? {
         let valid = match string(&schema["properties"][key], "type") {
-            "string" => v.is_string(),
-            "integer" => v.is_u64(),
-            "number" => v.is_number(),
-            "boolean" => v.is_boolean(),
+            "string" => value.is_string(),
+            "integer" => value.is_u64(),
+            "number" => value.is_number(),
+            "boolean" => value.is_boolean(),
             _ => false,
         };
+
         if !valid {
             return Err(INVALID);
         }
     }
+
     Ok(())
 }

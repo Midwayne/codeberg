@@ -94,4 +94,4 @@ if __name__ == "__main__":
         ("pgvector", "CBERG_TEST_POSTGRES_URL"),
     ]:
         with tempfile.TemporaryDirectory() as tmp:
-            launch(sys.argv[1], Path(tmp), backend, os.environ[variable])
+            launch(sys.argv[1], Path(tmp).resolve(), backend, os.environ[variable])

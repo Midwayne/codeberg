@@ -1,4 +1,5 @@
 //! HTTP routes for a single project. The project catalog mounts these routers.
+
 mod arguments;
 mod error;
 mod resources;
@@ -42,10 +43,12 @@ pub(crate) fn build_router(
     parsed_path: Option<std::path::PathBuf>,
 ) -> std::io::Result<Router> {
     let repos = parse_roots(config)?;
+
     let mut tools: Vec<Value> = serde_json::from_str(include_str!("tools.json"))?;
     if worker.is_none() {
-        tools.retain(|t| !matches!(string(t, "name"), "search" | "hybrid_search"))
+        tools.retain(|tool| !matches!(string(tool, "name"), "search" | "hybrid_search"));
     }
+
     let background = parsed_path.is_some();
     let index = index::LiveIndex::new(&repos, worker, parsed_path)?;
     let _pull = if background {
@@ -53,61 +56,72 @@ pub(crate) fn build_router(
     } else {
         None
     };
+
     let state = Arc::new(Backend {
         _pull,
         repos,
         tools,
         index,
     });
+
     Ok(Router::new()
         .route("/health", get(health))
-        .route(
-            "/tools",
-            get(|State(s): State<Arc<Backend>>| async move { Json(json!({"tools":s.tools})) }),
-        )
+        .route("/tools", get(list_tools))
         .route("/tools/call", post(tools::call))
         .route("/search", get(search))
         .with_state(state))
 }
 
-async fn health(State(s): State<Arc<Backend>>) -> Json<Value> {
-    let snapshot = s.index.snapshot.read().unwrap().clone();
-    let ready = s.index.ready();
-    let repos: Vec<_> = s
-        .repos
-        .iter()
-        .map(|r| json!({"key":r.key,"ready":ready,"chunks":snapshot.count(&r.key)}))
-        .collect();
-    let count: usize = repos
-        .iter()
-        .map(|r| r["chunks"].as_u64().unwrap() as usize)
-        .sum();
+async fn list_tools(State(backend): State<Arc<Backend>>) -> Json<Value> {
+    Json(json!({ "tools": backend.tools }))
+}
+
+async fn health(State(backend): State<Arc<Backend>>) -> Json<Value> {
+    let snapshot = backend.index.snapshot().clone();
+    let ready = backend.index.ready();
+    let mut count = 0;
+    let mut repos = Vec::new();
+
+    for repo in &backend.repos {
+        let chunks = snapshot.count(&repo.key);
+        count += chunks;
+
+        repos.push(json!({
+            "key": repo.key,
+            "ready": ready,
+            "chunks": chunks,
+        }));
+    }
+
     Json(json!({
-        "status": if s.index.failed() { "error" } else { "ok" },
+        "status": if backend.index.failed() { "error" } else { "ok" },
         "pid": std::process::id(),
         "ready": ready && !repos.is_empty(),
-        "indexing": s.index.indexing(),
+        "indexing": backend.index.indexing(),
         "index_backend": index::backend_name(),
-        "vectors_enabled": s.index.vectors,
+        "vectors_enabled": backend.index.vectors,
         "chunks": count,
         "repos": repos,
         "version": include_str!("../../../VERSION").trim()
     }))
 }
 
-async fn search(
-    State(s): State<Arc<Backend>>,
-    Query(q): Query<HashMap<String, String>>,
-) -> Result<Json<Value>> {
-    if q.get("q").is_none_or(String::is_empty) {
-        return Err(Error(400, "MISSING_QUERY"));
-    }
-    if q.get("k")
-        .is_some_and(|v| !v.is_empty() && v.parse::<i64>().unwrap_or(0) <= 0)
-    {
-        return Err(Error(400, "INVALID_K"));
-    }
-    let min_score = match q.get("min_score").map(String::as_str) {
+fn search_arguments(params: &HashMap<String, String>) -> Result<Value> {
+    let query = params
+        .get("q")
+        .filter(|value| !value.is_empty())
+        .ok_or(Error(400, "MISSING_QUERY"))?;
+
+    let k = match params.get("k").map(String::as_str) {
+        None | Some("") => 10,
+        Some(value) => value
+            .parse::<i64>()
+            .ok()
+            .filter(|&k| k > 0)
+            .ok_or(Error(400, "INVALID_K"))?,
+    };
+
+    let min_score = match params.get("min_score").map(String::as_str) {
         None | Some("") => 0.0,
         Some(value) => value
             .parse::<f32>()
@@ -116,25 +130,34 @@ async fn search(
             .ok_or(Error(400, "INVALID_MIN_SCORE"))?,
     };
 
-    let args = json!({
-        "query": q["q"],
-        "repo": q.get("repo"),
-        "kind": q.get("kind"),
-        "path_glob": q.get("path_glob"),
-        "k": q.get("k").and_then(|v| v.parse::<usize>().ok()).unwrap_or(10),
-        "min_score": min_score
-    });
-    if !s.index.ready() {
+    Ok(json!({
+        "query": query,
+        "repo": params.get("repo"),
+        "kind": params.get("kind"),
+        "path_glob": params.get("path_glob"),
+        "k": k,
+        "min_score": min_score,
+    }))
+}
+
+async fn search(
+    State(backend): State<Arc<Backend>>,
+    Query(params): Query<HashMap<String, String>>,
+) -> Result<Json<Value>> {
+    let args = search_arguments(&params)?;
+
+    if !backend.index.ready() {
         return Err(Error(503, "NOT_READY"));
     }
+
     let hits = tokio::task::spawn_blocking(move || {
-        s.index
-            .snapshot
-            .read()
-            .unwrap()
-            .search(&args, &s.repos, false)
+        backend
+            .index
+            .snapshot()
+            .search(&args, &backend.repos, false)
     })
     .await
     .map_err(|_| Error(500, "INTERNAL"))??;
-    Ok(Json(json!({"results":hits})))
+
+    Ok(Json(json!({ "results": hits })))
 }

@@ -1,119 +1,152 @@
 use super::discovery::discover;
-use super::routes::route;
-use super::{Catalog, Manager, Project};
-use crate::embeddings::WorkerConfig;
-use crate::{api::build_router, workspace::parse_roots};
+use super::{project_id, routes::route, Catalog, Manager, Project};
+use crate::api::build_router;
+use crate::workspace::{parse_roots, Repo};
+use crate::WorkerConfig;
 use axum::Router;
-use sha2::{Digest, Sha256};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::{fs, io};
+use tokio::sync::OnceCell;
 
 pub fn catalog(home: &Path, worker: Option<WorkerConfig>) -> io::Result<Router> {
     startup(home, "", worker)
 }
 
 pub fn startup(home: &Path, config: &str, worker: Option<WorkerConfig>) -> io::Result<Router> {
-    let mut data: Catalog = match fs::read(home.join("projects.json")) {
-        Ok(bytes) => serde_json::from_slice(&bytes)?,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Catalog {
-            version: 1,
-            projects: vec![],
-            removed: vec![],
-            default_id: String::new(),
-            legacy_id: String::new(),
-            extra: HashMap::new(),
-        },
-        Err(e) => return Err(e),
-    };
-    let valid_id = |id: &str| {
-        id.len() == 18
-            && id
-                .strip_prefix("p-")
-                .is_some_and(|s| s.bytes().all(|b| b.is_ascii_hexdigit()))
-    };
-    if !data.legacy_id.is_empty() && !valid_id(&data.legacy_id) {
-        return Err(io::ErrorKind::InvalidData.into());
-    }
-    let mut ids = std::collections::HashSet::new();
-    for p in &mut data.projects {
-        if p.roots.is_empty() || !valid_id(&p.id) || !ids.insert(p.id.clone()) {
-            return Err(io::ErrorKind::InvalidData.into());
-        }
-        if let Some(dir) = &p.directory {
-            if dir.is_dir() {
-                p.roots = discover(dir)
-            }
-        }
-    }
-    if data.version != 1
-        || if ids.is_empty() {
-            !data.default_id.is_empty()
-        } else {
-            !ids.contains(&data.default_id)
-        }
-    {
-        return Err(io::ErrorKind::InvalidData.into());
-    }
     let mut manager = Manager {
         home: home.into(),
-        data,
+        data: Catalog::load(home)?,
         worker,
         active: HashMap::new(),
         startup_id: None,
     };
+
     let roots = parse_roots(config)?;
     if !roots.is_empty() {
-        let material = roots
-            .iter()
-            .map(|r| r.root.to_string_lossy())
-            .collect::<Vec<_>>()
-            .join("\0");
-        let id = format!(
-            "p-{:.16}",
-            format!("{:x}", Sha256::digest(material.as_bytes()))
-        );
-        let mut data = manager.data.clone();
-        if !data.removed.iter().any(|p| p["id"] == id) {
-            if !ids.contains(&id) {
-                let name = if roots.len() > 1 {
-                    "Existing workspace".into()
-                } else {
-                    roots[0]
-                        .root
-                        .file_name()
-                        .unwrap_or_default()
-                        .to_string_lossy()
-                        .into_owned()
-                };
-                if data.legacy_id.is_empty() {
-                    data.legacy_id = id.clone()
-                }
-                data.projects.push(Project {
-                    id: id.clone(),
-                    name,
-                    roots,
-                    directory: None,
-                    extra: HashMap::new(),
-                });
-            }
-            data.default_id = id.clone();
-            manager.startup_id = Some(id.clone());
-            let router = build_router(
-                config,
-                manager.worker.clone(),
-                Some(manager.parsed_path(&id)),
-            )?;
-            manager
-                .active
-                .insert(id, Arc::new(tokio::sync::OnceCell::new_with(Some(router))));
-            manager
-                .save(data)
-                .map_err(|_| io::Error::other("could not persist startup project"))?;
-        }
+        manager.start_configured(config, roots)?;
     }
+
     Ok(Router::new()
         .fallback(route)
         .with_state(Arc::new(Mutex::new(manager))))
+}
+
+fn valid_id(id: &str) -> bool {
+    id.len() == 18
+        && id
+            .strip_prefix("p-")
+            .is_some_and(|suffix| suffix.bytes().all(|byte| byte.is_ascii_hexdigit()))
+}
+
+impl Catalog {
+    fn load(home: &Path) -> io::Result<Self> {
+        let mut catalog: Self = match fs::read(home.join("projects.json")) {
+            Ok(bytes) => serde_json::from_slice(&bytes)?,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Self {
+                version: 1,
+                projects: Vec::new(),
+                removed: Vec::new(),
+                default_id: String::new(),
+                legacy_id: String::new(),
+                extra: HashMap::new(),
+            },
+            Err(error) => return Err(error),
+        };
+
+        catalog.validate()?;
+
+        for project in &mut catalog.projects {
+            if let Some(dir) = project.directory.as_deref().filter(|dir| dir.is_dir()) {
+                project.roots = discover(dir);
+            }
+        }
+
+        Ok(catalog)
+    }
+
+    fn validate(&self) -> io::Result<()> {
+        if self.version != 1 || (!self.legacy_id.is_empty() && !valid_id(&self.legacy_id)) {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+
+        let mut ids = HashSet::new();
+
+        for project in &self.projects {
+            if project.roots.is_empty() || !valid_id(&project.id) || !ids.insert(&project.id) {
+                return Err(io::ErrorKind::InvalidData.into());
+            }
+        }
+
+        let valid_default = if ids.is_empty() {
+            self.default_id.is_empty()
+        } else {
+            ids.contains(&self.default_id)
+        };
+
+        if !valid_default {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+
+        Ok(())
+    }
+}
+
+impl Manager {
+    fn start_configured(&mut self, config: &str, roots: Vec<Repo>) -> io::Result<()> {
+        let identity = roots
+            .iter()
+            .map(|repo| repo.root.to_string_lossy())
+            .collect::<Vec<_>>()
+            .join("\0");
+        let id = project_id(&identity);
+
+        // Explicit deletion takes precedence over inherited startup settings.
+        if self.data.removed.iter().any(|entry| entry["id"] == id) {
+            return Ok(());
+        }
+
+        let mut data = self.data.clone();
+
+        if !data.projects.iter().any(|project| project.id == id) {
+            if data.legacy_id.is_empty() {
+                data.legacy_id = id.clone();
+            }
+
+            data.projects.push(Project::configured(id.clone(), roots));
+        }
+
+        data.default_id = id.clone();
+        self.startup_id = Some(id.clone());
+
+        let router = build_router(config, self.worker.clone(), Some(self.parsed_path(&id)))?;
+        self.active
+            .insert(id, Arc::new(OnceCell::new_with(Some(router))));
+
+        self.save(data)
+            .map_err(|_| io::Error::other("could not persist startup project"))
+    }
+}
+
+impl Project {
+    fn configured(id: String, roots: Vec<Repo>) -> Self {
+        let name = match roots.as_slice() {
+            [repo] => repo
+                .root
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned(),
+            _ => "Existing workspace".into(),
+        };
+
+        Self {
+            id,
+            name,
+            roots,
+            directory: None,
+            extra: HashMap::new(),
+        }
+    }
 }

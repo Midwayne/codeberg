@@ -110,7 +110,7 @@ impl<'a> Graph<'a> {
             .files
             .values()
             .flat_map(|source| source.chunks.iter().chain(&source.file))
-            .filter(|node| !matches!(node.kind, "section" | "window" | "key"))
+            .filter(|node| node.is_graph_node())
             .filter(|node| repo.is_empty() || node.repo == repo)
             .collect();
 
