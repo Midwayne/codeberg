@@ -6,7 +6,9 @@ use serde_json::{json, Value};
 use std::env;
 use std::{io, time::Duration};
 
-const BATCH: usize = 64;
+// Points per upsert. Only the last request of an upload waits for Qdrant to
+// apply it; updates to a collection apply in order, so that covers them all.
+const BATCH: usize = 512;
 
 pub(super) struct Qdrant {
     agent: ureq::Agent,
@@ -66,7 +68,9 @@ impl Qdrant {
     }
 
     fn upsert(&self, rows: &[&Chunk], generation: &str, cache: &Cache) -> io::Result<()> {
-        for batch in rows.chunks(BATCH) {
+        let batches = rows.chunks(BATCH).count();
+
+        for (number, batch) in rows.chunks(BATCH).enumerate() {
             let points = batch
                 .iter()
                 .map(|chunk| {
@@ -78,7 +82,8 @@ impl Qdrant {
                 })
                 .collect::<io::Result<Vec<_>>>()?;
 
-            self.request("PUT", "/points?wait=true")
+            let wait = number + 1 == batches;
+            self.request("PUT", &format!("/points?wait={wait}"))
                 .send_json(json!({ "points": points }))
                 .map_err(failed)?;
         }

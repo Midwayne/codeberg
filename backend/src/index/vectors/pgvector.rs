@@ -5,6 +5,9 @@ use crate::index::Chunk;
 use crate::sync::lock;
 use std::{io, sync::Mutex};
 
+// Rows per bulk insert.
+const BATCH: usize = 1000;
+
 pub(super) struct PgVector {
     client: Box<Mutex<postgres::Client>>,
     table: String,
@@ -58,17 +61,23 @@ impl PgVector {
         }
         .map_err(failed)?;
 
+        // One statement per batch instead of one round trip per row.
         let insert = tx
             .prepare(&format!(
-                "INSERT INTO {table} VALUES ($1, $2::text::vector)
+                "INSERT INTO {table}
+                 SELECT id, embedding::vector FROM unnest($1::bigint[], $2::text[]) AS t(id, embedding)
                  ON CONFLICT (id) DO UPDATE SET embedding = EXCLUDED.embedding"
             ))
             .map_err(failed)?;
 
-        for row in added {
-            let values = serde_json::to_string(&vector_of(cache, row)?)?;
-            tx.execute(&insert, &[&(row.id as i64), &values])
-                .map_err(failed)?;
+        for batch in added.chunks(BATCH) {
+            let ids: Vec<_> = batch.iter().map(|row| row.id as i64).collect();
+            let vectors = batch
+                .iter()
+                .map(|row| Ok(serde_json::to_string(&vector_of(cache, row)?)?))
+                .collect::<io::Result<Vec<_>>>()?;
+
+            tx.execute(&insert, &[&ids, &vectors]).map_err(failed)?;
         }
 
         tx.commit().map_err(failed)
