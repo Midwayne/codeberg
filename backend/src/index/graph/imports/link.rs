@@ -38,7 +38,7 @@ impl<'a> Bindings<'a> {
     fn new(edges: &[Edge<'a>]) -> Self {
         let local = edges
             .iter()
-            .filter(|edge| edge.src.repo == edge.dst.repo && edge.src.path == edge.dst.path)
+            .filter(|edge| edge.src.repo == edge.dst.repo && edge.src.same_file(edge.dst))
             .map(Site::from_edge)
             .collect();
 
