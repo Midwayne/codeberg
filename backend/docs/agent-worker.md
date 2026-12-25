@@ -7,8 +7,10 @@ continues to serve search, tool calls and read-only lookup batches over HTTP.
 
 ## Enable or disable
 
-Build the matching `codeberg-d` and agent. Set `CODEBERG_AGENT_WORKER` to
-the **absolute path** of this trusted binary in the agent's environment.
+The launcher supplies the absolute path of the same `codeberg-d` binary
+it started. Set `CODEBERG_AGENT_WORKER=off` before launching to opt out.
+When running Node directly, set `CODEBERG_AGENT_WORKER` to the absolute
+path of the matching, trusted binary.
 The agent checks for `agent_worker: 1` in `--capabilities`. Keep the
 binary and agent on the same version. The worker reads newline-delimited
 JSON requests under `--agent-worker` without starting a server, indexing a
@@ -17,7 +19,7 @@ project, loading embeddings or binding a socket. Each request receives one
 
 Setting the binary enables the local context, history, journal, bulk dataset
 and daemon output transfer paths. SQLite is a separate storage choice.
-Unset the worker variable to disable optional acceleration **after exporting
+For direct Node use, unset the variable to disable acceleration **after exporting
 any converted sessions**. Search expansion and batches use HTTP capability
 detection and work independently.
 
@@ -37,7 +39,9 @@ and run-local output files have different lifetimes. A crash between file
 publication and journal sync can leave an unreferenced file inside the run.
 The worker never follows a journal reference into another run. In-flight
 operations must finish before an offline conversion. Older clients cannot
-hydrate journal references. Do not resume an active run in an older client.
+hydrate journal references. The offline JSON export inlines those references
+in the destination, even when the original store is JSON. Do not resume an
+active run in an older client.
 
 ## Session cutover
 
@@ -71,6 +75,7 @@ export CODEBERG_AGENT_WORKER="$PWD/target/release/codeberg-d"
 cd agent
 npx vitest run sessions/native.test history-native history-storage context/ native-batch native-search
 AGENT_REPLAY=1 npx vitest run replay-local replay-context history-native replay.test --maxWorkers=1 --reporter verbose
+AGENT_MATRIX=1 npx vitest run replay-matrix --reporter verbose
 ```
 
 The Python replay creates a temporary project, a separate home and synthetic
@@ -79,3 +84,8 @@ deterministic embedding worker and cleans up on exit. The legacy comparison
 uses separate HTTP calls against the same index. Report transport times
 separately from model latency. The local replays print five measured trials
 after warm-up. Run them without competing builds.
+
+Run the local replay again with the worker variable unset to measure the
+original context and dataset paths. The scale matrix creates a temporary
+1 GB corpus, exercises 10,000 chats and removes its fixtures. Allow at least
+2 GB of free scratch space. Run it outside the ordinary test suite.

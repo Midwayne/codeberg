@@ -60,7 +60,12 @@ func Run(c *config.Config, term *console.Terminal, updates Updates) error {
 		return err
 	}
 
-	fe := frontEnd{node: node, root: root, script: artifacts.WebScript}
+	worker, err := filepath.Abs(artifacts.DaemonBin)
+	if err != nil {
+		return err
+	}
+
+	fe := frontEnd{node: node, root: root, script: artifacts.WebScript, worker: worker}
 
 	return serveUntilStopped(c, term, fe, search, logs, updates, stop)
 }

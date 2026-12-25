@@ -65,8 +65,13 @@ Delete through the app while it runs so it can check for active work; cancel bac
 
 ## Optional SQLite chat storage
 
-For source builds, set `CODEBERG_AGENT_WORKER` to the absolute path of
-the matching `codeberg-d` binary. Existing JSON chats stay in place.
+The launcher automatically uses its local Rust worker for context scans,
+large tool results and history accounting. Existing JSON chats stay in
+place. To disable the worker, first export any SQLite stores, then start
+the launcher with `CODEBERG_AGENT_WORKER=off`.
+
+For direct Node use, including both conversion commands below, set
+`CODEBERG_AGENT_WORKER` to the absolute path of the matching `codeberg-d`.
 Set `CODEBERG_SESSION_BACKEND=sqlite` only for empty or converted stores.
 A converted directory requires the worker even if you unset that option.
 
@@ -85,5 +90,7 @@ If interrupted, leave the original in place and retry with a fresh destination.
 
 Before a downgrade, stop all writers and export the current chats with
 `node dist/migrate.js json "$PROJECT/web-sessions" "$PROJECT/exported"`.
-Verify the export, swap directories and unset the SQLite option. Never open
+Export also restores inline tool results for older versions, including
+when the source already uses JSON. Verify the export, swap directories
+and unset the SQLite option. Never open
 a converted directory in an old client. It cannot see new SQLite messages.

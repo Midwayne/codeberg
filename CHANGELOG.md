@@ -8,6 +8,7 @@ are in the git history.
 
 ### Added
 
+- Local search retrieves matching code excerpts in one request.
 - Saved chats can use an optional local SQLite store with indexed text search.
 
 - The Rust backend serves file tools during scanning and symbol tools while embeddings load.
