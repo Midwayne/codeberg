@@ -14,6 +14,7 @@ mod scan;
 use crate::api::{number, string, Result, MISSING};
 pub(crate) use files::{binary, decode, read, skip_dir, walk, Walk};
 pub(crate) use git::git;
+pub(crate) use grep::preview;
 pub(crate) use scan::PathFilter;
 use serde::Serialize;
 use serde_json::{json, Value};
