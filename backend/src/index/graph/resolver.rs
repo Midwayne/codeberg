@@ -2,6 +2,7 @@
 
 use crate::index::Chunk;
 use std::collections::{HashMap, HashSet};
+use std::path::Path;
 
 type Defs<'a> = HashMap<(&'a str, &'a str), Vec<&'a Chunk>>;
 
@@ -104,7 +105,7 @@ impl<'a> Resolver<'a> {
             let local: Vec<_> = candidates
                 .iter()
                 .copied()
-                .filter(|d| d.path == src.path && owned(&d))
+                .filter(|d| d.same_file(src) && owned(&d))
                 .collect();
             if !local.is_empty() {
                 return Candidates::of(local, true);
@@ -138,7 +139,7 @@ impl<'a> Resolver<'a> {
         let mut score = 0;
 
         for &dst in candidates {
-            let same = src.path == dst.path;
+            let same = src.same_file(dst);
             let local = same
                 && src.start_line <= dst.start_line
                 && src.end_line >= dst.end_line
@@ -152,7 +153,9 @@ impl<'a> Resolver<'a> {
             if !local && dst.parent.is_some() && dst.scope.owner.is_none() && dst.id != src.id {
                 continue;
             }
-            if go && src.path.parent() != dst.path.parent() {
+            if go
+                && src.path.parent().map(Path::as_os_str) != dst.path.parent().map(Path::as_os_str)
+            {
                 continue;
             }
 

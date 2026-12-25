@@ -51,7 +51,7 @@ impl<'a> Edge<'a> {
         let confidence = match self.kind {
             _ if self.confidence.is_some() => self.confidence.unwrap_or_default(),
             "contains" | "defines" | "imports" => 1.0,
-            _ if self.src.path == self.dst.path => 0.9,
+            _ if self.src.same_file(self.dst) => 0.9,
             _ => 0.75,
         };
 

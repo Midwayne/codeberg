@@ -128,6 +128,13 @@ impl Chunk {
     fn body(&self) -> &str {
         self.text.get(self.range.clone()).unwrap_or_default()
     }
+
+    /// Whether both chunks come from the same file. Chunks of one file share
+    /// their path, and comparing bytes avoids `Path`'s component parsing,
+    /// which dominated graph resolution on large projects.
+    fn same_file(&self, other: &Chunk) -> bool {
+        Arc::ptr_eq(&self.path, &other.path) || self.path.as_os_str() == other.path.as_os_str()
+    }
 }
 
 impl Index {
