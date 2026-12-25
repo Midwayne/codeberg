@@ -39,6 +39,7 @@ impl Backend {
         let args = &validate(request.get("args").unwrap_or(&empty), &tool["schema"])?;
 
         self.check_availability(name, args)?;
+        self.index.warm();
 
         match name {
             "repos" => Ok(json!(self.repos)),

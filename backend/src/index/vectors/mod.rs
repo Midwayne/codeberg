@@ -7,7 +7,7 @@ mod qdrant;
 pub(super) mod remote;
 
 use crate::api::{Error, Result};
-use crate::index::{Chunk, Index, Source};
+use crate::index::{cancel::Cancel, Chunk, Index, Source};
 use crate::sync::lock;
 use std::collections::HashMap;
 use std::io;
@@ -75,9 +75,10 @@ impl Neighbors {
         let previous = previous.filter(|p| p.dimensions == dimensions);
 
         let engine = match previous {
-            Some(previous) => previous.updated(&locations)?,
+            Some(previous) => previous.updated(&locations, &snapshot.stopped)?,
             None => Self::create(snapshot, namespace, dimensions)?,
         };
+        snapshot.stopped.check()?;
 
         Ok(engine.map(|engine| {
             Arc::new(Self {
@@ -95,6 +96,7 @@ impl Neighbors {
         dims: usize,
     ) -> io::Result<Option<Arc<Engine>>> {
         let rows: Rows = snapshot.chunks().collect();
+        let permit = snapshot.stopped.permit()?;
 
         let engine = match remote::Remote::open(namespace, dims)? {
             Some(remote) => {
@@ -102,7 +104,12 @@ impl Neighbors {
                 Engine::Remote(remote)
             }
             None if rows.is_empty() => return Ok(None),
-            None => Engine::Local(Mutex::new(local::Local::build(rows.into_iter(), dims)?)),
+            None => {
+                // A local build writes nothing outside this process.
+                drop(permit);
+                let local = local::Local::build(&rows, dims, &snapshot.stopped)?;
+                Engine::Local(Mutex::new(local))
+            }
         };
 
         Ok(Some(Arc::new(engine)))
@@ -111,6 +118,7 @@ impl Neighbors {
     fn updated(
         &self,
         next: &HashMap<u64, (Arc<Source>, usize)>,
+        cancel: &Cancel,
     ) -> io::Result<Option<Arc<Engine>>> {
         let removed: Vec<u64> = self
             .locations
@@ -129,7 +137,10 @@ impl Neighbors {
         }
 
         let applied = match self.engine.as_ref() {
-            Engine::Remote(remote) => remote.update(&added, &removed).map(|()| true)?,
+            Engine::Remote(remote) => {
+                let _permit = cancel.permit()?;
+                remote.update(&added, &removed).map(|()| true)?
+            }
             Engine::Local(local) => lock(local).update(&added, &removed)?,
         };
 
@@ -143,9 +154,8 @@ impl Neighbors {
             .filter_map(|(source, position)| source.chunks.get(*position))
             .collect();
 
-        Ok(Some(Arc::new(Engine::Local(Mutex::new(
-            local::Local::build(rows.into_iter(), self.dimensions)?,
-        )))))
+        let local = local::Local::build(&rows, self.dimensions, cancel)?;
+        Ok(Some(Arc::new(Engine::Local(Mutex::new(local)))))
     }
 
     #[cfg(test)]

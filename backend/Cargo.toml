@@ -7,12 +7,17 @@ publish = false
 [dependencies]
 axum = "0.8"
 globset = "0.4"
+grep-regex = "0.1"
+grep-searcher = "0.1"
 ignore = "0.4"
+memchr = "2"
 native-tls = "0.2"
 notify = "8"
+postcard = { version = "1", default-features = false, features = ["use-std"] }
 ort = { version = "=2.0.0-rc.10", optional = true, default-features = false, features = ["load-dynamic", "std"] }
 postgres = "0.19"
 postgres-native-tls = "0.5"
+rayon = "1"
 regex = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

@@ -4,7 +4,7 @@
 use super::providers::Providers;
 use super::targets::language;
 use super::Import;
-use crate::index::graph::{Edge, Graph};
+use crate::index::graph::{Builder, Edge};
 use crate::index::{Chunk, Index, Source};
 use crate::workspace::Repo;
 use std::collections::{BTreeMap, HashSet};
@@ -99,26 +99,17 @@ impl<'a> Bindings<'a> {
     }
 }
 
-impl<'a> Graph<'a> {
-    /// Link imports from files in `scope` ("" for every root). An import that
-    /// names no file links to a module node, one per repository and module.
-    pub(in crate::index::graph) fn link_imports(
-        &mut self,
-        index: &'a Index,
-        repos: &[Repo],
-        scope: &str,
-    ) {
+impl<'a> Builder<'a> {
+    /// Link imports from every file. An import that names no file links to
+    /// a module node, one per repository and module.
+    pub(in crate::index::graph) fn link_imports(&mut self, index: &'a Index, repos: &[Repo]) {
         let providers = Providers::new(index, repos);
         let mut bindings = Bindings::new(&self.edges);
         let mut linked = HashSet::new();
         let mut modules: BTreeMap<(&str, &str), &'a Chunk> = BTreeMap::new();
 
         for (path, source) in &index.files {
-            let Some(file) = source
-                .file
-                .as_ref()
-                .filter(|f| scope.is_empty() || f.repo == scope)
-            else {
+            let Some(file) = &source.file else {
                 continue;
             };
             let Some(lang) = language(&file.path) else {

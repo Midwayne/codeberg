@@ -5,6 +5,7 @@ use std::path::Path;
 
 const SNIPPET_BYTES: usize = 399;
 const MAX_BODY_BYTES: usize = 64 * 1024;
+const OUTLINE_LIMIT: usize = 256;
 
 /// A search_graph kind: a node category, `symbol` for any code symbol, or
 /// no filter when empty or unknown.
@@ -40,88 +41,81 @@ fn truncate(text: &str, bytes: usize) -> &str {
     &text[..text.floor_char_boundary(bytes.min(text.len()))]
 }
 
-enum Lookup<'a> {
-    Outline(&'a Path),
-    Symbol(String),
-    Graph { name: &'a str, prefix: &'a Path },
-}
-
-impl Lookup<'_> {
-    fn hit(&self, chunk: &Chunk) -> Option<Value> {
-        match self {
-            Self::Outline(path) if chunk.path == *path => Some(chunk.hit()),
-            Self::Symbol(needle) => {
-                let matches =
-                    !needle.is_empty() && chunk.symbol.to_ascii_lowercase().contains(needle);
-                matches.then(|| chunk.hit())
-            }
-            Self::Graph { name, prefix } => {
-                let matches = chunk.is_graph_node()
-                    && chunk.symbol == *name
-                    && chunk.path.starts_with(prefix);
-                matches.then(|| chunk.graph_node())
-            }
-            _ => None,
-        }
-    }
-}
-
 impl Index {
+    /// Chunks in one repository, for `/health`. A source's chunks share
+    /// its repository, so this counts per file rather than per chunk.
     pub fn count(&self, key: &str) -> usize {
-        self.chunks().filter(|chunk| chunk.repo == key).count()
+        self.files
+            .values()
+            .filter(|source| source.chunks.first().is_some_and(|chunk| chunk.repo == key))
+            .map(|source| source.chunks.len())
+            .sum()
     }
 
     pub fn query(&self, name: &str, args: &Value) -> Result<Value> {
         let repo = string(args, "repo");
-        let graph = name == "search_graph";
         let kind = NodeKind::parse(string(args, "kind"));
-        let mut candidates = self
-            .files
-            .values()
-            .flat_map(|source| {
-                let file = source.file.iter().filter(|_| graph);
-                file.chain(&source.chunks)
-            })
-            .filter(|chunk| repo.is_empty() || chunk.repo == repo)
-            .filter(|chunk| kind.matches(chunk.kind));
+        let wanted =
+            |chunk: &&Chunk| (repo.is_empty() || chunk.repo == repo) && kind.matches(chunk.kind);
 
-        if name == "get_chunk" {
-            let id = &args["id"];
-            return candidates
-                .find(|chunk| *id == chunk.id)
-                .map(Chunk::detail)
-                .ok_or_else(|| {
-                    MISSING.with(format!(
-                        "no chunk with id {id}; it may have been re-indexed"
-                    ))
-                });
-        }
-
+        let lookup = self.lookup();
         let symbol = string(args, "name");
-        let requested = number(args, "limit", 20).min(64);
-        let (lookup, limit) = match name {
-            "file_outline" => (Lookup::Outline(Path::new(string(args, "path"))), 256),
-            "find_symbol" => (Lookup::Symbol(symbol.to_ascii_lowercase()), requested),
+        let limit = number(args, "limit", 20).min(64);
+
+        let hits: Vec<_> = match name {
+            "get_chunk" => return self.chunk_detail(args, repo),
+            "file_outline" => return self.outline(args, &wanted),
+            "find_symbol" => {
+                let needle = symbol.to_ascii_lowercase();
+                lookup
+                    .matching(&needle)
+                    .filter(wanted)
+                    .take(limit)
+                    .map(Chunk::hit)
+                    .collect()
+            }
             "search_graph" => {
                 let prefix = Path::new(string(args, "path_prefix"));
-                (
-                    Lookup::Graph {
-                        name: symbol,
-                        prefix,
-                    },
-                    requested,
-                )
+                lookup
+                    .named(symbol)
+                    .filter(wanted)
+                    .filter(|chunk| chunk.is_graph_node() && chunk.path.starts_with(prefix))
+                    .take(limit)
+                    .map(Chunk::graph_node)
+                    .collect()
             }
-            _ => return Ok(Value::Array(Vec::new())),
+            _ => Vec::new(),
         };
 
-        let hits: Vec<_> = candidates
-            .filter_map(|chunk| lookup.hit(chunk))
-            .take(limit)
+        Ok(Value::Array(hits))
+    }
+
+    fn chunk_detail(&self, args: &Value, repo: &str) -> Result<Value> {
+        let id = &args["id"];
+
+        id.as_u64()
+            .and_then(|id| self.lookup().chunk(id))
+            .filter(|chunk| repo.is_empty() || chunk.repo == repo)
+            .map(Chunk::detail)
+            .ok_or_else(|| {
+                MISSING.with(format!(
+                    "no chunk with id {id}; it may have been re-indexed"
+                ))
+            })
+    }
+
+    fn outline(&self, args: &Value, wanted: &impl Fn(&&Chunk) -> bool) -> Result<Value> {
+        let path = string(args, "path");
+
+        let hits: Vec<_> = self
+            .lookup()
+            .outline(Path::new(path))
+            .filter(wanted)
+            .take(OUTLINE_LIMIT)
+            .map(Chunk::hit)
             .collect();
 
-        if name == "file_outline" && hits.is_empty() {
-            let path = string(args, "path");
+        if hits.is_empty() {
             return Err(MISSING.with(format!("no indexed symbols in {path}; use read_file")));
         }
 

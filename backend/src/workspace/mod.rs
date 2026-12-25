@@ -4,6 +4,7 @@ mod child;
 mod directory;
 mod files;
 mod git;
+mod grep;
 mod paths;
 mod pipeline;
 pub(crate) mod pull;
@@ -81,7 +82,8 @@ pub fn run(repos: &[Repo], name: &str, args: &Value) -> Result<Value> {
     match name {
         "pipe" => pipeline::run(repo, args),
         "sed" => pipeline::sed(&files::read_text(&path()?, label)?, args),
-        "grep" | "glob" => scan::run(repos, repo, name, args),
+        "grep" => grep::run(repos, repo, args),
+        "glob" => scan::run(repos, repo, args),
         "read_file" => read_file::read(&path()?, label, args),
         "list_dir" => directory::list(&path()?, label),
         "tree" => directory::Tree::new(&repo.root, repos, number(args, "max_depth", 3))

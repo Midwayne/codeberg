@@ -1,9 +1,13 @@
-//! Local USearch index: incremental updates, per-query width and the
-//! fixed-width i8 distance callback.
+//! Local USearch index: parallel builds, incremental updates, per-query
+//! width and the fixed-width i8 distance callback.
 
-use crate::index::Chunk;
+use crate::index::{cancel::Cancel, Chunk};
+use rayon::prelude::*;
 use std::io;
 use usearch::{IndexOptions, MetricKind, ScalarKind};
+
+// Below this many rows a parallel build costs more than it saves.
+const PARALLEL_ROWS: usize = 1024;
 
 pub(super) struct Local {
     engine: usearch::Index,
@@ -13,10 +17,9 @@ pub(super) struct Local {
 }
 
 impl Local {
-    pub(super) fn build<'a>(
-        rows: impl ExactSizeIterator<Item = &'a Chunk>,
-        dimensions: usize,
-    ) -> io::Result<Self> {
+    /// Insert `rows` from every indexing thread; USearch's graph accepts
+    /// concurrent inserts once it has reserved a context per thread.
+    pub(super) fn build(rows: &[&Chunk], dimensions: usize, cancel: &Cancel) -> io::Result<Self> {
         let mut local = Self {
             engine: new_engine(dimensions)?,
             dimensions,
@@ -24,11 +27,24 @@ impl Local {
             retired: 0,
         };
 
-        local.reserve(rows.len())?;
-        for row in rows {
-            local.add(row)?;
+        let threads = rayon::current_num_threads();
+        local
+            .engine
+            .reserve_capacity_and_threads(rows.len(), threads)
+            .map_err(io::Error::other)?;
+
+        let insert = |row: &&Chunk| {
+            cancel.check()?;
+            local.insert(row)
+        };
+
+        if rows.len() < PARALLEL_ROWS {
+            rows.iter().try_for_each(insert)?;
+        } else {
+            rows.par_iter().try_for_each(insert)?;
         }
 
+        local.live = rows.len();
         Ok(local)
     }
 
@@ -47,9 +63,10 @@ impl Local {
 
         self.reserve(added.len())?;
         for row in added {
-            self.add(row)?;
+            self.insert(row)?;
         }
 
+        self.live += added.len();
         Ok(true)
     }
 
@@ -64,17 +81,14 @@ impl Local {
         Ok(())
     }
 
-    fn add(&mut self, row: &Chunk) -> io::Result<()> {
+    fn insert(&self, row: &Chunk) -> io::Result<()> {
         if row.vector.len() != self.dimensions {
             return Err(io::ErrorKind::InvalidData.into());
         }
 
         self.engine
             .add(row.id, row.vector.as_ref())
-            .map_err(io::Error::other)?;
-        self.live += 1;
-
-        Ok(())
+            .map_err(io::Error::other)
     }
 
     /// Search `count` neighbors with a candidate list of `width`.

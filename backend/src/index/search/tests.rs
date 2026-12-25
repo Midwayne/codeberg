@@ -1,5 +1,5 @@
 use super::{rank, Index, Repo};
-use serde_json::json;
+use serde_json::{json, Value};
 use std::fs;
 
 fn repo(dir: &tempfile::TempDir, key: &str) -> Repo {
@@ -7,6 +7,15 @@ fn repo(dir: &tempfile::TempDir, key: &str) -> Repo {
         key: key.into(),
         root: dir.path().canonicalize().unwrap(),
     }
+}
+
+/// Fuse `hits` with the lexical matches hybrid search would find.
+fn fused(index: &Index, args: &Value, repos: &[Repo], limit: usize, hits: Vec<Value>) -> Value {
+    let matches = index
+        .matches(args, repos, super::lexical_limit(limit))
+        .unwrap();
+
+    index.fuse(args, repos, limit, hits, &matches).unwrap()
 }
 
 #[test]
@@ -61,14 +70,13 @@ fn overlapping_lines_boost_only_the_matching_sibling_and_keep_context() {
         .iter()
         .map(|c| c.hit())
         .collect();
-    let results = index
-        .fuse(
-            &json!({"query":"where is retry_now() implemented?"}),
-            &repos,
-            4,
-            hits,
-        )
-        .unwrap();
+    let results = fused(
+        &index,
+        &json!({"query":"where is retry_now() implemented?"}),
+        &repos,
+        4,
+        hits,
+    );
     let top = &results[0];
     assert_eq!(top["hit"]["symbol"], "second");
     assert_eq!(top["grep_boost"], 2);
@@ -97,9 +105,7 @@ fn diversity_defers_repeated_files_but_fills_the_page() {
     let hits = (1..=6)
         .map(|id| json!({"repo":if id==6 {"other"} else {"app"}, "path":"lib.rs","id":id}))
         .collect();
-    let page = Index::default()
-        .fuse(&json!({"query":"what is"}), &[], 5, hits)
-        .unwrap();
+    let page = fused(&Index::default(), &json!({"query":"what is"}), &[], 5, hits);
     let ids: Vec<_> = page
         .as_array()
         .unwrap()
@@ -166,9 +172,13 @@ fn lexical_ranking_distinguishes_source_tests_imports_and_literal_identifiers() 
 
     let method = json!({"id":1,"repo":"app","path":"a.py","start_line":3,"end_line":8});
     let ranked = |query| {
-        index
-            .fuse(&json!({"query":query}), &repos, 8, vec![method.clone()])
-            .unwrap()
+        fused(
+            &index,
+            &json!({"query":query}),
+            &repos,
+            8,
+            vec![method.clone()],
+        )
     };
     let normal = ranked("read_value");
     let same_file: Vec<_> = normal
@@ -194,9 +204,13 @@ fn repeated_lines_share_one_file_boost_without_replacing_vector_results() {
     fs::write(dir.path().join("model.rs"), "// obligation").unwrap();
     let dense = [(1, "unrelated.rs"), (2, "implementation.rs")]
         .map(|(id, path)| json!({"id":id,"repo":"app","path":path,"start_line":50,"end_line":65}));
-    let results = Index::default()
-        .fuse(&json!({"query":"obligation"}), &repos, 4, dense.into())
-        .unwrap();
+    let results = fused(
+        &Index::default(),
+        &json!({"query":"obligation"}),
+        &repos,
+        4,
+        dense.into(),
+    );
     let page = results.as_array().unwrap();
     assert_eq!(page.len(), 4);
     assert_eq!(page[0]["hit"]["path"], "implementation.rs");

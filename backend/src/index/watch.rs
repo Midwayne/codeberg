@@ -1,5 +1,6 @@
 //! Watch source trees and share immutable snapshots with request handlers.
 
+mod persist;
 mod subscribe;
 mod update;
 
@@ -12,7 +13,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
-    mpsc, Arc, Mutex, RwLock, RwLockReadGuard,
+    mpsc, Arc, Mutex, RwLock,
 };
 
 const MAX_PENDING_PATHS: usize = 4096;
@@ -119,8 +120,17 @@ impl LiveIndex {
             .flatten()
     }
 
-    pub(crate) fn snapshot(&self) -> RwLockReadGuard<'_, Arc<Index>> {
-        read(&self.snapshot)
+    /// Activity resumed: reload an idle-unloaded model before it is needed.
+    pub fn warm(&self) {
+        if let Some(embedder) = &self.snapshot().worker {
+            embedder.warm();
+        }
+    }
+
+    /// The current snapshot. The lock is released before returning, so a
+    /// long request never delays the publication of the next snapshot.
+    pub(crate) fn snapshot(&self) -> Arc<Index> {
+        read(&self.snapshot).clone()
     }
 
     pub fn new(
@@ -144,6 +154,7 @@ impl LiveIndex {
         status.busy.store(true, Ordering::Release);
         let snapshot = SharedIndex::default();
 
+        let persist = std::cell::RefCell::new(persist::Persist::new(parsed_path.clone(), repos));
         let updater = update::Updater {
             repos: repos.to_owned(),
             config,
@@ -152,6 +163,7 @@ impl LiveIndex {
             snapshot: snapshot.clone(),
             status: status.clone(),
             watch: Arc::downgrade(&watch),
+            persist,
         };
 
         let (done, wait) = mpsc::channel();
@@ -175,9 +187,8 @@ impl LiveIndex {
 
 impl Drop for LiveIndex {
     fn drop(&mut self) {
-        // Serialize cancellation with cache writes and remote publication.
-        let stopped = self.snapshot().stopped.clone();
-        *lock(&stopped) = true;
+        // Waits only for a cache, snapshot or remote write already under way.
+        self.snapshot().stopped.stop();
     }
 }
 

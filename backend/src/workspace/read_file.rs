@@ -31,6 +31,21 @@ impl LineWindow {
         }
     }
 
+    /// Feed the next bytes of the file. Past the requested range only the
+    /// line count still matters, so the rest is counted, not copied.
+    fn feed(&mut self, bytes: &[u8]) {
+        let mut rest = bytes;
+
+        while !rest.is_empty() && self.line <= self.last {
+            let end = memchr::memchr(b'\n', rest).map_or(rest.len(), |at| at + 1);
+
+            self.consume(&rest[..end]);
+            rest = &rest[end..];
+        }
+
+        self.line += memchr::memchr_iter(b'\n', rest).count();
+    }
+
     fn consume(&mut self, part: &[u8]) {
         let segment = part.strip_suffix(b"\n").unwrap_or(part);
 
@@ -90,9 +105,7 @@ pub fn read(path: &Path, label: &str, args: &Value) -> Result<Value> {
             break;
         }
 
-        for part in buffer[..count].split_inclusive(|&byte| byte == b'\n') {
-            window.consume(part);
-        }
+        window.feed(&buffer[..count]);
     }
 
     Ok(window.finish())
