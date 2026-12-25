@@ -123,24 +123,29 @@ Status legend: `[x]` done, `[~]` partial or in progress, `[ ]` not started,
   metric it targets (for example `trace_path` for P1-6, `grep` for P1-8), which
   the other items in that commit do not touch.
 
-### Baseline (parent commit 48569398, small corpus, medians of 3)
+### Baseline (parent commit 48569398, medians of 3)
 
-| Metric | Value |
-|---|---:|
-| First answer after cold start | 1.83 s |
-| Ready (vectors published) | 2.83 s |
-| CPU to ready | 2.33 s |
-| Peak / steady RSS | 109 / 109 MiB |
-| `search` p50 / p99 | 1.28 / 2.24 ms |
-| `hybrid_search` p50 / p99 | 124 / 165 ms |
-| `find_symbol` p50 | 1.41 ms |
-| `trace_path` p50 / p99 | 34.4 / 39.3 ms |
-| `find_references` p50 | 156 ms |
-| `grep` p50 | 122 ms |
-| Save → parsed / searchable | 188 / 203 ms |
-| CPU per save | 0.05 s |
-| `search` p99 while re-indexing | 5.9 ms |
-| Idle CPU | 0.22 s/min |
-| Restart: first answer / ready | 0.37 / 1.23 s |
-
-Large-corpus baseline: see the table below once recorded.
+| Metric | Small | Large |
+|---|---:|---:|
+| Chunks | 6,729 | 418,158 |
+| First answer after cold start | 1.83 s | 56.1 s |
+| Ready (vectors published) | 2.83 s | 144.8 s |
+| CPU to ready | 2.33 s | 147.3 s |
+| Peak / steady RSS | 109 / 109 MiB | 2,238 / 2,037 MiB |
+| `search` p50 / p99 | 1.28 / 2.24 ms | 1.24 / 1.81 ms |
+| `get_chunk` p50 | 0.83 ms | 1.14 ms |
+| `hybrid_search` p50 / p99 | 124 / 165 ms | 2,258 / 3,203 ms |
+| `find_symbol` p50 | 1.41 ms | 23.9 ms |
+| `file_outline` p50 | 1.10 ms | 23.8 ms |
+| `trace_path` p50 / p99 | 34.4 / 39.3 ms | 14,724 / 16,020 ms |
+| `find_references` p50 | 156 ms | 16,360 ms |
+| `grep` p50 | 122 ms | 2,128 ms |
+| Repeated `search` p50 | 0.77 ms | 0.81 ms |
+| Save → parsed / searchable | 188 / 203 ms | 702 / 753 ms |
+| CPU per save | 0.05 s | 0.88 s |
+| Daemon CPU while a build writes 3,000 ignored files | 0.07 s | 0.29 s |
+| Re-index after renaming functions in 300 files | 0.23 s | 2.62 s |
+| `search` p50 / p99 while re-indexing | 0.63 / 5.9 ms | 1.15 / 1,535 ms |
+| Idle CPU | 0.22 s/min | 0.18 s/min |
+| Restart: first answer / ready | 0.37 / 1.23 s | 3.11 / 93.0 s |
+| Restart peak RSS | 100 MiB | 2,173 MiB |
