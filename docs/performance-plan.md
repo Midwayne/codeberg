@@ -32,25 +32,25 @@ from code review, not measurement, so each one must be proven before it lands.
 
 | ID | Change | Where | User benefit | Verify with | Status |
 |---|---|---|---|---|---|
-| P1-1 | Clone the `Arc<Index>` out of the snapshot lock and drop the guard before doing work (or use `arc-swap`) | `api/tools.rs:~39`, `api/mod.rs:~152`, `index/watch.rs:~84` | Searches no longer freeze while an update is being published | p99 search during indexing | [x] Implemented in 3a155037, bench pending |
-| P1-2 | Drop watcher events under skipped directories (`target/`, `node_modules`, …) and for non-indexable extensions (keep directory events for renames); apply the 4096 cap only to relevant paths | `index/watch.rs:~25-35, ~129-139` | No re-indexing or fan noise during builds and `npm install` | CPU-seconds during `cargo build` | [x] Implemented in 3a155037, bench pending |
+| P1-1 | Clone the `Arc<Index>` out of the snapshot lock and drop the guard before doing work (or use `arc-swap`) | `api/tools.rs:~39`, `api/mod.rs:~152`, `index/watch.rs:~84` | Searches no longer freeze while an update is being published | p99 search during indexing | [x] Done (3a155037). Large: `search` p99 while re-indexing 1,535 → 1,084 ms (with P1-9); a held snapshot no longer blocks publishing (test) |
+| P1-2 | Drop watcher events under skipped directories (`target/`, `node_modules`, …) and for non-indexable extensions (keep directory events for renames); apply the 4096 cap only to relevant paths | `index/watch.rs:~25-35, ~129-139` | No re-indexing or fan noise during builds and `npm install` | CPU-seconds during `cargo build` | [x] Done (3a155037). Large: daemon CPU while a build writes 3,000 ignored files 0.29 → 0.12 s |
 | P1-3 | Update the local vector index incrementally (remove old IDs, add new ones); rebuild only when >~20% is deleted | `index/publication.rs:~65`, `index/vectors/mod.rs`, `vectors/local.rs:~34` | Edits become searchable in ms instead of seconds | Save→searchable latency | [x] Already in place (add/remove per publish, rebuild when removals exceed live) |
-| P1-4 | Embedding cache as an append-only log, cheap checksum (crc32c/xxh3), compact on startup or when >50% dead | `embeddings/cache.rs:~94-123` | Less disk churn and latency on every save | IO bytes and latency per save | [~] In progress (xxh3 records, f16, mmap) |
-| P1-5 | Save the parsed snapshot after publication, debounced (≤ once per 30 s), in a binary format, sharded per repo or file | `index/refresh.rs:~53`, `index/snapshot.rs`, `watch/update.rs:~83` | Updates go live sooner; faster startup | Save→searchable latency, startup | [x] Implemented in 3a155037 (binary postcard, after publication, ≤ once per 30 s; not sharded), bench pending |
-| P1-6 | Build the graph once per snapshot (`OnceLock`) with adjacency lists and a symbol→ids map; `trace_path` BFS over the adjacency lists; cap `max_depth` | `index/graph/mod.rs:~92`, `graph/trace.rs:~96` | Graph tools respond instantly; no runaway depth | `trace_path` / `find_references` p50 | [x] Implemented in 3a155037, bench pending |
+| P1-4 | Embedding cache as an append-only log, cheap checksum (crc32c/xxh3), compact on startup or when >50% dead | `embeddings/cache.rs:~94-123` | Less disk churn and latency on every save | IO bytes and latency per save | [x] Done (713dcee9): append-only `.rust-v2` with xxh3 record checksums; v1 imported once. Numbers in the batch-2 row |
+| P1-5 | Save the parsed snapshot after publication, debounced (≤ once per 30 s), in a binary format, sharded per repo or file | `index/refresh.rs:~53`, `index/snapshot.rs`, `watch/update.rs:~83` | Updates go live sooner; faster startup | Save→searchable latency, startup | [x] Done (3a155037): binary (postcard) snapshot written after publication, ≤ once per 30 s (first save immediate). Not sharded. Large: save → parsed 702 → 251 ms, CPU per save 0.88 → 0.33 s |
+| P1-6 | Build the graph once per snapshot (`OnceLock`) with adjacency lists and a symbol→ids map; `trace_path` BFS over the adjacency lists; cap `max_depth` | `index/graph/mod.rs:~92`, `graph/trace.rs:~96` | Graph tools respond instantly; no runaway depth | `trace_path` / `find_references` p50 | [x] Done (3a155037). Large: `trace_path` p50 14,724 → 1.3 ms, `find_references` p50 16,360 → 998 ms. The first graph query after a change still builds the graph (p99 ≈ 15.7 s) |
 | P1-7 | Hybrid lexical and `find_references` search in-memory chunk text (then a token/trigram index) instead of disk | `index/search/lexical.rs:~107`, `graph/references.rs:~62` | Hybrid search goes from seconds to ms on big repos | Hybrid p50 with a rare term | [ ] Not started |
-| P1-8 | `grep` tool: `grep-searcher` + `grep-regex` with a parallel walk, sort capped hits | `workspace/scan.rs:~139` | Faster grep for the agent | Grep p50 | [x] Implemented in 3a155037, bench pending |
-| P1-9 | Separate query embedding from indexing (query-only session or priority lock); don't hold the worker lock across whole loops | `index/search/mod.rs:~49`, `index/publication.rs` | Search stays fast while indexing | p99 search during indexing | [x] Implemented in 3a155037 (query priority gate; cache has its own lock) |
-| P1-10 | Small LRU (~256) for query embeddings, outside the worker lock | `embeddings/mod.rs:~84` | Repeated/retried queries are instant | Repeated-query latency | [x] Implemented in 3a155037 |
-| P1-11 | After idle unload, reload the model in the background when activity resumes (keep memory saving when idle) | `embeddings/mod.rs:~130`, `embeddings/runtime.rs` | No multi-second first query after idle | First query after idle | [x] Implemented in 3a155037 (any tool call warms an unloaded model) |
-| P1-12 | O(1)/indexed lookups: `get_chunk` by id map, `file_outline` via `files.get`, `find_symbol`/`search_graph` with a lowercase symbol index ranked exact > prefix > substring, per-repo counts precomputed for `/health` | `index/symbols.rs`, `api/mod.rs:~78` | Faster tools and better `find_symbol` results (exact matches no longer cut off) | Tool p50; recall test for exact match | [x] Implemented in 3a155037, bench pending |
-| P1-13 | Run hybrid's lexical match and embedding in parallel | `index/search/hybrid.rs` | Hybrid ≈ max instead of sum | Hybrid p50 | [x] Implemented in 3a155037, bench pending |
-| P1-14 | Startup: persist `(stamp, size)` and trust a match; parallelize read/hash/parse with thread-local parsers (deterministic IDs by sorted path) | `index/mod.rs` (`stamp` is `serde(skip)`), `index/refresh.rs:~42-48, ~127` | App ready to answer much sooner after launch | Startup to first answer | [~] Partial in 3a155037: parallel read/hash/parse, xxh3 digests. Trusting (stamp, size) rejected: breaks the offline same-size, same-mtime edit guarantee (`restart_reuses_unchanged_ids_and_reconciles_offline_edits_without_vectors`) |
+| P1-8 | `grep` tool: `grep-searcher` + `grep-regex` with a parallel walk, sort capped hits | `workspace/scan.rs:~139` | Faster grep for the agent | Grep p50 | [x] Done (3a155037). Large: `grep` p50 2,128 → 996 ms; small 122 → 54 ms |
+| P1-9 | Separate query embedding from indexing (query-only session or priority lock); don't hold the worker lock across whole loops | `index/search/mod.rs:~49`, `index/publication.rs` | Search stays fast while indexing | p99 search during indexing | [x] Done (3a155037). Large: `search` p99 during re-index 1,535 → 1,084 ms (fake embedder; gain grows with real model latency) |
+| P1-10 | Small LRU (~256) for query embeddings, outside the worker lock | `embeddings/mod.rs:~84` | Repeated/retried queries are instant | Repeated-query latency | [x] Done (3a155037). Repeated query p50 0.81 → 0.66 ms with the zero-cost fake embedder; skips the model entirely (test `repeated_queries_skip_the_model`) |
+| P1-11 | After idle unload, reload the model in the background when activity resumes (keep memory saving when idle) | `embeddings/mod.rs:~130`, `embeddings/runtime.rs` | No multi-second first query after idle | First query after idle | [x] Done (3a155037); test `activity_reloads_an_idle_model_in_the_background`. Not benchmarked: idle unload takes 5 min |
+| P1-12 | O(1)/indexed lookups: `get_chunk` by id map, `file_outline` via `files.get`, `find_symbol`/`search_graph` with a lowercase symbol index ranked exact > prefix > substring, per-repo counts precomputed for `/health` | `index/symbols.rs`, `api/mod.rs:~78` | Faster tools and better `find_symbol` results (exact matches no longer cut off) | Tool p50; recall test for exact match | [x] Done (3a155037). Large: `find_symbol` p50 23.9 → 3.8 ms, `file_outline` 23.8 → 0.65 ms, `get_chunk` 1.14 → 0.61 ms. First lookup after a change builds the index (p99 ≈ 91 ms). Exact > prefix > substring (test) |
+| P1-13 | Run hybrid's lexical match and embedding in parallel | `index/search/hybrid.rs` | Hybrid ≈ max instead of sum | Hybrid p50 | [x] Done (3a155037). Large: `hybrid_search` p50 2,258 → 991 ms (with P1-8) |
+| P1-14 | Startup: persist `(stamp, size)` and trust a match; parallelize read/hash/parse with thread-local parsers (deterministic IDs by sorted path) | `index/mod.rs` (`stamp` is `serde(skip)`), `index/refresh.rs:~42-48, ~127` | App ready to answer much sooner after launch | Startup to first answer | [~] Partial (3a155037): parallel read/hash/parse with per-thread parsers, xxh3 digests, IDs committed in path order. Large: first answer 56.1 → 6.6 s, restart ready 93.0 → 11.6 s. Trusting (stamp, size) rejected: breaks the offline same-size, same-mtime edit guarantee (`restart_reuses_unchanged_ids_and_reconciles_offline_edits_without_vectors`) |
 | P1-15 | Incremental refresh: re-stat only changed paths; walk only changed directories; full parallel walk only on poll/overflow | `index/refresh.rs:~42` | Save→searchable no longer grows with project size | Save latency on 100k files | [x] Mostly already in place (path-scoped rescans); full walks now parse in parallel |
 | P1-16 | Batch embedding for incremental updates (collect misses, `embed_batch`) | `index/publication.rs:~25` | Branch switches and pulls re-index faster | Time after a large checkout | [x] Already in place (`embed_batch` for incremental updates) |
-| P1-17 | Keep cache vectors across branch switches (generation/LRU retention with a size cap); move `retain` after the dirty check | `embeddings/cache.rs:~95` | Switching back to a branch doesn't re-embed | Re-embed count after switch-back | [~] In progress with P1-4 |
-| P1-18 | Adaptive debounce: wait for ~250 ms of quiet, cap at ~2 s | `watch/update.rs:~104` | One update per checkout instead of several | Refresh count per checkout | [x] Implemented in 3a155037 (100 ms quiet, 2 s cap: never slower than before for one save) |
-| P1-19 | Shorten locks held during IO: replace the `stopped` mutex around HNSW build, remote publish, cache save and snapshot write with an `AtomicBool` plus a short commit lock | `index/publication.rs`, `index/snapshot.rs`, `index/watch.rs:~154` | Project switching and quitting aren't blocked by indexing | Time to switch project during indexing | [x] Implemented in 3a155037 |
+| P1-17 | Keep cache vectors across branch switches (generation/LRU retention with a size cap); move `retain` after the dirty check | `embeddings/cache.rs:~95` | Switching back to a branch doesn't re-embed | Re-embed count after switch-back | [x] Done (713dcee9): unused vectors kept LRU up to max(live, 4096) extra; nothing-new saves return first (test `unused_vectors_are_kept_until_the_cap_then_least_recent_first`) |
+| P1-18 | Adaptive debounce: wait for ~250 ms of quiet, cap at ~2 s | `watch/update.rs:~104` | One update per checkout instead of several | Refresh count per checkout | [x] Done (3a155037): 100 ms quiet, 2 s cap, never slower than before for one save. Small save → searchable 203 → 156 ms |
+| P1-19 | Shorten locks held during IO: replace the `stopped` mutex around HNSW build, remote publish, cache save and snapshot write with an `AtomicBool` plus a short commit lock | `index/publication.rs`, `index/snapshot.rs`, `index/watch.rs:~154` | Project switching and quitting aren't blocked by indexing | Time to switch project during indexing | [x] Done (3a155037): atomic stop flag; only cache/snapshot/remote writes hold the commit lock (test) |
 | P1-20 | Run background indexing at lower priority / bounded threads; full threads only for the first cold index | `embeddings/onnx.rs`, indexing threads | Laptop stays responsive while indexing | Search p99 and UI smoothness while indexing | [ ] Not started |
 | P1-21 | Web UI: virtualize or `content-visibility` long transcripts; memoize message rows | `agent/web-ui/src/components/chat/` | Long chats stay smooth | Frame time on a 500-message chat | [ ] Not started |
 | P1-22 | Web UI: pause all polling when the tab is hidden; move frequent polls (canvas 1 s, tool settings 1.5 s, learning status 2 s, schedules/learnings 5 s) to server push where practical | `web-ui/src/canvas/scene-poll.ts`, `lib/use-tool-settings.ts`, `lib/learning-status.ts`, `lib/use-scheduled-runs.ts`, `lib/use-codebase-learnings.ts`, `components/learning-portable.tsx` | Less background CPU and battery drain | Idle CPU with tab open and hidden | [ ] Not started |
@@ -60,20 +60,20 @@ from code review, not measurement, so each one must be proven before it lands.
 
 | ID | Change | Where | Benefit | Verify with | Status |
 |---|---|---|---|---|---|
-| P2-1 | Stop keeping f32 vectors per chunk; keep vectors outside `Chunk`; store the cache as i8 or f16 (the index already quantizes to i8) | `index/mod.rs` (`Chunk.vector`), `embeddings/cache.rs`, `vectors/local.rs` | ~4x less vector memory | Steady RSS; recall unchanged on eval | [~] In progress (vectors leave `Chunk`, f16 cache) |
-| P2-2 | Remove the deep copy when attaching vectors (`Arc::make_mut`) — falls out of P2-1 | `index/publication.rs:~89`, `watch/update.rs:~75` | ~2x lower startup peak | Peak RSS at startup | [~] In progress with P2-1 |
-| P2-3 | Store chunk text once per file (or read on demand) and slice by `range`; nested class/method chunks stop duplicating text | `index/mod.rs` (`Chunk.body`), `index/parsing/` | 2–5x less text memory | Steady RSS | [ ] Not started |
-| P2-4 | Move `repo`/`path` to `Source` or intern as `Arc<str>`/`Arc<Path>`; compact `Scope.bindings` and `calls` | `index/mod.rs`, `parsing/mod.rs:~97`, `graph/resolve.rs:~9` | Smaller index in memory and on disk | RSS, snapshot size | [ ] Not started |
-| P2-5 | Mmap the embedding cache instead of loading every vector into a `HashMap` | `embeddings/cache.rs:~60` | Cache moves out of process memory | RSS, startup | [~] In progress with P2-1 |
-| P2-6 | Hash each body once (reuse the key from `missing()`) | `index/publication.rs:~81`, `embeddings/mod.rs:~72` | Less CPU at startup | CPU-seconds at startup | [x] Implemented in 3a155037 |
+| P2-1 | Stop keeping f32 vectors per chunk; keep vectors outside `Chunk`; store the cache as i8 or f16 (the index already quantizes to i8) | `index/mod.rs` (`Chunk.vector`), `embeddings/cache.rs`, `vectors/local.rs` | ~4x less vector memory | Steady RSS; recall unchanged on eval | [x] Done (713dcee9): vectors live only in the cache as f16 |
+| P2-2 | Remove the deep copy when attaching vectors (`Arc::make_mut`) — falls out of P2-1 | `index/publication.rs:~89`, `watch/update.rs:~75` | ~2x lower startup peak | Peak RSS at startup | [x] Done (713dcee9): no deep copy when vectors arrive |
+| P2-3 | Store chunk text once per file (or read on demand) and slice by `range`; nested class/method chunks stop duplicating text | `index/mod.rs` (`Chunk.body`), `index/parsing/` | 2–5x less text memory | Steady RSS | [x] Done (199bc960): one `Arc<str>` per file, bodies are slices |
+| P2-4 | Move `repo`/`path` to `Source` or intern as `Arc<str>`/`Arc<Path>`; compact `Scope.bindings` and `calls` | `index/mod.rs`, `parsing/mod.rs:~97`, `graph/resolve.rs:~9` | Smaller index in memory and on disk | RSS, snapshot size | [x] Done (901ede6f): `Arc<str>` repo and `Arc<Path>` path shared per file |
+| P2-5 | Mmap the embedding cache instead of loading every vector into a `HashMap` | `embeddings/cache.rs:~60` | Cache moves out of process memory | RSS, startup | [x] Done (713dcee9): cache read through `memmap2` |
+| P2-6 | Hash each body once (reuse the key from `missing()`) | `index/publication.rs:~81`, `embeddings/mod.rs:~72` | Less CPU at startup | CPU-seconds at startup | [x] Done (3a155037, then keys computed at parse time in 713dcee9) |
 | P2-7 | Cut text to ~512×6 bytes on a char boundary before tokenizing; use `encode_batch` | `embeddings/onnx.rs:~88` | Less CPU on large chunks | Cold embed time | [ ] Not started |
 | P2-8 | Tune ONNX threads and batch size (32–64) for cold index; overlap tokenization with inference; reuse input buffers | `embeddings/onnx.rs`, `config.rs:~109` | Faster first index (balance with P1-20) | Cold embed time, CPU | [ ] Blocked: no ONNX model or runtime on the bench machine |
-| P2-9 | Parallel usearch inserts (`reserve` with threads) | `vectors/local.rs:~34` | Faster full rebuilds | Build time | [x] Implemented in 3a155037, bench pending |
-| P2-10 | Raise the 60 s full rescan to ~10 min, or only on watcher overflow or error | `watch/update.rs:~35` (`CBERG_RESCAN_MS`) | Lower idle CPU | Idle CPU over 10 min | [x] Implemented in 3a155037 (600 s with a watcher, 60 s without) |
+| P2-9 | Parallel usearch inserts (`reserve` with threads) | `vectors/local.rs:~34` | Faster full rebuilds | Build time | [x] Done (3a155037). Large: ready 144.8 → 19.0 s (with P1-14), CPU to ready 147 → 186 s (parallel overhead) |
+| P2-10 | Raise the 60 s full rescan to ~10 min, or only on watcher overflow or error | `watch/update.rs:~35` (`CBERG_RESCAN_MS`) | Lower idle CPU | Idle CPU over 10 min | [x] Done (3a155037): 600 s with a watcher, 60 s without. Idle window too short to show it (see notes) |
 | P2-11 | Async or buffered module logging instead of `appendFileSync` | `agent/src/core/module-log.ts` | Agent server doesn't pause on log writes | Event-loop lag | [ ] Not started |
 | P2-12 | Move the Node resource monitor (spawns `ps` every 10 s in a worker thread) into the existing Rust sampler | `agent/src/web/resource-worker.ts`, `backend/src/api/resources/sampler.rs` | One less V8 isolate; lower idle CPU | RSS of the Node process; idle CPU | [ ] Not started |
-| P2-13 | `read_file` stops after `end_line` | `workspace/read_file.rs:~84` | Faster context on huge files | Latency on multi-MB files | [x] Implemented in 3a155037 |
-| P2-14 | `BufWriter` on the embedding child's stdin | `embeddings/process.rs:~70` | Fewer syscalls (Python backend) | Embed throughput | [x] Implemented in 3a155037 |
+| P2-13 | `read_file` stops after `end_line` | `workspace/read_file.rs:~84` | Faster context on huge files | Latency on multi-MB files | [x] Done (3a155037): stops copying after `end_line` and counts the rest with memchr; equivalence test covers every range |
+| P2-14 | `BufWriter` on the embedding child's stdin | `embeddings/process.rs:~70` | Fewer syscalls (Python backend) | Embed throughput | [x] Done (3a155037) |
 
 ## P3 — remote vector backends
 
@@ -88,12 +88,12 @@ from code review, not measurement, so each one must be proven before it lands.
 | ID | Change | Where | Status |
 |---|---|---|---|
 | P4-1 | Filtered local search: brute force when the filter is <~5% selective, otherwise raise `expansion_search` | `vectors/mod.rs:~69`, `vectors/local.rs:~24` | [ ] Not started |
-| P4-2 | i8 distance metric accumulates in `i32` (vectorizable), or return to the native metric with a zero-norm guard | `vectors/local.rs:~50-80` | [ ] Not started |
-| P4-3 | BM25 rerank without per-token `String` allocation | `index/search/rank.rs` | [ ] Not started |
+| P4-2 | i8 distance metric accumulates in `i32` (vectorizable), or return to the native metric with a zero-norm guard | `vectors/local.rs:~50-80` | [~] Implemented (i32 accumulators), bench pending |
+| P4-3 | BM25 rerank without per-token `String` allocation | `index/search/rank.rs` | [~] Implemented (one reusable token buffer), bench pending |
 | P4-4 | `sort_by_cached_key` instead of allocating in comparators; top-k select in `get_architecture` | `search/lexical.rs`, `search/hybrid.rs`, `graph/architecture.rs` | [ ] Not started |
 | P4-5 | Typed `Serialize` response structs instead of `json!` trees | `api/` | [ ] Not started |
 | P4-6 | Snapshot the project list for routing (no `Mutex` + `is_dir` per request) | `projects/routes.rs` | [ ] Not started |
-| P4-7 | Cache the JSON tree-sitter parser instead of creating one per file | `index/parsing/sections.rs:~101` | [ ] Not started |
+| P4-7 | Cache the JSON tree-sitter parser instead of creating one per file | `index/parsing/sections.rs:~101` | [~] Implemented (thread-local JSON parser), bench pending |
 
 ## Not doing now
 
@@ -149,3 +149,46 @@ Status legend: `[x]` done, `[~]` partial or in progress, `[ ]` not started,
 | Idle CPU | 0.22 s/min | 0.18 s/min |
 | Restart: first answer / ready | 0.37 / 1.23 s | 3.11 / 93.0 s |
 | Restart peak RSS | 100 MiB | 2,173 MiB |
+
+### Batch 1+2 results (commits 3a155037 and 713dcee9 vs. 48569398)
+
+Medians of 3. Raw trials: `docs/benchmarks/perf-plan/`.
+
+| Metric | Small before | Small after | Large before | Large after | Large change |
+|---|---:|---:|---:|---:|---:|
+| First answer (s) | 1.83 | 0.38 | 56.08 | 6.61 | -88% |
+| Ready (s) | 2.83 | 0.63 | 144.83 | 18.98 | -87% |
+| CPU to ready (s) | 2.33 | 3.00 | 147.32 | 186.19 | +26% |
+| Peak RSS (MiB) | 109.25 | 88.86 | 2,238.11 | 1,790.83 | -20% |
+| Steady RSS (MiB) | 108.92 | 88.84 | 2,037.00 | 1,790.83 | -12% |
+| `search` p50 (ms) | 1.28 | 1.03 | 1.24 | 1.01 | -18% |
+| `get_chunk` p50 (ms) | 0.83 | 0.56 | 1.14 | 0.61 | -47% |
+| `get_chunk` p99 (ms) | 1.32 | 3.31 | 2.59 | 91.48 | +3428% |
+| `hybrid_search` p50 (ms) | 124.16 | 55.29 | 2,257.91 | 990.54 | -56% |
+| `find_symbol` p50 (ms) | 1.41 | 0.79 | 23.91 | 3.75 | -84% |
+| `file_outline` p50 (ms) | 1.10 | 0.56 | 23.80 | 0.65 | -97% |
+| `trace_path` p50 (ms) | 34.38 | 0.88 | 14,723.78 | 1.27 | -100% |
+| `trace_path` p99 (ms) | 39.31 | 42.22 | 16,020.26 | 15,687.13 | -2% |
+| `find_references` p50 (ms) | 156.25 | 54.88 | 16,360.18 | 998.43 | -94% |
+| `grep` p50 (ms) | 121.70 | 54.44 | 2,127.55 | 996.34 | -53% |
+| Save → parsed (ms) | 188.06 | 141.37 | 701.79 | 251.39 | -64% |
+| Save → searchable (ms) | 202.89 | 155.63 | 753.41 | 298.57 | -60% |
+| CPU per save (s) | 0.05 | 0.01 | 0.88 | 0.33 | -62% |
+| CPU during build noise (s) | 0.07 | 0.05 | 0.29 | 0.12 | -59% |
+| Re-index 300 edited files (s) | 0.23 | 0.18 | 2.62 | 1.49 | -43% |
+| `search` p99 while re-indexing (ms) | 5.88 | 2.93 | 1,535.09 | 1,084.41 | -29% |
+| `find_symbol` p99 while re-indexing (ms) | 1.49 | 3.30 | 27.66 | 91.45 | +231% |
+| Idle CPU (s/min) | 0.22 | 0.14 | 0.18 | 0.34 | +89% |
+| Idle RSS (MiB) | 165.19 | 99.91 | 2,346.58 | 1,904.55 | -19% |
+| Restart first answer (s) | 0.37 | 0.25 | 3.11 | 1.60 | -48% |
+| Restart ready (s) | 1.23 | 0.38 | 93.01 | 11.60 | -88% |
+| Restart peak RSS (MiB) | 100.16 | 66.89 | 2,172.62 | 1,241.25 | -43% |
+
+Notes:
+
+- p99 for `trace_path`, `get_chunk` and `find_symbol` during re-indexing includes the one
+  query per snapshot that builds its graph or lookup tables; later queries hit the cache.
+- CPU to ready rose because parsing and the vector graph now use every core; wall time fell.
+- Idle CPU on the large corpus includes the deferred snapshot save from the preceding
+  scenario (it now happens up to 30 s after publication), so the 30 s window is not a
+  clean measure of P2-10.
