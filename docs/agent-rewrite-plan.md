@@ -1,6 +1,6 @@
 # Agent performance plan — moving work from TypeScript to Rust
 
-**Stacked on perf/plan-improvements at cb14fdf4. Merge that branch first.**
+**Stacked on perf/plan-improvements at d5d7ea12. Merge that branch first.**
 Recheck the final implementation, close any overlapping items and
 repeat the baseline on the merged code before promoting these changes.
 
