@@ -131,17 +131,22 @@ from code review, not measurement, so each one must be proven before it lands.
 | Restart: ready (s) | 1.23 | 0.36 | 93.01 | 4.66 | -95% |
 | Restart peak RSS (MiB) | 100.16 | 69.47 | 2,172.62 | 1,308.98 | -40% |
 
-Open issues seen in this run:
+Follow-up run on 1ac4582b (lookups prepared at the parsed publication, large corpus):
+`find_symbol` p99 while re-indexing 91 → 5.9 ms and `search` p99 96 → 2.5 ms, at the
+cost of save → searchable 292 → 385 ms (lookups are built before embedding, and only
+when the previous snapshot's lookups were used). Raw runs: `final2-*.json`, `final3-*.json`.
 
-- RSS after the scenario sequence on the large corpus is 2.7 GiB (2.4–2.8 across trials) against 2.0 GiB
-  before bb31c1d2, which shared lookups and the graph between a snapshot's two publications and
-  prepared lookups ahead of queries. Steady RSS right after indexing is lower than baseline. Not yet
-  explained; 1ac4582b moves lookup preparation to the parsed publication and is being measured.
-- `find_symbol` p99 while re-indexing (≈ 91 ms) is the first query on a new snapshot building its
-  lookups; 1ac4582b prepares them when the parsed snapshot is published.
-- Idle CPU over 30 s after the scenarios includes the deferred snapshot save (P1-5); the separate
-  10-minute idle run (P2-10) is the cleaner measure.
+Open issues:
 
+- RSS after the scenario sequence on the large corpus is 2.3–2.6 GiB against 2.0 GiB
+  before bb31c1d2 (shared lookups and graph between a snapshot's two publications).
+  Steady RSS right after indexing is below baseline (1.86 vs 2.04 GiB). Not yet explained;
+  allocator retention after the busy scenario is the leading candidate.
+- Idle CPU over 30 s after the scenarios includes the deferred snapshot save (P1-5); the
+  separate 10-minute idle run (P2-10) is the cleaner measure.
+- Not done: P1-23 (chat storage format), P2-8 (needs an ONNX model), P3-3 payload
+  filters, the pgvector connection pool, P4-1 (needs a recall evaluation), and the
+  server-push half of P1-22.
 
 ## Evidence
 
