@@ -20,6 +20,7 @@ pub(super) use compact::Graph;
 use crate::api::{string, Result};
 use crate::index::{Chunk, Index, Source};
 use crate::workspace::{self, Repo};
+use rayon::prelude::*;
 use serde_json::{json, Value};
 use std::sync::{Arc, OnceLock};
 
@@ -168,33 +169,44 @@ impl<'a> Builder<'a> {
         builder
     }
 
+    /// Resolve every node's uses on all cores. Edges keep node order, so the
+    /// result matches a sequential pass.
     fn new(nodes: Vec<&'a Chunk>) -> Self {
         let resolver = resolver::Resolver::new(&nodes);
+
+        let edges = nodes
+            .par_iter()
+            .flat_map_iter(|&node| Self::resolved(&resolver, node))
+            .collect();
+
+        Self { nodes, edges }
+    }
+
+    /// Edges for the uses inside `node`.
+    fn resolved(resolver: &resolver::Resolver<'a>, node: &'a Chunk) -> Vec<Edge<'a>> {
         let mut edges = Vec::new();
 
-        for &node in &nodes {
-            for usage in node.other_uses().chain(node.call_sites()) {
-                let targets = resolver.resolve(node, usage.name, usage.receiver, usage.line);
+        for usage in node.other_uses().chain(node.call_sites()) {
+            let targets = resolver.resolve(node, usage.name, usage.receiver, usage.line);
 
-                for target in targets.nodes {
-                    if node.id == target.id && usage.kind != "calls" {
-                        continue;
-                    }
-
-                    // Out-of-body methods point back to their owner during parsing.
-                    let (src, dst) = match usage.kind {
-                        "contains" => (target, node),
-                        _ => (node, target),
-                    };
-
-                    let mut edge = Edge::new(usage.kind, src, dst, usage.line);
-                    edge.confidence = targets.confidence;
-                    edges.push(edge);
+            for target in targets.nodes {
+                if node.id == target.id && usage.kind != "calls" {
+                    continue;
                 }
+
+                // Out-of-body methods point back to their owner during parsing.
+                let (src, dst) = match usage.kind {
+                    "contains" => (target, node),
+                    _ => (node, target),
+                };
+
+                let mut edge = Edge::new(usage.kind, src, dst, usage.line);
+                edge.confidence = targets.confidence;
+                edges.push(edge);
             }
         }
 
-        Self { nodes, edges }
+        edges
     }
 
     fn add_definitions(&mut self, file: &'a Chunk, source: &'a Source) {
