@@ -308,3 +308,12 @@ See [agent/README.md](../../agent/README.md) for the recommended search workflow
 `body` and `truncated`. Up to three hits share 6,000 UTF-16 units with
 2,500 per hit, rounded down at scalar boundaries. An empty map means no
 bodies were available. A missing map signals a legacy server.
+
+### Lookup batches
+
+`GET /tools` advertises an optional `batch` array of read-only tool names.
+`POST /tools/batch` accepts `{"calls":[{"name":"get_chunk","args":{"id":1}}]}`
+with one to eight entries. The ordered `results` array contains a `result` or
+a per-entry `status`, `code` and `message`. Identical requests share a result.
+The client groups only advertised calls sharing an abort signal and never
+automatically replays failed batches.

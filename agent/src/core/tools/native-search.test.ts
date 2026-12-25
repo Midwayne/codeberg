@@ -17,7 +17,7 @@ it.each([true, false])('keeps search evidence compact with native expansion %s',
   const daemon = new DaemonClient('http://localhost');
   const tools = await searchCodeSource({ daemon, defaultK: 8, onResults }).tools();
   const execute = tools.search_code.execute!;
-  const result = await execute({ query: 'foo' } as never, { messages: [], toolCallId: 'a' });
+  const result = await execute({ query: 'foo' } as never, { messages: [], toolCallId: 'a', context: undefined });
 
   expect(result).toMatchObject([detail]);
   expect(onResults.mock.calls[0][0][0]).not.toHaveProperty('body');

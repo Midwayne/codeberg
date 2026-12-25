@@ -1,6 +1,7 @@
 //! HTTP routes for a single project. The project catalog mounts these routers.
 
 mod arguments;
+mod batch;
 mod error;
 mod expand;
 mod resources;
@@ -68,13 +69,14 @@ pub(crate) fn build_router(
     Ok(Router::new()
         .route("/health", get(health))
         .route("/tools", get(list_tools))
+        .route("/tools/batch", post(batch::batch))
         .route("/tools/call", post(tools::call))
         .route("/search", get(search))
         .with_state(state))
 }
 
 async fn list_tools(State(backend): State<Arc<Backend>>) -> Json<Value> {
-    Json(json!({ "tools": backend.tools }))
+    Json(json!({ "tools": backend.tools, "batch": batch::LOOKUPS }))
 }
 
 async fn health(State(backend): State<Arc<Backend>>) -> Json<Value> {

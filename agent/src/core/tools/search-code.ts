@@ -90,9 +90,8 @@ async function executeSearch(opts: SearchCodeOptions, input: SearchCodeInput, si
     };
     const page = opts.daemon.expandedSearch
       ? await opts.daemon.expandedSearch(query, filters, signal)
-      : { results: await opts.daemon.search(query, filters, ...(signal ? [signal] as const : [])) };
+      : { expanded: undefined, results: await opts.daemon.search(query, filters, ...(signal ? [signal] as const : [])) };
     const { results } = page;
-
     opts.onResults(results);
     const expanded = page.expanded ?? await expandResults(opts.daemon, results, query, signal);
 

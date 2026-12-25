@@ -30,7 +30,7 @@ it.skipIf(!process.env.AGENT_REPLAY)('measures local search transport for 100 qu
       calls = 0;
       const start = performance.now();
       for (let i = 0; i < 100; i++) {
-        await tools.search_code.execute!({ query: 'foo' } as never, { messages: [], toolCallId: 'a' });
+        await tools.search_code.execute!({ query: 'foo' } as never, { messages: [], toolCallId: 'a', context: undefined });
       }
       if (trial) console.log({ calls, ms: Math.round(performance.now() - start) });
     }
