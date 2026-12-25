@@ -125,7 +125,7 @@ impl Updater {
 
         let published = self.publish(next);
         self.status.ready.store(true, Ordering::Release);
-        published.prepare_like(&previous, &self.repos);
+        published.prepare_like(&previous);
         lock(&self.persist).save_due(&published);
 
         Ok(())
