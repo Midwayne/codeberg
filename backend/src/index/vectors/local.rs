@@ -172,11 +172,13 @@ fn set_distance(engine: &mut usearch::Index, dimensions: usize) {
     }));
 }
 
+/// Sums fit in `i32`: at most 16,384 dimensions of 128² each, so the loop
+/// vectorizes without widening to 64 bits.
 fn cosine_distance(x: &[i8], y: &[i8]) -> f32 {
-    let (mut dot, mut xx, mut yy) = (0i64, 0i64, 0i64);
+    let (mut dot, mut xx, mut yy) = (0i32, 0i32, 0i32);
 
     for (&a, &b) in x.iter().zip(y) {
-        let (a, b) = (i64::from(a), i64::from(b));
+        let (a, b) = (i32::from(a), i32::from(b));
         dot += a * b;
         xx += a * a;
         yy += b * b;
@@ -186,5 +188,21 @@ fn cosine_distance(x: &[i8], y: &[i8]) -> f32 {
         (0, 0) => 0.0,
         (0, _) | (_, 0) => 1.0,
         _ => 1.0 - dot as f32 / (xx as f32 * yy as f32).sqrt(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cosine_distance;
+
+    #[test]
+    fn i8_cosine_handles_extreme_and_orthogonal_vectors() {
+        let extreme = vec![-128i8; 16_384];
+        assert!(cosine_distance(&extreme, &extreme).abs() < 1e-6);
+
+        assert_eq!(cosine_distance(&[1, 0], &[0, 1]), 1.0);
+        assert_eq!(cosine_distance(&[0, 0], &[0, 1]), 1.0);
+        assert_eq!(cosine_distance(&[0, 0], &[0, 0]), 0.0);
+        assert!((cosine_distance(&[3, 4], &[4, 3]) - (1.0 - 24.0 / 25.0)).abs() < 1e-6);
     }
 }
