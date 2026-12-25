@@ -8,6 +8,7 @@ fn delimited(input: &mut Chars<'_>, delimiter: char) -> Result<()> {
     if matches!(delimiter, '\\' | '\n' | '\0') {
         return Err(BAD_SED);
     }
+
     while let Some(c) = input.next() {
         if c == delimiter {
             return Ok(());
@@ -23,8 +24,10 @@ pub(super) fn validate(script: &str) -> Result<()> {
     if script.trim().is_empty() || script.contains('\0') || script.len() > 65536 {
         return Err(BAD_SED);
     }
+
     let mut depth = 0usize;
     let mut input = script.chars();
+
     while let Some(cmd) = input.next() {
         match cmd {
             c if "0123456789 \t\r\n;$,+~!pPdDnNgGhHxl=qQ".contains(c) => {}
@@ -50,6 +53,7 @@ pub(super) fn validate(script: &str) -> Result<()> {
                 let delim = input.next().ok_or(BAD_SED)?;
                 delimited(&mut input, delim)?;
                 delimited(&mut input, delim)?;
+
                 while let Some(flag) = input.clone().next() {
                     if ";\n}".contains(flag) {
                         break;
@@ -65,20 +69,24 @@ pub(super) fn validate(script: &str) -> Result<()> {
             _ => return Err(BAD_SED),
         }
     }
+
     if depth != 0 {
         return Err(BAD_SED);
     }
+
     Ok(())
 }
 
 pub(super) fn arguments(script: &str, quiet: bool) -> Result<Vec<String>> {
     validate(script)?;
+
     let mut args = vec![];
     #[cfg(target_os = "linux")]
     args.push("--sandbox".into());
     if quiet {
         args.push("-n".into());
     }
+
     args.extend(["-e".into(), script.to_owned()]);
     Ok(args)
 }

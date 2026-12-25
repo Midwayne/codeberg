@@ -47,13 +47,34 @@ fn idle_eviction_keeps_documents_and_checks_reloaded_dimensions() {
     let mut worker = Worker::start(cfg.clone()).unwrap();
     let document = worker.document("body").unwrap();
 
-    worker.idle = 1;
+    worker.idle = Duration::from_secs(1);
     worker.last -= Duration::from_secs(2);
     worker.unload_idle();
     fs::write(&cfg.script, "print('READY 2')").unwrap();
     assert_eq!(worker.document("body").unwrap(), document);
-    assert!(worker.embed("body", true).is_err());
+    assert!(worker.query("body").is_err());
 
     fs::write(&cfg.script, GOOD).unwrap();
-    assert_eq!(worker.embed("body", true).unwrap(), [0., 1., 0.]);
+    assert_eq!(worker.query("body").unwrap(), [0., 1., 0.]);
+}
+
+#[test]
+fn malformed_second_vector_discards_the_whole_batch() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = config(&dir);
+    let script = r#"
+import struct, sys
+print("READY 3", flush=True)
+sys.stdin.buffer.read(4)
+sys.stdout.buffer.write(struct.pack("=6f", 0., 1., 0., 0., 0., 0.))
+"#;
+    fs::write(&cfg.script, script).unwrap();
+
+    let mut worker = Worker::start(cfg.clone()).unwrap();
+    let group = ["body", "broken"].map(|text| (super::document_key(text), text));
+    let result = worker.cache_batch(&group);
+    assert_eq!(result.unwrap_err().kind(), std::io::ErrorKind::InvalidData);
+
+    fs::write(&cfg.script, GOOD).unwrap();
+    assert!(worker.document("body").unwrap()[0] > 0.9);
 }

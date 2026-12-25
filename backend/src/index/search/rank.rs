@@ -1,8 +1,11 @@
 use crate::index::Chunk;
-use std::collections::BTreeSet;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
-const STOP:&str="a an and are as at be by can do does for from has have how i if in into is it its of on or that the their then this to was what when where which while who why will with find locate retrieve where's whose there them they should must only not no up out than so such these those via per each every any all both after before during";
+const STOP: &str =
+    "a an and are as at be by can do does for from has have how i if in into is it its of
+    on or that the their then this to was what when where which while who why will with
+    find locate retrieve where's whose there them they should must only not no up out than
+    so such these those via per each every any all both after before during";
 
 fn tokens(text: &str, mut emit: impl FnMut(String)) {
     for word in text
@@ -11,6 +14,7 @@ fn tokens(text: &str, mut emit: impl FnMut(String)) {
     {
         let bytes = word.as_bytes();
         let mut start = 0;
+
         for i in 1..bytes.len() {
             let prev = bytes[i - 1];
             let next = bytes[i];
@@ -18,9 +22,10 @@ fn tokens(text: &str, mut emit: impl FnMut(String)) {
                 || (next.is_ascii_uppercase()
                     && (prev.is_ascii_lowercase()
                         || bytes.get(i + 1).is_some_and(u8::is_ascii_lowercase)));
+
             if split {
                 if start == 0 {
-                    emit(word.to_ascii_lowercase())
+                    emit(word.to_ascii_lowercase());
                 }
                 emit(word[start..i].to_ascii_lowercase());
                 start = i;
@@ -33,70 +38,113 @@ fn tokens(text: &str, mut emit: impl FnMut(String)) {
 fn normalize(values: &mut [f64]) {
     let min = values.iter().copied().fold(f64::INFINITY, f64::min);
     let max = values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+
     for v in values {
         *v = if min == max {
             0.0
         } else {
             (*v - min) / (max - min)
-        }
+        };
     }
 }
 
-// BM25 statistics are local to the top 64 dense hits. Keep similarity intact
-// for min_score and the public response, using the blend only for ordering.
+struct Document<'a> {
+    length: usize,
+    counts: HashMap<&'a str, f64>,
+}
+
+impl<'a> Document<'a> {
+    fn from_body(body: &str, terms: &'a BTreeSet<String>) -> Self {
+        let mut counts = HashMap::new();
+        let mut length = 0;
+
+        tokens(body, |word| {
+            length += 1;
+
+            if let Some(term) = terms.get(&word) {
+                *counts.entry(term.as_str()).or_default() += 1.0;
+            }
+        });
+
+        Self { length, counts }
+    }
+
+    fn score(&self, term: &str, idf: f64, average: f64) -> f64 {
+        let Some(&frequency) = self.counts.get(term) else {
+            return 0.0;
+        };
+
+        let norm = 1.2 * (0.25 + 0.75 * self.length as f64 / average);
+
+        idf * frequency * 2.2 / (frequency + norm)
+    }
+}
+
+fn bm25(hits: &[(f32, &Chunk)], terms: &BTreeSet<String>) -> Vec<f64> {
+    let documents: Vec<_> = hits
+        .iter()
+        .map(|(_, chunk)| Document::from_body(&chunk.body, terms))
+        .collect();
+
+    let mut frequencies = HashMap::new();
+    let mut total = 0;
+
+    for document in &documents {
+        total += document.length;
+
+        for &term in document.counts.keys() {
+            *frequencies.entry(term).or_insert(0.0) += 1.0;
+        }
+    }
+
+    let count = hits.len() as f64;
+    let average = (total as f64 / count).max(1.0);
+    let mut scores = vec![0.0; hits.len()];
+
+    for term in terms {
+        let Some(&frequency) = frequencies.get(term.as_str()) else {
+            continue;
+        };
+
+        let idf = (1.0 + (count - frequency + 0.5) / (frequency + 0.5)).ln();
+
+        for (score, document) in scores.iter_mut().zip(&documents) {
+            *score += document.score(term, idf, average);
+        }
+    }
+
+    scores
+}
+
+// Blend only for ordering. The API and min_score use the original similarity.
 pub(super) fn reorder(hits: &mut Vec<(f32, &Chunk)>, query: &str) {
     hits.truncate(64);
     if hits.len() < 2 {
         return;
     }
+
     let mut terms = BTreeSet::new();
-    tokens(query, |s| {
-        if s.len() > 1 && !STOP.split_whitespace().any(|word| word == s) {
-            terms.insert(s);
+    tokens(query, |word| {
+        if word.len() > 1 && !STOP.split_whitespace().any(|stop| stop == word) {
+            terms.insert(word);
         }
     });
+
     if terms.is_empty() {
         return;
     }
-    let mut documents = Vec::new();
-    let mut total = 0;
-    let mut frequencies = HashMap::new();
-    for (_, chunk) in hits.iter() {
-        let mut counts = HashMap::new();
-        let mut length = 0;
-        tokens(&chunk.body, |s| {
-            length += 1;
-            if let Some(term) = terms.get(&s) {
-                *counts.entry(term).or_insert(0.0) += 1.0;
-            }
-        });
-        for &term in counts.keys() {
-            *frequencies.entry(term).or_insert(0.0) += 1.0;
-        }
-        total += length;
-        documents.push((length, counts));
-    }
-    let n = hits.len() as f64;
-    let average = (total as f64 / n).max(1.0);
-    let mut bm25 = vec![0.0; hits.len()];
-    for term in &terms {
-        let Some(&df) = frequencies.get(term) else {
-            continue;
-        };
-        let idf = (1.0 + (n - df + 0.5) / (df + 0.5)).ln();
-        for (i, (len, counts)) in documents.iter().enumerate() {
-            if let Some(&tf) = counts.get(term) {
-                let norm = 1.2 * (0.25 + 0.75 * (*len as f64) / average);
-                bm25[i] += idf * tf * 2.2 / (tf + norm);
-            }
-        }
-    }
-    let mut dense: Vec<_> = hits.iter().map(|h| h.0 as f64).collect();
+
+    let mut dense: Vec<_> = hits.iter().map(|(score, _)| f64::from(*score)).collect();
+    let mut lexical = bm25(hits, &terms);
     normalize(&mut dense);
-    normalize(&mut bm25);
-    let mut order: Vec<_> = (0..hits.len())
-        .map(|i| (0.7 * dense[i] + 0.3 * bm25[i], hits[i]))
+    normalize(&mut lexical);
+
+    let mut order: Vec<_> = hits
+        .iter()
+        .enumerate()
+        .map(|(i, &hit)| (0.7 * dense[i] + 0.3 * lexical[i], hit))
         .collect();
-    order.sort_by(|a, b| b.0.total_cmp(&a.0));
-    *hits = order.into_iter().map(|(_, h)| h).collect();
+
+    order.sort_by(|left, right| right.0.total_cmp(&left.0));
+    *hits = order.into_iter().map(|(_, hit)| hit).collect();
 }
