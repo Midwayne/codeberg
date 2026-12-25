@@ -7,7 +7,17 @@ const STOP: &str =
     find locate retrieve where's whose there them they should must only not no up out than
     so such these those via per each every any all both after before during";
 
-fn tokens(text: &str, mut emit: impl FnMut(String)) {
+/// Lowercase identifier tokens: each whole word, then its camelCase and
+/// digit parts. One buffer is reused, so tokenizing allocates nothing.
+fn tokens(text: &str, mut emit: impl FnMut(&str)) {
+    let mut buffer = String::new();
+    let mut lower = |part: &str| {
+        buffer.clear();
+        buffer.push_str(part);
+        buffer.make_ascii_lowercase();
+        emit(&buffer);
+    };
+
     for word in text
         .split(|c: char| !c.is_ascii_alphanumeric())
         .filter(|s| !s.is_empty())
@@ -25,13 +35,13 @@ fn tokens(text: &str, mut emit: impl FnMut(String)) {
 
             if split {
                 if start == 0 {
-                    emit(word.to_ascii_lowercase());
+                    lower(word);
                 }
-                emit(word[start..i].to_ascii_lowercase());
+                lower(&word[start..i]);
                 start = i;
             }
         }
-        emit(word[start..].to_ascii_lowercase());
+        lower(&word[start..]);
     }
 }
 
@@ -61,7 +71,7 @@ impl<'a> Document<'a> {
         tokens(body, |word| {
             length += 1;
 
-            if let Some(term) = terms.get(&word) {
+            if let Some(term) = terms.get(word) {
                 *counts.entry(term.as_str()).or_default() += 1.0;
             }
         });
@@ -126,7 +136,7 @@ pub(super) fn reorder(hits: &mut Vec<(f32, &Chunk)>, query: &str) {
     let mut terms = BTreeSet::new();
     tokens(query, |word| {
         if word.len() > 1 && !STOP.split_whitespace().any(|stop| stop == word) {
-            terms.insert(word);
+            terms.insert(word.to_owned());
         }
     });
 
