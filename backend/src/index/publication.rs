@@ -3,10 +3,9 @@
 //! after removal yet never waits for a long build either.
 
 use super::{parsing::Parsed, vectors, Index};
-use crate::embeddings::{document_key, DocumentKey, Embedder};
+use crate::embeddings::Embedder;
 use std::collections::HashMap;
 use std::io;
-use std::sync::Arc;
 
 impl Index {
     // File and module nodes follow their definitions in the same ID sequence.
@@ -30,21 +29,16 @@ impl Index {
         }
     }
 
-    /// Embed every chunk that has no vector yet. Identical bodies and cached
+    /// Embed every chunk body the cache lacks. Identical bodies and cached
     /// documents cost nothing; the rest go to the model in batches, and
-    /// searches take the model between batches.
-    pub(super) fn embed(&mut self) -> io::Result<()> {
+    /// searches take the model between batches. Vectors stay in the cache.
+    pub(super) fn embed(&self) -> io::Result<()> {
         let Some(embedder) = self.worker.clone() else {
             return Ok(());
         };
 
-        // Hash each body once, for both the cache lookup and attaching.
-        let keys: Vec<_> = self
-            .unembedded()
-            .map(|chunk| document_key(&chunk.body))
-            .collect();
-        let bodies = self.unembedded().map(|chunk| chunk.body.as_str());
-        let missing = embedder.missing(bodies.zip(&keys));
+        let bodies = self.chunks().map(|chunk| (chunk.body.as_str(), &chunk.key));
+        let missing = embedder.missing(bodies);
 
         self.progress.begin("", "embedding", missing.len());
 
@@ -53,28 +47,6 @@ impl Index {
 
             embedder.embed_batch(group)?;
             self.progress.advance(group.len());
-        }
-
-        self.attach_vectors(&embedder, &keys)
-    }
-
-    /// Every body is cached now, so this only copies vectors into the chunks,
-    /// visiting them in `unembedded` order to match `keys`.
-    fn attach_vectors(&mut self, embedder: &Embedder, keys: &[DocumentKey]) -> io::Result<()> {
-        let cache = embedder.cache();
-        let mut keys = keys.iter();
-
-        for source in self.files.values_mut() {
-            if source.chunks.iter().all(|chunk| !chunk.vector.is_empty()) {
-                continue;
-            }
-
-            for chunk in &mut Arc::make_mut(source).chunks {
-                if chunk.vector.is_empty() {
-                    let key = keys.next().ok_or(io::ErrorKind::InvalidData)?;
-                    chunk.vector = cache.get(key).ok_or(io::ErrorKind::InvalidData)?;
-                }
-            }
         }
 
         Ok(())
@@ -93,15 +65,17 @@ impl Index {
         self.progress.begin("", "finalizing", 0);
         let dimensions = embedder.dimension();
 
+        let mut cache = embedder.cache();
         let neighbors = vectors::Neighbors::publish(
             previous.neighbors.as_deref(),
             self,
             namespace,
             dimensions,
+            &cache,
         )?;
 
         let permit = self.stopped.permit()?;
-        embedder.cache().save()?;
+        cache.save(self.chunks().map(|chunk| &chunk.key))?;
         drop(permit);
 
         self.neighbors = neighbors;
@@ -116,6 +90,7 @@ mod tests {
     use crate::index::watch::Changes;
     use crate::workspace::Repo;
     use std::fs;
+    use std::sync::Arc;
 
     #[test]
     fn an_edit_embeds_only_new_bodies_in_one_batch_and_updates_the_same_engine() {
@@ -163,6 +138,9 @@ mod tests {
         let (old, new) = (first.neighbors.unwrap(), next.neighbors.clone().unwrap());
         assert!(new.shares_engine(&old));
         assert_eq!(next.chunks().count(), 4);
-        assert!(next.chunks().all(|chunk| !chunk.vector.is_empty()));
+        let embedder = next.worker.as_ref().unwrap();
+        assert!(next
+            .chunks()
+            .all(|chunk| embedder.cache().contains(&chunk.key)));
     }
 }

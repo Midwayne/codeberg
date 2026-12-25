@@ -15,6 +15,7 @@ mod worker;
 #[cfg(test)]
 mod tests;
 
+pub use cache::Cache;
 pub use config::WorkerConfig;
 pub use embedder::Embedder;
 use sha2::{Digest, Sha256};

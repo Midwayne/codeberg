@@ -67,7 +67,7 @@ impl Embedder {
         let mut missing = Vec::new();
 
         for (text, key) in texts {
-            if seen.insert(key) && cache.get(key).is_none() {
+            if seen.insert(key) && !cache.contains(key) {
                 missing.push((*key, text));
             }
         }
@@ -88,7 +88,7 @@ impl Embedder {
 
         let mut cache = self.cache();
         for ((key, _), row) in group.iter().zip(rows) {
-            cache.insert(*key, row.into());
+            cache.insert(*key, &row);
         }
 
         Ok(())

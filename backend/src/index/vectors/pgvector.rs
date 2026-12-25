@@ -1,4 +1,6 @@
 use super::remote::{failed, required};
+use super::vector_of;
+use crate::embeddings::Cache;
 use crate::index::Chunk;
 use crate::sync::lock;
 use std::{io, sync::Mutex};
@@ -41,7 +43,7 @@ impl PgVector {
         &self.table
     }
 
-    fn write(&self, added: &[&Chunk], removed: Option<&[u64]>) -> io::Result<()> {
+    fn write(&self, added: &[&Chunk], removed: Option<&[u64]>, cache: &Cache) -> io::Result<()> {
         let table = &self.table;
         let mut db = lock(&self.client);
         let mut tx = db.transaction().map_err(failed)?;
@@ -64,7 +66,7 @@ impl PgVector {
             .map_err(failed)?;
 
         for row in added {
-            let values = serde_json::to_string(row.vector.as_ref())?;
+            let values = serde_json::to_string(&vector_of(cache, row)?)?;
             tx.execute(&insert, &[&(row.id as i64), &values])
                 .map_err(failed)?;
         }
@@ -72,12 +74,17 @@ impl PgVector {
         tx.commit().map_err(failed)
     }
 
-    pub(super) fn replace(&self, rows: &[&Chunk]) -> io::Result<()> {
-        self.write(rows, None)
+    pub(super) fn replace(&self, rows: &[&Chunk], cache: &Cache) -> io::Result<()> {
+        self.write(rows, None, cache)
     }
 
-    pub(super) fn update(&self, added: &[&Chunk], removed: &[u64]) -> io::Result<()> {
-        self.write(added, Some(removed))
+    pub(super) fn update(
+        &self,
+        added: &[&Chunk],
+        removed: &[u64],
+        cache: &Cache,
+    ) -> io::Result<()> {
+        self.write(added, Some(removed), cache)
     }
 
     /// Order by the distance expression itself so the planner can use HNSW.

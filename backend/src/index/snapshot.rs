@@ -52,6 +52,7 @@ impl Saved {
 pub(super) fn restore(mut source: Source, data: &str) -> Option<Source> {
     for chunk in &mut source.chunks {
         chunk.body = data.get(chunk.range.clone())?.to_owned();
+        chunk.key = crate::embeddings::document_key(&chunk.body);
     }
 
     Some(source)

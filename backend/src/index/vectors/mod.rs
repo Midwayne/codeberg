@@ -7,6 +7,7 @@ mod qdrant;
 pub(super) mod remote;
 
 use crate::api::{Error, Result};
+use crate::embeddings::Cache;
 use crate::index::{cancel::Cancel, Chunk, Index, Source};
 use crate::sync::lock;
 use std::collections::HashMap;
@@ -51,6 +52,14 @@ pub(super) struct Neighbors {
 
 type Rows<'a> = Vec<&'a Chunk>;
 
+/// The cached embedding of a chunk's body. Every published chunk was
+/// embedded first, so a miss means the cache and snapshot disagree.
+pub(super) fn vector_of(cache: &Cache, chunk: &Chunk) -> io::Result<Vec<f32>> {
+    cache
+        .vector(&chunk.key)
+        .ok_or(io::ErrorKind::InvalidData.into())
+}
+
 fn locations(snapshot: &Index) -> HashMap<u64, (Arc<Source>, usize)> {
     let mut locations = HashMap::new();
 
@@ -70,13 +79,14 @@ impl Neighbors {
         snapshot: &Index,
         namespace: &Namespace,
         dimensions: usize,
+        cache: &Cache,
     ) -> io::Result<Option<Arc<Self>>> {
         let locations = locations(snapshot);
         let previous = previous.filter(|p| p.dimensions == dimensions);
 
         let engine = match previous {
-            Some(previous) => previous.updated(&locations, &snapshot.stopped)?,
-            None => Self::create(snapshot, namespace, dimensions)?,
+            Some(previous) => previous.updated(&locations, cache, &snapshot.stopped)?,
+            None => Self::create(snapshot, namespace, dimensions, cache)?,
         };
         snapshot.stopped.check()?;
 
@@ -94,20 +104,21 @@ impl Neighbors {
         snapshot: &Index,
         namespace: &Namespace,
         dims: usize,
+        cache: &Cache,
     ) -> io::Result<Option<Arc<Engine>>> {
         let rows: Rows = snapshot.chunks().collect();
         let permit = snapshot.stopped.permit()?;
 
         let engine = match remote::Remote::open(namespace, dims)? {
             Some(remote) => {
-                remote.replace(&rows)?;
+                remote.replace(&rows, cache)?;
                 Engine::Remote(remote)
             }
             None if rows.is_empty() => return Ok(None),
             None => {
                 // A local build writes nothing outside this process.
                 drop(permit);
-                let local = local::Local::build(&rows, dims, &snapshot.stopped)?;
+                let local = local::Local::build(&rows, dims, cache, &snapshot.stopped)?;
                 Engine::Local(Mutex::new(local))
             }
         };
@@ -118,6 +129,7 @@ impl Neighbors {
     fn updated(
         &self,
         next: &HashMap<u64, (Arc<Source>, usize)>,
+        cache: &Cache,
         cancel: &Cancel,
     ) -> io::Result<Option<Arc<Engine>>> {
         let removed: Vec<u64> = self
@@ -139,9 +151,9 @@ impl Neighbors {
         let applied = match self.engine.as_ref() {
             Engine::Remote(remote) => {
                 let _permit = cancel.permit()?;
-                remote.update(&added, &removed).map(|()| true)?
+                remote.update(&added, &removed, cache).map(|()| true)?
             }
-            Engine::Local(local) => lock(local).update(&added, &removed)?,
+            Engine::Local(local) => lock(local).update(&added, &removed, cache)?,
         };
 
         if applied {
@@ -154,7 +166,7 @@ impl Neighbors {
             .filter_map(|(source, position)| source.chunks.get(*position))
             .collect();
 
-        let local = local::Local::build(&rows, self.dimensions, cancel)?;
+        let local = local::Local::build(&rows, self.dimensions, cache, cancel)?;
         Ok(Some(Arc::new(Engine::Local(Mutex::new(local)))))
     }
 

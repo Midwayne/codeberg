@@ -111,8 +111,9 @@ struct Chunk {
     range: std::ops::Range<usize>,
     #[serde(skip)]
     body: String,
+    // The embedding cache key of `body`.
     #[serde(skip)]
-    vector: Arc<[f32]>,
+    key: crate::embeddings::DocumentKey,
     calls: Vec<(String, usize, Option<String>)>,
     scope: graph::resolve::Scope,
     uses: Vec<graph::uses::Usage>,
@@ -123,11 +124,6 @@ struct Chunk {
 impl Index {
     fn chunks(&self) -> impl Iterator<Item = &Chunk> {
         self.files.values().flat_map(|source| &source.chunks)
-    }
-
-    /// Chunks still waiting for a vector, in a stable order.
-    fn unembedded(&self) -> impl Iterator<Item = &Chunk> {
-        self.chunks().filter(|chunk| chunk.vector.is_empty())
     }
 }
 

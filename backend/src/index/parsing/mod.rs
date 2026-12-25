@@ -11,7 +11,7 @@ pub(super) use code::{canonical_ext, language_name};
 use super::{graph, Chunk, Kind};
 use crate::workspace::Repo;
 use std::ops::{Range, RangeInclusive};
-use std::{collections::HashMap, io, path::Path, sync::Arc};
+use std::{collections::HashMap, io, path::Path};
 use tree_sitter::{Language, Parser};
 
 /// Reuse one parser per extension during a scan.
@@ -112,8 +112,8 @@ impl Text<'_> {
             start_line: *lines.start(),
             end_line: *lines.end(),
             body: self.data[range.clone()].into(),
+            key: crate::embeddings::document_key(&self.data[range.clone()]),
             range,
-            vector: Arc::default(),
             calls: Vec::new(),
             scope: Default::default(),
             uses: Vec::new(),

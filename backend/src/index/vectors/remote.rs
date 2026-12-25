@@ -1,6 +1,7 @@
 //! Select a remote provider and scope its data to one project and model.
 
 use super::{pgvector::PgVector, qdrant::Qdrant};
+use crate::embeddings::Cache;
 use crate::index::Chunk;
 use crate::workspace::Repo;
 use sha2::{Digest, Sha256};
@@ -139,17 +140,22 @@ impl Remote {
     }
 
     /// Make the collection hold exactly `rows`.
-    pub(super) fn replace(&self, rows: &[&Chunk]) -> io::Result<()> {
+    pub(super) fn replace(&self, rows: &[&Chunk], cache: &Cache) -> io::Result<()> {
         match self {
-            Self::Qdrant(q) => q.replace(rows),
-            Self::Postgres(db) => db.replace(rows),
+            Self::Qdrant(q) => q.replace(rows, cache),
+            Self::Postgres(db) => db.replace(rows, cache),
         }
     }
 
-    pub(super) fn update(&self, added: &[&Chunk], removed: &[u64]) -> io::Result<()> {
+    pub(super) fn update(
+        &self,
+        added: &[&Chunk],
+        removed: &[u64],
+        cache: &Cache,
+    ) -> io::Result<()> {
         match self {
-            Self::Qdrant(q) => q.update(added, removed),
-            Self::Postgres(db) => db.update(added, removed),
+            Self::Qdrant(q) => q.update(added, removed, cache),
+            Self::Postgres(db) => db.update(added, removed, cache),
         }
     }
 
