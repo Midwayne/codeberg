@@ -9,13 +9,15 @@ use std::sync::Arc;
 
 impl Index {
     pub fn refresh(&self, repos: &[Repo]) -> std::io::Result<Self> {
-        self.refresh_changed(repos, &Default::default())
+        self.refresh_changed(repos, &Default::default(), None, false)
     }
 
     pub(super) fn refresh_changed(
         &self,
         repos: &[Repo],
         changes: &watch::Changes,
+        cache: Option<&std::path::Path>,
+        first: bool,
     ) -> std::io::Result<Self> {
         let mut next = Self {
             stopped: self.stopped.clone(),
@@ -29,6 +31,14 @@ impl Index {
             .map_or(Ok(1_048_576), |v| v.parse::<u64>())
             .map_err(std::io::Error::other)?;
         let graph = graph_enabled();
+        let mut saved = cache
+            .filter(|_| first)
+            .and_then(|path| super::snapshot::Saved::load(path, repos, graph))
+            .unwrap_or_default();
+        next.next_id = next.next_id.max(saved.next_id);
+        let previous_count = self.files.len() + saved.files.len();
+        let mut parsed_any = false;
+
         let mut parsers = Parsers::default();
         for repo in repos {
             for entry in workspace::walk(&repo.root, repos, None).flatten() {
@@ -67,10 +77,17 @@ impl Index {
                     next.files.insert(path.into(), old.clone());
                     continue;
                 }
+                if let Some(mut source) = saved.restore(path, digest, &data) {
+                    source.stamp = stamp;
+                    next.files.insert(path.into(), Arc::new(source));
+                    continue;
+                }
+
                 let rel = path.strip_prefix(&repo.root).unwrap();
                 let Some(mut parsed) = parsers.parse(repo, rel, input, &data, graph)? else {
                     continue;
                 };
+                parsed_any = true;
                 next.assign_ids_and_vectors(&mut parsed)?;
 
                 next.files.insert(
@@ -87,6 +104,13 @@ impl Index {
             }
         }
         self.publish_vectors(&mut next, repos)?;
+
+        if let Some(path) = cache.filter(|_| parsed_any || previous_count != next.files.len()) {
+            if let Err(err) = next.save_parsed(path, repos, graph) {
+                eprintln!("Could not save parsed index: {err}");
+            }
+        }
+
         Ok(next)
     }
 

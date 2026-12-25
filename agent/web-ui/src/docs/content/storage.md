@@ -12,7 +12,7 @@ Your source stays where it is. Codeberg keeps settings and derived data in `CODE
     learning/       history, knowledge, datasets, evaluations
     canvas/         drawings
     rust-index.rust-v1   cached vectors
-    index/               previous index files, if present
+    index/               cached symbols, file hashes, source ranges and graph data
     logs/
     mcp.json, skills/, spec.yml
   usage/, logs/

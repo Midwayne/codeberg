@@ -17,6 +17,7 @@ are in the git history.
 
 ### Fixed
 
+- Restarting Codeberg reuses symbols and graph data for unchanged files, even with semantic search off.
 - Text and semantic search now honor root-anchored and excluded paths. The search API rejects non-finite similarity thresholds.
 - Outlines keep valid JSON keys before trailing text and skip spurious YAML keys and local JavaScript and TypeScript arrow bindings.
 - Embedding requests can recover on the next call after a worker returns invalid vectors.

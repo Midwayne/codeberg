@@ -100,7 +100,11 @@ pub fn startup(home: &Path, config: &str, worker: Option<WorkerConfig>) -> io::R
             }
             data.default_id = id.clone();
             manager.startup_id = Some(id.clone());
-            let router = build_router(config, manager.worker.clone(), true)?;
+            let router = build_router(
+                config,
+                manager.worker.clone(),
+                Some(manager.parsed_path(&id)),
+            )?;
             manager
                 .active
                 .insert(id, Arc::new(tokio::sync::OnceCell::new_with(Some(router))));

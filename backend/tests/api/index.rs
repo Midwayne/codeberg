@@ -256,3 +256,56 @@ async fn dense_outlines_survive_control_characters_and_unreadable_neighbors() {
         format!("func Dense199() {{\n\t// \x0c\x1b {padding}\n}}")
     );
 }
+
+async fn wait_ready(app: &axum::Router) {
+    for _ in 0..100 {
+        if request(app, "/health", serde_json::Value::Null, 200).await["ready"] == true {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    panic!("index did not become ready");
+}
+
+#[tokio::test]
+async fn restart_reuses_unchanged_ids_and_reconciles_offline_edits_without_vectors() {
+    let home = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let config = format!("app\t{}", root.path().display());
+    let edited = root.path().join("b.rs");
+    let removed = root.path().join("a.rs");
+
+    fs::write(&removed, "fn removed() {}").unwrap();
+    fs::write(&edited, "fn old() {}").unwrap();
+    let stamp = fs::metadata(&edited).unwrap().modified().unwrap();
+    fs::write(root.path().join("c.rs"), "fn stable() { old(); }").unwrap();
+
+    let app = codeberg_d::startup(home.path(), &config, None).unwrap();
+    wait_ready(&app).await;
+    let hits = call(&app, "find_symbol", json!({"name":"stable"})).await;
+    let id = hits[0]["id"].as_u64().unwrap();
+    drop(app);
+
+    fs::remove_file(removed).unwrap();
+    fs::write(&edited, "fn new() {}").unwrap();
+    fs::File::open(edited).unwrap().set_modified(stamp).unwrap();
+    fs::write(root.path().join("d.rs"), "fn added() {}").unwrap();
+
+    let app = codeberg_d::catalog(home.path(), None).unwrap();
+    wait_ready(&app).await;
+    let hits = call(&app, "find_symbol", json!({"name":"stable"})).await;
+    assert_eq!(hits[0]["id"], id);
+    let chunk = call(&app, "get_chunk", json!({"repo":"app","id":id})).await;
+    assert_eq!(chunk["body"], "fn stable() { old(); }");
+
+    for name in ["old", "removed"] {
+        assert_eq!(
+            call(&app, "find_symbol", json!({"name":name})).await,
+            json!([])
+        );
+    }
+    for name in ["new", "added"] {
+        let hits = call(&app, "find_symbol", json!({"name":name})).await;
+        assert!(hits[0]["id"].as_u64().unwrap() > id);
+    }
+}

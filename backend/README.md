@@ -93,8 +93,11 @@ Idle models unload after 300 seconds by default. Set
 `CBERG_EMBED_IDLE_SECONDS=0` to keep them loaded.
 
 USearch defaults to i8. Use `CBERG_INDEX_QUANT=f32` for full precision.
-The embedding cache uses a `.rust-v1` suffix. The Rust backend rebuilds
-the graph and nearest-neighbor index at startup. Chunk IDs can change.
+The embedding cache uses a `.rust-v1` suffix. The daemon saves parsed metadata
+under `projects/<id>/index/` in Codeberg home, independently of the vector
+backend. On restart it checks file digests and restores chunk bodies from
+source ranges. The nearest-neighbor index is rebuilt. Chunk IDs can change
+when files change or the cache is rebuilt.
 Remote providers use separate `codeberg_rust_` tables or collections. Avoid
 concurrent writers. Project removal clears the Rust namespace for the current
 roots, index path and provider. A changed URL or index path can leave data on
@@ -154,8 +157,8 @@ to disposable Qdrant and pgvector services, then run
 - The reference job checks 23 tool schemas and representative live responses.
 - The Rust graph test uses all 37 original scenarios with their recorded
   tolerances. Default imports, re-exports and function values may stay unresolved.
-- Indexing runs in the background. Startup scans eligible files and rebuilds
-  the graph in memory. The vector cache avoids inference for unchanged bodies.
+- Indexing runs in the background. Startup scans eligible files and reuses
+  cached graph inputs for unchanged files. The vector cache avoids inference for unchanged bodies.
   USearch is rebuilt after changes. Remote refreshes republish the full set.
   Qdrant publication can be interrupted between batches.
 - Rust validates read-only pipelines before invoking host utilities directly.

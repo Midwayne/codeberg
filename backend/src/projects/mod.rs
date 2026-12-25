@@ -47,6 +47,14 @@ struct Manager {
 }
 
 impl Manager {
+    fn parsed_path(&self, id: &str) -> PathBuf {
+        self.home
+            .join("projects")
+            .join(id)
+            .join("index")
+            .join("codeberg.usearch.parsed")
+    }
+
     fn save(&mut self, data: Catalog) -> Result<()> {
         fs::create_dir_all(&self.home)?;
         let file = tempfile::NamedTempFile::new_in(&self.home)?;

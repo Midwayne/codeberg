@@ -123,6 +123,8 @@ The startup project indexes at launch; others start on first use. The panel at t
 - Watch — Filesystem events trigger updates. A periodic scan also catches missed changes.
 :::
 
+On restart, Codeberg checks file contents and reuses saved symbols and graph data for unchanged files. This works with semantic search off. If the [project cache](/docs/storage) is missing or damaged, Codeberg parses the files again automatically.
+
 ::: details When indexing stops
 The backend retries failed updates with a growing delay of up to a minute. **Retry** starts a new attempt. Check that the project folder exists, the model is available and any remote vector service is reachable. The launcher writes backend errors to `logs/daemon.log` under your Codeberg home.
 :::

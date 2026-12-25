@@ -1,8 +1,9 @@
 use tree_sitter::Node;
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub(in crate::index) struct Usage {
-    pub(super) kind: &'static str,
+    #[serde(deserialize_with = "crate::index::snapshot::kind")]
+    pub(super) kind: crate::index::Kind,
     pub(super) name: String,
     pub(super) line: usize,
 }

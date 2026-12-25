@@ -71,8 +71,9 @@ impl LiveIndex {
     pub fn new(
         repos: &[Repo],
         config: Option<WorkerConfig>,
-        background: bool,
+        parsed_path: Option<PathBuf>,
     ) -> std::io::Result<Self> {
+        let background = parsed_path.is_some();
         let (tx, rx) = mpsc::sync_channel(1);
         let pending = Arc::new(std::sync::Mutex::new(Changes::default()));
         let events = pending.clone();
@@ -116,22 +117,23 @@ impl LiveIndex {
                 loop {
                     state.busy.store(true, Ordering::Release);
                     let changes = std::mem::take(&mut *pending.lock().unwrap());
+                    let previous = current.read().unwrap().clone();
+                    let refreshed =
+                        previous.refresh_changed(&repos, &changes, parsed_path.as_deref(), first);
+                    drop(previous);
+
                     let result = if state.ready.load(Ordering::Acquire) {
-                        let previous = current.read().unwrap().clone();
-                        previous.refresh_changed(&repos, &changes)
+                        refreshed
                     } else {
-                        let previous = current.read().unwrap().clone();
-                        previous
-                            .refresh_changed(&repos, &changes)
-                            .and_then(|parsed| {
-                                *current.write().unwrap() = Arc::new(parsed.clone());
-                                state.parsed.store(true, Ordering::Release);
-                                if let Some(cfg) = config.clone() {
-                                    parsed.embed_initial(&repos, cfg)
-                                } else {
-                                    Ok(parsed)
-                                }
-                            })
+                        refreshed.and_then(|parsed| {
+                            *current.write().unwrap() = Arc::new(parsed.clone());
+                            state.parsed.store(true, Ordering::Release);
+                            if let Some(cfg) = config.clone() {
+                                parsed.embed_initial(&repos, cfg)
+                            } else {
+                                Ok(parsed)
+                            }
+                        })
                     };
                     match result {
                         Ok(index) => {
