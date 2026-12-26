@@ -40,7 +40,7 @@ The Node resource worker still covers standalone use and older daemons.
 
 | ID | Change | Where | Why | Done when | Status |
 |---|---|---|---|---|---|
-| P0-1 | Reconcile with the merged performance plan | `docs/performance-plan.md`, `scripts/perf/` | Avoid repeating completed work | Record the merged SHA, remaining gaps and baseline | [ ] Reconciled through d5d7ea12. Repeat on merged master |
+| P0-1 | Reconcile with the merged performance plan | `docs/performance-plan.md`, `scripts/perf/` | Avoid repeating completed work | Record the merged SHA, remaining gaps and baseline | [ ] Reviewed parent through 661aac60. Repeat on merged master |
 | P0-2 | Add deterministic agent replay with a mock provider | `scripts/perf/`, agent test fixtures | Separate local work from model latency | Repeatable workloads cover every row in the benchmark matrix | [x] Synthetic runner and scale matrix |
 | P0-3 | Capture current outputs and compatibility cases | Agent and daemon integration tests | Detect changes to model inputs, evidence and stored chats | Replay covers standalone, old daemon, new daemon and interrupted requests | [x] Legacy and native parity fixtures |
 
@@ -133,7 +133,7 @@ Keep newest-first order and the 100-result cap. Measure rare hits and misses.
 
 | ID | Change | Where | Why | Done when | Status |
 |---|---|---|---|---|---|
-| P2-1 | Batch daemon-owned tools | `core/tools/batch.ts` | Share snapshots and repeated reads | Faster batches than parallel HTTP calls without starving interactive searches | [x] 0e9db6bb, four snapshot tools |
+| P2-1 | Batch daemon-owned tools | `core/tools/batch.ts` | Share snapshots and repeated reads | Faster batches than parallel HTTP calls without starving interactive searches | [x] 0e9db6bb plus timeout and journal integration, four snapshot tools |
 | P2-2 | Reuse history accounting across steps | `core/history*.ts`, `core/request-budget/`, `core/agent/history.ts` | Avoid rebuilding unchanged transcripts | Same prompt selection and checkpoints with less preparation time and fewer bytes transferred | [x] fb04938f, incremental history |
 | P2-3 | Journal execution events by reference | `core/runs/tools.ts`, `core/context/store.ts` | Avoid persisting the same output repeatedly | Lower write volume and correct recovery after interruption | [x] fb04938f, run-local references |
 | P2-4 | Profile bulk dataset and evaluation processing | `core/learning/` | Identify repeated local parsing and aggregation | Port only measured CPU or I/O bottlenecks with identical exports and scores | [x] fb04938f, bulk dataset loading |
@@ -267,8 +267,71 @@ In 20-operation scale trials the SQLite search miss at 10,000 chats took
 523 ms p50 and 586 ms p95. The matrix also covers append lengths through 2,000
 messages, local tool results to 10 MB and synthetic request preparation at
 32K, 128K and 256K with up to eight concurrent callers. Process counters in
-the matrix cover Node only. Combined peak memory, GC, loaded indexing and
-real concurrent provider turns still need representative platform measurements.
+the matrix cover Node only. Real provider turns and cross-platform memory
+measurements remain open.
+
+### Timeout and journal integration
+
+At review, master was still at d31d1ada and the parent had advanced to
+661aac60. Its new code prepares symbol lookups during indexing. The stacked
+branch still uses d5d7ea12. Repeat the baseline on the actual merged revision
+before drawing conclusions about that change.
+
+The original replay called the daemon client directly. In the model's
+`batch` tool, separate timeout signals prevented grouping. The client now
+groups eligible calls by batch identity while retaining each deadline.
+The tool remains opt-in through
+`tool_batch` or `CODEBERG_TOOL_BATCH`. The following [Linux trials](benchmarks/agent-rewrite/load.json) use the
+tool wrappers with default timeouts. The baseline is c4e600c0 with the
+replay harness added. The timeout fix is d222967b. Each row gives
+medians across five trials of 20 operations after one warmup trial. Each operation starts one unrelated
+search and a group of distinct file outlines. Sixteen calls use two clients
+running eight each. Durations are milliseconds.
+
+| Indexing | Calls | Tool requests per group | Lookup p50 | Lookup p95 | Search p95 |
+|---|---:|---:|---:|---:|---:|
+| No | 4 | 4 → 1 | 8.00 → 2.38 | 14.53 → 3.96 | 13.10 → 4.12 |
+| No | 8 | 8 → 1 | 8.70 → 1.41 | 19.95 → 3.00 | 15.45 → 3.23 |
+| No | 16 | 16 → 2 | 9.23 → 1.91 | 18.05 → 3.31 | 12.28 → 2.90 |
+| Yes | 4 | 4 → 1 | 3.96 → 1.60 | 7.73 → 2.84 | 6.39 → 2.84 |
+| Yes | 8 | 8 → 1 | 4.40 → 1.43 | 7.84 → 3.73 | 5.70 → 3.60 |
+| Yes | 16 | 16 → 2 | 6.46 → 1.98 | 14.22 → 2.57 | 11.89 → 2.59 |
+
+Run `python3 scripts/perf/agent.py --load /tmp/load.json` with the release
+daemon. The fixture uses 16 indexed files, deterministic embeddings with
+2 ms simulated cost per text and 500 new files of ten functions each for
+the indexing phase. All 60 timed health samples per loaded run reported
+indexing. Idle and loaded runs use separate Node processes on the same
+daemon. Compare versions within a row since cache state and host load vary.
+
+Without a web journal, the highest sampled combined RSS during indexing
+fell from 241 to 154 MiB. The longest observed Node GC event fell from
+17.6 to 8.2 ms. RSS sums the Vitest process and daemon at operation
+boundaries, excludes the synthetic embedder and may count shared pages
+twice. GC observations are sparse and asynchronous. Both figures describe
+these runs only.
+
+#### Web journal
+
+Adding `--journal` includes durable starts and completions in one temporary
+run journal. At d222967b, the first append began syncing immediately, so
+the first tool ran separately. At 1cc6ce14, a microtask collects synchronous
+appends before the first write. Every tool still waits for its start to
+sync and its outcome is durable before the result returns.
+
+| Indexing | Calls | Tool requests per group | Lookup p50 | Lookup p95 | Search p95 |
+|---|---:|---:|---:|---:|---:|
+| No | 4 | 2 → 1 | 8.60 → 6.20 | 14.04 → 8.12 | 4.11 → 4.23 |
+| No | 8 | 2 → 1 | 7.25 → 6.28 | 14.91 → 9.01 | 4.10 → 3.87 |
+| No | 16 | 3 → 2 | 7.54 → 7.31 | 11.56 → 10.41 | 3.13 → 4.65 |
+| Yes | 4 | 2 → 1 | 8.55 → 5.43 | 13.08 → 7.99 | 4.49 → 4.54 |
+| Yes | 8 | 2 → 1 | 7.72 → 3.57 | 16.12 → 5.77 | 3.92 → 2.09 |
+| Yes | 16 | 3 → 2 | 7.69 → 5.64 | 12.54 → 10.13 | 3.21 → 2.36 |
+
+Lookup p95 fell in all six cases. Unrelated search latency varied. In
+particular, idle search p95 rose by 1.52 ms with two concurrent batches.
+Repeat this case on the merged baseline before increasing concurrency.
+The replay does not measure provider time, stream writes or agent startup.
 
 ### Scope and compatibility
 

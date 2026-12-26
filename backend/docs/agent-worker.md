@@ -85,6 +85,13 @@ uses separate HTTP calls against the same index. Report transport times
 separately from model latency. The local replays print five measured trials
 after warm-up. Run them without competing builds.
 
+On Linux, measure timeout-wrapped model batches alongside interactive
+searches with `python3 scripts/perf/agent.py --load /tmp/load.json` from
+the repository root. Add `--journal` to include durable web tool events.
+The two phases run against an idle index and during background indexing.
+The script checks the index state and records the trial summaries, HTTP
+counts, sampled Node and daemon RSS and observed GC events in JSON.
+
 Run the local replay again with the worker variable unset to measure the
 original context and dataset paths. The scale matrix creates a temporary
 1 GB corpus, exercises 10,000 chats and removes its fixtures. Allow at least
