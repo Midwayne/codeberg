@@ -47,10 +47,12 @@ export async function spill<T>(dir: string, id: string, value: T): Promise<{ val
   return { value: replaced, refs: new Set(found.keys()) };
 }
 
-/** Puts spilled strings back. A missing blob becomes a short notice so the rest of the chat still opens. */
-export async function restore<T>(dir: string, id: string, value: T, raw: string): Promise<T> {
-  if (!raw.includes(`"${KEY}"`)) return value;
+export function hasBlobs(raw: string): boolean {
+  return raw.includes(`"${KEY}"`);
+}
 
+/** Puts spilled strings back. A missing blob becomes a short notice so the rest of the chat still opens. */
+export async function restore<T>(dir: string, id: string, value: T): Promise<T> {
   const hashes = new Set<string>();
   mapValues(value, (item) => {
     if (isRef(item)) hashes.add(item[KEY]);

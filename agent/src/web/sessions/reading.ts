@@ -1,6 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { messageSearchHits } from '../../core/session-search.js';
-import { restore } from './blobs.js';
+import { hasBlobs, restore } from './blobs.js';
 import { chatPath, readMeta, summaryOf, type WebSessionMeta } from './meta.js';
 import type { WebSessionRecord, WebSessionSearchResult, WebSessionSummary } from './records.js';
 import { pinnedChatTitles, searchPinnedMessages, type ChatSearchScope } from './scoped-search.js';
@@ -12,12 +12,34 @@ export async function load(
   state: WebSessionStoreState,
   id: string,
 ): Promise<WebSessionRecord | null> {
+  return readRecord(state, id, 'full');
+}
+
+async function readRecord(
+  state: WebSessionStoreState,
+  id: string,
+  mode: 'full' | 'search',
+): Promise<WebSessionRecord | null> {
   if (state.native) return state.native.load(id);
 
   try {
     const raw = await readFile(chatPath(state.dir, id), 'utf8');
+    const record = JSON.parse(raw) as WebSessionRecord;
 
-    return await restore(state.dir, id, JSON.parse(raw) as WebSessionRecord, raw);
+    if (!hasBlobs(raw)) return record;
+
+    if (mode === 'search') {
+      // Preserve message positions for fallback IDs, but skip attachments, tools and reasoning.
+      record.messages = record.messages.map(({ id, role, parts }) => ({
+        id,
+        role,
+        parts: role === 'assistant' || role === 'user'
+          ? parts.filter((part) => part.type === 'text').map(({ type, text }) => ({ type, text }))
+          : [],
+      }));
+    }
+
+    return await restore(state.dir, id, record);
   } catch {
     return null;
   }
@@ -50,7 +72,12 @@ export async function search(
 ): Promise<WebSessionSearchResult[]> {
   const needle = query.trim().toLocaleLowerCase();
   if (scope === 'pinned-messages') {
-    return searchPinnedMessages(await allMetas(state, needle), query, (id) => load(state, id), MAX_SEARCH_RESULTS);
+    return searchPinnedMessages(
+      await allMetas(state, needle),
+      query,
+      (id) => readRecord(state, id, 'search'),
+      MAX_SEARCH_RESULTS,
+    );
   }
 
   const candidates = await allMetas(state, needle);
@@ -109,7 +136,7 @@ async function eachMatch(
   visit: (found: WebSessionMeta, record: WebSessionRecord) => boolean | void,
 ): Promise<void> {
   for (const found of metas) {
-    const record = await load(state, found.id);
+    const record = await readRecord(state, found.id, 'search');
     if (!record) continue;
 
     const matches = found.title.toLocaleLowerCase().includes(needle) ||
