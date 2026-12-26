@@ -47,7 +47,7 @@
   },
   {
     "name": "hybrid_search",
-    "description": "Fuse semantic chunks with independent exact-text matches and bounded context for top hits. Lexical-only hits have id=0; use read_file for more context.",
+    "description": "Fuse semantic chunks with independent exact-text matches and bounded context for top hits. Lexical-only hits have id=0; use read_file for more context. Omit repo to search all roots. Selecting a repo includes its nested repositories. Paths are relative to the owning repository.",
     "schema": {
       "type": "object",
       "additionalProperties": false,
@@ -62,7 +62,7 @@
         },
         "repo": {
           "type": "string",
-          "description": "repo key including nested repositories (default all roots)"
+          "description": "restrict to one repo key"
         },
         "path_glob": {
           "type": "string",
@@ -279,7 +279,7 @@
   },
   {
     "name": "find_references",
-    "description": "Find incoming calls and additional lexical references. Results are partial.",
+    "description": "Find incoming calls and additional lexical references. Results are partial. Omit repo to search all roots. Selecting a repo includes its nested repositories. Paths are relative to the owning repository.",
     "schema": {
       "type": "object",
       "additionalProperties": false,
@@ -290,7 +290,7 @@
         },
         "repo": {
           "type": "string",
-          "description": "target repo and its nested repositories for definitions and text matches. Omit for all roots. Incoming graph callers may be in another repo"
+          "description": "target repo key; omitted searches all configured roots. Incoming graph callers may be in another repo; lexical lookup uses this repo when supplied"
         },
         "path_prefix": {
           "type": "string",
@@ -327,7 +327,7 @@
         },
         "repo": {
           "type": "string",
-          "description": "repo key including nested repositories (default all roots)"
+          "description": "repo key (see the repos tool; default = the single indexed repo)"
         },
         "path_glob": {
           "type": "string",
