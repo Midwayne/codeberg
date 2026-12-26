@@ -2,6 +2,8 @@ import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
+import { LocalWorker } from '../../core/local-worker.js';
+import { NativeSessions } from './native.js';
 import { RunJournal } from '../runs/journal.js';
 import { WebSessionStore } from './store.js';
 
@@ -88,6 +90,35 @@ it.skipIf(!process.env.CODEBERG_AGENT_WORKER)('preserves literal Unicode matches
     expect(await store.search('雪🍊"大')).toMatchObject([{ messageId: '1' }]);
     expect(await store.search('STAN')).toMatchObject([{ messageId: '0' }]);
   } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+it.skipIf(!process.env.CODEBERG_AGENT_WORKER)('transfers SQLite hashes only for edits and reads fresh metadata', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'session-meta-'));
+  const worker = new LocalWorker(dir, process.env.CODEBERG_AGENT_WORKER!);
+  const native = new NativeSessions(worker);
+  const store = new WebSessionStore(dir, true);
+  const request = vi.spyOn(worker, 'request');
+
+  try {
+    expect(await native.meta('a')).toBeNull();
+    await store.upsert({ id: 'a', messages: [{ id: 'one', role: 'user', parts: [] }] });
+
+    expect((await native.meta('a'))?.turns).toBe(1);
+    expect(await request.mock.results.at(-1)?.value).toEqual({
+      revision: expect.any(String),
+      meta: expect.objectContaining({ id: 'a' }),
+    });
+
+    await store.rename('a', 'updated');
+    expect((await native.meta('a'))?.title).toBe('updated');
+
+    await native.editing('a', async () => {
+      expect(await request.mock.results.at(-1)?.value).toMatchObject({ hashes: [expect.any(String)] });
+    });
+  } finally {
+    worker.cancel();
     await rm(dir, { recursive: true, force: true });
   }
 });

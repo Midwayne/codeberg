@@ -73,10 +73,12 @@ pub(super) fn handle(slot: &mut Option<Connection>, req: &Value) -> Result<Value
             let meta: Value = serde_json::from_str(&meta)?;
             let mut out = json!({"meta":meta,"revision":revision});
             if op == "head" {
-                out["hashes"] = json!(tx
-                    .prepare("SELECT digest FROM messages WHERE chat=? ORDER BY pos")?
-                    .query_map([id], |r| r.get::<_, String>(0))?
-                    .collect::<rusqlite::Result<Vec<_>>>()?);
+                if req["metadataOnly"] != true {
+                    out["hashes"] = json!(tx
+                        .prepare("SELECT digest FROM messages WHERE chat=? ORDER BY pos")?
+                        .query_map([id], |r| r.get::<_, String>(0))?
+                        .collect::<rusqlite::Result<Vec<_>>>()?);
+                }
             } else {
                 let offset = req["offset"].as_i64().unwrap_or(0).max(0);
                 let limit = if op == "page" {
