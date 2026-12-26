@@ -1,6 +1,7 @@
 # Agent performance plan — moving work from TypeScript to Rust
 
-**Stacked on perf/plan-improvements at d5d7ea12. Merge that branch first.**
+**Includes perf/plan-improvements through 5de8575d. Merge that branch first.**
+See the [remaining work for both branches](performance-handoff.md).
 The implementation and local measurements are below. Repeat the baseline
 after the parent merge. See the [worker runbook](../backend/docs/agent-worker.md)
 for activation, compatibility, recovery and verification. Existing JSON
@@ -40,7 +41,7 @@ The Node resource worker still covers standalone use and older daemons.
 
 | ID | Change | Where | Why | Done when | Status |
 |---|---|---|---|---|---|
-| P0-1 | Reconcile with the merged performance plan | `docs/performance-plan.md`, `scripts/perf/` | Avoid repeating completed work | Record the merged SHA, remaining gaps and baseline | [ ] Reviewed parent through 661aac60. Repeat on merged master |
+| P0-1 | Reconcile with the merged performance plan | `docs/performance-plan.md`, `scripts/perf/` | Avoid repeating completed work | Record the merged SHA, remaining gaps and baseline | [ ] Integrated 5de8575d at 9ac1f558. Repeat on merged master |
 | P0-2 | Add deterministic agent replay with a mock provider | `scripts/perf/`, agent test fixtures | Separate local work from model latency | Repeatable workloads cover every row in the benchmark matrix | [x] Synthetic runner and scale matrix |
 | P0-3 | Capture current outputs and compatibility cases | Agent and daemon integration tests | Detect changes to model inputs, evidence and stored chats | Replay covers standalone, old daemon, new daemon and interrupted requests | [x] Legacy and native parity fixtures |
 
@@ -273,8 +274,9 @@ measurements remain open.
 ### Timeout and journal integration
 
 At review, master was still at d31d1ada and the parent had advanced to
-661aac60. Its new code prepares symbol lookups during indexing. The stacked
-branch still uses d5d7ea12. Repeat the baseline on the actual merged revision
+661aac60. Its new code prepares symbol lookups during indexing. The original
+replay used d5d7ea12. The [follow-up](performance-handoff.md) includes c1e5f0e9.
+Repeat the baseline on the actual merged revision
 before drawing conclusions about that change.
 
 The original replay called the daemon client directly. In the model's
