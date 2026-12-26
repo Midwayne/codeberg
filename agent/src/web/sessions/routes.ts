@@ -8,7 +8,7 @@ import { readJson, sendJson, sendText } from '../http.js';
 import { WebSessionStore, isValidSessionId, normalizeSessionTitle } from './store.js';
 import { routeChatResource } from './chat-resources.js';
 import { readChatModel } from '../model-selection/chat-model.js';
-import type { ModelSelection } from '../../core/model-types.js';
+import type { SessionPatch } from './writing.js';
 
 const SESSIONS_PATH = '/api/sessions';
 
@@ -107,13 +107,6 @@ async function saveSession(
   return sendJson(res, 200, { ok: true });
 }
 
-type SessionPatch = {
-  title?: string;
-  read?: true;
-  model?: ModelSelection | null;
-  flags: { pinned?: boolean; archived?: boolean };
-};
-
 async function updateSession(
   req: IncomingMessage,
   res: ServerResponse,
@@ -125,21 +118,9 @@ async function updateSession(
     return sendText(res, 400, 'expected a title, pinned and archived booleans, a model, and/or read: true');
   }
 
-  let record = patch.title === undefined ? undefined : await store.rename(id, patch.title);
+  const found = await store.patch(id, patch);
 
-  if (record !== null && Object.keys(patch.flags).length > 0) {
-    record = await store.setFlags(id, patch.flags);
-  }
-
-  if (record !== null && patch.model !== undefined) {
-    record = await store.setModel(id, patch.model);
-  }
-
-  if (record !== null && patch.read) {
-    record = await store.markRead(id);
-  }
-
-  return record ? sendJson(res, 200, { ok: true }) : sendText(res, 404, 'not found');
+  return found ? sendJson(res, 200, { ok: true }) : sendText(res, 404, 'not found');
 }
 
 /** Accepts only known fields, so a typo cannot silently do nothing. */

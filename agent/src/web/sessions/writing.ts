@@ -1,7 +1,7 @@
 import { writeJsonAtomic } from '../../core/fs.js';
 import { prune, spill } from './blobs.js';
 import { chatPath, writeMeta } from './meta.js';
-import { load } from './reading.js';
+import { load, loadStored } from './reading.js';
 import { keptPins, type WebSessionRecord } from './records.js';
 import type { ModelSelection } from '../../core/model-types.js';
 import type { WebSessionStoreState } from './state.js';
@@ -55,33 +55,54 @@ export async function upsert(
   });
 }
 
-export async function setFlags(
-  state: WebSessionStoreState,
-  id: string,
-  flags: { pinned?: boolean; archived?: boolean },
-): Promise<WebSessionRecord | null> {
+export type SessionPatch = {
+  title?: string;
+  read?: true;
+  model?: ModelSelection | null;
+  flags: { pinned?: boolean; archived?: boolean };
+};
+
+function applyPatch(record: WebSessionRecord, patch: Partial<SessionPatch>): WebSessionRecord {
+  const updated = { ...record, ...patch.flags };
+
+  if (patch.title !== undefined) {
+    updated.title = patch.title;
+    updated.titleEdited = true;
+  }
+
+  if (patch.read) updated.readAt = Math.max(Date.now(), record.respondedAt ?? 0);
+  if (patch.model === null) delete updated.model;
+  else if (patch.model !== undefined) updated.model = patch.model;
+
+  return updated;
+}
+
+/** Keep full records for callers that need the updated transcript. */
+export function edit(state: WebSessionStoreState, id: string, patch: Partial<SessionPatch>) {
   return serial(state, id, async () => {
     const record = await load(state, id);
     if (!record) return null;
 
-    const updated = { ...record, ...flags };
+    const updated = applyPatch(record, patch);
     await write(state, updated);
 
     return updated;
   });
 }
 
-/** Sets or clears the chat's own model without moving it in the sidebar. */
-export async function setModel(
-  state: WebSessionStoreState,
-  id: string,
-  model: ModelSelection | null,
-): Promise<WebSessionRecord | null> {
-  return serial(state, id, async () => {
-    const record = await load(state, id);
-    if (!record) return null;
+/** JSON metadata patches preserve the stored message references, so no blobs change or need pruning. */
+export async function patchMetadata(state: WebSessionStoreState, id: string, patch: SessionPatch) {
+  if (state.native) return (await edit(state, id, patch)) !== null;
 
-    return keepModel(state, record, model);
+  return serial(state, id, async () => {
+    const record = await loadStored(state, id);
+    if (!record || record.id !== id) return false;
+
+    const updated = applyPatch(record, patch);
+    await writeJsonAtomic(chatPath(state.dir, id), updated);
+    await writeMeta(state, updated);
+
+    return true;
   });
 }
 
@@ -92,8 +113,7 @@ async function keepModel(
 ): Promise<WebSessionRecord> {
   if (model === undefined) return existing;
 
-  const updated: WebSessionRecord = { ...existing, model: model ?? undefined };
-  if (!model) delete updated.model;
+  const updated = applyPatch(existing, { model });
 
   await write(state, updated);
 
@@ -116,36 +136,6 @@ function readState(existing: WebSessionRecord | null, respondedAt?: number): Pic
     ...(replied === undefined ? {} : { respondedAt: replied }),
     ...(existing?.readAt === undefined ? {} : { readAt: existing.readAt }),
   };
-}
-
-/** Records that the user has seen the latest reply. Leaves `updatedAt` alone so the sidebar keeps its order. */
-export async function markRead(state: WebSessionStoreState, id: string): Promise<WebSessionRecord | null> {
-  return serial(state, id, async () => {
-    const record = await load(state, id);
-    if (!record) return null;
-
-    const updated = { ...record, readAt: Math.max(Date.now(), record.respondedAt ?? 0) };
-    await write(state, updated);
-
-    return updated;
-  });
-}
-
-/** Leaves `updatedAt` alone so renaming does not reorder the sidebar. */
-export async function rename(
-  state: WebSessionStoreState,
-  id: string,
-  title: string,
-): Promise<WebSessionRecord | null> {
-  return serial(state, id, async () => {
-    const record = await load(state, id);
-    if (!record) return null;
-
-    const updated = { ...record, title, titleEdited: true };
-    await write(state, updated);
-
-    return updated;
-  });
 }
 
 /**

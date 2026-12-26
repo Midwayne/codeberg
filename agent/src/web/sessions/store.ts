@@ -6,7 +6,7 @@ import { list, load, meta, search } from './reading.js';
 import type { WebSessionRecord, WebSessionSearchResult, WebSessionSummary } from './records.js';
 import { WebSessionStoreState } from './state.js';
 import { retitle } from './retitle.js';
-import { markRead, rename, save, setFlags, setModel, upsert } from './writing.js';
+import { edit, patchMetadata, save, upsert, type SessionPatch } from './writing.js';
 import type { ModelSelection } from '../../core/model-types.js';
 
 /**
@@ -37,11 +37,16 @@ export class WebSessionStore {
     return upsert(this.state, input);
   }
 
+  /** Apply a validated HTTP patch without returning the transcript. */
+  patch(id: string, patch: SessionPatch): Promise<boolean> {
+    return patchMetadata(this.state, id, patch);
+  }
+
   setFlags(
     id: string,
     flags: { pinned?: boolean; archived?: boolean },
   ): Promise<WebSessionRecord | null> {
-    return setFlags(this.state, id, flags);
+    return edit(this.state, id, { flags });
   }
 
   /**
@@ -55,17 +60,17 @@ export class WebSessionStore {
 
   /** A chat-specific model, or `null` to follow the default again. */
   setModel(id: string, model: ModelSelection | null): Promise<WebSessionRecord | null> {
-    return setModel(this.state, id, model);
+    return edit(this.state, id, { model });
   }
 
   /** The user has seen the latest reply; the sidebar stops marking the chat unread. */
   markRead(id: string): Promise<WebSessionRecord | null> {
-    return markRead(this.state, id);
+    return edit(this.state, id, { read: true });
   }
 
   /** A renamed title survives later message saves. */
   rename(id: string, title: string): Promise<WebSessionRecord | null> {
-    return rename(this.state, id, title);
+    return edit(this.state, id, { title });
   }
 
   /** A title from run `runId`, made from the questions fingerprinted as `questions`; a later rename still replaces it. */
