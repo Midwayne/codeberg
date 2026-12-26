@@ -14,6 +14,7 @@ vi.mock('./chat-bottom', async (original) => ({
 
 vi.mock('react', async (importOriginal) => ({
   ...await importOriginal<typeof import('react')>(),
+  useCallback: (callback: unknown) => callback,
   useEffect: vi.fn(),
   useLayoutEffect: vi.fn(),
   useRef: vi.fn(),

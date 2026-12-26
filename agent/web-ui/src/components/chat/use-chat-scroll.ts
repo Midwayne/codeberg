@@ -1,7 +1,7 @@
 import type { UseChatHelpers } from '@ai-sdk/react';
 import type { UIMessage } from 'ai';
 
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 
 import { MESSAGE_ID_ATTR } from '../../lib/message-rail';
 import { useRetainedScroll } from './use-retained-scroll';
@@ -24,13 +24,13 @@ export function useChatScroll({ jump, messages }: ChatScrollOptions) {
   const handledJump = useRef<number | undefined>(undefined);
 
   /** Pauses pin-to-bottom while a programmatic scroll settles. */
-  const holdScroll = () => {
+  const holdScroll = useCallback(() => {
     holdAutoScroll.current = true;
     window.clearTimeout(holdTimer.current);
     holdTimer.current = window.setTimeout(() => {
       holdAutoScroll.current = false;
     }, HOLD_MS);
-  };
+  }, []);
 
   useEffect(() => () => window.clearTimeout(holdTimer.current), []);
 
@@ -51,7 +51,7 @@ export function useChatScroll({ jump, messages }: ChatScrollOptions) {
     target.classList.remove('message-flash');
     void target.offsetWidth;
     target.classList.add('message-flash');
-  }, [jump, messages]);
+  }, [jump, messages, holdScroll]);
 
   return { scrollRef, holdAutoScroll, holdScroll };
 }
