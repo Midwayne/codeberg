@@ -8,23 +8,38 @@ import type { WebSessionStoreState } from './state.js';
 
 const MAX_SEARCH_RESULTS = 100;
 
+type Page = { offset: number; limit: number };
+
 export async function load(
   state: WebSessionStoreState,
   id: string,
+  page?: Page,
 ): Promise<WebSessionRecord | null> {
-  return readRecord(state, id, 'full');
+  return readRecord(state, id, page ?? 'full');
 }
 
 async function readRecord(
   state: WebSessionStoreState,
   id: string,
-  mode: 'full' | 'search',
+  mode: 'full' | 'search' | Page,
 ): Promise<WebSessionRecord | null> {
-  if (state.native) return state.native.load(id);
+  if (state.native) {
+    return typeof mode === 'object'
+      ? state.native.load(id, mode.offset, mode.limit)
+      : state.native.load(id);
+  }
 
   try {
     const raw = await readFile(chatPath(state.dir, id), 'utf8');
     const record = JSON.parse(raw) as WebSessionRecord;
+
+    // Select the requested messages before restoring potentially large attachments.
+    if (typeof mode === 'object') {
+      const start = Math.max(0, mode.offset);
+      const count = Math.min(400, Math.max(1, mode.limit));
+
+      record.messages = record.messages.slice(start, start + count);
+    }
 
     if (!hasBlobs(raw)) return record;
 
