@@ -232,7 +232,11 @@ async fn type_edges_and_callback_values() {
 
 #[tokio::test]
 async fn references_share_a_limit_and_deduplicate_by_repository_path_and_line() {
-    let a = tempfile::tempdir().unwrap();
+    let parent = tempfile::tempdir().unwrap();
+    let a = tempfile::Builder::new()
+        .prefix("child")
+        .tempdir_in(parent.path())
+        .unwrap();
     let b = tempfile::tempdir().unwrap();
     fs::write(
         a.path().join("lib.rs"),
@@ -241,7 +245,8 @@ async fn references_share_a_limit_and_deduplicate_by_repository_path_and_line() 
     .unwrap();
     fs::write(b.path().join("lib.rs"), "// target\n// target_extra").unwrap();
     let app = codeberg_d::app(&format!(
-        "a\t{}\nb\t{}",
+        "parent\t{}\na\t{}\nb\t{}",
+        parent.path().display(),
         a.path().display(),
         b.path().display()
     ))
@@ -254,6 +259,15 @@ async fn references_share_a_limit_and_deduplicate_by_repository_path_and_line() 
     assert_eq!(all["matches"][1]["repo"], "b");
     assert_eq!(all["matches"][1]["line"], 1);
     assert_eq!(all["limit_reached"], false);
+
+    let nested = call(
+        &app,
+        "find_references",
+        json!({"symbol":"target","repo":"parent"}),
+    )
+    .await;
+    assert_eq!(nested["graph"], all["graph"]);
+    assert_eq!(nested["matches"], json!([all["matches"][0]]));
 
     for limit in [1, 2] {
         let page = call(

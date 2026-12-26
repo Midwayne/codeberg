@@ -152,16 +152,29 @@ async fn nested_checkouts_are_scanned_once_by_the_owning_repository() {
     ))
     .unwrap();
 
-    for (tool, args) in [
-        ("glob", json!({"pattern":"**/*.rs"})),
-        ("grep", json!({"pattern":"needle","path_glob":"*.rs"})),
-    ] {
-        let mut args = args;
-        args["repo"] = json!("outer");
-        assert_eq!(call(&app, tool, args.clone()).await, json!([]));
+    let mut glob = json!({"repo":"outer","pattern":"**/*.rs"});
+    assert_eq!(call(&app, "glob", glob.clone()).await, json!([]));
 
-        args["repo"] = json!("inner");
-        assert_eq!(call(&app, tool, args).await[0]["path"], "main.rs");
+    glob["repo"] = json!("inner");
+    assert_eq!(call(&app, "glob", glob).await[0]["path"], "main.rs");
+
+    for key in [None, Some("outer"), Some("inner")] {
+        let mut pattern = json!({"pattern":"needle","path_glob":"*.rs"});
+        let mut symbol = json!({"symbol":"needle","path_glob":"*.rs"});
+
+        if let Some(repo) = key {
+            pattern["repo"] = json!(repo);
+            symbol["repo"] = json!(repo);
+        }
+
+        let grep = call(&app, "grep", pattern).await;
+        let references = call(&app, "find_references", symbol).await;
+
+        for hits in [&grep, &references["matches"]] {
+            assert_eq!(hits.as_array().unwrap().len(), 1, "{hits}");
+            assert_eq!(hits[0]["repo"], "inner");
+            assert_eq!(hits[0]["path"], "main.rs");
+        }
     }
 
     // The nested root is listed as a folder; its files belong to it.

@@ -62,17 +62,12 @@ fn grep_disk(
     limit: usize,
 ) -> Result<Vec<Value>> {
     let options = json!({
-        "repo": repo.key,
         "pattern": pattern,
         "path_glob": string(args, "path_glob"),
-        "limit": limit,
         "per_file": 2,
     });
 
-    match workspace::run(repos, "grep", &options)? {
-        Value::Array(lines) => Ok(lines),
-        _ => Ok(Vec::new()),
-    }
+    workspace::grep_owned(repos, &[repo], &options, limit)
 }
 
 pub(super) fn priority(path: &str, query: &str) -> (u8, f64) {
@@ -127,10 +122,7 @@ impl Index {
         let scope = string(args, "repo");
         let kind = chunk_kind(string(args, "kind"));
         let lowered = query.to_lowercase();
-        let roots: Vec<_> = repos
-            .iter()
-            .filter(|repo| scope.is_empty() || repo.key == scope)
-            .collect();
+        let roots = workspace::search_roots(repos, scope)?;
         let quota = (limit / roots.len().max(1)).max(1);
         let expression = Regex::new(&pattern).map_err(|error| INVALID.with(error.to_string()))?;
         let filter = PathFilter::new(string(args, "path_glob"), true)?;

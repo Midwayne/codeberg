@@ -260,3 +260,43 @@ fn an_unknown_repository_is_reported_instead_of_returning_nothing() {
         .unwrap_err();
     assert!(error.message().contains("available: app"), "{error}");
 }
+
+#[test]
+fn hybrid_text_uses_the_owning_root_before_and_after_indexing() {
+    let outer = tempfile::tempdir().unwrap();
+    let inner = tempfile::Builder::new()
+        .prefix("lib")
+        .tempdir_in(outer.path())
+        .unwrap();
+    let other = tempfile::tempdir().unwrap();
+    let roots = [
+        repo(&outer, "app"),
+        repo(&inner, "lib"),
+        repo(&other, "other"),
+    ];
+
+    for root in &roots {
+        fs::write(root.root.join("main.rs"), "fn needle() {}").unwrap();
+    }
+
+    for index in [Index::default(), Index::default().refresh(&roots).unwrap()] {
+        for (scope, expected) in [
+            ("", vec!["app", "lib", "other"]),
+            ("app", vec!["app", "lib"]),
+            ("lib", vec!["lib"]),
+        ] {
+            let hits = index
+                .lexical(&json!({"query":"needle","repo":scope}), &roots)
+                .unwrap();
+            let mut owners = Vec::new();
+
+            for result in hits.as_array().unwrap() {
+                assert_eq!(result["hit"]["path"], "main.rs");
+                owners.push(result["hit"]["repo"].as_str().unwrap());
+            }
+
+            owners.sort();
+            assert_eq!(owners, expected);
+        }
+    }
+}

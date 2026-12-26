@@ -62,7 +62,7 @@
         },
         "repo": {
           "type": "string",
-          "description": "restrict to one repo key"
+          "description": "repo key including nested repositories (default all roots)"
         },
         "path_glob": {
           "type": "string",
@@ -290,7 +290,7 @@
         },
         "repo": {
           "type": "string",
-          "description": "target repo key; omitted searches all configured roots. Incoming graph callers may be in another repo; lexical lookup uses this repo when supplied"
+          "description": "target repo and its nested repositories for definitions and text matches. Omit for all roots. Incoming graph callers may be in another repo"
         },
         "path_prefix": {
           "type": "string",
@@ -312,7 +312,7 @@
   },
   {
     "name": "grep",
-    "description": "Case-sensitive exact text or regex search over real files; returns repo/path/line matches. Use for symbols, routes, table names, config keys, queue or event names, endpoints, and imports. Set literal: true for plain text; otherwise the pattern is a regex. In multi-repo mode pass the exact repo key; path_glob matches paths inside that repo, so use **/name/** for a directory, not the repo key. If a plausible search returns nothing, retry once with fewer constraints or a case-insensitive regex such as (?i)rollups.",
+    "description": "Case-sensitive exact text or regex search over real files; returns repo/path/line matches. Use for symbols, routes, table names, config keys, queue or event names, endpoints, and imports. Set literal: true for plain text; otherwise the pattern is a regex. Omit repo to search all roots. A parent includes nested repositories. Paths and path_glob are relative to the owning repository. If a plausible search returns nothing, retry once with fewer constraints or a case-insensitive regex such as (?i)rollups.",
     "schema": {
       "type": "object",
       "additionalProperties": false,
@@ -327,7 +327,7 @@
         },
         "repo": {
           "type": "string",
-          "description": "repo key (see the repos tool; default = the single indexed repo)"
+          "description": "repo key including nested repositories (default all roots)"
         },
         "path_glob": {
           "type": "string",
