@@ -36,4 +36,10 @@ export async function exportUsage(range: UsageRange, api: typeof fetch, kind: Us
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export const formatTokens = (value: number) => new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(value);
+let tokenFormatter: Intl.NumberFormat | undefined;
+
+export function formatTokens(value: number) {
+  tokenFormatter ??= new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 });
+
+  return tokenFormatter.format(value);
+}

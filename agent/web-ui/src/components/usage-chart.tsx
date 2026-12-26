@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import type { UsageReport } from '@agent/core/usage';
 import { formatTokens } from '../lib/model-usage';
 import { Select } from './ui';
@@ -12,7 +12,7 @@ const describeDay = (day: Day) => `${day.date}: ${formatTokens(day.inputTokens)}
 export function UsageChart({ report }: { report: UsageReport }) {
   const [metric, setMetric] = useState<Metric>('input');
   const [active, setActive] = useState<Day>();
-  const days = chartDays(report);
+  const days = useMemo(() => chartDays(report), [report]);
   const maximum = Math.max(...days.map((day) => valueOf(day, metric))) || 1;
   const chartWidth = useMediaQuery('(min-width: 640px)') ? 720 : 360;
 
@@ -45,7 +45,7 @@ export function UsageChart({ report }: { report: UsageReport }) {
   );
 }
 
-function DayBar({ day, index, count, maximum, metric, chartWidth, active, onActive }: {
+const DayBar = memo(function DayBar({ day, index, count, maximum, metric, chartWidth, active, onActive }: {
   day: Day; index: number; count: number; maximum: number; metric: Metric; chartWidth: number; active: boolean; onActive: (day: Day) => void;
 }) {
   const width = (chartWidth - 70) / count;
@@ -63,7 +63,7 @@ function DayBar({ day, index, count, maximum, metric, chartWidth, active, onActi
         className="fill-muted-foreground text-[0.6875rem]">{day.date.slice(5)}</text>}
     </g>
   );
-}
+});
 
 function chartDays(report: UsageReport): Day[] {
   const days = new Map(report.daily.map((day) => [day.date, day]));
