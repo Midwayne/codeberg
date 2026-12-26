@@ -1,0 +1,151 @@
+{
+  "metadata": {"master": "553120cf", "migration": "0e9e5d58", "platform": "Linux x86_64, 2 CPU quota", "node": "24.22.3", "vitest": "5.1.2", "journal": true, "roundOrder": ["master migration", "migration master"], "operationsPerTrial": 20, "warmupsPerSize": 1, "measuredTrialsPerSize": 5, "indexing": "positive health checks of four per trial", "requests": "tool HTTP requests per trial", "directReplay100OperationsMs": {"before": [615, 627, 847, 634, 1225], "after": [361, 469, 577, 512, 1294], "single": [905, 349, 482, 732, 573], "grouped": [139, 168, 120, 86, 76]}},
+  "master": [
+    {
+      "idle": [
+        {"size": 4, "indexing": 0, "lookupMs": {"p50": 10.14, "p95": 18.593}, "searchMs": {"p50": 2.529, "p95": 7.338}, "peakKiB": {"daemon": 14008, "node": 96688, "combined": 110696}, "requests": 80, "gcMs": [5.151]},
+        {"size": 4, "indexing": 0, "lookupMs": {"p50": 11.652, "p95": 18.78}, "searchMs": {"p50": 2.084, "p95": 5.982}, "peakKiB": {"daemon": 14012, "node": 103856, "combined": 117868}, "requests": 80, "gcMs": []},
+        {"size": 4, "indexing": 0, "lookupMs": {"p50": 9.804, "p95": 15.112}, "searchMs": {"p50": 2.08, "p95": 3.852}, "peakKiB": {"daemon": 14028, "node": 107184, "combined": 121212}, "requests": 80, "gcMs": [7.963]},
+        {"size": 4, "indexing": 0, "lookupMs": {"p50": 12.576, "p95": 22.566}, "searchMs": {"p50": 2.979, "p95": 6.514}, "peakKiB": {"daemon": 14032, "node": 116016, "combined": 130048}, "requests": 80, "gcMs": [4.746]},
+        {"size": 4, "indexing": 0, "lookupMs": {"p50": 9.964, "p95": 36.567}, "searchMs": {"p50": 2.013, "p95": 5.571}, "peakKiB": {"daemon": 14044, "node": 119216, "combined": 133260}, "requests": 80, "gcMs": [7.623]},
+        {"size": 8, "indexing": 0, "lookupMs": {"p50": 13.818, "p95": 20.818}, "searchMs": {"p50": 2.353, "p95": 4.577}, "peakKiB": {"daemon": 14472, "node": 135728, "combined": 150200}, "requests": 160, "gcMs": [6.051]},
+        {"size": 8, "indexing": 0, "lookupMs": {"p50": 10.647, "p95": 13.391}, "searchMs": {"p50": 1.756, "p95": 3.068}, "peakKiB": {"daemon": 14500, "node": 146736, "combined": 161236}, "requests": 160, "gcMs": []},
+        {"size": 8, "indexing": 0, "lookupMs": {"p50": 11.604, "p95": 17.897}, "searchMs": {"p50": 2.179, "p95": 2.869}, "peakKiB": {"daemon": 14504, "node": 154800, "combined": 169304}, "requests": 160, "gcMs": [6.68]},
+        {"size": 8, "indexing": 0, "lookupMs": {"p50": 10.247, "p95": 20.077}, "searchMs": {"p50": 2.01, "p95": 6.744}, "peakKiB": {"daemon": 14508, "node": 160048, "combined": 174556}, "requests": 160, "gcMs": [6.849, 0.866, 2.963]},
+        {"size": 8, "indexing": 0, "lookupMs": {"p50": 10.47, "p95": 12.56}, "searchMs": {"p50": 2.195, "p95": 3.52}, "peakKiB": {"daemon": 14512, "node": 160048, "combined": 174560}, "requests": 160, "gcMs": []},
+        {"size": 16, "indexing": 0, "lookupMs": {"p50": 17.528, "p95": 53.124}, "searchMs": {"p50": 2.454, "p95": 22.648}, "peakKiB": {"daemon": 14680, "node": 161200, "combined": 175880}, "requests": 320, "gcMs": [87.677]},
+        {"size": 16, "indexing": 0, "lookupMs": {"p50": 16.352, "p95": 25.865}, "searchMs": {"p50": 2.349, "p95": 4.775}, "peakKiB": {"daemon": 14836, "node": 179248, "combined": 194084}, "requests": 320, "gcMs": []},
+        {"size": 16, "indexing": 0, "lookupMs": {"p50": 15.602, "p95": 26.88}, "searchMs": {"p50": 2.273, "p95": 4.442}, "peakKiB": {"daemon": 14852, "node": 187184, "combined": 202036}, "requests": 320, "gcMs": [13.83]},
+        {"size": 16, "indexing": 0, "lookupMs": {"p50": 15.075, "p95": 20.957}, "searchMs": {"p50": 2.375, "p95": 4.015}, "peakKiB": {"daemon": 14888, "node": 210992, "combined": 225880}, "requests": 320, "gcMs": []},
+        {"size": 16, "indexing": 0, "lookupMs": {"p50": 14.611, "p95": 20.704}, "searchMs": {"p50": 2.243, "p95": 4.022}, "peakKiB": {"daemon": 15192, "node": 220720, "combined": 235912}, "requests": 320, "gcMs": [16.448]}
+      ],
+      "busy": [
+        {"size": 4, "indexing": 4, "lookupMs": {"p50": 10.174, "p95": 19.187}, "searchMs": {"p50": 2.795, "p95": 7.632}, "peakKiB": {"daemon": 21228, "node": 95256, "combined": 116484}, "requests": 80, "gcMs": []},
+        {"size": 4, "indexing": 4, "lookupMs": {"p50": 10.447, "p95": 16.73}, "searchMs": {"p50": 2.384, "p95": 4.538}, "peakKiB": {"daemon": 21312, "node": 101272, "combined": 122584}, "requests": 80, "gcMs": [4.347]},
+        {"size": 4, "indexing": 4, "lookupMs": {"p50": 11.909, "p95": 18.031}, "searchMs": {"p50": 2.739, "p95": 4.255}, "peakKiB": {"daemon": 21424, "node": 108056, "combined": 129480}, "requests": 80, "gcMs": [6.732]},
+        {"size": 4, "indexing": 4, "lookupMs": {"p50": 9.029, "p95": 15.167}, "searchMs": {"p50": 2.15, "p95": 3.043}, "peakKiB": {"daemon": 21520, "node": 115736, "combined": 137256}, "requests": 80, "gcMs": [4.187]},
+        {"size": 4, "indexing": 4, "lookupMs": {"p50": 10.845, "p95": 20.735}, "searchMs": {"p50": 2.355, "p95": 4.347}, "peakKiB": {"daemon": 21612, "node": 116376, "combined": 137988}, "requests": 80, "gcMs": []},
+        {"size": 8, "indexing": 4, "lookupMs": {"p50": 18.709, "p95": 26.374}, "searchMs": {"p50": 2.813, "p95": 8.571}, "peakKiB": {"daemon": 22076, "node": 127000, "combined": 149076}, "requests": 160, "gcMs": []},
+        {"size": 8, "indexing": 4, "lookupMs": {"p50": 16.382, "p95": 42.68}, "searchMs": {"p50": 3.181, "p95": 5.746}, "peakKiB": {"daemon": 22272, "node": 138520, "combined": 160792}, "requests": 160, "gcMs": [14.29]},
+        {"size": 8, "indexing": 4, "lookupMs": {"p50": 15.296, "p95": 24}, "searchMs": {"p50": 2.995, "p95": 5.518}, "peakKiB": {"daemon": 22376, "node": 148632, "combined": 171008}, "requests": 160, "gcMs": []},
+        {"size": 8, "indexing": 4, "lookupMs": {"p50": 20.598, "p95": 60.98}, "searchMs": {"p50": 3.618, "p95": 8.676}, "peakKiB": {"daemon": 22588, "node": 157592, "combined": 180180}, "requests": 160, "gcMs": [9.649]},
+        {"size": 8, "indexing": 4, "lookupMs": {"p50": 24.062, "p95": 47.96}, "searchMs": {"p50": 6.202, "p95": 10.009}, "peakKiB": {"daemon": 22792, "node": 162968, "combined": 185760}, "requests": 160, "gcMs": [16.368]},
+        {"size": 16, "indexing": 4, "lookupMs": {"p50": 22.622, "p95": 36.89}, "searchMs": {"p50": 3.103, "p95": 7.052}, "peakKiB": {"daemon": 23236, "node": 170264, "combined": 193500}, "requests": 320, "gcMs": []},
+        {"size": 16, "indexing": 4, "lookupMs": {"p50": 21.437, "p95": 30.049}, "searchMs": {"p50": 2.741, "p95": 4.246}, "peakKiB": {"daemon": 23420, "node": 194584, "combined": 218004}, "requests": 320, "gcMs": []},
+        {"size": 16, "indexing": 4, "lookupMs": {"p50": 16.252, "p95": 24.956}, "searchMs": {"p50": 2.01, "p95": 5.148}, "peakKiB": {"daemon": 23984, "node": 203160, "combined": 227144}, "requests": 320, "gcMs": [12.428]},
+        {"size": 16, "indexing": 4, "lookupMs": {"p50": 20.937, "p95": 32.18}, "searchMs": {"p50": 2.85, "p95": 4.806}, "peakKiB": {"daemon": 23992, "node": 222232, "combined": 246224}, "requests": 320, "gcMs": [25.163]},
+        {"size": 16, "indexing": 4, "lookupMs": {"p50": 13.871, "p95": 18.126}, "searchMs": {"p50": 2.279, "p95": 4.338}, "peakKiB": {"daemon": 24100, "node": 222488, "combined": 246588}, "requests": 320, "gcMs": []}
+      ]
+    },
+    {
+      "idle": [
+        {"size": 4, "indexing": 0, "lookupMs": {"p50": 10.082, "p95": 13.894}, "searchMs": {"p50": 2.152, "p95": 3.599}, "peakKiB": {"daemon": 13780, "node": 95120, "combined": 108900}, "requests": 80, "gcMs": []},
+        {"size": 4, "indexing": 0, "lookupMs": {"p50": 12.06, "p95": 14.713}, "searchMs": {"p50": 2.784, "p95": 3.8}, "peakKiB": {"daemon": 13804, "node": 99472, "combined": 113276}, "requests": 80, "gcMs": [3.917]},
+        {"size": 4, "indexing": 0, "lookupMs": {"p50": 11.164, "p95": 15.901}, "searchMs": {"p50": 2.644, "p95": 4.609}, "peakKiB": {"daemon": 13812, "node": 106768, "combined": 120580}, "requests": 80, "gcMs": [8.431]},
+        {"size": 4, "indexing": 0, "lookupMs": {"p50": 9.137, "p95": 16.46}, "searchMs": {"p50": 2.822, "p95": 4.131}, "peakKiB": {"daemon": 13816, "node": 118544, "combined": 132360}, "requests": 80, "gcMs": [5.462]},
+        {"size": 4, "indexing": 0, "lookupMs": {"p50": 9.677, "p95": 12.393}, "searchMs": {"p50": 2.54, "p95": 4.875}, "peakKiB": {"daemon": 13820, "node": 119056, "combined": 132876}, "requests": 80, "gcMs": []},
+        {"size": 8, "indexing": 0, "lookupMs": {"p50": 12.559, "p95": 17.294}, "searchMs": {"p50": 2.47, "p95": 4.361}, "peakKiB": {"daemon": 14276, "node": 130064, "combined": 144340}, "requests": 160, "gcMs": []},
+        {"size": 8, "indexing": 0, "lookupMs": {"p50": 12.435, "p95": 17.111}, "searchMs": {"p50": 1.873, "p95": 3.581}, "peakKiB": {"daemon": 14292, "node": 141712, "combined": 156004}, "requests": 160, "gcMs": [6.765]},
+        {"size": 8, "indexing": 0, "lookupMs": {"p50": 15.97, "p95": 19.712}, "searchMs": {"p50": 2.642, "p95": 5.059}, "peakKiB": {"daemon": 14300, "node": 151696, "combined": 165996}, "requests": 160, "gcMs": []},
+        {"size": 8, "indexing": 0, "lookupMs": {"p50": 14.738, "p95": 19.865}, "searchMs": {"p50": 2.498, "p95": 4.754}, "peakKiB": {"daemon": 14320, "node": 160784, "combined": 175104}, "requests": 160, "gcMs": [8.276]},
+        {"size": 8, "indexing": 0, "lookupMs": {"p50": 11.817, "p95": 19.882}, "searchMs": {"p50": 2.502, "p95": 5.793}, "peakKiB": {"daemon": 14324, "node": 165904, "combined": 180228}, "requests": 160, "gcMs": [13.742]},
+        {"size": 16, "indexing": 0, "lookupMs": {"p50": 16.601, "p95": 23.932}, "searchMs": {"p50": 2.24, "p95": 4.781}, "peakKiB": {"daemon": 14728, "node": 178576, "combined": 193304}, "requests": 320, "gcMs": [29.912, 1.213, 4.218]},
+        {"size": 16, "indexing": 0, "lookupMs": {"p50": 18.949, "p95": 34.083}, "searchMs": {"p50": 3.294, "p95": 6.165}, "peakKiB": {"daemon": 14792, "node": 181648, "combined": 196440}, "requests": 320, "gcMs": []},
+        {"size": 16, "indexing": 0, "lookupMs": {"p50": 32.795, "p95": 41.548}, "searchMs": {"p50": 3.677, "p95": 6.211}, "peakKiB": {"daemon": 14800, "node": 204176, "combined": 218976}, "requests": 320, "gcMs": [9.813]},
+        {"size": 16, "indexing": 0, "lookupMs": {"p50": 25.361, "p95": 60.007}, "searchMs": {"p50": 4.618, "p95": 9.588}, "peakKiB": {"daemon": 14804, "node": 214288, "combined": 229092}, "requests": 320, "gcMs": []},
+        {"size": 16, "indexing": 0, "lookupMs": {"p50": 36.5, "p95": 50.787}, "searchMs": {"p50": 4.182, "p95": 8.328}, "peakKiB": {"daemon": 14932, "node": 230288, "combined": 245220}, "requests": 320, "gcMs": [24.09]}
+      ],
+      "busy": [
+        {"size": 4, "indexing": 4, "lookupMs": {"p50": 12.909, "p95": 20.521}, "searchMs": {"p50": 3.221, "p95": 8.913}, "peakKiB": {"daemon": 20924, "node": 96640, "combined": 117564}, "requests": 80, "gcMs": []},
+        {"size": 4, "indexing": 4, "lookupMs": {"p50": 14.621, "p95": 24.157}, "searchMs": {"p50": 3.57, "p95": 6.789}, "peakKiB": {"daemon": 21080, "node": 101376, "combined": 122456}, "requests": 80, "gcMs": [5.47]},
+        {"size": 4, "indexing": 4, "lookupMs": {"p50": 13.011, "p95": 16.841}, "searchMs": {"p50": 2.517, "p95": 4.383}, "peakKiB": {"daemon": 21196, "node": 107776, "combined": 128972}, "requests": 80, "gcMs": [10.339]},
+        {"size": 4, "indexing": 4, "lookupMs": {"p50": 11.34, "p95": 23.194}, "searchMs": {"p50": 2.485, "p95": 4.909}, "peakKiB": {"daemon": 21300, "node": 117760, "combined": 139060}, "requests": 80, "gcMs": [5.267]},
+        {"size": 4, "indexing": 4, "lookupMs": {"p50": 9.56, "p95": 16.218}, "searchMs": {"p50": 1.978, "p95": 3.076}, "peakKiB": {"daemon": 21616, "node": 118016, "combined": 139632}, "requests": 80, "gcMs": []},
+        {"size": 8, "indexing": 4, "lookupMs": {"p50": 13.094, "p95": 26.051}, "searchMs": {"p50": 2.65, "p95": 6.327}, "peakKiB": {"daemon": 21816, "node": 129024, "combined": 150840}, "requests": 160, "gcMs": []},
+        {"size": 8, "indexing": 4, "lookupMs": {"p50": 14.011, "p95": 22.159}, "searchMs": {"p50": 2.456, "p95": 4.387}, "peakKiB": {"daemon": 21916, "node": 140288, "combined": 162204}, "requests": 160, "gcMs": [6.289]},
+        {"size": 8, "indexing": 4, "lookupMs": {"p50": 17.439, "p95": 41.792}, "searchMs": {"p50": 2.973, "p95": 24.602}, "peakKiB": {"daemon": 22088, "node": 150656, "combined": 172744}, "requests": 160, "gcMs": []},
+        {"size": 8, "indexing": 4, "lookupMs": {"p50": 10.397, "p95": 18.907}, "searchMs": {"p50": 2.045, "p95": 4.02}, "peakKiB": {"daemon": 22192, "node": 159232, "combined": 181424}, "requests": 160, "gcMs": [10.693]},
+        {"size": 8, "indexing": 4, "lookupMs": {"p50": 10.202, "p95": 20.722}, "searchMs": {"p50": 2.033, "p95": 4.393}, "peakKiB": {"daemon": 22288, "node": 164352, "combined": 186640}, "requests": 160, "gcMs": [11.071]},
+        {"size": 16, "indexing": 4, "lookupMs": {"p50": 12.534, "p95": 14.904}, "searchMs": {"p50": 1.888, "p95": 2.933}, "peakKiB": {"daemon": 22636, "node": 171264, "combined": 193900}, "requests": 320, "gcMs": []},
+        {"size": 16, "indexing": 4, "lookupMs": {"p50": 15.786, "p95": 22.691}, "searchMs": {"p50": 1.996, "p95": 2.824}, "peakKiB": {"daemon": 22844, "node": 195456, "combined": 218300}, "requests": 320, "gcMs": []},
+        {"size": 16, "indexing": 4, "lookupMs": {"p50": 15.676, "p95": 19.273}, "searchMs": {"p50": 2.236, "p95": 3.153}, "peakKiB": {"daemon": 22996, "node": 204416, "combined": 227412}, "requests": 320, "gcMs": [15.051]},
+        {"size": 16, "indexing": 4, "lookupMs": {"p50": 26.434, "p95": 43.627}, "searchMs": {"p50": 2.921, "p95": 4.669}, "peakKiB": {"daemon": 23656, "node": 223616, "combined": 247272}, "requests": 320, "gcMs": [18.472]},
+        {"size": 16, "indexing": 4, "lookupMs": {"p50": 15.506, "p95": 23.911}, "searchMs": {"p50": 2.407, "p95": 3.895}, "peakKiB": {"daemon": 23664, "node": 223872, "combined": 247536}, "requests": 320, "gcMs": []}
+      ]
+    }
+  ],
+  "migration": [
+    {
+      "idle": [
+        {"size": 4, "indexing": 0, "lookupMs": {"p50": 27.641, "p95": 73.621}, "searchMs": {"p50": 7.715, "p95": 57.444}, "peakKiB": {"daemon": 13928, "node": 87688, "combined": 101616}, "requests": 20, "gcMs": [13.663]},
+        {"size": 4, "indexing": 0, "lookupMs": {"p50": 11.421, "p95": 45.863}, "searchMs": {"p50": 5.238, "p95": 25.574}, "peakKiB": {"daemon": 13980, "node": 91912, "combined": 105892}, "requests": 20, "gcMs": []},
+        {"size": 4, "indexing": 0, "lookupMs": {"p50": 12.491, "p95": 48.438}, "searchMs": {"p50": 5.144, "p95": 15.917}, "peakKiB": {"daemon": 13988, "node": 97544, "combined": 111532}, "requests": 20, "gcMs": []},
+        {"size": 4, "indexing": 0, "lookupMs": {"p50": 11.121, "p95": 41.961}, "searchMs": {"p50": 4.255, "p95": 9.442}, "peakKiB": {"daemon": 13996, "node": 98184, "combined": 112180}, "requests": 20, "gcMs": [6.27]},
+        {"size": 4, "indexing": 0, "lookupMs": {"p50": 7.601, "p95": 15.294}, "searchMs": {"p50": 3.236, "p95": 5.955}, "peakKiB": {"daemon": 14000, "node": 101512, "combined": 115512}, "requests": 20, "gcMs": []},
+        {"size": 8, "indexing": 0, "lookupMs": {"p50": 9.468, "p95": 20.887}, "searchMs": {"p50": 3.949, "p95": 7.996}, "peakKiB": {"daemon": 14020, "node": 106376, "combined": 120396}, "requests": 20, "gcMs": []},
+        {"size": 8, "indexing": 0, "lookupMs": {"p50": 8.492, "p95": 46.4}, "searchMs": {"p50": 3.925, "p95": 12.391}, "peakKiB": {"daemon": 14024, "node": 108424, "combined": 122448}, "requests": 20, "gcMs": [32.804]},
+        {"size": 8, "indexing": 0, "lookupMs": {"p50": 11.555, "p95": 23.686}, "searchMs": {"p50": 4.662, "p95": 9.349}, "peakKiB": {"daemon": 14028, "node": 108552, "combined": 122580}, "requests": 20, "gcMs": []},
+        {"size": 8, "indexing": 0, "lookupMs": {"p50": 12.042, "p95": 47.635}, "searchMs": {"p50": 3.582, "p95": 12.733}, "peakKiB": {"daemon": 14040, "node": 109832, "combined": 123872}, "requests": 20, "gcMs": [5.761]},
+        {"size": 8, "indexing": 0, "lookupMs": {"p50": 10.947, "p95": 53.335}, "searchMs": {"p50": 4.142, "p95": 8.345}, "peakKiB": {"daemon": 14044, "node": 116232, "combined": 130276}, "requests": 20, "gcMs": []},
+        {"size": 16, "indexing": 0, "lookupMs": {"p50": 12.264, "p95": 49.747}, "searchMs": {"p50": 3.844, "p95": 9.048}, "peakKiB": {"daemon": 14136, "node": 119304, "combined": 133440}, "requests": 40, "gcMs": [5.664]},
+        {"size": 16, "indexing": 0, "lookupMs": {"p50": 16.731, "p95": 49.698}, "searchMs": {"p50": 5.235, "p95": 8.142}, "peakKiB": {"daemon": 14148, "node": 121224, "combined": 135372}, "requests": 40, "gcMs": [11.461]},
+        {"size": 16, "indexing": 0, "lookupMs": {"p50": 10.456, "p95": 32.508}, "searchMs": {"p50": 3.808, "p95": 10.302}, "peakKiB": {"daemon": 14152, "node": 121480, "combined": 135632}, "requests": 40, "gcMs": []},
+        {"size": 16, "indexing": 0, "lookupMs": {"p50": 12.143, "p95": 38.345}, "searchMs": {"p50": 3.183, "p95": 6.797}, "peakKiB": {"daemon": 14160, "node": 128520, "combined": 142680}, "requests": 40, "gcMs": []},
+        {"size": 16, "indexing": 0, "lookupMs": {"p50": 10.024, "p95": 21.613}, "searchMs": {"p50": 2.83, "p95": 8.817}, "peakKiB": {"daemon": 14172, "node": 135816, "combined": 149988}, "requests": 40, "gcMs": [21.798]}
+      ],
+      "busy": [
+        {"size": 4, "indexing": 4, "lookupMs": {"p50": 8.361, "p95": 13.018}, "searchMs": {"p50": 2.912, "p95": 5.683}, "peakKiB": {"daemon": 20420, "node": 87092, "combined": 107512}, "requests": 20, "gcMs": [6.547]},
+        {"size": 4, "indexing": 4, "lookupMs": {"p50": 5.717, "p95": 18.66}, "searchMs": {"p50": 2.754, "p95": 6.327}, "peakKiB": {"daemon": 20484, "node": 91956, "combined": 112440}, "requests": 20, "gcMs": []},
+        {"size": 4, "indexing": 4, "lookupMs": {"p50": 7.948, "p95": 18.701}, "searchMs": {"p50": 3.97, "p95": 13.326}, "peakKiB": {"daemon": 20576, "node": 97972, "combined": 118548}, "requests": 20, "gcMs": []},
+        {"size": 4, "indexing": 4, "lookupMs": {"p50": 7.096, "p95": 15.421}, "searchMs": {"p50": 2.976, "p95": 8.427}, "peakKiB": {"daemon": 20856, "node": 98484, "combined": 119340}, "requests": 20, "gcMs": [3.997]},
+        {"size": 4, "indexing": 4, "lookupMs": {"p50": 7.643, "p95": 12.326}, "searchMs": {"p50": 2.715, "p95": 4.558}, "peakKiB": {"daemon": 20856, "node": 102580, "combined": 123436}, "requests": 20, "gcMs": []},
+        {"size": 8, "indexing": 4, "lookupMs": {"p50": 9.018, "p95": 16.72}, "searchMs": {"p50": 3.421, "p95": 9.904}, "peakKiB": {"daemon": 21040, "node": 107060, "combined": 128100}, "requests": 20, "gcMs": []},
+        {"size": 8, "indexing": 4, "lookupMs": {"p50": 9.208, "p95": 17.18}, "searchMs": {"p50": 4.03, "p95": 8.053}, "peakKiB": {"daemon": 21104, "node": 108852, "combined": 129956}, "requests": 20, "gcMs": [7.33]},
+        {"size": 8, "indexing": 4, "lookupMs": {"p50": 7.646, "p95": 16.842}, "searchMs": {"p50": 2.693, "p95": 5.751}, "peakKiB": {"daemon": 21180, "node": 108852, "combined": 130032}, "requests": 20, "gcMs": []},
+        {"size": 8, "indexing": 4, "lookupMs": {"p50": 4.954, "p95": 12.075}, "searchMs": {"p50": 2.106, "p95": 5.21}, "peakKiB": {"daemon": 21228, "node": 110388, "combined": 131616}, "requests": 20, "gcMs": [5.67]},
+        {"size": 8, "indexing": 4, "lookupMs": {"p50": 9.95, "p95": 30.828}, "searchMs": {"p50": 3.87, "p95": 6.051}, "peakKiB": {"daemon": 21332, "node": 117428, "combined": 138760}, "requests": 20, "gcMs": []},
+        {"size": 16, "indexing": 4, "lookupMs": {"p50": 10.555, "p95": 18.061}, "searchMs": {"p50": 3.155, "p95": 5.818}, "peakKiB": {"daemon": 21644, "node": 120756, "combined": 142400}, "requests": 40, "gcMs": [3.481]},
+        {"size": 16, "indexing": 4, "lookupMs": {"p50": 9.478, "p95": 26.377}, "searchMs": {"p50": 2.74, "p95": 7.497}, "peakKiB": {"daemon": 21748, "node": 122420, "combined": 144168}, "requests": 40, "gcMs": [9.288]},
+        {"size": 16, "indexing": 4, "lookupMs": {"p50": 7.35, "p95": 35.563}, "searchMs": {"p50": 2.246, "p95": 24.018}, "peakKiB": {"daemon": 21896, "node": 122676, "combined": 144572}, "requests": 40, "gcMs": []},
+        {"size": 16, "indexing": 4, "lookupMs": {"p50": 10.638, "p95": 29.699}, "searchMs": {"p50": 3.427, "p95": 12.125}, "peakKiB": {"daemon": 22028, "node": 130100, "combined": 152128}, "requests": 40, "gcMs": []},
+        {"size": 16, "indexing": 4, "lookupMs": {"p50": 14.74, "p95": 26.784}, "searchMs": {"p50": 4.952, "p95": 10.237}, "peakKiB": {"daemon": 22176, "node": 137268, "combined": 159444}, "requests": 40, "gcMs": [10.445]}
+      ]
+    },
+    {
+      "idle": [
+        {"size": 4, "indexing": 0, "lookupMs": {"p50": 8.944, "p95": 14.321}, "searchMs": {"p50": 3.115, "p95": 5.966}, "peakKiB": {"daemon": 13848, "node": 87732, "combined": 101580}, "requests": 20, "gcMs": [4.664]},
+        {"size": 4, "indexing": 0, "lookupMs": {"p50": 7.985, "p95": 15.13}, "searchMs": {"p50": 3.312, "p95": 8.292}, "peakKiB": {"daemon": 13852, "node": 91444, "combined": 105296}, "requests": 20, "gcMs": []},
+        {"size": 4, "indexing": 0, "lookupMs": {"p50": 7.558, "p95": 11.87}, "searchMs": {"p50": 2.881, "p95": 4.032}, "peakKiB": {"daemon": 13856, "node": 97076, "combined": 110932}, "requests": 20, "gcMs": []},
+        {"size": 4, "indexing": 0, "lookupMs": {"p50": 9.21, "p95": 16.082}, "searchMs": {"p50": 3.749, "p95": 9.914}, "peakKiB": {"daemon": 13856, "node": 98484, "combined": 112340}, "requests": 20, "gcMs": [5.244]},
+        {"size": 4, "indexing": 0, "lookupMs": {"p50": 7.279, "p95": 16.45}, "searchMs": {"p50": 3.247, "p95": 7.181}, "peakKiB": {"daemon": 13856, "node": 101044, "combined": 114900}, "requests": 20, "gcMs": []},
+        {"size": 8, "indexing": 0, "lookupMs": {"p50": 6.776, "p95": 11.293}, "searchMs": {"p50": 2.689, "p95": 6.016}, "peakKiB": {"daemon": 13888, "node": 106164, "combined": 120052}, "requests": 20, "gcMs": []},
+        {"size": 8, "indexing": 0, "lookupMs": {"p50": 6.577, "p95": 9.868}, "searchMs": {"p50": 2.549, "p95": 5.427}, "peakKiB": {"daemon": 13892, "node": 108084, "combined": 121976}, "requests": 20, "gcMs": [4.189]},
+        {"size": 8, "indexing": 0, "lookupMs": {"p50": 6.533, "p95": 11.409}, "searchMs": {"p50": 2.396, "p95": 5.061}, "peakKiB": {"daemon": 13900, "node": 108212, "combined": 122112}, "requests": 20, "gcMs": []},
+        {"size": 8, "indexing": 0, "lookupMs": {"p50": 6.774, "p95": 10.657}, "searchMs": {"p50": 2.637, "p95": 4.855}, "peakKiB": {"daemon": 13904, "node": 109620, "combined": 123524}, "requests": 20, "gcMs": [4.607]},
+        {"size": 8, "indexing": 0, "lookupMs": {"p50": 12.064, "p95": 23.802}, "searchMs": {"p50": 4.712, "p95": 10.737}, "peakKiB": {"daemon": 14000, "node": 115252, "combined": 129252}, "requests": 20, "gcMs": []},
+        {"size": 16, "indexing": 0, "lookupMs": {"p50": 9.569, "p95": 15.534}, "searchMs": {"p50": 3.125, "p95": 5.12}, "peakKiB": {"daemon": 14084, "node": 118452, "combined": 132536}, "requests": 40, "gcMs": [6.994]},
+        {"size": 16, "indexing": 0, "lookupMs": {"p50": 8.754, "p95": 11.791}, "searchMs": {"p50": 2.551, "p95": 4.06}, "peakKiB": {"daemon": 14112, "node": 118708, "combined": 132820}, "requests": 40, "gcMs": []},
+        {"size": 16, "indexing": 0, "lookupMs": {"p50": 12.727, "p95": 29.197}, "searchMs": {"p50": 2.683, "p95": 5.766}, "peakKiB": {"daemon": 14112, "node": 120500, "combined": 134612}, "requests": 40, "gcMs": [13.443]},
+        {"size": 16, "indexing": 0, "lookupMs": {"p50": 16.402, "p95": 22.929}, "searchMs": {"p50": 4.685, "p95": 8.799}, "peakKiB": {"daemon": 14124, "node": 126772, "combined": 140896}, "requests": 40, "gcMs": []},
+        {"size": 16, "indexing": 0, "lookupMs": {"p50": 12.618, "p95": 22.411}, "searchMs": {"p50": 3.299, "p95": 8.826}, "peakKiB": {"daemon": 14192, "node": 134964, "combined": 149156}, "requests": 40, "gcMs": [5.556]}
+      ],
+      "busy": [
+        {"size": 4, "indexing": 4, "lookupMs": {"p50": 7.329, "p95": 9.401}, "searchMs": {"p50": 3.026, "p95": 4.428}, "peakKiB": {"daemon": 20124, "node": 87296, "combined": 107420}, "requests": 20, "gcMs": [2.843]},
+        {"size": 4, "indexing": 4, "lookupMs": {"p50": 6.936, "p95": 11.465}, "searchMs": {"p50": 3.017, "p95": 4.258}, "peakKiB": {"daemon": 20188, "node": 91776, "combined": 111964}, "requests": 20, "gcMs": []},
+        {"size": 4, "indexing": 4, "lookupMs": {"p50": 8.4, "p95": 11.516}, "searchMs": {"p50": 3.43, "p95": 5.573}, "peakKiB": {"daemon": 20264, "node": 97024, "combined": 117288}, "requests": 20, "gcMs": []},
+        {"size": 4, "indexing": 4, "lookupMs": {"p50": 7.652, "p95": 15.827}, "searchMs": {"p50": 2.722, "p95": 4.806}, "peakKiB": {"daemon": 20332, "node": 97792, "combined": 118124}, "requests": 20, "gcMs": [5.63]},
+        {"size": 4, "indexing": 4, "lookupMs": {"p50": 6.815, "p95": 9.876}, "searchMs": {"p50": 2.515, "p95": 4.446}, "peakKiB": {"daemon": 20392, "node": 101248, "combined": 121640}, "requests": 20, "gcMs": []},
+        {"size": 8, "indexing": 4, "lookupMs": {"p50": 6.832, "p95": 12.426}, "searchMs": {"p50": 2.925, "p95": 7.302}, "peakKiB": {"daemon": 20556, "node": 106368, "combined": 126924}, "requests": 20, "gcMs": []},
+        {"size": 8, "indexing": 4, "lookupMs": {"p50": 8.912, "p95": 17.184}, "searchMs": {"p50": 2.689, "p95": 7.947}, "peakKiB": {"daemon": 20856, "node": 107904, "combined": 128760}, "requests": 20, "gcMs": [10.173]},
+        {"size": 8, "indexing": 4, "lookupMs": {"p50": 7.39, "p95": 15.974}, "searchMs": {"p50": 3.059, "p95": 6.796}, "peakKiB": {"daemon": 20860, "node": 108416, "combined": 129276}, "requests": 20, "gcMs": []},
+        {"size": 8, "indexing": 4, "lookupMs": {"p50": 6.481, "p95": 14.868}, "searchMs": {"p50": 3.054, "p95": 9.029}, "peakKiB": {"daemon": 20896, "node": 109952, "combined": 130848}, "requests": 20, "gcMs": [6.497]},
+        {"size": 8, "indexing": 4, "lookupMs": {"p50": 6.596, "p95": 11.856}, "searchMs": {"p50": 2.923, "p95": 4.419}, "peakKiB": {"daemon": 20956, "node": 120448, "combined": 141404}, "requests": 20, "gcMs": []},
+        {"size": 16, "indexing": 4, "lookupMs": {"p50": 9.585, "p95": 15.637}, "searchMs": {"p50": 2.525, "p95": 3.975}, "peakKiB": {"daemon": 21140, "node": 123648, "combined": 144788}, "requests": 40, "gcMs": [4.199]},
+        {"size": 16, "indexing": 4, "lookupMs": {"p50": 12.718, "p95": 24.465}, "searchMs": {"p50": 3.884, "p95": 7.934}, "peakKiB": {"daemon": 21264, "node": 125440, "combined": 146704}, "requests": 40, "gcMs": [13.099]},
+        {"size": 16, "indexing": 4, "lookupMs": {"p50": 17.336, "p95": 27.283}, "searchMs": {"p50": 6.371, "p95": 9.905}, "peakKiB": {"daemon": 21424, "node": 125696, "combined": 147120}, "requests": 40, "gcMs": []},
+        {"size": 16, "indexing": 4, "lookupMs": {"p50": 12.048, "p95": 45.808}, "searchMs": {"p50": 3.955, "p95": 10.585}, "peakKiB": {"daemon": 21568, "node": 132864, "combined": 154432}, "requests": 40, "gcMs": []},
+        {"size": 16, "indexing": 4, "lookupMs": {"p50": 10.038, "p95": 21.428}, "searchMs": {"p50": 3.089, "p95": 5.297}, "peakKiB": {"daemon": 21668, "node": 140288, "combined": 161956}, "requests": 40, "gcMs": [8.332]}
+      ]
+    }
+  ]
+}

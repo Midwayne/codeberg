@@ -2,32 +2,24 @@
 
 [Performance plan](performance-plan.md) · [Agent rewrite plan](agent-rewrite-plan.md) · [Worker runbook](../backend/docs/agent-worker.md)
 
-## Branch order and release checks
+## Branch status
 
-- **Keep [PR #50](https://github.com/Midwayne/codeberg/pull/50) open.**
-  The original `trace_path` schema failure is fixed at `68634f07`. Watcher
-  coverage and indexing starvation fixes followed at `95318f3b` and
-  `c1e5f0e9`. The CI run for that revision was cancelled during a dependency
-  clone when the branch advanced.
-- **Resolve the new schema differences before merging PR #50.**
-  The nested-root change at `5de8575d` updated the `repo` descriptions for
-  `hybrid_search`, `find_references` and `grep`. The pinned Go registry
-  still has the old descriptions. The isolated migration commit
-  `b5b82c5e` updates those three fixture strings during CI. It leaves
-  production behavior, schema types and equality checks unchanged. Bring
-  that commit or an equivalent fix into the perf PR and confirm all five
-  jobs on the exact head. Check the [parent run](https://github.com/Midwayne/codeberg/actions/runs/51884115501).
-- **Review the migration separately.** The migration branch incorporated
-  `c1e5f0e9` at `82bcfba5` and `5de8575d` at `9ac1f558`. Compare it against
-  `perf/plan-improvements` until the parent lands. Master was `d31d1ada`
-  when the comparison ran. Neither branch was merged into master.
-- **After the parent lands**, record the actual master SHA, check for any
-  additional changes, and repeat the same-host comparisons in the
-  [agent plan](agent-rewrite-plan.md#timeout-and-journal-integration).
-  This is agent P0-1. If the parent is squashed, check the migration diff
-  carefully so it does not reintroduce parent changes.
+The performance changes landed on master under new commit IDs. The migration
+branch incorporated master `553120cf` at `0e9e5d58`. Master moved the nested
+repository guidance into tool summaries while preserving the parameter schemas.
+The migration uses the same tool catalog and CI workflow as master. The
+temporary patch to the pinned Go registry was removed.
 
-## Latest combined checks
+The [post-merge comparison](agent-rewrite-plan.md#post-merge-comparison)
+supersedes the earlier branch comparison below. The open items are rollout
+decisions and follow-up measurements.
+
+**Keep model batching opt-in.** The post-merge run reduced median lookup
+latency in all six scenarios but increased concurrent search p95 by
+0.73–4.63 ms. Before increasing concurrency, time separate search clients
+under load and separate dispatch time from server response time.
+
+## Earlier integration checks
 
 - With the nested-root change and the fixture update at `b5b82c5e`,
   `make check build` passed 120 Rust tests. The macOS CoreML test was

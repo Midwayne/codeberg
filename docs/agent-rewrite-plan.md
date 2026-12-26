@@ -1,10 +1,10 @@
 # Agent performance plan — moving work from TypeScript to Rust
 
-**Includes perf/plan-improvements through 5de8575d. Merge that branch first.**
-See the [remaining work for both branches](performance-handoff.md).
-The implementation and local measurements are below. Repeat the baseline
-after the parent merge. See the [worker runbook](../backend/docs/agent-worker.md)
-for activation, compatibility, recovery and verification. Existing JSON
+**Reconciled with master at `553120cf` after the performance changes landed.**
+The [post-merge comparison](#post-merge-comparison) and
+[handoff](performance-handoff.md) cover the results and remaining work.
+The [worker runbook](../backend/docs/agent-worker.md) covers activation,
+compatibility, recovery and verification. Existing JSON
 chats require an explicit offline conversion to switch stores.
 
 The first targets are time spent waiting between tool calls, pauses when
@@ -41,7 +41,7 @@ The Node resource worker still covers standalone use and older daemons.
 
 | ID | Change | Where | Why | Done when | Status |
 |---|---|---|---|---|---|
-| P0-1 | Reconcile with the merged performance plan | `docs/performance-plan.md`, `scripts/perf/` | Avoid repeating completed work | Record the merged SHA, remaining gaps and baseline | [ ] Integrated 5de8575d at 9ac1f558. Repeat on merged master |
+| P0-1 | Reconcile with the merged performance plan | `docs/performance-plan.md`, `scripts/perf/` | Avoid repeating completed work | Record the merged SHA, remaining gaps and baseline | [x] Integrated master 553120cf at 0e9e5d58. See the [post-merge comparison](#post-merge-comparison) |
 | P0-2 | Add deterministic agent replay with a mock provider | `scripts/perf/`, agent test fixtures | Separate local work from model latency | Repeatable workloads cover every row in the benchmark matrix | [x] Synthetic runner and scale matrix |
 | P0-3 | Capture current outputs and compatibility cases | Agent and daemon integration tests | Detect changes to model inputs, evidence and stored chats | Replay covers standalone, old daemon, new daemon and interrupted requests | [x] Legacy and native parity fixtures |
 
@@ -271,13 +271,53 @@ messages, local tool results to 10 MB and synthetic request preparation at
 the matrix cover Node only. Real provider turns and cross-platform memory
 measurements remain open.
 
+### Post-merge comparison
+
+The [recorded trials](benchmarks/agent-rewrite/post-merge.json) compare
+master `553120cf` with migration `0e9e5d58` on the same two-CPU Linux host.
+Both use their own release daemon and agent. The only files copied into
+the master checkout were the two replay harness files. The tool catalog
+and CI workflow match master. The unchanged Go registry and the 66 legacy
+comparisons passed locally.
+
+Run `python3 scripts/perf/agent.py --journal --load /tmp/results.json`
+with the fixture described under [timeout and journal integration](#timeout-and-journal-integration).
+The two paired rounds reversed execution order. Each cell shows master →
+migration in milliseconds, using medians of ten trial statistics per build
+(five trials of 20 operations per round after warm-up). All retained
+indexing samples confirmed active indexing. A third round and its retry
+failed the workload check on master before a pair completed. Neither
+contributed timings.
+
+| Indexing | Calls | Lookup p50 | Lookup p95 | Concurrent search p95 |
+|---|---:|---:|---:|---:|
+| No | 4 | 10.11 → 9.08 | 16.18 → 16.27 | 4.74 → 8.87 |
+| No | 8 | 12.13 → 8.98 | 18.80 → 22.29 | 4.47 → 8.17 |
+| No | 16 | 17.06 → 12.20 | 30.48 → 26.06 | 5.47 → 8.47 |
+| Yes | 4 | 11.09 → 7.49 | 18.61 → 12.67 | 4.46 → 5.19 |
+| Yes | 8 | 15.84 → 7.52 | 26.21 → 16.35 | 6.04 → 7.05 |
+| Yes | 16 | 16.02 → 10.60 | 24.43 → 26.58 | 4.29 → 8.92 |
+
+The migration used one tool request for four or eight calls and two for
+sixteen. Median group latency improved at every size. Concurrent search
+p95 increased in all six cases. At 16 calls during indexing it rose from
+4.29 to 8.92 ms. Lookup p95 also rose in three cases. The timed search
+includes synchronous dispatch of the lookup group. Keep model batching
+opt-in, retain the eight-call limit and investigate contention with
+independently timed clients before considering a wider rollout.
+
+The separate direct replay on the migration daemon compared legacy and
+native client paths. Medians of five trials per 100 operations were
+634 → 512 ms for expanded search and 573 → 120 ms for groups of eight
+outlines. The large-file response shrank from 58,075 to 3,795 bytes with
+exact recovery. These measurements exclude model latency.
+
 ### Timeout and journal integration
 
 At review, master was still at d31d1ada and the parent had advanced to
 661aac60. Its new code prepares symbol lookups during indexing. The original
 replay used d5d7ea12. The [follow-up](performance-handoff.md) includes c1e5f0e9.
-Repeat the baseline on the actual merged revision
-before drawing conclusions about that change.
+The current comparison uses master after the nested-root changes.
 
 The original replay called the daemon client directly. In the model's
 `batch` tool, separate timeout signals prevented grouping. The client now
@@ -332,7 +372,7 @@ sync and its outcome is durable before the result returns.
 
 Lookup p95 fell in all six cases. Unrelated search latency varied. In
 particular, idle search p95 rose by 1.52 ms with two concurrent batches.
-Repeat this case on the merged baseline before increasing concurrency.
+The post-merge comparison revisits this case at the same concurrency.
 The replay does not measure provider time, stream writes or agent startup.
 
 ### Scope and compatibility
