@@ -91,40 +91,51 @@ pub(crate) fn preview(text: &str) -> String {
     format!("{} [... omitted end of long line]", &text[..cut])
 }
 
-pub(super) fn run(repos: &[Repo], repo: &Repo, args: &Value) -> Result<Value> {
+pub(super) fn run(repos: &[Repo], args: &Value) -> Result<Value> {
+    let roots = super::search_roots(repos, string(args, "repo"))?;
+    let limit = number(args, "limit", MAX_HITS).min(MAX_HITS);
+    search_roots(repos, &roots, args, limit).map(Value::Array)
+}
+
+/// Search just the supplied owners, keeping a single limit across them.
+pub(crate) fn search_roots(
+    repos: &[Repo],
+    roots: &[&Repo],
+    args: &Value,
+    limit: usize,
+) -> Result<Vec<Value>> {
     let pattern = string(args, "pattern");
     if pattern.is_empty() {
         return Err(INVALID.with("grep: empty pattern"));
     }
 
-    let limit = number(args, "limit", MAX_HITS).min(MAX_HITS);
     let filter = PathFilter::new(string(args, "path_glob"), true)?;
     let grep = Grep::new(pattern, args, limit)?;
 
-    let files = walk(&repo.root, repos, Walk::Search)
-        .flatten()
-        .filter(|entry| entry.file_type().is_some_and(|kind| kind.is_file()))
-        .map(|entry| entry.into_path())
-        .filter(|file| filter.matches(relative(file, repo)));
-
     let mut hits = Vec::new();
-    let mut batch: Vec<PathBuf> = Vec::with_capacity(BATCH);
 
-    for file in files {
-        batch.push(file);
+    for repo in roots {
+        let mut files = walk(&repo.root, repos, Walk::Search)
+            .flatten()
+            .filter(|entry| entry.file_type().is_some_and(|kind| kind.is_file()))
+            .map(|entry| entry.into_path())
+            .filter(|file| filter.matches(relative(file, repo)));
 
-        if batch.len() == BATCH {
-            search(&grep, repo, &batch, limit, &mut hits);
-            batch.clear();
-
-            if hits.len() >= limit {
-                return Ok(Value::Array(hits));
+        while hits.len() < limit {
+            let batch: Vec<_> = files.by_ref().take(BATCH).collect();
+            if batch.is_empty() {
+                break;
             }
+
+            search(&grep, repo, &batch, limit, &mut hits);
+        }
+
+        if hits.len() >= limit {
+            break;
         }
     }
 
-    search(&grep, repo, &batch, limit, &mut hits);
-    Ok(Value::Array(hits))
+    Ok(hits)
 }
 
 fn relative<'a>(file: &'a Path, repo: &Repo) -> &'a Path {

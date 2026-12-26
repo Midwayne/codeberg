@@ -14,7 +14,7 @@ mod scan;
 use crate::api::{number, string, Result, MISSING};
 pub(crate) use files::{binary, decode, read, skip_dir, walk, Walk};
 pub(crate) use git::git;
-pub(crate) use grep::preview;
+pub(crate) use grep::{preview, search_roots as grep_owned};
 pub(crate) use scan::PathFilter;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -75,7 +75,25 @@ pub(crate) fn select<'a>(repos: &'a [Repo], key: &str) -> Result<&'a Repo> {
     }
 }
 
+/// Each selected root contributes only its own files. An explicit parent
+/// includes all configured descendants, even below ignored directories.
+pub(crate) fn search_roots<'a>(repos: &'a [Repo], key: &str) -> Result<Vec<&'a Repo>> {
+    if key.is_empty() {
+        return Ok(repos.iter().collect());
+    }
+
+    let parent = select(repos, key)?;
+    Ok(repos
+        .iter()
+        .filter(|repo| repo.root.starts_with(&parent.root))
+        .collect())
+}
+
 pub fn run(repos: &[Repo], name: &str, args: &Value) -> Result<Value> {
+    if name == "grep" {
+        return grep::run(repos, args);
+    }
+
     let repo = select(repos, string(args, "repo"))?;
     let label = string(args, "path");
     let path = || paths::existing(&repo.root, label);
@@ -83,7 +101,6 @@ pub fn run(repos: &[Repo], name: &str, args: &Value) -> Result<Value> {
     match name {
         "pipe" => pipeline::run(repo, args),
         "sed" => pipeline::sed(&files::read_text(&path()?, label)?, args),
-        "grep" => grep::run(repos, repo, args),
         "glob" => scan::run(repos, repo, args),
         "read_file" => read_file::read(&path()?, label, args),
         "list_dir" => directory::list(&path()?, label),

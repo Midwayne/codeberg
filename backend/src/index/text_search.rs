@@ -2,12 +2,11 @@
 //! reference lookup. Searching text already in memory avoids walking and
 //! reading the project again on every query.
 
-use super::{Index, Source};
+use super::{Chunk, Index};
 use crate::workspace::{preview, PathFilter, Repo};
 use rayon::prelude::*;
 use regex::Regex;
 use serde_json::{json, Value};
-use std::path::Path;
 
 /// Where and how much to search.
 pub(super) struct TextQuery<'a> {
@@ -26,36 +25,37 @@ impl Index {
             return None;
         }
 
-        let sources: Vec<_> = self
+        // A prefix range includes nested checkouts. Use the owner recorded
+        // at parse time so each file contributes under exactly one root.
+        let mut sources = self
             .files
             .range(repo.root.clone()..)
             .take_while(|(path, _)| path.starts_with(&repo.root))
-            .filter_map(|(path, source)| {
-                let relative = path.strip_prefix(&repo.root).ok()?;
-                query.filter.matches(relative).then_some((relative, source))
-            })
-            .collect();
+            .filter_map(|(_, source)| {
+                let chunk = source.file.as_ref().or(source.chunks.first())?;
+                (chunk.repo.as_ref() == repo.key && query.filter.matches(&chunk.path))
+                    .then_some(chunk)
+            });
 
-        let found: Vec<_> = sources
-            .par_iter()
-            .map(|(relative, source)| lines(source, relative, repo, query))
-            .collect();
+        // Bound temporary hits even when every file matches a common term.
+        let mut hits = Vec::new();
+        while hits.len() < query.limit {
+            let batch: Vec<_> = sources.by_ref().take(256).collect();
+            if batch.is_empty() {
+                break;
+            }
 
-        Some(found.into_iter().flatten().take(query.limit).collect())
+            let found: Vec<_> = batch.par_iter().map(|chunk| lines(chunk, query)).collect();
+            hits.extend(found.into_iter().flatten().take(query.limit - hits.len()));
+        }
+
+        Some(hits)
     }
 }
 
 /// Up to `per_file` matching lines of one source.
-fn lines(source: &Source, relative: &Path, repo: &Repo, query: &TextQuery) -> Vec<Value> {
-    let Some(text) = source
-        .file
-        .as_ref()
-        .or(source.chunks.first())
-        .map(|chunk| &chunk.text)
-    else {
-        return Vec::new();
-    };
-
+fn lines(chunk: &Chunk, query: &TextQuery) -> Vec<Value> {
+    let text = &chunk.text;
     let mut hits = Vec::new();
     let mut line = 1;
     let mut counted = 0;
@@ -76,8 +76,8 @@ fn lines(source: &Source, relative: &Path, repo: &Repo, query: &TextQuery) -> Ve
             .map_or(text.len(), |at| found.start() + at);
 
         hits.push(json!({
-            "repo": repo.key,
-            "path": relative,
+            "repo": chunk.repo,
+            "path": chunk.path,
             "line": line,
             "text": preview(text[start..end].trim_end_matches('\r')),
         }));
