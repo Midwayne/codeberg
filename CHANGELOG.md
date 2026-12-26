@@ -18,6 +18,7 @@ are in the git history.
 ### Changed
 
 - Batched code lookups share a daemon request even when each tool has its own timeout.
+- Long streamed replies finish saving faster and take less time to restore after a restart.
 - Grep, hybrid search and reference lookup include nested repositories and label matches with the owning repository.
 - Search, symbol lookup, graph tools, `grep` and reference lookup respond much faster on large projects, including while files are re-indexed.
 - Projects become searchable sooner after launch, and saved edits become searchable sooner.

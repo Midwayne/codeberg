@@ -1,4 +1,4 @@
-import { readUIMessageStream, type UIMessage } from 'ai';
+import { readUIMessageStream, type UIMessage, type UIMessageChunk } from 'ai';
 import { titleFromMessages } from '../../core/title.js';
 import type { LearningService } from '../../core/learning/service.js';
 import type { WebSessionStore } from '../sessions/store.js';
@@ -28,7 +28,7 @@ async function runMessages(run: SearchRun): Promise<UIMessage[]> {
   const messages = [...await run.journal.history(run.record)];
   let assistant: UIMessage | undefined;
   const stream = new ReadableStream({ start(controller) {
-    for (const chunk of run.events) controller.enqueue(chunk);
+    for (const chunk of persistenceChunks(run.events)) controller.enqueue(chunk);
 
     controller.close();
   } });
@@ -43,4 +43,29 @@ async function runMessages(run: SearchRun): Promise<UIMessage[]> {
 /** Same result as comparing the whole histories as JSON, without building two chat-sized strings. */
 function sameMessages(a: UIMessage[], b: UIMessage[]): boolean {
   return a.length === b.length && a.every((message, index) => JSON.stringify(message) === JSON.stringify(b[index]));
+}
+
+/**
+ * Only the last SDK snapshot is saved. Fold adjacent plain deltas here so
+ * reconnects and journal cursors still see every original event.
+ */
+export function* persistenceChunks(events: readonly UIMessageChunk[]): Generator<UIMessageChunk> {
+  for (let index = 0; index < events.length; index++) {
+    const chunk = events[index];
+    if ((chunk.type !== 'text-delta' && chunk.type !== 'reasoning-delta') || chunk.providerMetadata) {
+      yield chunk;
+      continue;
+    }
+
+    let delta = chunk.delta;
+    while (index + 1 < events.length) {
+      const next = events[index + 1];
+      if (next.type !== chunk.type || next.id !== chunk.id || next.providerMetadata) break;
+
+      delta += next.delta;
+      index++;
+    }
+
+    yield { ...chunk, delta };
+  }
 }
