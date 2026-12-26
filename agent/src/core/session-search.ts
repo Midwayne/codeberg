@@ -10,6 +10,7 @@ export interface MessageSearchHit {
 export function messageSearchHits(
   messages: readonly UIMessage[],
   query: string,
+  pinned?: ReadonlySet<string>,
 ): MessageSearchHit[] {
   const needle = query.trim().toLocaleLowerCase();
   if (!needle) return [];
@@ -17,6 +18,9 @@ export function messageSearchHits(
   const hits: MessageSearchHit[] = [];
   for (const [index, message] of messages.entries()) {
     if (message.role !== 'user' && message.role !== 'assistant') continue;
+
+    const messageId = message.id || `${message.role}-${index}`;
+    if (pinned && !pinned.has(messageId)) continue;
 
     const text = message.parts
       .filter(
@@ -32,7 +36,7 @@ export function messageSearchHits(
     const start = Math.max(0, at - 55);
     const end = Math.min(text.length, at + needle.length + 95);
     hits.push({
-      messageId: message.id || `${message.role}-${index}`,
+      messageId,
       role: message.role,
       snippet: `${start ? '…' : ''}${text.slice(start, end).replace(/\s+/g, ' ').trim()}${end < text.length ? '…' : ''}`,
     });
@@ -55,7 +59,7 @@ export function pinnedMessageHits(
   const pinned = new Set(pinnedIds);
   if (pinned.size === 0) return [];
 
-  if (query.trim()) return messageSearchHits(messages, query).filter((hit) => pinned.has(hit.messageId));
+  if (query.trim()) return messageSearchHits(messages, query, pinned);
 
   return messages.flatMap((message) => {
     if (!message.id || !pinned.has(message.id)) return [];

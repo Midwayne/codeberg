@@ -1,7 +1,7 @@
 import type { UIMessage } from 'ai';
 import { describe, expect, it } from 'vitest';
 
-import { messageSearchHits } from './session-search.js';
+import { messageSearchHits, pinnedMessageHits } from './session-search.js';
 
 describe('messageSearchHits', () => {
   it('returns message ids and compact text excerpts, excluding tool payloads', () => {
@@ -30,4 +30,23 @@ describe('messageSearchHits', () => {
     ]);
     expect(messageSearchHits(messages, 'secret')).toEqual([]);
   });
+});
+
+it('searches only pinned content and keeps original positions for fallback ids', () => {
+  const messages: UIMessage[] = [
+    {
+      id: 'other',
+      role: 'user',
+      get parts(): UIMessage['parts'] {
+        throw new Error('Read unpinned content');
+      },
+    },
+    { id: '', role: 'assistant', parts: [{ type: 'text', text: 'First result' }] },
+    { id: 'next', role: 'user', parts: [{ type: 'text', text: 'Second result' }] },
+  ];
+
+  expect(pinnedMessageHits(messages, ['next', 'assistant-1'], ' RESULT ')).toEqual([
+    { messageId: 'assistant-1', role: 'assistant', snippet: 'First result' },
+    { messageId: 'next', role: 'user', snippet: 'Second result' },
+  ]);
 });
