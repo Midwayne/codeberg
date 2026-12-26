@@ -26,8 +26,15 @@ export function isContextReadError(error: unknown): boolean {
     (error instanceof Error && FILE_READ_ERRORS.has((error as NodeJS.ErrnoException).code ?? ''));
 }
 
-/** Stream text in bounded segments, including a final empty line after '\n'. */
-export async function* textSegments(file: string, signal?: AbortSignal): AsyncGenerator<TextSegment> {
+/**
+ * Stream bounded segments, including a final empty line after '\n'.
+ * Literal searches may omit complete lines that cannot match.
+ */
+export async function* textSegments(
+  file: string,
+  signal?: AbortSignal,
+  literal?: string,
+): AsyncGenerator<TextSegment> {
   signal?.throwIfAborted();
   const info = await stat(file);
   if (!info.isFile() || info.size > MAX_FILE_BYTES) throw new ContextReadError();
@@ -42,15 +49,27 @@ export async function* textSegments(file: string, signal?: AbortSignal): AsyncGe
     bytes += (chunk as Buffer).length;
     if (bytes > MAX_FILE_BYTES || (chunk as Buffer).includes(0)) throw new ContextReadError();
 
-    yield* splitSegments(state, decoder.write(chunk as Buffer));
+    yield* splitSegments(state, decoder.write(chunk as Buffer), literal);
   }
 
   yield* splitSegments(state, decoder.end());
   yield { line: state.line, column: state.column, text: state.pending, end: true };
 }
 
-function* splitSegments(state: ScanState, chunk: string): Generator<TextSegment> {
+function* splitSegments(state: ScanState, chunk: string, literal?: string): Generator<TextSegment> {
   state.pending += chunk;
+
+  // Only skip whole lines. A previously emitted segment may still have a
+  // pending match or overlap that the caller needs to clear at end of line.
+  if (literal && state.column === 1 && !state.pending.includes(literal)) {
+    let start = 0;
+    for (let i = state.pending.indexOf('\n'); i >= 0; i = state.pending.indexOf('\n', start)) {
+      state.line++;
+      start = i + 1;
+    }
+
+    state.pending = state.pending.slice(start);
+  }
 
   while (state.pending.length > 0) {
     const newline = state.pending.indexOf('\n');
