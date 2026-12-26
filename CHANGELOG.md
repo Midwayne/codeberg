@@ -26,6 +26,7 @@ are in the git history.
 - Re-indexing after the first index uses fewer, lower-priority threads so the machine stays responsive.
 - The embedding cache takes half the disk space and is converted on first start without re-embedding.
 - Switching back to a recent branch reuses its embeddings instead of embedding them again.
+- Checking a long chat’s title and status is faster with SQLite storage.
 - Full fallback rescans run every 10 minutes while file watching works, instead of every minute.
 - `trace_path` follows at most 16 steps.
 - Searching saved chats is faster when they contain large tool outputs or attachments.
