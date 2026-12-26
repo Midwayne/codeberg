@@ -18,10 +18,15 @@ export async function load(
   return readRecord(state, id, page ?? 'full');
 }
 
+/** For metadata-only writes. Messages may contain unresolved blob references. */
+export function loadStored(state: WebSessionStoreState, id: string) {
+  return readRecord(state, id, 'stored');
+}
+
 async function readRecord(
   state: WebSessionStoreState,
   id: string,
-  mode: 'full' | 'search' | Page,
+  mode: 'full' | 'search' | 'stored' | Page,
 ): Promise<WebSessionRecord | null> {
   if (state.native) {
     return typeof mode === 'object'
@@ -41,7 +46,7 @@ async function readRecord(
       record.messages = record.messages.slice(start, start + count);
     }
 
-    if (!hasBlobs(raw)) return record;
+    if (mode === 'stored' || !hasBlobs(raw)) return record;
 
     if (mode === 'search') {
       // Preserve message positions for fallback IDs, but skip attachments, tools and reasoning.

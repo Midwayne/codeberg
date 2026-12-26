@@ -29,6 +29,7 @@ are in the git history.
 - Re-indexing after the first index uses fewer, lower-priority threads so the machine stays responsive.
 - Literal searches in large context files are faster when the native worker is unavailable.
 - The embedding cache takes half the disk space and is converted on first start without re-embedding.
+- Marking a chat as read, renaming it or pinning it is faster for saved JSON chats with large attachments.
 - Switching back to a recent branch reuses its embeddings instead of embedding them again.
 - Checking a long chat’s title and status is faster with SQLite storage.
 - Full fallback rescans run every 10 minutes while file watching works, instead of every minute.
