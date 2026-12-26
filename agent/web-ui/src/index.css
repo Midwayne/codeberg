@@ -2,6 +2,7 @@
 
 /* Streamdown renders markdown with Tailwind classes — let Tailwind scan them. */
 @source "../node_modules/streamdown/dist/index.js";
+@source "../node_modules/@json-render/shadcn/dist/*.mjs";
 
 @custom-variant dark (&:where(.dark, .dark *));
 

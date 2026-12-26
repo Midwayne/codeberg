@@ -34,3 +34,59 @@ describe('markdown citations', () => {
     expect(html).not.toMatch(/<\/p>[\s\S]*aria-label="src\/consumer.ts:12"/);
   });
 });
+
+describe('json-render blocks', () => {
+  const props = { matches: [{ path: 'src/main.ts', symbol: 'main', score: 0.92, snippet: '<start>' }] };
+
+  function render(type: string) {
+    const code = JSON.stringify({ root: 'results', elements: { results: { type, props } } });
+
+    return renderToStaticMarkup(<Markdown>{'~~~json-render\n' + code + '\n~~~'}</Markdown>);
+  }
+
+  it('renders expandable matches with escaped snippets', () => {
+    const html = render('SearchResults');
+
+    expect(html).toContain('<details');
+    expect(html).toContain('92%');
+    expect(html).toContain('&lt;start&gt;');
+  });
+
+  it('shows unsupported components as source', () => {
+    expect(render('Unknown')).toContain('Unknown');
+    expect(render('Unknown')).not.toContain('<details');
+  });
+});
+
+describe('composed interfaces', () => {
+  function render(elements: Record<string, unknown>) {
+    const state = { title: 'Test report', show: false };
+    const spec = JSON.stringify({ root: 'card', elements, state });
+
+    return renderToStaticMarkup(<Markdown>{'~~~json-render\n' + spec + '\n~~~'}</Markdown>);
+  }
+
+  it('resolves state, visibility and nested catalog components', () => {
+    const html = render({
+      card: { type: 'Card', props: { title: { $state: '/title' } }, children: ['button', 'hidden'] },
+      button: { type: 'Button', props: { label: 'Expand' } },
+      hidden: { type: 'Text', props: { text: 'More details' }, visible: { $state: '/show' } },
+    });
+
+    expect(html).toContain('<button');
+    expect(html).toContain('Test report');
+    expect(html).not.toContain('More details');
+  });
+
+  it('does not load model-provided remote images', () => {
+    const html = render({ card: { type: 'Image', props: { src: 'https://example.com/track', alt: 'Logo' } } });
+
+    expect(html).not.toContain('<img');
+  });
+
+  it('falls back to code for cyclic trees', () => {
+    const html = render({ card: { type: 'Stack', props: {}, children: ['card'] } });
+
+    expect(html).toContain('<pre');
+  });
+});

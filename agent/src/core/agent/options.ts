@@ -29,6 +29,8 @@ export interface AgentOptions {
   subagentModel?: LanguageModel;
   /** Offer the canvas tools and instructions, for a message sent with Diagram on. Unset or false leaves them out. */
   canvas?: boolean;
+  /** The web transcript can render interactive answers. */
+  interactiveAnswers?: boolean;
   /** Model chosen for history summaries. Subagents started with
    *  `run_subagents` run on it, falling back to the subagent, then chat, model. */
   summaryModel?: LanguageModel;

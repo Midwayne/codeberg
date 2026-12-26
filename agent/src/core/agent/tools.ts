@@ -1,3 +1,4 @@
+import { INTERACTIVE_ANSWERS } from '../prompts/interactive-answers.js';
 import { canvasFromEnv } from '../canvas/config.js';
 import { CANVAS_INSTRUCTIONS } from '../canvas/tools.js';
 import { requestProviderOptions } from '../cache.js';
@@ -63,6 +64,8 @@ export async function prepareSystem(
   });
 
   state.system = sections.stable;
+  if (state.options.interactiveAnswers) state.system += INTERACTIVE_ANSWERS;
+
   for (const family of TOOL_FAMILY_INSTRUCTIONS) {
     if (toolNames.some(family.offered)) state.system += family.text;
   }

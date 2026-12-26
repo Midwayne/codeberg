@@ -1,6 +1,7 @@
 import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Streamdown } from 'streamdown';
 
+import { plugins } from './json-render';
 import { CitationTooltip } from './citation-tooltip';
 import { renderLinkConfirmation } from './link-confirmation';
 import { useSourceSelection } from './source-selection';
@@ -95,6 +96,7 @@ export default function Markdown({ children, className }: MarkdownProps) {
     <Streamdown
       className={className}
       components={components}
+      plugins={plugins}
       allowedTags={allowedTags}
       literalTagContent={literalTagContent}
       linkSafety={linkSafety}

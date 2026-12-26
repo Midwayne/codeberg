@@ -45,6 +45,36 @@ const grepTool = {
 
 const answerText = `Chunking lives in **\`core/src/chunk/\`**. The public entry point is \`cberg_chunker_open\` in \`chunker.c\`, and boundary selection happens in \`split_node\` [core/src/chunk/split.c:27-37].
 
+\`\`\`json-render
+${JSON.stringify({
+  root: 'views',
+  state: { tab: 'matches' },
+  elements: {
+    views: {
+      type: 'Tabs',
+      props: {
+        tabs: [{ label: 'Source matches', value: 'matches' }, { label: 'Chunk sizes', value: 'sizes' }],
+        value: { $bindState: '/tab' },
+      },
+      children: ['results', 'chart'],
+    },
+    results: {
+      type: 'SearchResults',
+      props: { matches: searchTool.output },
+      visible: { $state: '/tab', eq: 'matches' },
+    },
+    chart: {
+      type: 'BarChart',
+      props: {
+        title: 'Chunk thresholds in bytes',
+        data: [{ label: 'Split above', value: 2048 }, { label: 'Merge below', value: 64 }],
+      },
+      visible: { $state: '/tab', eq: 'sizes' },
+    },
+  },
+})}
+\`\`\`
+
 ## How boundaries are chosen
 
 1. Parse the file with its tree-sitter grammar.
