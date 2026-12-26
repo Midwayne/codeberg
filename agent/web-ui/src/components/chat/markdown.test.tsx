@@ -1,6 +1,8 @@
-import { renderToStaticMarkup } from 'react-dom/server';
+import { renderToReadableStream, renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
+import { INTERACTIVE_ANSWERS } from '@agent/core/prompts/interactive-answers';
+import { Part } from './message-body';
 import Markdown from './markdown';
 
 describe('markdown citations', () => {
@@ -33,4 +35,100 @@ describe('markdown citations', () => {
     expect(html).not.toContain('<br');
     expect(html).not.toMatch(/<\/p>[\s\S]*aria-label="src\/consumer.ts:12"/);
   });
+});
+
+async function renderAnswer(code: string) {
+  const stream = await renderToReadableStream(<Markdown interactive>{'~~~json-render\n' + code + '\n~~~'}</Markdown>);
+
+  await stream.allReady;
+
+  return new Response(stream).text();
+}
+
+describe('json-render blocks', () => {
+  const props = { matches: [{ path: 'src/main.ts', symbol: 'main', score: 0.92, snippet: '<start>' }] };
+
+  function render(type: string) {
+    const code = JSON.stringify({ root: 'results', elements: { results: { type, props } } });
+
+    return renderAnswer(code);
+  }
+
+  it('renders expandable matches with escaped snippets', async () => {
+    const html = await render('SearchResults');
+
+    expect(html).toContain('<details');
+    expect(html).toContain('92%');
+    expect(html).toContain('&lt;start&gt;');
+  });
+
+  it('shows unsupported components as source', async () => {
+    const html = await render('Unknown');
+
+    expect(html).toContain('Unknown');
+    expect(html).not.toContain('<details');
+  });
+});
+
+describe('composed interfaces', () => {
+  function render(elements: Record<string, unknown>) {
+    const state = { title: 'Test report', show: false };
+    const spec = JSON.stringify({ root: 'card', elements, state });
+
+    return renderAnswer(spec);
+  }
+
+  it('resolves state, visibility and nested catalog components', async () => {
+    const html = await render({
+      card: { type: 'Card', props: { title: { $state: '/title' } }, children: ['button', 'hidden'] },
+      button: { type: 'Button', props: { label: 'Expand' } },
+      hidden: { type: 'Text', props: { text: 'More details' }, visible: { $state: '/show' } },
+    });
+
+    expect(html).toContain('<button');
+    expect(html).toContain('Test report');
+    expect(html).not.toContain('More details');
+  });
+
+  it('does not load model-provided remote images', async () => {
+    const html = await render({ card: { type: 'Image', props: { src: 'https://example.com/track', alt: 'Logo' } } });
+
+    expect(html).not.toContain('<img');
+  });
+
+  it('falls back to code for cyclic trees', async () => {
+    const html = await render({ card: { type: 'Stack', props: {}, children: ['card'] } });
+
+    expect(html).toContain('<pre');
+  });
+});
+
+it('keeps JSON UI examples in ordinary Markdown as source code', () => {
+  const code = '{"root":"b","elements":{"b":{"type":"Button","props":{"label":"Run"}}}}';
+  const html = renderToStaticMarkup(<Markdown>{'~~~json-render\n' + code + '\n~~~'}</Markdown>);
+
+  expect(html).toContain('<pre');
+  expect(html).toContain('Button');
+});
+
+it('previews the web agent example while streaming and enables it when complete', async () => {
+  const example = INTERACTIVE_ANSWERS.match(/```json-render[\s\S]*?```/)![0];
+
+  async function answer(text: string, state: 'streaming' | 'done') {
+    const stream = await renderToReadableStream(<Part part={{ type: 'text', text, state }} />);
+
+    await stream.allReady;
+
+    return new Response(stream).text();
+  }
+
+  const preview = await answer(example.slice(0, example.lastIndexOf('\n{')) + '\n{"op"', 'streaming');
+
+  expect(preview).toContain('role="switch"');
+  expect(preview).toContain('inert');
+
+  const final = await answer(example, 'done');
+
+  expect(final).toContain('role="switch"');
+  expect(final).not.toContain('inert');
 });

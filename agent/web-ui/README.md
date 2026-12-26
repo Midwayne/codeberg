@@ -109,3 +109,40 @@ Inherited from the parent `agent/.env` when using `make run-agent-web`:
 | `CODEBERG_HOME` | `~/.codeberg` | Web session storage (`web-sessions/`) |
 
 See [../README.md](../README.md) for full agent configuration.
+
+## Interactive answers
+
+Web chat agents can compose a UI in a fenced `json-render` block. To try the
+fixture without a model, run `npm run demo` in this directory, open
+`http://127.0.0.1:5176/demo/`, select **Where is chunking implemented?** and
+switch between **Source matches** and **Chunk sizes**.
+
+The renderer accepts the 36 components in the json-render shadcn catalog plus
+`SearchResults`, `BarChart` and `Flow`. Use a flat element map with children
+referenced by ID. Place parents before children so partial responses can render.
+New answers use [SpecStream](https://json-render.dev/docs/streaming) inside
+the existing Markdown fence. Each line adds the root, initial state or one
+element. The chat keeps the raw fence so citations, tool calls and multiple
+UI blocks stay in transcript order. For example, this switch reveals a code
+snippet.
+
+```json-render
+{"op":"add","path":"/root","value":"box"}
+{"op":"add","path":"/state","value":{"details":false}}
+{"op":"add","path":"/elements/box","value":{"type":"Stack","props":{"gap":"sm"},"children":["toggle","code"]}}
+{"op":"add","path":"/elements/toggle","value":{"type":"Switch","props":{"name":"details","label":"Show code","checked":{"$bindState":"/details"}}}}
+{"op":"add","path":"/elements/code","value":{"type":"Text","props":{"text":"return count + 1","variant":"code"},"visible":{"$state":"/details"}}}
+```
+
+Previously saved single-object JSON blocks remain supported.
+Each block owns its state. Saved answers replay the original spec. Edits reset
+when the block unmounts. The renderer allows local state changes, form
+validation and local screen navigation. External links require confirmation.
+Images must be inline raster data. Password inputs, custom classes, regex
+validation and overlays that open on load are disabled. Keep specs within
+100,000 characters, arrays within 100 entries and trees within 24 levels.
+The renderer also bounds expanded trees and watcher writes.
+
+Keep the web agent's catalog instructions in
+`../src/core/prompts/interactive-answers.ts` in sync with
+`src/components/chat/ui-registry.tsx` when adding components.

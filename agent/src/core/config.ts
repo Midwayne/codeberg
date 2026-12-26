@@ -36,6 +36,8 @@ interface AgentConfig {
   learning?: LearningService | false;
   /** True offers the canvas tools for a message sent with Diagram on; unset or false leaves them out. */
   canvas?: boolean;
+  /** The web transcript can render interactive answers. */
+  interactiveAnswers?: boolean;
 }
 
 export function createAgent(config: AgentConfig): Agent {
@@ -69,6 +71,7 @@ export function createAgent(config: AgentConfig): Agent {
     context: ContextStore.open(defaultContextRoot(env)),
     subagentModel,
     canvas: config.canvas,
+    interactiveAnswers: config.interactiveAnswers,
     learning: learningEnabled ? config.learning : false,
     daemon: new DaemonClient(
       !config.env && env.CODEBERG_PROJECT_ID
