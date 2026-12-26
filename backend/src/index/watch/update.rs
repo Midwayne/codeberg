@@ -50,7 +50,7 @@ fn idle_tick() -> Duration {
 
 impl Updater {
     pub(super) fn run(self, events: mpsc::Receiver<()>, done: mpsc::Sender<io::Result<()>>) {
-        let rescan = rescan_interval(self.watching());
+        let mut last_scan = Instant::now();
         let mut retry = Duration::from_secs(1);
         let mut first = Some(done);
         let mut everything = true;
@@ -79,7 +79,16 @@ impl Updater {
                 let _ = sender.send(result);
             }
 
-            let delay = if failed { retry } else { rescan };
+            // Frequent scoped edits must not keep postponing fallback scans.
+            if everything && !failed {
+                last_scan = Instant::now();
+            }
+            let rescan = rescan_interval(self.watching());
+            let delay = if failed {
+                retry
+            } else {
+                rescan.saturating_sub(last_scan.elapsed())
+            };
             retry = if failed {
                 (retry * 2).min(Duration::from_secs(60))
             } else {
@@ -87,7 +96,7 @@ impl Updater {
             };
 
             match self.wait_for_update(&events, delay) {
-                Some(timed_out) => everything = timed_out,
+                Some(timed_out) => everything = timed_out || last_scan.elapsed() >= rescan,
                 None => return,
             }
         }
@@ -107,9 +116,11 @@ impl Updater {
         let previous = read(&self.snapshot).clone();
         let (mut next, changed) = previous.scan_with(&self.repos, &changes, saved)?;
 
-        // Serve outlines, symbols and the graph before embedding.
+        // Serve outlines, symbols and the graph before embedding. Both
+        // publications share the lookups prepared here.
         self.publish(next.clone());
         self.status.parsed.store(true, Ordering::Release);
+        next.prepare_like(&previous);
 
         if changed {
             lock(&self.persist).changed();
@@ -125,7 +136,6 @@ impl Updater {
 
         let published = self.publish(next);
         self.status.ready.store(true, Ordering::Release);
-        published.prepare_like(&previous);
         lock(&self.persist).save_due(&published);
 
         Ok(())
@@ -144,14 +154,16 @@ impl Updater {
 
     /// inotify does not follow new directories by itself.
     fn watch_new_directories(&self, changes: &super::Changes) {
-        let Some(watch) = self.watch.upgrade().filter(|watch| watch.per_directory()) else {
+        let Some(watch) = self.watch.upgrade() else {
             return;
         };
 
         if changes.rescan {
-            for repo in &self.repos {
-                watch.add(&repo.root, &self.repos);
-            }
+            watch.recheck(&self.repos);
+            return;
+        }
+
+        if !watch.per_directory() {
             return;
         }
 

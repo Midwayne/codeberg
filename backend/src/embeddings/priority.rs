@@ -5,7 +5,8 @@
 //! before a waiting query wakes. Queries announce themselves here first, and
 //! the indexer waits for announced queries before starting its next batch.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use crate::sync::lock;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 // How often a yielding indexer re-checks for queries.
@@ -13,29 +14,28 @@ const YIELD: Duration = Duration::from_millis(1);
 
 #[derive(Default)]
 pub(super) struct Priority {
-    queries: AtomicUsize,
-}
-
-/// Marks one query as waiting for, or using, the model.
-pub(super) struct Turn<'a>(&'a Priority);
-
-impl Drop for Turn<'_> {
-    fn drop(&mut self) {
-        self.0.queries.fetch_sub(1, Ordering::AcqRel);
-    }
+    queries: Mutex<Arc<()>>,
 }
 
 impl Priority {
-    /// Announce a query until the returned turn is dropped.
-    pub(super) fn query(&self) -> Turn<'_> {
-        self.queries.fetch_add(1, Ordering::AcqRel);
-
-        Turn(self)
+    /// Each query holds one reference until it releases the model.
+    pub(super) fn query(&self) -> Arc<()> {
+        lock(&self.queries).clone()
     }
 
-    /// Background work calls this before each batch.
+    /// Wait for the queries already announced. Later arrivals join the next
+    /// group so a steady stream cannot keep the indexer in this loop forever.
     pub(super) fn yield_to_queries(&self) {
-        while self.queries.load(Ordering::Acquire) > 0 {
+        let waiting = {
+            let mut queries = lock(&self.queries);
+            if Arc::strong_count(&queries) == 1 {
+                return;
+            }
+
+            std::mem::take(&mut *queries)
+        };
+
+        while Arc::strong_count(&waiting) > 1 {
             std::thread::sleep(YIELD);
         }
     }
@@ -44,7 +44,6 @@ impl Priority {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Arc;
 
     #[test]
     fn background_work_waits_until_announced_queries_finish() {
@@ -61,5 +60,29 @@ mod tests {
 
         drop(turn);
         background.join().unwrap();
+    }
+
+    #[test]
+    fn overlapping_new_queries_cannot_extend_a_batch_wait_forever() {
+        let priority = Arc::new(Priority::default());
+        let mut turn = priority.query();
+        let background = {
+            let priority = priority.clone();
+            std::thread::spawn(move || priority.yield_to_queries())
+        };
+
+        // Keep at least one query active, but finish each individual query.
+        let start = std::time::Instant::now();
+        while !background.is_finished() && start.elapsed() < Duration::from_secs(2) {
+            let next = priority.query();
+            drop(turn);
+            turn = next;
+            std::thread::sleep(Duration::from_millis(2));
+        }
+
+        let progressed = background.is_finished();
+        drop(turn);
+        background.join().unwrap();
+        assert!(progressed);
     }
 }

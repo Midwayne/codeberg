@@ -40,6 +40,9 @@ are in the git history.
 
 ### Fixed
 
+- Removing or renaming folders with dots in their names clears their old symbols from search.
+- Frequent edits no longer postpone full rescans. Incomplete file watching uses the one-minute fallback.
+- Continuous searches no longer keep extending the wait before the next indexing batch.
 - Restarting Codeberg reuses symbols and graph data for unchanged files, even with semantic search off.
 - Text and semantic search now honor root-anchored and excluded paths. The search API rejects non-finite similarity thresholds.
 - Outlines keep valid JSON keys before trailing text and skip spurious YAML keys and local JavaScript and TypeScript arrow bindings.

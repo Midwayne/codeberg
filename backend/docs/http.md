@@ -166,7 +166,7 @@ All tools are read-only and sandboxed to their repo's root.
 | `file_outline` | Indexed chunks in a file with line ranges |
 | `hybrid_search` | Fused vector and independent lexical candidates with bounded top-hit context |
 | `search_graph` | Locate a known exact, case-sensitive code symbol and choose its repo/path before tracing |
-| `trace_path` | Follow source relationships; calls `in` = callers, `out` = callees; depth 1 = direct relationships |
+| `trace_path` | Follow source relationships; calls `in` = callers, `out` = callees; depth 1 = direct relationships. `max_depth` defaults to 2 and is capped at 16. |
 | `detect_changes` | Git diff → hunk-overlapping symbols → 1–2 hop blast radius (direct / transitive); sets `fallback` when the requested range fails |
 | `get_architecture` | Repo overview: size, FILE-node language mix, CALLS degree hubs, entrypoints |
 | `find_references` | Graph usages plus additional word-boundary grep evidence; bounded and partial |

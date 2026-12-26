@@ -101,6 +101,53 @@ from code review, not measurement, so each one must be proven before it lands.
 |---|---|---|
 | Rewrite the TypeScript agent in Rust | Turn time is dominated by the LLM; ~41k lines on the Vercel AI SDK (providers, MCP, UI stream protocol) would need replacing. Saves roughly the Node baseline (~80–200 MB) at very high cost and risk | After P1/P2, if measurements show Node is the largest remaining process and that matters to users |
 
+## Summary (baseline 48569398 vs. 801345e1, medians of 3)
+
+| Metric | Small before | Small after | Large before | Large after | Large change |
+|---|---:|---:|---:|---:|---:|
+| First answer after cold start (s) | 1.83 | 0.29 | 56.08 | 5.13 | -91% |
+| Ready, vectors published (s) | 2.83 | 0.45 | 144.83 | 11.85 | -92% |
+| CPU to ready (s) | 2.33 | 2.35 | 147.32 | 103.04 | -30% |
+| Steady RSS after cold index (MiB) | 108.92 | 90.83 | 2,037.00 | 1,864.19 | -8% |
+| `search` p50 (ms) | 1.28 | 0.87 | 1.24 | 0.92 | -26% |
+| `hybrid_search` p50 (ms) | 124.16 | 1.99 | 2,257.91 | 9.75 | -100% |
+| `find_symbol` p50 (ms) | 1.41 | 0.68 | 23.91 | 3.77 | -84% |
+| `file_outline` p50 (ms) | 1.10 | 0.53 | 23.80 | 0.63 | -97% |
+| `get_chunk` p50 (ms) | 0.83 | 0.54 | 1.14 | 0.57 | -50% |
+| `trace_path` p50 (ms) | 34.38 | 0.83 | 14,723.78 | 1.23 | -100% |
+| `trace_path` p99, incl. first build (ms) | 39.31 | 41.81 | 16,020.26 | 1,297.17 | -92% |
+| `find_references` p50 (ms) | 156.25 | 1.50 | 16,360.18 | 8.19 | -100% |
+| `grep` p50 (ms) | 121.70 | 54.33 | 2,127.55 | 977.89 | -54% |
+| Save → parsed (ms) | 188.06 | 143.54 | 701.79 | 235.71 | -66% |
+| Save → searchable (ms) | 202.89 | 156.62 | 753.41 | 291.90 | -61% |
+| CPU per save (s) | 0.05 | 0.01 | 0.88 | 0.26 | -70% |
+| CPU while a build writes ignored files (s) | 0.07 | 0.05 | 0.29 | 0.13 | -55% |
+| Re-index after editing 300 files (s) | 0.23 | 0.17 | 2.62 | 0.53 | -80% |
+| `search` p99 while re-indexing (ms) | 5.88 | 2.60 | 1,535.09 | 95.92 | -94% |
+| `find_symbol` p99 while re-indexing (ms) | 1.49 | 1.60 | 27.66 | 91.43 | +231% |
+| Idle CPU after the scenarios (s/min) | 0.22 | 0.18 | 0.18 | 0.40 | +122% |
+| RSS after the scenarios (MiB) | 165.19 | 108.95 | 2,346.58 | 2,712.52 | +16% |
+| Restart: first answer (s) | 0.37 | 0.29 | 3.11 | 1.68 | -46% |
+| Restart: ready (s) | 1.23 | 0.36 | 93.01 | 4.66 | -95% |
+| Restart peak RSS (MiB) | 100.16 | 69.47 | 2,172.62 | 1,308.98 | -40% |
+
+Follow-up run on 1ac4582b (lookups prepared at the parsed publication, large corpus):
+`find_symbol` p99 while re-indexing 91 → 5.9 ms and `search` p99 96 → 2.5 ms, at the
+cost of save → searchable 292 → 385 ms (lookups are built before embedding, and only
+when the previous snapshot's lookups were used). Raw runs: `final2-*.json`, `final3-*.json`.
+
+Open issues:
+
+- RSS after the scenario sequence on the large corpus is 2.3–2.6 GiB against 2.0 GiB
+  before bb31c1d2 (shared lookups and graph between a snapshot's two publications).
+  Steady RSS right after indexing is below baseline (1.86 vs 2.04 GiB). Not yet explained;
+  allocator retention after the busy scenario is the leading candidate.
+- Idle CPU over 30 s after the scenarios includes the deferred snapshot save (P1-5); the
+  separate 10-minute idle run (P2-10) is the cleaner measure.
+- Not done: P1-23 (chat storage format), P2-8 (needs an ONNX model), P3-3 payload
+  filters, the pgvector connection pool, P4-1 (needs a recall evaluation), and the
+  server-push half of P1-22.
+
 ## Evidence
 
 Status legend: `[x]` done, `[~]` partial or in progress, `[ ]` not started,
