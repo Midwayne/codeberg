@@ -20,6 +20,7 @@ type frontEnd struct {
 	node   string
 	root   string
 	script string
+	worker string
 }
 
 // ErrRestart reports that the browser UI asked to restart into an update.
@@ -38,8 +39,15 @@ type Updates struct {
 // frontEndEnv is the agent environment plus the launcher-owned settings the
 // browser UI needs to reach this run's search and update controls and its
 // process tree.
-func frontEndEnv(c *config.Config, search *searxng.ControlServer, updates Updates) map[string]string {
+func frontEndEnv(c *config.Config, search *searxng.ControlServer, updates Updates, worker string) map[string]string {
 	env := c.AgentEnv()
+
+	// Use the binary already selected by the launcher. Never take an
+	// executable path from a project's environment overrides.
+	if os.Getenv("CODEBERG_AGENT_WORKER") == "off" {
+		worker = ""
+	}
+	env["CODEBERG_AGENT_WORKER"] = worker
 
 	// Resource monitoring attributes this launcher's managed process tree only.
 	env["CODEBERG_RESOURCE_ROOT_PID"] = strconv.Itoa(os.Getpid())
@@ -62,7 +70,7 @@ func serveBrowser(c *config.Config, term *console.Terminal, fe frontEnd, search 
 	logs *sessionLogs, updates Updates, stops stopRequests) error {
 	announceReady(term, c, !updates.Restarted)
 
-	return runFrontEnd(fe, frontEndEnv(c, search, updates), logs, updates.Restart, stops)
+	return runFrontEnd(fe, frontEndEnv(c, search, updates, fe.worker), logs, updates.Restart, stops)
 }
 
 // runFrontEnd runs the browser UI in the foreground on this terminal, copying

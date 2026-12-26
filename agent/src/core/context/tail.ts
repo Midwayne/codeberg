@@ -1,3 +1,4 @@
+import { nativeTail } from './native.js';
 import type { ContextStore } from './store.js';
 import { clampInt, MAX_CONTEXT_CHARS, MAX_SEGMENT_CHARS, MAX_TAIL_LINES, safeStart } from './limits.js';
 import { ContextReadError, textSegments } from './text-stream.js';
@@ -7,7 +8,7 @@ export async function tailContext(store: ContextStore, path: string, lines?: num
   if (!real) return 'error: path not found or not allowed';
 
   try {
-    return await tailPage(real, clampInt(lines, 80, MAX_TAIL_LINES));
+    return await tailPage(store, real, clampInt(lines, 80, MAX_TAIL_LINES));
   } catch (error) {
     if (error instanceof ContextReadError) return 'error: file is unreadable or too large';
 
@@ -15,12 +16,13 @@ export async function tailContext(store: ContextStore, path: string, lines?: num
   }
 }
 
-async function tailPage(file: string, limit: number): Promise<string> {
+async function tailPage(store: ContextStore, file: string, limit: number): Promise<string> {
   const kept: string[] = [];
   let text = '';
   let size = 0;
 
-  for await (const segment of textSegments(file)) {
+  const rows = await nativeTail(store, file, limit);
+  for await (const segment of rows ?? textSegments(file)) {
     const combined = text + segment.text;
     text = combined.slice(safeStart(combined, combined.length - MAX_SEGMENT_CHARS));
     if (!segment.end) continue;

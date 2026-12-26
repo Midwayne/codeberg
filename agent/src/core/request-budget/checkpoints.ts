@@ -30,6 +30,8 @@ export class RequestCheckpoints {
 
   async restore(input: LanguageModelV4CallOptions): Promise<LanguageModelV4CallOptions> {
     const files = new Set(await readdir(this.directory).catch(() => [] as string[]));
+    if (!files.size) return input;
+
     let request = input;
     const visited = new Set<string>();
 

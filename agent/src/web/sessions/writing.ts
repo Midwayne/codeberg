@@ -25,7 +25,7 @@ export async function upsert(
   { responded, model, ...input }: UpsertInput,
 ): Promise<WebSessionRecord> {
   return serial(state, input.id, async () => {
-    const existing = await load(state, input.id);
+    const existing = state.native ? await state.native.beforeUpsert(input.id, input.serverRunId) : await load(state, input.id);
     // A server run owns the messages; a model the browser has not stored yet still applies.
     if (existing?.serverRunId && !input.serverRunId) return keepModel(state, existing, model);
 
@@ -153,6 +153,8 @@ export async function rename(
  * a dangling reference; blobs the new file no longer uses are pruned afterwards.
  */
 export async function write(state: WebSessionStoreState, record: WebSessionRecord): Promise<void> {
+  if (state.native) return state.native.save(record);
+
   const { value: messages, refs } = await spill(state.dir, record.id, record.messages);
   await writeJsonAtomic(chatPath(state.dir, record.id), { ...record, messages });
   await writeMeta(state, record);
@@ -165,7 +167,7 @@ export async function serial<T>(
   operation: () => Promise<T>,
 ): Promise<T> {
   const prior = state.writes.get(id) ?? Promise.resolve();
-  const result = prior.catch(() => undefined).then(operation);
+  const result = prior.catch(() => undefined).then(() => state.native ? state.native.editing(id, operation) : operation());
   const settled = result.then(
     () => undefined,
     () => undefined,

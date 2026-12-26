@@ -12,6 +12,8 @@ export async function load(
   state: WebSessionStoreState,
   id: string,
 ): Promise<WebSessionRecord | null> {
+  if (state.native) return state.native.load(id);
+
   try {
     const raw = await readFile(chatPath(state.dir, id), 'utf8');
 
@@ -23,12 +25,14 @@ export async function load(
 
 /** A chat's title, flags and turn count without reading its messages when avoidable. */
 export function meta(state: WebSessionStoreState, id: string): Promise<WebSessionMeta | null> {
+  if (state.native) return state.native.meta(id);
+
   return readMeta(state, id, () => load(state, id));
 }
 
 export async function list(state: WebSessionStoreState, query = ''): Promise<WebSessionSummary[]> {
-  const metas = await allMetas(state);
   const needle = query.trim().toLocaleLowerCase();
+  const metas = await allMetas(state, needle);
   if (!needle) return metas.map(summaryOf);
 
   const summaries: WebSessionSummary[] = [];
@@ -46,10 +50,11 @@ export async function search(
 ): Promise<WebSessionSearchResult[]> {
   const needle = query.trim().toLocaleLowerCase();
   if (scope === 'pinned-messages') {
-    return searchPinnedMessages(await allMetas(state), query, (id) => load(state, id), MAX_SEARCH_RESULTS);
+    return searchPinnedMessages(await allMetas(state, needle), query, (id) => load(state, id), MAX_SEARCH_RESULTS);
   }
 
-  const metas = scope === 'pinned-chats' ? (await allMetas(state)).filter((found) => found.pinned) : await allMetas(state);
+  const candidates = await allMetas(state, needle);
+  const metas = scope === 'pinned-chats' ? candidates.filter((found) => found.pinned) : candidates;
   if (!needle) return scope === 'pinned-chats' ? pinnedChatTitles(metas) : [];
 
   const results: WebSessionSearchResult[] = [];
@@ -74,7 +79,9 @@ export async function search(
  * Every chat's metadata, newest first. The sidebar list runs after every save,
  * so this re-reads only chats whose files changed (other processes included).
  */
-async function allMetas(state: WebSessionStoreState): Promise<WebSessionMeta[]> {
+async function allMetas(state: WebSessionStoreState, query = ''): Promise<WebSessionMeta[]> {
+  if (state.native) return state.native.list(query);
+
   const ids = await chatIds(state);
   const metas: WebSessionMeta[] = [];
 

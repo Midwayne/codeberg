@@ -1,8 +1,11 @@
 //! HTTP routes for a single project. The project catalog mounts these routers.
 
 mod arguments;
+mod batch;
 mod error;
+mod expand;
 mod resources;
+mod spill;
 mod tools;
 
 pub(crate) use arguments::{number, string};
@@ -67,13 +70,14 @@ pub(crate) fn build_router(
     Ok(Router::new()
         .route("/health", get(health))
         .route("/tools", get(list_tools))
+        .route("/tools/batch", post(batch::batch))
         .route("/tools/call", post(tools::call))
         .route("/search", get(search))
         .with_state(state))
 }
 
 async fn list_tools(State(backend): State<Arc<Backend>>) -> Json<Value> {
-    Json(json!({ "tools": backend.tools }))
+    Json(json!({ "tools": backend.tools, "batch": batch::LOOKUPS, "spill":spill::TOOLS }))
 }
 
 async fn health(State(backend): State<Arc<Backend>>) -> Json<Value> {
@@ -160,14 +164,16 @@ async fn search(
         return Err(NOT_READY);
     }
 
-    let hits = tokio::task::spawn_blocking(move || {
-        backend
-            .index
-            .snapshot()
-            .search(&args, &backend.repos, false)
+    tokio::task::spawn_blocking(move || {
+        let index = backend.index.snapshot();
+        let hits = index.search(&args, &backend.repos, false)?;
+        let mut response = json!({});
+        if params.get("expand").is_some_and(|v| v == "1") {
+            response["expansions"] = expand::expansions(&index, string(&args, "query"), &hits);
+        }
+        response["results"] = hits;
+        Ok(Json(response))
     })
     .await
-    .map_err(|_| INTERNAL)??;
-
-    Ok(Json(json!({ "results": hits })))
+    .map_err(|_| INTERNAL)?
 }

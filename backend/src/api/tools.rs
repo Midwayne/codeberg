@@ -16,15 +16,19 @@ const GRAPH_DISABLED: Error = Error::new(
 pub(super) async fn call(State(backend): State<Arc<Backend>>, bytes: Bytes) -> Result<Json<Value>> {
     let request: Value = serde_json::from_slice(&bytes)
         .map_err(|_| Error::new(400, "INVALID_JSON", "invalid json"))?;
-    let result = tokio::task::spawn_blocking(move || backend.run(&request))
-        .await
-        .map_err(|_| INTERNAL)??;
-
-    Ok(Json(json!({ "result": result })))
+    tokio::task::spawn_blocking(move || {
+        let result = backend.run(&request, None)?;
+        if let Some(spill) = super::spill::prepare(&request, &result) {
+            return Ok(Json(json!({"spill":spill})));
+        }
+        Ok(Json(json!({"result":result})))
+    })
+    .await
+    .map_err(|_| INTERNAL)?
 }
 
 impl Backend {
-    fn run(&self, request: &Value) -> Result<Value> {
+    pub(super) fn run(&self, request: &Value, snapshot: Option<&index::Index>) -> Result<Value> {
         let name = string(request, "name");
         if name.is_empty() {
             return Err(Error::new(400, "MISSING_NAME", "missing name"));
@@ -51,9 +55,10 @@ impl Backend {
                     .snapshot()
                     .search(args, &self.repos, name == "hybrid_search")
             }
-            "find_symbol" | "get_chunk" | "file_outline" | "search_graph" => {
-                self.index.snapshot().query(name, args)
-            }
+            "find_symbol" | "get_chunk" | "file_outline" | "search_graph" => match snapshot {
+                Some(index) => index.query(name, args),
+                None => self.index.snapshot().query(name, args),
+            },
             "find_references" => match self.graph_unavailable() {
                 Some(error) => {
                     let message = error.message().to_owned();

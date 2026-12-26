@@ -1,3 +1,4 @@
+import type { HistoryPlan } from './history-native.js';
 import type { ModelMessage } from 'ai';
 
 import { messageText, messageTranscript } from './message.js';
@@ -63,13 +64,14 @@ export function boundTranscript(full: string, maxChars = SUMMARY_INPUT_CHARS): s
 export async function fitHistory(
   messages: ModelMessage[],
   opts: FitOptions,
+  plan?: HistoryPlan,
 ): Promise<ModelMessage[]> {
   opts.abortSignal?.throwIfAborted();
-  if (totalTokens(messages) <= opts.budget) {
+  if ((plan?.total ?? totalTokens(messages)) <= opts.budget) {
     return messages;
   }
 
-  const split = recentHistoryStart(messages, opts.budget, opts.keepRecent);
+  const split = plan?.split ?? recentHistoryStart(messages, opts.budget, opts.keepRecent);
   const older = messages.slice(0, split);
   const recent = messages.slice(split);
   if (older.length === 0) {

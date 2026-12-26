@@ -59,3 +59,19 @@ it('rewrites a run saved with its history inline and keeps the history', async (
   expect(saved.messages).toBeUndefined();
   expect(saved.messageRefs).toHaveLength(1);
 });
+
+it.skipIf(!process.env.CODEBERG_AGENT_WORKER)('recovers identical large tool results from one durable payload', async () => {
+  const directory = join(await chatRuns(), 'run');
+  const journal = new RunJournal(directory);
+  await journal.create(record('run', []));
+  const output = { body: 'x'.repeat(120000) };
+  for (const id of ['first', 'second']) {
+    await journal.append({ kind: 'tool', name: 'read_file', id, output, state: 'completed' });
+  }
+  await journal.close();
+
+  expect(await readdir(join(directory, '.outputs'))).toHaveLength(1);
+  expect((await readFile(join(directory, 'events.jsonl'))).length).toBeLessThan(1024);
+  const restored = await new RunJournal(directory).read();
+  expect(restored?.entries).toMatchObject([{ id: 'first', output }, { id: 'second', output }]);
+});

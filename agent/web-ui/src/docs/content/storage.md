@@ -62,3 +62,36 @@ Open **Settings → Free up resources**, choose what to remove, and check the ba
 | `codeberg clean-index` | Index caches | Chats and learning data |
 
 Delete through the app while it runs so it can check for active work; cancel background jobs first. Rebuilding indexes may need another embedding pass. See [Projects](/docs/projects#delete-a-project).
+
+## Optional SQLite chat storage
+
+The launcher automatically uses its local Rust worker for context scans,
+large tool results and history accounting. Existing JSON chats stay in
+place. To disable the worker, first export any SQLite stores, then start
+the launcher with `CODEBERG_AGENT_WORKER=off`.
+
+For direct Node use, including both conversion commands below, set
+`CODEBERG_AGENT_WORKER` to the absolute path of the matching `codeberg-d`.
+Set `CODEBERG_SESSION_BACKEND=sqlite` only for empty or converted stores.
+A converted directory requires the worker even if you unset that option.
+
+Stop all clients, schedules and background runs first. Back up the project.
+From the built agent directory, use a fresh sibling directory for each copy.
+The destination must be outside the original directory, including through symbolic links.
+
+```sh
+node dist/migrate.js sqlite "$PROJECT/web-sessions" "$PROJECT/converted"
+```
+
+Set `PROJECT` to the project data directory shown in Settings. The command
+checks legacy blob hashes, verifies each chat and copies run data. Only
+after verification succeeds, move the original directory to a backup and
+rename the converted directory to `web-sessions`. Keep backups private.
+If interrupted, leave the original in place and retry with a fresh destination.
+
+Before a downgrade, stop all writers and export the current chats with
+`node dist/migrate.js json "$PROJECT/web-sessions" "$PROJECT/exported"`.
+Export also restores inline tool results for older versions, including
+when the source already uses JSON. Verify the export, swap directories
+and unset the SQLite option. Never open
+a converted directory in an old client. It cannot see new SQLite messages.

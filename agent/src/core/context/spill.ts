@@ -96,15 +96,15 @@ export async function presentToolOutput(
   output: unknown,
   limit = SPILL_CHARS,
 ): Promise<unknown> {
-  const text = toolOutputText(output);
+  if (isSpillPreview(output)) return output;
   try {
-    await recordTerminal(store, toolName, args, text);
+    if (TERMINAL_TOOLS.has(toolName)) await recordTerminal(store, toolName, args, toolOutputText(output));
     if (wireChars(output) <= limit) return output;
 
     const preview = await spillText(
       store,
       toolName,
-      text,
+      toolOutputText(output),
       limit,
       Array.isArray(output) ? output.length : undefined,
     );

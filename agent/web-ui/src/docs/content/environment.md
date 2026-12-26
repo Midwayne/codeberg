@@ -62,7 +62,7 @@ See [Models and credentials](/docs/models).
 | `CODEBERG_SUMMARY_CONTEXT_WINDOW` | Inferred | Window of a separate CLI summary model. |
 | `CODEBERG_CONTEXT_BUDGET` | `200000` | Working ceiling, capped by the window. |
 | `CODEBERG_MODEL_TIER` | `standard` | `light` for models without a catalog `tier`. See [Tune a model](/docs/models#tune-a-model-for-smaller-budgets). |
-| `CODEBERG_TOOL_BATCH` | Off | Offer `batch` to models that return one call at a time. |
+| `CODEBERG_TOOL_BATCH` | Off | Offer `batch` to models that return one call at a time. Up to eight independent lookups can run together. Compatible daemon lookups share a request and keep separate timeouts. |
 | `CODEBERG_SUBAGENT_MAX_STEPS` | Unset | Steps before a subagent must report, marked `incomplete`. At least `2`. |
 | `CODEBERG_MAX_TURN_STEPS` | Unset | Steps per chat turn; the last must answer without tools. At least `2`. |
 | `CODEBERG_MODEL_REQUEST_TIMEOUT_MS` | `600000` | Wait for a model to start responding. |

@@ -8,12 +8,16 @@ are in the git history.
 
 ### Added
 
+- Local search retrieves matching code excerpts in one request.
+- Saved chats can use an optional local SQLite store with indexed text search.
+
 - The Rust backend serves file tools during scanning and symbol tools while embeddings load.
 - Release packages include ONNX Runtime, so the Jina model works without a separate install.
 - `CBERG_RESCAN_MS` sets how often a full rescan catches changes the file watcher missed.
 
 ### Changed
 
+- Batched code lookups share a daemon request even when each tool has its own timeout.
 - Grep, hybrid search and reference lookup include nested repositories and label matches with the owning repository.
 - Search, symbol lookup, graph tools, `grep` and reference lookup respond much faster on large projects, including while files are re-indexed.
 - Projects become searchable sooner after launch, and saved edits become searchable sooner.
@@ -37,6 +41,7 @@ are in the git history.
 
 ### Fixed
 
+- Offline chat conversion rejects destination paths that lead back into the source through a symbolic link.
 - Removing or renaming folders with dots in their names clears their old symbols from search.
 - Frequent edits no longer postpone full rescans. Incomplete file watching uses the one-minute fallback.
 - Continuous searches no longer keep extending the wait before the next indexing batch.

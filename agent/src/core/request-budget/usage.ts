@@ -17,6 +17,7 @@ export class RequestUsage {
 
   estimate(request: LanguageModelV4CallOptions): number {
     const { estimated, tools } = measure(request);
+    if (!this.anchors.length) return estimated;
     const messages = promptFingerprints(request.prompt);
 
     for (let index = this.anchors.length - 1; index >= 0; index--) {

@@ -302,3 +302,37 @@ daemon omits `search`, the agent omits `search_code` and `search_bundle` and use
 lexical search guidance. No readiness wait is needed to choose the tool list.
 
 See [agent/README.md](../../agent/README.md) for the recommended search workflow.
+
+### Optional search expansion
+
+`GET /search?expand=1&q=...` keeps the ordered results unchanged and adds
+`expansions`, keyed by zero-based result position. Each entry contains
+`body` and `truncated`. Up to three hits share 6,000 UTF-16 units with
+2,500 per hit, rounded down at scalar boundaries. An empty map means no
+bodies were available. A missing map signals a legacy server.
+
+### Lookup batches
+
+`GET /tools` advertises an optional `batch` array of read-only tool names.
+`POST /tools/batch` accepts `{"calls":[{"name":"get_chunk","args":{"id":1}}]}`
+with one to eight entries. The ordered `results` array contains a `result` or
+a per-entry `status`, `code` and `message`. Identical requests share a result.
+The client groups advertised lookups dispatched in the same event loop turn.
+Within a model batch, each lookup retains its own deadline. Expired entries
+are omitted before dispatch. In flight, a cancellation rejects that caller
+and the client aborts the shared fetch once all callers cancel. Separate
+model batches stay isolated. Outside a model batch, lookups must share an
+abort signal to group. The client never automatically retries a failed batch.
+
+### Local output budgets
+
+Only the read-only tools in the optional `spill` catalogue accept a
+`budget` alongside `name` and `args` on `/tools/call`. A local caller
+creates a private directory under `CODEBERG_HOME/.transfers` using a
+random 32-hex-digit `ticket` and supplies it with a UTF-16 `limit`. No
+caller paths are accepted. The daemon exclusively creates and syncs
+`body` there. Oversized responses carry `spill` with SHA-256 digest,
+character and byte lengths, head, tail, optional array count and grep
+evidence. Missing tickets, incompatible homes and write failures retain
+the standard result. The agent publishes the body into its own context
+store before returning a preview and removes the transfer directory.

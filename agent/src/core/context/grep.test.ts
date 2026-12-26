@@ -232,3 +232,11 @@ it('includes the output-limit notice within the output budget', async () => {
   expect(result).toContain('Output limit reached');
   expect(result.length).toBeLessThanOrEqual(8_000);
 });
+
+it('keeps regex line numbers for large ASCII files and falls back for non-ASCII dot matches', async () => {
+  const path = await store.writeRel('ascii.log', 'ignored\n'.repeat(40000) + 'status 500\nstatus 404');
+  expect(await grep({ path, pattern: '^status [45][0-9]+$', literal: false }, {}))
+    .toBe(path + ':40001:status 500\n' + path + ':40002:status 404');
+  await store.writeRel('ascii.log', 'ignored\n'.repeat(40000) + '😀');
+  expect(await grep({ path, pattern: '^..$', literal: false }, {})).toBe(path + ':40001:😀');
+});

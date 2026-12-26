@@ -1,3 +1,5 @@
+import { lookupScope } from '../native-batch.js';
+import { outputScope } from '../context/transfer.js';
 import { jsonSchema, tool, type ToolExecutionOptions, type ToolSet } from 'ai';
 
 import { presentToolOutput, SPILL_CHARS } from '../context/spill.js';
@@ -102,9 +104,9 @@ async function runBatch(
   const list = (calls ?? []).slice(0, MAX_BATCH_CALLS);
   const limit = Math.max(MIN_CALL_CHARS, Math.floor(BATCH_OUTPUT_CHARS / Math.max(1, list.length)));
 
-  const results = await Promise.all(
+  const results = await lookupScope.run({}, () => Promise.all(
     list.map((call, i) => runCall(tools, store, call, limit, options, i)),
-  );
+  ));
 
   const skipped = (calls?.length ?? 0) - list.length;
 
@@ -133,10 +135,10 @@ async function runCall(
   const args = call.args && typeof call.args === 'object' ? call.args : {};
 
   try {
-    const output = await execute.call(tools[name], args, {
+    const output = await outputScope.run({ name, store, limit }, () => execute.call(tools[name], args, {
       ...options,
       toolCallId: `${options.toolCallId}:${index}`,
-    });
+    }));
 
     return { tool: name, result: await presentToolOutput(store, name, args, output, limit) };
   } catch (error) {

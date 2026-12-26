@@ -1,0 +1,461 @@
+{
+  "branch": "perf/agent-rust-migration",
+  "perf_parent": "d5d7ea12",
+  "candidate": "f6032748",
+  "environment": "Linux x86_64, 2 CPU quota, Node 24.22.3, release Rust daemon, deterministic embedding worker",
+  "timing": "milliseconds, 5 trials after warmup. Compare modes on the same build. Grouped numbers within a trial are paired.",
+  "search_100": {
+    "before": [
+      341,
+      306,
+      239,
+      228,
+      680
+    ],
+    "after": [
+      127,
+      122,
+      123,
+      120,
+      141
+    ]
+  },
+  "lookups_100_groups_of_8": {
+    "single": [
+      398,
+      587,
+      364,
+      297,
+      305
+    ],
+    "grouped": [
+      70,
+      68,
+      89,
+      65,
+      65
+    ]
+  },
+  "read_file_bytes": [
+    58075,
+    3795
+  ],
+  "grep_read_tail_10MB": {
+    "typescript": [
+      [
+        155,
+        326,
+        147
+      ],
+      [
+        101,
+        90,
+        110
+      ],
+      [
+        90,
+        83,
+        126
+      ],
+      [
+        90,
+        84,
+        138
+      ],
+      [
+        90,
+        91,
+        103
+      ]
+    ],
+    "native": [
+      [
+        8,
+        5,
+        6
+      ],
+      [
+        8,
+        5,
+        5
+      ],
+      [
+        6,
+        4,
+        5
+      ],
+      [
+        6,
+        4,
+        5
+      ],
+      [
+        5,
+        4,
+        6
+      ]
+    ]
+  },
+  "session_append_miss_500_messages": {
+    "json": [
+      [
+        24,
+        7
+      ],
+      [
+        39,
+        9
+      ],
+      [
+        23,
+        10
+      ],
+      [
+        21,
+        6
+      ],
+      [
+        26,
+        24
+      ]
+    ],
+    "sqlite": [
+      [
+        9,
+        1
+      ],
+      [
+        12,
+        1
+      ],
+      [
+        17,
+        1
+      ],
+      [
+        11,
+        1
+      ],
+      [
+        10,
+        1
+      ]
+    ]
+  },
+  "dataset_1000_files": {
+    "typescript": [
+      592,
+      199,
+      165,
+      168,
+      164
+    ],
+    "native": [
+      31,
+      24,
+      26,
+      20,
+      35
+    ]
+  },
+  "history_25_selections_after_fingerprinting_legacy_native": [
+    [
+      41,
+      6
+    ],
+    [
+      40,
+      7
+    ],
+    [
+      55,
+      9
+    ],
+    [
+      48,
+      10
+    ],
+    [
+      38,
+      11
+    ]
+  ],
+  "scale_notes": "20 measured operations per row. Times and event-loop lag in ms. RSS and heap in bytes, sampled in the Node process after each operation. CPU and filesystem output operations from Node process.resourceUsage, excluding Rust workers. fsWrite may be unavailable or zero. Concurrent budgets are synthetic, with no model calls.",
+  "scale": [
+    {
+      "label": "append-10",
+      "count": 20,
+      "p50": 1.745237999999972,
+      "p95": 2.2834199999999782,
+      "rss": 57688064,
+      "heap": 15224096,
+      "lagMs": 5.439487,
+      "writes": 0,
+      "cpuMs": 15.344
+    },
+    {
+      "label": "append-100",
+      "count": 20,
+      "p50": 2.082245999999941,
+      "p95": 2.704364000000055,
+      "rss": 59523072,
+      "heap": 17586000,
+      "lagMs": 5.730303,
+      "writes": 0,
+      "cpuMs": 17.487
+    },
+    {
+      "label": "append-500",
+      "count": 20,
+      "p50": 3.8522899999999254,
+      "p95": 7.982006999999953,
+      "rss": 66711552,
+      "heap": 20263048,
+      "lagMs": 6.557695,
+      "writes": 0,
+      "cpuMs": 81.154
+    },
+    {
+      "label": "append-2000",
+      "count": 20,
+      "p50": 9.045309000000088,
+      "p95": 14.149085000000014,
+      "rss": 75112448,
+      "heap": 20323968,
+      "lagMs": 12.230655,
+      "writes": 0,
+      "cpuMs": 156.496
+    },
+    {
+      "label": "miss-100",
+      "count": 20,
+      "p50": 0.3213780000000952,
+      "p95": 0.48698699999999917,
+      "rss": 75374592,
+      "heap": 16463712,
+      "lagMs": 0,
+      "writes": 0,
+      "cpuMs": 4.53
+    },
+    {
+      "label": "hit-100",
+      "count": 20,
+      "p50": 0.5943860000002132,
+      "p95": 0.9272060000000693,
+      "rss": 75374592,
+      "heap": 17223480,
+      "lagMs": 5.152767,
+      "writes": 0,
+      "cpuMs": 8.042
+    },
+    {
+      "label": "miss-1000",
+      "count": 20,
+      "p50": 0.6020800000001145,
+      "p95": 1.4065849999997226,
+      "rss": 75505664,
+      "heap": 16864256,
+      "lagMs": 5.656575,
+      "writes": 0,
+      "cpuMs": 3.896
+    },
+    {
+      "label": "hit-1000",
+      "count": 20,
+      "p50": 1.2126069999999345,
+      "p95": 1.591562999999951,
+      "rss": 75505664,
+      "heap": 17574992,
+      "lagMs": 5.640191,
+      "writes": 0,
+      "cpuMs": 9.87
+    },
+    {
+      "label": "miss-10000",
+      "count": 20,
+      "p50": 3.6171030000004976,
+      "p95": 4.246003000000201,
+      "rss": 76685312,
+      "heap": 20194856,
+      "lagMs": 5.677055,
+      "writes": 0,
+      "cpuMs": 5.535
+    },
+    {
+      "label": "hit-10000",
+      "count": 20,
+      "p50": 4.535902999999962,
+      "p95": 7.382431000001816,
+      "rss": 76685312,
+      "heap": 20601224,
+      "lagMs": 5.767167,
+      "writes": 0,
+      "cpuMs": 8.918
+    },
+    {
+      "label": "grep-mb-100",
+      "count": 20,
+      "p50": 47.829906999999366,
+      "p95": 56.771983999999065,
+      "rss": 127983616,
+      "heap": 39297696,
+      "lagMs": 5.861375,
+      "writes": 0,
+      "cpuMs": 38.645
+    },
+    {
+      "label": "grep-mb-1000",
+      "count": 20,
+      "p50": 522.8704070000022,
+      "p95": 586.1378499999992,
+      "rss": 201961472,
+      "heap": 37442568,
+      "lagMs": 12.050431,
+      "writes": 0,
+      "cpuMs": 384.898
+    },
+    {
+      "label": "tool-kb-10",
+      "count": 20,
+      "p50": 0.013384999998379499,
+      "p95": 0.05338900000060676,
+      "rss": 202223616,
+      "heap": 37071776,
+      "lagMs": 0,
+      "writes": 0,
+      "cpuMs": 0.545
+    },
+    {
+      "label": "tool-kb-100",
+      "count": 20,
+      "p50": 0.7521300000007614,
+      "p95": 1.0836170000002312,
+      "rss": 202354688,
+      "heap": 37693704,
+      "lagMs": 5.369855,
+      "writes": 0,
+      "cpuMs": 17.32
+    },
+    {
+      "label": "tool-kb-1000",
+      "count": 20,
+      "p50": 5.490669999999227,
+      "p95": 8.726647999999841,
+      "rss": 205422592,
+      "heap": 39830952,
+      "lagMs": 9.666559,
+      "writes": 0,
+      "cpuMs": 118.591
+    },
+    {
+      "label": "tool-kb-10000",
+      "count": 20,
+      "p50": 58.55289800000173,
+      "p95": 81.36347399999795,
+      "rss": 162418688,
+      "heap": 66832944,
+      "lagMs": 75.759615,
+      "writes": 0,
+      "cpuMs": 1243.979
+    },
+    {
+      "label": "budget-32k-agents-1",
+      "count": 20,
+      "p50": 0.12235700000019278,
+      "p95": 0.3026129999998375,
+      "rss": 162377728,
+      "heap": 67364256,
+      "lagMs": 0,
+      "writes": 0,
+      "cpuMs": 4.281
+    },
+    {
+      "label": "budget-32k-agents-4",
+      "count": 20,
+      "p50": 0.2033880000017234,
+      "p95": 0.549843000000692,
+      "rss": 162639872,
+      "heap": 67760720,
+      "lagMs": 0,
+      "writes": 0,
+      "cpuMs": 8.45
+    },
+    {
+      "label": "budget-32k-agents-8",
+      "count": 20,
+      "p50": 0.31282199999986915,
+      "p95": 0.8939739999987069,
+      "rss": 152756224,
+      "heap": 57879912,
+      "lagMs": 0,
+      "writes": 0,
+      "cpuMs": 9.145
+    },
+    {
+      "label": "budget-128k-agents-1",
+      "count": 20,
+      "p50": 0.04218799999944167,
+      "p95": 0.657984999998007,
+      "rss": 152756224,
+      "heap": 57449936,
+      "lagMs": 0,
+      "writes": 0,
+      "cpuMs": 5.228
+    },
+    {
+      "label": "budget-128k-agents-4",
+      "count": 20,
+      "p50": 0.29671300000336487,
+      "p95": 1.0277830000050017,
+      "rss": 152756224,
+      "heap": 57901152,
+      "lagMs": 4.550655,
+      "writes": 0,
+      "cpuMs": 12.412
+    },
+    {
+      "label": "budget-128k-agents-8",
+      "count": 20,
+      "p50": 0.2930259999993723,
+      "p95": 2.403574000003573,
+      "rss": 152756224,
+      "heap": 58014240,
+      "lagMs": 7.188479,
+      "writes": 0,
+      "cpuMs": 17.449
+    },
+    {
+      "label": "budget-256k-agents-1",
+      "count": 20,
+      "p50": 0.04126700000051642,
+      "p95": 0.19948200000362704,
+      "rss": 152756224,
+      "heap": 57982000,
+      "lagMs": 0,
+      "writes": 0,
+      "cpuMs": 2.485
+    },
+    {
+      "label": "budget-256k-agents-4",
+      "count": 20,
+      "p50": 0.11817999999766471,
+      "p95": 0.3038959999976214,
+      "rss": 152756224,
+      "heap": 58125160,
+      "lagMs": 0,
+      "writes": 0,
+      "cpuMs": 4.105
+    },
+    {
+      "label": "budget-256k-agents-8",
+      "count": 20,
+      "p50": 0.22032000000035623,
+      "p95": 0.5852390000000014,
+      "rss": 152756224,
+      "heap": 58219448,
+      "lagMs": 0,
+      "writes": 0,
+      "cpuMs": 6.651
+    }
+  ]
+}

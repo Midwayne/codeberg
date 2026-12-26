@@ -1,3 +1,4 @@
+import { nativeMatches, nativeRegex } from './native.js';
 import { collectFiles } from './files.js';
 import { createRegexMatcher, exceedsRegexGroupDepth, MAX_REGEX_GROUP_DEPTH, RegexMatchError } from './grep-regex.js';
 import { clampInt, MAX_CONTEXT_CHARS, MAX_SEGMENT_CHARS, safeCut, safeStart } from './limits.js';
@@ -48,7 +49,7 @@ export async function grepContext(store: ContextStore, input: GrepInput, signal?
     return 'error: context_grep matches one line at a time; search for a distinctive line, then use context_read';
   }
 
-  const matcher = buildMatcher(input);
+  const matcher = buildMatcher(store, input);
   if (typeof matcher === 'string') return matcher;
 
   let files: string[];
@@ -66,9 +67,13 @@ export async function grepContext(store: ContextStore, input: GrepInput, signal?
   return searchFiles(files, matcher, clampInt(input.limit, 40, 100), signal);
 }
 
-function buildMatcher(input: GrepInput): FileMatcher | string {
+function buildMatcher(store: ContextStore, input: GrepInput): FileMatcher | string {
   if (input.literal !== false) {
-    return (file, _limit, signal) => literalMatches(file, input.pattern, signal);
+    return async function* (file, limit, signal) {
+      const matches = await nativeMatches(store, file, input.pattern, limit, signal);
+      if (matches) yield* matches;
+      else yield* literalMatches(file, input.pattern, signal);
+    };
   }
 
   if (exceedsRegexGroupDepth(input.pattern)) {
@@ -78,7 +83,7 @@ function buildMatcher(input: GrepInput): FileMatcher | string {
   try {
     const regex = new RegExp(input.pattern);
 
-    return createRegexMatcher(regex);
+    return nativeRegex(store, input.pattern, createRegexMatcher(regex));
   } catch (error) {
     if (!(error instanceof SyntaxError)) throw error;
 

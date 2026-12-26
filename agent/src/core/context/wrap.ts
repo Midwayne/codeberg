@@ -1,3 +1,4 @@
+import { outputScope } from './transfer.js';
 import type { ToolResultOutput } from '@ai-sdk/provider-utils';
 import type { ToolSet } from 'ai';
 
@@ -61,7 +62,7 @@ export function wrapToolOutputs(tools: ToolSet, store: ContextStore, limit = SPI
     wrapped[name] = {
       ...(def as object),
       execute: async (args: unknown, options: unknown) => {
-        const result = await execute.call(def, args, options);
+        const result = await outputScope.run({ name, store, limit }, () => execute.call(def, args, options));
 
         if (isBoundedOutput(result)) return result;
 
