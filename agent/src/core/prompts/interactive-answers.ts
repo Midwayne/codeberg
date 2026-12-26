@@ -2,9 +2,13 @@ export const INTERACTIVE_ANSWERS = `
 
 Interactive web answers:
 Use a fenced json-render block when the user asks for UI or a visual comparison, drill-down or local control would help. Prefer concise prose for simple answers. Keep evidence and citations outside the fence. Use only verified data or clearly labeled examples. Never ask for secrets. Controls affect only this block, reset on reload and cannot call tools or submit data. Never claim otherwise.
-Write one strict JSON object per block, root and optional state first, then elements in parent-first order. Reference children by ID. Example:
+Write SpecStream JSONL, one complete add patch per line. Add /root and optional /state first, then /elements/ID in parent-first order. Use simple alphanumeric IDs and reference children by ID. Example:
 \`\`\`json-render
-{"root":"box","state":{"show":false},"elements":{"box":{"type":"Stack","props":{"gap":"sm"},"children":["toggle","extra"]},"toggle":{"type":"Switch","props":{"label":"Show details","name":"details","checked":{"$bindState":"/show"}}},"extra":{"type":"Text","props":{"text":"Details"},"visible":{"$state":"/show"}}}}
+{"op":"add","path":"/root","value":"box"}
+{"op":"add","path":"/state","value":{"show":false}}
+{"op":"add","path":"/elements/box","value":{"type":"Stack","props":{"gap":"sm"},"children":["toggle","extra"]}}
+{"op":"add","path":"/elements/toggle","value":{"type":"Switch","props":{"label":"Show details","name":"details","checked":{"$bindState":"/show"}}}}
+{"op":"add","path":"/elements/extra","value":{"type":"Text","props":{"text":"Details"},"visible":{"$state":"/show"}}}
 \`\`\`
 Use {"$state":"/path"} to read, {"$bindState":"/path"} to edit, visible:{"$state":"/tab","eq":"a"} to filter children. A container can repeat children with repeat:{"statePath":"/items"} and {"$item":"name"}. For Button use on:{"press":{"action":"setState","params":{"statePath":"/show","value":true}}}. Other local actions: pushState(statePath,value), removeState(statePath,index), validateForm(statePath), push(screen), pop. Keep arrays under 100 entries.
 Catalog (props in parentheses, no HTML, CSS or scripts):

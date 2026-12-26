@@ -120,27 +120,21 @@ switch between **Source matches** and **Chunk sizes**.
 The renderer accepts the 36 components in the json-render shadcn catalog plus
 `SearchResults`, `BarChart` and `Flow`. Use a flat element map with children
 referenced by ID. Place parents before children so partial responses can render.
-For example, this switch reveals a code snippet.
+New answers use [SpecStream](https://json-render.dev/docs/streaming) inside
+the existing Markdown fence. Each line adds the root, initial state or one
+element. The chat keeps the raw fence so citations, tool calls and multiple
+UI blocks stay in transcript order. For example, this switch reveals a code
+snippet.
 
 ```json-render
-{
-  "root": "box",
-  "state": { "details": false },
-  "elements": {
-    "box": { "type": "Stack", "props": { "gap": "sm" }, "children": ["toggle", "code"] },
-    "toggle": {
-      "type": "Switch",
-      "props": { "name": "details", "label": "Show code", "checked": { "$bindState": "/details" } }
-    },
-    "code": {
-      "type": "Text",
-      "props": { "text": "return count + 1", "variant": "code" },
-      "visible": { "$state": "/details" }
-    }
-  }
-}
+{"op":"add","path":"/root","value":"box"}
+{"op":"add","path":"/state","value":{"details":false}}
+{"op":"add","path":"/elements/box","value":{"type":"Stack","props":{"gap":"sm"},"children":["toggle","code"]}}
+{"op":"add","path":"/elements/toggle","value":{"type":"Switch","props":{"name":"details","label":"Show code","checked":{"$bindState":"/details"}}}}
+{"op":"add","path":"/elements/code","value":{"type":"Text","props":{"text":"return count + 1","variant":"code"},"visible":{"$state":"/details"}}}
 ```
 
+Previously saved single-object JSON blocks remain supported.
 Each block owns its state. Saved answers replay the original spec. Edits reset
 when the block unmounts. The renderer allows local state changes, form
 validation and local screen navigation. External links require confirmation.

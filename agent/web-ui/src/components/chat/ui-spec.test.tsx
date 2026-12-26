@@ -44,3 +44,30 @@ describe('interactive answers', () => {
     expect(parseSpec(code, false)).toBeNull();
   });
 });
+
+describe('SpecStream answers', () => {
+  const patches = [
+    '{"op":"add","path":"/root","value":"box"}',
+    '{"op":"add","path":"/state","value":{"title":"Status"}}',
+    '{"op":"add","path":"/elements/box","value":{"type":"Card","props":{"title":{"$state":"/title"}},"children":["text"]}}',
+    '{"op":"add","path":"/elements/text","value":{"type":"Text","props":{"text":"Done"}}}',
+  ];
+
+  it('previews complete patches and replays the saved answer with its last line', () => {
+    const code = patches.join('\n');
+    const preview = renderToStaticMarkup(<JsonBlock code={code.slice(0, -3)} isIncomplete />);
+    const final = renderToStaticMarkup(<JsonBlock code={code} isIncomplete={false} />);
+
+    expect(preview).toContain('>Status<');
+    expect(preview).not.toContain('Done');
+    expect(final).toContain('>Status<');
+    expect(final).toContain('>Done<');
+  });
+
+  it('rejects broken streams and writes outside the spec', () => {
+    const code = patches.join('\n');
+
+    expect(parseSpec(code + '\n{', false)).toBeNull();
+    expect(parseSpec(code + '\n{"op":"add","path":"/other","value":true}', false)).toBeNull();
+  });
+});

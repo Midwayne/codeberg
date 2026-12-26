@@ -43,5 +43,3 @@ export function JsonBlock({ code, isIncomplete }: { code: string; isIncomplete: 
     </BlockBoundary>
   );
 }
-
-export const plugins = { renderers: [{ language: 'json-render', component: JsonBlock }] };

@@ -437,10 +437,10 @@ it('releases the generation even when closing an evicted agent fails', async () 
   expect(close).toHaveBeenCalledTimes(1);
 });
 
-it('enables interactive answers independently of the optional diagram canvas', () => {
+it('reserves diagram turns for the canvas and enables interactive answers on other turns', () => {
   const choice = { key: 'test', model: 'openai:test', effort: 'low' as const, contextWindow: 50000 };
   const deps = { daemonUrl: 'http://127.0.0.1:1', learning: false as const };
 
   expect(selectionAgentConfig(choice, deps)).toMatchObject({ canvas: false, interactiveAnswers: true });
-  expect(selectionAgentConfig({ ...choice, diagrams: true }, deps).canvas).toBe(true);
+  expect(selectionAgentConfig({ ...choice, diagrams: true }, deps)).toMatchObject({ canvas: true, interactiveAnswers: false });
 });

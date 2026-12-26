@@ -1,5 +1,6 @@
 import {
-  ActionBindingSchema, createStateStore, getByPath, validateSpec, VisibilityConditionSchema, type Spec,
+  ActionBindingSchema, applySpecPatch, createStateStore, getByPath, parseSpecStreamLine,
+  validateSpec, VisibilityConditionSchema, type Spec,
 } from '@json-render/core';
 import { parse, OBJ, ARR } from 'partial-json';
 import { z } from 'zod';
@@ -67,11 +68,38 @@ function safeData(value: unknown, depth = 0, budget = { left: 12000 }): boolean 
   );
 }
 
+// Streamdown supplies the accumulated fence text, including on history replay.
+// Rebuild from complete lines so edits or aborted turns never share a compiler.
+function readBlock(code: string, streaming: boolean) {
+  const lines = code.trimStart().split('\n');
+
+  if (!parseSpecStreamLine(lines[0] ?? '')) {
+    return streaming ? parse(code, OBJ | ARR) : JSON.parse(code);
+  }
+
+  const spec: Spec = { root: '', elements: {} };
+
+  for (const [index, line] of lines.entries()) {
+    if (!line.trim()) continue;
+
+    const patch = parseSpecStreamLine(line);
+
+    if (!patch && streaming && index === lines.length - 1) break;
+    if (!patch || patch.op !== 'add' || typeof patch.path !== 'string' || !Object.hasOwn(patch, 'value')) return null;
+    if (!/^\/(root|state|elements\/[\w.-]+)$/.test(patch.path)) return null;
+    if (Object.hasOwn(Object.prototype, patch.path.slice('/elements/'.length))) return null;
+
+    applySpecPatch(spec, patch);
+  }
+
+  return spec;
+}
+
 export function parseSpec(code: string, streaming: boolean) {
   if (code.length > 100_000) return null;
 
   try {
-    const raw = streaming ? parse(code, OBJ | ARR) : JSON.parse(code);
+    const raw = readBlock(code, streaming);
 
     if (!safeData(raw)) return null;
 

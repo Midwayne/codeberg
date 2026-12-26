@@ -1,4 +1,4 @@
-import { renderToStaticMarkup } from 'react-dom/server';
+import { renderToReadableStream, renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import Markdown from './markdown';
@@ -35,26 +35,36 @@ describe('markdown citations', () => {
   });
 });
 
+async function renderAnswer(code: string) {
+  const stream = await renderToReadableStream(<Markdown interactive>{'~~~json-render\n' + code + '\n~~~'}</Markdown>);
+
+  await stream.allReady;
+
+  return new Response(stream).text();
+}
+
 describe('json-render blocks', () => {
   const props = { matches: [{ path: 'src/main.ts', symbol: 'main', score: 0.92, snippet: '<start>' }] };
 
   function render(type: string) {
     const code = JSON.stringify({ root: 'results', elements: { results: { type, props } } });
 
-    return renderToStaticMarkup(<Markdown>{'~~~json-render\n' + code + '\n~~~'}</Markdown>);
+    return renderAnswer(code);
   }
 
-  it('renders expandable matches with escaped snippets', () => {
-    const html = render('SearchResults');
+  it('renders expandable matches with escaped snippets', async () => {
+    const html = await render('SearchResults');
 
     expect(html).toContain('<details');
     expect(html).toContain('92%');
     expect(html).toContain('&lt;start&gt;');
   });
 
-  it('shows unsupported components as source', () => {
-    expect(render('Unknown')).toContain('Unknown');
-    expect(render('Unknown')).not.toContain('<details');
+  it('shows unsupported components as source', async () => {
+    const html = await render('Unknown');
+
+    expect(html).toContain('Unknown');
+    expect(html).not.toContain('<details');
   });
 });
 
@@ -63,11 +73,11 @@ describe('composed interfaces', () => {
     const state = { title: 'Test report', show: false };
     const spec = JSON.stringify({ root: 'card', elements, state });
 
-    return renderToStaticMarkup(<Markdown>{'~~~json-render\n' + spec + '\n~~~'}</Markdown>);
+    return renderAnswer(spec);
   }
 
-  it('resolves state, visibility and nested catalog components', () => {
-    const html = render({
+  it('resolves state, visibility and nested catalog components', async () => {
+    const html = await render({
       card: { type: 'Card', props: { title: { $state: '/title' } }, children: ['button', 'hidden'] },
       button: { type: 'Button', props: { label: 'Expand' } },
       hidden: { type: 'Text', props: { text: 'More details' }, visible: { $state: '/show' } },
@@ -78,15 +88,23 @@ describe('composed interfaces', () => {
     expect(html).not.toContain('More details');
   });
 
-  it('does not load model-provided remote images', () => {
-    const html = render({ card: { type: 'Image', props: { src: 'https://example.com/track', alt: 'Logo' } } });
+  it('does not load model-provided remote images', async () => {
+    const html = await render({ card: { type: 'Image', props: { src: 'https://example.com/track', alt: 'Logo' } } });
 
     expect(html).not.toContain('<img');
   });
 
-  it('falls back to code for cyclic trees', () => {
-    const html = render({ card: { type: 'Stack', props: {}, children: ['card'] } });
+  it('falls back to code for cyclic trees', async () => {
+    const html = await render({ card: { type: 'Stack', props: {}, children: ['card'] } });
 
     expect(html).toContain('<pre');
   });
+});
+
+it('keeps JSON UI examples in ordinary Markdown as source code', () => {
+  const code = '{"root":"b","elements":{"b":{"type":"Button","props":{"label":"Run"}}}}';
+  const html = renderToStaticMarkup(<Markdown>{'~~~json-render\n' + code + '\n~~~'}</Markdown>);
+
+  expect(html).toContain('<pre');
+  expect(html).toContain('Button');
 });

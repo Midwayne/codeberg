@@ -1,7 +1,6 @@
-import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Streamdown } from 'streamdown';
+import { lazy, Suspense, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Streamdown, type CustomRendererProps } from 'streamdown';
 
-import { plugins } from './json-render';
 import { CitationTooltip } from './citation-tooltip';
 import { renderLinkConfirmation } from './link-confirmation';
 import { useSourceSelection } from './source-selection';
@@ -88,15 +87,29 @@ function CitationChip({ citation, label }: CitationChipProps) {
   );
 }
 
-type MarkdownProps = { children: string; className?: string };
+// Load the catalog only for an assistant's UI fence. Keep surrounding prose
+// and citation chips mounted while the block loads.
+const JsonBlock = lazy(() => import('./json-render').then(module => ({ default: module.JsonBlock })));
 
-export default function Markdown({ children, className }: MarkdownProps) {
+function InteractiveBlock(props: CustomRendererProps) {
+  return (
+    <Suspense fallback={<span role="status">Building interface…</span>}>
+      <JsonBlock {...props} />
+    </Suspense>
+  );
+}
+
+const plugins = { renderers: [{ language: 'json-render', component: InteractiveBlock }] };
+
+type MarkdownProps = { children: string; className?: string; interactive?: boolean };
+
+export default function Markdown({ children, className, interactive }: MarkdownProps) {
   const markdown = useMemo(() => transformCitations(children), [children]);
   return (
     <Streamdown
       className={className}
       components={components}
-      plugins={plugins}
+      plugins={interactive ? plugins : undefined}
       allowedTags={allowedTags}
       literalTagContent={literalTagContent}
       linkSafety={linkSafety}

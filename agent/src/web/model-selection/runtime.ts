@@ -95,7 +95,7 @@ export function selectionAgentConfig(selection: ResolvedModelSelection, deps: Ag
     subagents: subagentConfig(selection, transformModel),
     learning: deps.learning,
     canvas: selection.diagrams === true,
-    interactiveAnswers: true,
+    interactiveAnswers: selection.diagrams !== true,
     transformModel: transformModel ? (model: LanguageModel) => transformModel(model, selection) : undefined,
   };
 }
