@@ -80,7 +80,9 @@ function approvedAttempts(
         requiredKind.includes(row.kind),
     );
 
-    const inEvalFamily = heldOut.some(
+    if (!approved) return false;
+
+    return !heldOut.some(
       (row) =>
         row.source_interaction_id === attempt.interaction_id ||
         sameTaskFamily(
@@ -93,8 +95,6 @@ function approvedAttempts(
           },
         ),
     );
-
-    return approved && !inEvalFamily;
   });
 }
 
