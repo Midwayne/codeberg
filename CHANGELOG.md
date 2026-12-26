@@ -28,11 +28,13 @@ are in the git history.
 - Switching back to a recent branch reuses its embeddings instead of embedding them again.
 - Full fallback rescans run every 10 minutes while file watching works, instead of every minute.
 - `trace_path` follows at most 16 steps.
+- Searching saved chats is faster when they contain large tool outputs or attachments.
 - Hidden browser tabs stop polling until they are shown again.
 - Remote vector stores (Qdrant, pgvector) receive vectors in larger batches.
 - Hovering over or tabbing through long date ranges in the usage chart is faster.
 - The launcher and release packages now use one Rust backend. Existing projects rebuild search data on first use. Chats and learning data stay in place.
 - Upgrading parses every project and embeds every chunk again, which takes as long as a first index.
+- Loading a page of a saved chat skips attachments outside that page.
 - Training extraction uses `codeberg-d --export-chunks`. The C library and indexer socket have been retired.
 - `CBERG_POLL_MS` now only sets how often an idle indexer wakes; full rescans use `CBERG_RESCAN_MS`.
 - A `CODEBERG_GIT_DIR` checkout replaces only the project root that contains it in periodic pulls.
