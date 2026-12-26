@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { cp, lstat, mkdir, readFile, readdir, realpath } from 'node:fs/promises';
-import { join, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { ifMissing, writeAtomic } from '../../core/fs.js';
 import { JournalPayloads } from '../runs/payloads.js';
 import { hash } from '../../core/message-fingerprint.js';
@@ -29,7 +29,15 @@ export async function copySessions(source: string, destination: string, sqlite: 
   const files = await readdir(root);
   const sourceSqlite = files.includes('sessions.sqlite');
   if (sourceSqlite && sqlite) throw new Error('Unexpected source format');
-  if (resolve(destination).startsWith(root + sep)) throw new Error('Destination must be outside source');
+
+  // The destination must be new, so resolve its existing parent before
+  // creating anything. An alias of the source must not bypass containment.
+  destination = join(await realpath(dirname(destination)), basename(destination));
+  const path = relative(root, destination);
+  if (!isAbsolute(path) && path !== '..' && !path.startsWith('..' + sep)) {
+    throw new Error('Destination must be outside source');
+  }
+
   await mkdir(destination, { mode: 0o700 });
 
   const from = new WebSessionStore(root, sourceSqlite);

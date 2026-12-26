@@ -40,6 +40,7 @@ are in the git history.
 
 ### Fixed
 
+- Offline chat conversion rejects destination paths that lead back into the source through a symbolic link.
 - Removing or renaming folders with dots in their names clears their old symbols from search.
 - Frequent edits no longer postpone full rescans. Incomplete file watching uses the one-minute fallback.
 - Continuous searches no longer keep extending the wait before the next indexing batch.

@@ -77,6 +77,7 @@ A converted directory requires the worker even if you unset that option.
 
 Stop all clients, schedules and background runs first. Back up the project.
 From the built agent directory, use a fresh sibling directory for each copy.
+The destination must be outside the original directory, including through symbolic links.
 
 ```sh
 node dist/migrate.js sqlite "$PROJECT/web-sessions" "$PROJECT/converted"
