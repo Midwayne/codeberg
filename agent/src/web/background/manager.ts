@@ -77,7 +77,9 @@ export class BackgroundJobs {
   }
 
   async list(chatId: string) {
-    return (await this.listAll()).filter((job) => job.chatId === chatId);
+    await this.initialize();
+
+    return (await this.store.all({ chatId })).map(backgroundSummary);
   }
 
   async listAll() {
