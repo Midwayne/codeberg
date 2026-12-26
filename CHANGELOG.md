@@ -28,6 +28,7 @@ are in the git history.
 - Full fallback rescans run every 10 minutes while file watching works, instead of every minute.
 - `trace_path` follows at most 16 steps.
 - Hidden browser tabs stop polling until they are shown again.
+- Switching chats and opening chat menus is faster with a long sidebar.
 - Remote vector stores (Qdrant, pgvector) receive vectors in larger batches.
 - The launcher and release packages now use one Rust backend. Existing projects rebuild search data on first use. Chats and learning data stay in place.
 - Upgrading parses every project and embeds every chunk again, which takes as long as a first index.
