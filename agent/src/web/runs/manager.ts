@@ -73,6 +73,11 @@ export class SearchRuns {
     return this.find(chatId, hash(`${chatId}:${requestId}`).slice(0, 32));
   }
 
+  activeRequest(chatId: string, requestId: string): SearchRun | undefined {
+    const run = this.active.get(chatId);
+    return run?.record.requestId === requestId ? run : undefined;
+  }
+
   stream(run: SearchRun, after = 0) {
     if (!Number.isSafeInteger(after) || after < 0 || after > run.events.length) {
       throw new RunError(400, 'invalid stream cursor');
