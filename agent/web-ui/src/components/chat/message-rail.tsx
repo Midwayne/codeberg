@@ -1,3 +1,6 @@
+import { memo } from 'react';
+
+import { sameRailInputs } from './rail-inputs';
 import { RailMarkers, RailTooltip } from './rail-markers';
 import { useMessageRail, type MessageRailOptions } from './use-message-rail';
 
@@ -11,11 +14,11 @@ import { cn } from '../../lib/utils';
  */
 type MessageRailProps = MessageRailOptions;
 
-export function MessageRail(props: MessageRailProps) {
+export const MessageRail = memo(function MessageRail(props: MessageRailProps) {
   const state = useMessageRail(props);
 
   return state ? <MessageRailView {...state} /> : null;
-}
+}, sameRailInputs);
 
 type MessageRailViewProps = NonNullable<ReturnType<typeof useMessageRail>>;
 

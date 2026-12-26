@@ -4,16 +4,11 @@ import { useCallback, useEffect, useLayoutEffect, useMemo } from 'react';
 import {
   activeMarkerId,
   layoutMarkers,
-  MESSAGE_ID_ATTR,
   type ContentMarker,
   type UserMarker,
 } from '../../lib/message-rail';
 
-function offsetTopIn(scroll: HTMLElement, el: HTMLElement): number {
-  const s = scroll.getBoundingClientRect();
-  const e = el.getBoundingClientRect();
-  return e.top - s.top + scroll.scrollTop;
-}
+import { measureMarkers } from './rail-geometry';
 
 type RailLayoutOptions = Pick<Parameters<typeof useMessageRail>[0], 'scrollRef' | 'messages'> & {
   setActiveId: React.Dispatch<React.SetStateAction<string | null>>;
@@ -46,16 +41,7 @@ export function useRailLayout({
     if (!root) return;
     if (rail) setTrackHeight(rail.clientHeight);
 
-    const contentH = Math.max(root.scrollHeight, 1);
-    const next = users.map((u, i) => {
-      const el = root.querySelector(`[${MESSAGE_ID_ATTR}="${CSS.escape(u.id)}"]`);
-      if (el instanceof HTMLElement) {
-        const top = offsetTopIn(root, el);
-        return { id: u.id, topInContent: top, fraction: top / contentH };
-      }
-      const denom = Math.max(users.length - 1, 1);
-      return { id: u.id, topInContent: 0, fraction: i / denom };
-    });
+    const next = measureMarkers(root, users);
     markersRef.current = next;
     setContentMarkers(next);
     syncActive();
@@ -106,7 +92,8 @@ function useRailObservers({ measure, messages, scrollRef, railRef, syncActive }:
 
     const ro = new ResizeObserver(() => measure());
     ro.observe(root);
-    if (root.firstElementChild) ro.observe(root.firstElementChild);
+    // The chat actions can change transcript padding without changing the content box.
+    if (root.firstElementChild) ro.observe(root.firstElementChild, { box: 'border-box' });
     if (rail) ro.observe(rail);
 
     root.addEventListener('scroll', syncActive, { passive: true });

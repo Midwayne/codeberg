@@ -34,6 +34,7 @@ are in the git history.
 - Training extraction uses `codeberg-d --export-chunks`. The C library and indexer socket have been retired.
 - `CBERG_POLL_MS` now only sets how often an idle indexer wakes; full rescans use `CBERG_RESCAN_MS`.
 - A `CODEBERG_GIT_DIR` checkout replaces only the project root that contains it in periodic pulls.
+- Long chats stay more responsive while a reply streams.
 
 ### Removed
 
