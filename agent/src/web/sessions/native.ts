@@ -45,7 +45,10 @@ export class NativeSessions {
   }
 
   async meta(id: string) {
-    return (await this.head(id))?.meta ?? null;
+    // Older workers ignore metadataOnly and still return a full head.
+    const row = await this.worker.request<{ meta: WebSessionMeta } | null>({ op: 'head', id, metadataOnly: true });
+
+    return row?.meta ?? null;
   }
 
   async beforeUpsert(id: string, serverRunId?: string): Promise<WebSessionRecord | null> {
