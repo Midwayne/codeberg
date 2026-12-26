@@ -108,7 +108,8 @@ export class RunJournal {
 
     return new Promise((resolve, reject) => {
       this.queue.push({ line, bytes: Buffer.byteLength(line), resolve, reject });
-      this.flushing ??= this.flush();
+      // Collect sibling tool starts before the first write. Each still waits for sync.
+      this.flushing ??= Promise.resolve().then(() => this.flush());
     });
   }
 

@@ -13,7 +13,7 @@ type Pending = {
 };
 
 function lifetime(group: Pending[]) {
-  const signal = group[0].signal;
+  const signal = group[0]?.signal;
   if (group.every((entry) => entry.signal === signal)) return { signal, cleanup: () => {} };
 
   const controller = new AbortController();
@@ -67,8 +67,8 @@ export class NativeBatch {
       if (results.length !== group.length) throw new Error('Incomplete daemon batch response');
 
       results.forEach((result, i) => {
-        if (result.status === 'fulfilled') group[i].resolve(result.value);
-        else group[i].reject(result.reason);
+        if (result.status === 'fulfilled') group[i]!.resolve(result.value);
+        else group[i]!.reject(result.reason);
       });
     } catch (error) {
       for (const entry of group) entry.reject(error);
