@@ -5,7 +5,7 @@ import { SessionRow } from './session-row';
 import { SidebarRename } from './rename-chat-dialog';
 import { ResizeHandle, usePanelWidth } from '../resize-handle';
 
-import type { SessionSummary } from '../../lib/sessions';
+import { timeAgo } from '../../lib/utils';
 
 /** Chat organization is only a view over the same resumable conversations. */
 type SessionSidebarProps = SessionSidebarOptions;
@@ -57,7 +57,21 @@ function SessionGroups({ state }: SessionGroupsProps) {
         <h2 className="px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground md:text-[0.6875rem]">{group.label}</h2>
         <ul className="space-y-px">
           {group.items.map((s) => (
-            <SessionRow key={s.id} s={s} state={state} />
+            <SessionRow
+              key={s.id}
+              id={s.id}
+              title={s.title}
+              turns={s.turns}
+              age={timeAgo(s.updatedAt)}
+              branched={Boolean(s.parentId)}
+              unread={s.unread === true && s.id !== state.currentId}
+              current={s.id === state.currentId}
+              scheduled={state.scheduledChatIds?.has(s.id)}
+              expanded={state.menu?.id === s.id}
+              onResume={state.onResume}
+              triggerRef={state.triggerRef}
+              setMenu={state.setMenu}
+            />
           ))}
         </ul>
       </section>
@@ -69,8 +83,6 @@ export type SidebarMenuProps = { state: Parameters<typeof SessionSidebarView>[0]
 export type SidebarDeleteProps = { state: Parameters<typeof SessionSidebarView>[0] };
 
 export type SidebarRenameProps = { state: Parameters<typeof SessionSidebarView>[0] };
-
-export type SessionRowProps = Pick<Parameters<typeof SessionGroups>[0], 'state'> & { s: SessionSummary };
 
 export type SidebarHeaderProps = { state: Parameters<typeof SessionSidebarView>[0] };
 

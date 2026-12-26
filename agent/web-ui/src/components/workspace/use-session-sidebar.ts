@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { SessionSummary } from '../../lib/sessions';
 
 export type SessionSidebarOptions = {
@@ -34,6 +34,7 @@ export function useSessionSidebar(options: SessionSidebarOptions) {
   ];
   return {
     ...options,
+    onResume: useResume(options.onResume),
     setView,
     view,
     visible,
@@ -47,6 +48,17 @@ export function useSessionSidebar(options: SessionSidebarOptions) {
     setRenaming,
     renaming,
   };
+}
+
+/** Rows can reuse the same handler while the workspace replaces its navigation callback. */
+function useResume(onResume: SessionSidebarOptions['onResume']) {
+  const latest = useRef(onResume);
+
+  useLayoutEffect(() => {
+    latest.current = onResume;
+  }, [onResume]);
+
+  return useCallback((id: string) => latest.current(id), []);
 }
 
 type SidebarMenuFocusOptions = {

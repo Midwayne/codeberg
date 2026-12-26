@@ -1,54 +1,66 @@
+import { memo } from 'react';
 import { Clock, GitBranch, MoreHorizontal } from 'lucide-react';
 
-import { cn, timeAgo } from '../../lib/utils';
+import { cn } from '../../lib/utils';
 import { IconButton } from '../ui';
-import type { SessionRowProps } from './session-sidebar';
+import type { useSessionSidebar } from './use-session-sidebar';
 
-export function SessionRow({ s, state }: SessionRowProps) {
+type SessionRowProps = Pick<ReturnType<typeof useSessionSidebar>, 'onResume' | 'triggerRef' | 'setMenu'> & {
+  id: string;
+  title: string;
+  turns: number;
+  age: string;
+  branched: boolean;
+  unread: boolean;
+  current: boolean;
+  scheduled?: boolean;
+  expanded: boolean;
+};
+
+export const SessionRow = memo(function SessionRow(row: SessionRowProps) {
   return (
     <li
-      key={s.id}
       className={cn(
         'group/sess flex items-center gap-0.5 rounded-md pr-1 text-sm transition-colors hover:bg-accent md:text-[0.8125rem]',
-        s.id === state.currentId && 'bg-accent',
+        row.current && 'bg-accent',
       )}
     >
       <button
         type="button"
-        onClick={() => state.onResume(s.id)}
-        aria-current={s.id === state.currentId ? 'true' : undefined}
+        onClick={() => row.onResume(row.id)}
+        aria-current={row.current ? 'true' : undefined}
         className="min-w-0 flex-1 px-2 py-3 text-left md:py-1.5"
-        title={s.title}
+        title={row.title}
       >
-        <SessionTitle s={s} state={state} />
+        <SessionTitle row={row} />
         <span className="mt-1 block truncate text-xs text-muted-foreground md:mt-0 md:text-[0.6875rem] md:leading-4">
-          {timeAgo(s.updatedAt)} · {s.turns} turn{s.turns === 1 ? '' : 's'}
+          {row.age} · {row.turns} turn{row.turns === 1 ? '' : 's'}
         </span>
       </button>
       <IconButton
         onClick={(event) => {
-          if (state.menu?.id === s.id) {
-            state.setMenu(undefined);
+          if (row.expanded) {
+            row.setMenu(undefined);
             return;
           }
-          state.triggerRef.current = event.currentTarget;
+          row.triggerRef.current = event.currentTarget;
           const bounds = event.currentTarget.getBoundingClientRect();
-          state.setMenu({
-            id: s.id,
+          row.setMenu({
+            id: row.id,
             top: Math.max(8, Math.min(bounds.bottom, window.innerHeight - 140)),
             left: Math.max(8, bounds.right - 144),
           });
         }}
-        aria-label={`Actions for ${s.title}`}
-        aria-expanded={state.menu?.id === s.id}
+        aria-label={`Actions for ${row.title}`}
+        aria-expanded={row.expanded}
         aria-haspopup="menu"
-        className={cn(ROW_ACTIONS, s.id === state.currentId && 'pointer-fine:opacity-100')}
+        className={cn(ROW_ACTIONS, row.current && 'pointer-fine:opacity-100')}
       >
         <MoreHorizontal className="size-4 md:size-3.5" />
       </IconButton>
     </li>
   );
-}
+});
 
 /** Mouse users reveal row actions on hover; touch keeps them visible. */
 const ROW_ACTIONS =
@@ -60,15 +72,14 @@ function ScheduleBadge({ active }: { active?: boolean }) {
   </span>;
 }
 
-function SessionTitle({ s, state }: SessionRowProps) {
-  // The open chat is being read, so it never shows the mark.
-  const unread = s.unread === true && s.id !== state.currentId;
+function SessionTitle({ row }: { row: SessionRowProps }) {
+  const { unread } = row;
 
   return (
     <span className="flex min-w-0 items-center gap-1">
-      {s.parentId && <GitBranch className="size-3 shrink-0 text-muted-foreground" aria-label="Branched chat" />}
-      <ScheduleBadge active={state.scheduledChatIds?.has(s.id)} />
-      <span className={cn('line-clamp-2 leading-5 text-foreground md:line-clamp-1', unread && 'font-semibold')}>{s.title}</span>
+      {row.branched && <GitBranch className="size-3 shrink-0 text-muted-foreground" aria-label="Branched chat" />}
+      <ScheduleBadge active={row.scheduled} />
+      <span className={cn('line-clamp-2 leading-5 text-foreground md:line-clamp-1', unread && 'font-semibold')}>{row.title}</span>
       <UnreadDot unread={unread} />
     </span>
   );
