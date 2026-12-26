@@ -27,7 +27,7 @@ impl Index {
 
         // A prefix range includes nested checkouts. Use the owner recorded
         // at parse time so each file contributes under exactly one root.
-        let mut sources = self
+        let sources = self
             .files
             .range(repo.root.clone()..)
             .take_while(|(path, _)| path.starts_with(&repo.root))
@@ -37,20 +37,33 @@ impl Index {
                     .then_some(chunk)
             });
 
-        // Bound temporary hits even when every file matches a common term.
-        let mut hits = Vec::new();
-        while hits.len() < query.limit {
-            let batch: Vec<_> = sources.by_ref().take(256).collect();
-            if batch.is_empty() {
-                break;
-            }
+        Some(collect_hits(sources, query))
+    }
+}
 
-            let found: Vec<_> = batch.par_iter().map(|chunk| lines(chunk, query)).collect();
-            hits.extend(found.into_iter().flatten().take(query.limit - hits.len()));
+fn collect_hits<'a>(mut sources: impl Iterator<Item = &'a Chunk>, query: &TextQuery) -> Vec<Value> {
+    // Common names can fill the limit in just a few files. Grow the batch
+    // for sparse queries so long scans still use the full parallel pool.
+    let mut hits: Vec<_> = sources
+        .by_ref()
+        .take(4)
+        .flat_map(|chunk| lines(chunk, query))
+        .take(query.limit)
+        .collect();
+
+    let mut batch_size = if hits.is_empty() { 256 } else { 16 };
+    while hits.len() < query.limit {
+        let batch: Vec<_> = sources.by_ref().take(batch_size).collect();
+        if batch.is_empty() {
+            break;
         }
 
-        Some(hits)
+        let found: Vec<_> = batch.par_iter().map(|chunk| lines(chunk, query)).collect();
+        hits.extend(found.into_iter().flatten().take(query.limit - hits.len()));
+        batch_size = (batch_size * 4).min(256);
     }
+
+    hits
 }
 
 /// Up to `per_file` matching lines of one source.
@@ -126,5 +139,32 @@ mod tests {
         let disk = workspace::run(&repos, "grep", &args).unwrap();
 
         assert_eq!(Value::Array(indexed), disk);
+    }
+
+    #[test]
+    fn a_dense_search_stops_before_consuming_the_full_batch() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        std::fs::write(root.join("a.rs"), "fn retry() {}").unwrap();
+        let repos = [Repo {
+            key: "app".into(),
+            root,
+        }];
+        let index = Index::default().refresh(&repos).unwrap();
+        let chunk = index.chunks().next().unwrap();
+        let expression = Regex::new("retry").unwrap();
+        let filter = PathFilter::new("", true).unwrap();
+        let query = TextQuery {
+            expression: &expression,
+            filter: &filter,
+            limit: 1,
+            per_file: 1,
+        };
+
+        let mut sources = std::iter::repeat_n(chunk, 256);
+        let hits = collect_hits(&mut sources, &query);
+
+        assert_eq!(hits.len(), 1);
+        assert!(sources.len() > 0);
     }
 }
