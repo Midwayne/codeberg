@@ -15,9 +15,9 @@ const Markdown = lazy(() => import('./markdown'));
  * citations (`[path:12-40]`) render as numbered hover chips instead of full
  * paths (see markdown.tsx).
  */
-type ResponseProps = { children: string; className?: string; interactive?: boolean };
+type ResponseProps = { children: string; className?: string; interactive?: boolean; streaming?: boolean };
 
-export function Response({ children, className, interactive }: ResponseProps) {
+export function Response({ children, className, interactive, streaming }: ResponseProps) {
   return (
     <Suspense
       fallback={
@@ -28,6 +28,7 @@ export function Response({ children, className, interactive }: ResponseProps) {
     >
       <Markdown
         interactive={interactive}
+        streaming={streaming}
         className={cn(
           'answer-text space-y-3 text-base leading-normal break-words',
           '[&_pre]:my-0 [&_code]:text-[0.85em]',

@@ -71,7 +71,7 @@ function safeData(value: unknown, depth = 0, budget = { left: 12000 }): boolean 
 // Streamdown supplies the accumulated fence text, including on history replay.
 // Rebuild from complete lines so edits or aborted turns never share a compiler.
 function readBlock(code: string, streaming: boolean) {
-  const lines = code.trimStart().split('\n');
+  const lines = code.trim().split('\n');
 
   if (!parseSpecStreamLine(lines[0] ?? '')) {
     return streaming ? parse(code, OBJ | ARR) : JSON.parse(code);

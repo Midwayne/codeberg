@@ -1,6 +1,8 @@
 import { renderToReadableStream, renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
+import { INTERACTIVE_ANSWERS } from '@agent/core/prompts/interactive-answers';
+import { Part } from './message-body';
 import Markdown from './markdown';
 
 describe('markdown citations', () => {
@@ -107,4 +109,26 @@ it('keeps JSON UI examples in ordinary Markdown as source code', () => {
 
   expect(html).toContain('<pre');
   expect(html).toContain('Button');
+});
+
+it('previews the web agent example while streaming and enables it when complete', async () => {
+  const example = INTERACTIVE_ANSWERS.match(/```json-render[\s\S]*?```/)![0];
+
+  async function answer(text: string, state: 'streaming' | 'done') {
+    const stream = await renderToReadableStream(<Part part={{ type: 'text', text, state }} />);
+
+    await stream.allReady;
+
+    return new Response(stream).text();
+  }
+
+  const preview = await answer(example.slice(0, example.lastIndexOf('\n{')) + '\n{"op"', 'streaming');
+
+  expect(preview).toContain('role="switch"');
+  expect(preview).toContain('inert');
+
+  const final = await answer(example, 'done');
+
+  expect(final).toContain('role="switch"');
+  expect(final).not.toContain('inert');
 });

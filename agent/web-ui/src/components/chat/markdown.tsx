@@ -101,15 +101,16 @@ function InteractiveBlock(props: CustomRendererProps) {
 
 const plugins = { renderers: [{ language: 'json-render', component: InteractiveBlock }] };
 
-type MarkdownProps = { children: string; className?: string; interactive?: boolean };
+type MarkdownProps = { children: string; className?: string; interactive?: boolean; streaming?: boolean };
 
-export default function Markdown({ children, className, interactive }: MarkdownProps) {
+export default function Markdown({ children, className, interactive, streaming }: MarkdownProps) {
   const markdown = useMemo(() => transformCitations(children), [children]);
   return (
     <Streamdown
       className={className}
       components={components}
       plugins={interactive ? plugins : undefined}
+      isAnimating={streaming}
       allowedTags={allowedTags}
       literalTagContent={literalTagContent}
       linkSafety={linkSafety}

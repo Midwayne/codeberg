@@ -45,7 +45,7 @@ export function isActivityPart(part: AnyPart): boolean {
 
 export function Part({ part }: PartProps) {
   if (part.type === 'text') {
-    return part.text ? <Response interactive>{part.text}</Response> : null;
+    return part.text ? <Response interactive streaming={part.state === 'streaming'}>{part.text}</Response> : null;
   }
   if (part.type === 'reasoning') {
     return <Reasoning text={part.text} />;
