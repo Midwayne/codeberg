@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { Server } from 'node:http';
 import type { UIMessageChunk } from 'ai';
 import { afterEach, expect, it, vi } from 'vitest';
+import { RunJournal } from '../runs/journal.js';
 import { SearchRuns } from '../runs/manager.js';
 import { createWebServer } from '../server.js';
 import { WebSessionStore } from '../sessions/store.js';
@@ -19,12 +20,12 @@ afterEach(async () => {
   if (directory) await rm(directory, { recursive: true, force: true });
 });
 
-async function fixture() {
+async function fixture(close?: () => Promise<void>) {
   directory = await mkdtemp(join(tmpdir(), 'codeberg-schedule-routes-'));
   const sessions = new WebSessionStore(directory);
   await sessions.upsert({ id: 'first', title: 'First investigation', messages: [] });
   await sessions.upsert({ id: 'second', title: 'Another chat', messages: [] });
-  runs = new SearchRuns(sessions, async () => ({ stream: new ReadableStream<UIMessageChunk>() }));
+  runs = new SearchRuns(sessions, async () => ({ stream: new ReadableStream<UIMessageChunk>(), close }));
   const first = await runs.schedules.create({ chatId: 'first', sourceRunId: 'origin' }, { prompt: 'Check logs', delay_seconds: 60 });
   const second = await runs.schedules.create({ chatId: 'second', sourceRunId: 'origin' }, { prompt: 'Inspect changes', delay_seconds: 60 });
   server = createWebServer({ title: 'No model configured', sessionStore: sessions, runs });
@@ -143,4 +144,41 @@ it('serves a detached subagent run\'s live rows and then its final reports', asy
   const all = vi.spyOn(runs.background, 'listAll');
   await fetch(url);
   expect(all).not.toHaveBeenCalled();
+});
+
+it('reports only the matching live occurrence through cancellation without reopening journals', async () => {
+  let finish!: () => void;
+  const cleanup = new Promise<void>((resolve) => { finish = resolve; });
+  const { base, first } = await fixture(() => cleanup);
+
+  const other = await runs.schedules.create(
+    { chatId: 'first', sourceRunId: 'origin' },
+    { prompt: 'Another occurrence', delay_seconds: 180 },
+  );
+  await runs.schedules.cancel('first', other.id);
+  await runs.schedules.tick(first.dueAt!);
+
+  const active = (await runs.find('first'))!;
+  const poll = async () => (await fetch(`${base}/api/schedules`)).json();
+  const reads = vi.spyOn(RunJournal.prototype, 'read');
+
+  try {
+    const listed = await poll();
+    expect(listed[0].activeRun).toEqual({ id: active.record.id, stopping: false });
+    expect(listed[2].activeRun).toBeUndefined();
+
+    await fetch(`${base}/api/schedules/${first.id}/cancel`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+    });
+    expect((await poll())[0].activeRun).toEqual({ id: active.record.id, stopping: true });
+
+    finish();
+    await active.done;
+
+    expect((await poll())[0].activeRun).toBeUndefined();
+    expect(reads).not.toHaveBeenCalled();
+  } finally {
+    finish();
+    reads.mockRestore();
+  }
 });

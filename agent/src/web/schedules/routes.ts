@@ -41,8 +41,9 @@ export async function routeSchedules(req: IncomingMessage, res: ServerResponse, 
 
 async function summarize(runs: SearchRuns, job: ScheduledRun): Promise<ScheduleSummary> {
   const session = await runs.sessions.meta(job.chatId);
+  // Only in-process runs can still be stopping. Replaying a journal always yields a settled run.
   const run = ['running', 'cancelled'].includes(job.status)
-    ? await runs.findRequest(job.chatId, requestId(job)) : undefined;
+    ? runs.activeRequest(job.chatId, requestId(job)) : undefined;
 
   return { id: job.id, chatId: job.chatId, chatTitle: session?.title ?? 'Deleted chat', chatDeleted: !session,
     prompt: job.prompt, status: job.status, dueAt: job.dueAt, everySeconds: job.everySeconds,
