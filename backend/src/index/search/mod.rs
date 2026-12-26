@@ -56,13 +56,14 @@ impl Index {
 
         if !hybrid {
             return Ok(Value::Array(
-                self.dense(args, query, k, k)?.unwrap_or_default(),
+                self.dense(args, query, k, k, &[])?.unwrap_or_default(),
             ));
         }
 
+        let roots = workspace::search_roots(repos, string(args, "repo"))?;
         let (hits, matches) = std::thread::scope(|scope| {
             let lexical = scope.spawn(|| self.matches(args, repos, lexical_limit(k)));
-            let hits = self.dense(args, query, k, (k * 2).min(64));
+            let hits = self.dense(args, query, k, (k * 2).min(64), &roots);
 
             let matches = lexical
                 .join()
@@ -82,6 +83,7 @@ impl Index {
         query: &str,
         k: usize,
         limit: usize,
+        roots: &[&Repo],
     ) -> Result<Option<Vec<Value>>> {
         let repo = string(args, "repo");
         let filter = PathFilter::new(string(args, "path_glob"), true)?;
@@ -101,7 +103,9 @@ impl Index {
             filtered: !repo.is_empty() || kind.is_some() || !string(args, "path_glob").is_empty(),
         };
         let mut candidates = neighbors.search(&request, |c| {
-            (repo.is_empty() || *repo == *c.repo)
+            (repo.is_empty()
+                || *repo == *c.repo
+                || roots.iter().any(|root| root.key == c.repo.as_ref()))
                 && kind.is_none_or(|kind| kind == c.kind)
                 && filter.matches(&c.path)
         })?;

@@ -13,6 +13,8 @@
 | `context_*`, knowledge tools | Reuse evidence and [saved findings](/docs/knowledge). |
 | `worklist_*` | The chat's [working list](#keep-a-working-list). |
 
+For `grep`, `hybrid_search`, and `find_references`, omit `repo` to search the whole project. Selecting a repository includes its nested repositories. Use the returned repository key and relative path together to open a match.
+
 Source tools are read-only and limited to your project. [MCP servers](/docs/mcps) can add tools that write to outside services; [skills](/docs/skills) add instructions, not tools.
 
 ## Choose a graph tool

@@ -25,7 +25,7 @@ impl Graph {
             return Err(INVALID.with("find_references requires a symbol"));
         }
 
-        let repo = string(args, "repo");
+        let roots = workspace::search_roots(repos, string(args, "repo"))?;
         let prefix = string(args, "path_prefix");
         let limit = number(args, "limit", 50).min(200);
         let mut seen = HashSet::new();
@@ -36,7 +36,7 @@ impl Graph {
             .into_iter()
             .map(|index| self.edge(index))
             .filter(|edge| KINDS.contains(&edge.kind))
-            .filter(|edge| repo.is_empty() || *edge.dst.repo == *repo)
+            .filter(|edge| roots.iter().any(|root| root.key == edge.dst.repo.as_ref()))
             .filter(|edge| edge.dst.path.starts_with(prefix));
 
         for edge in edges.take(limit) {
@@ -48,7 +48,7 @@ impl Graph {
             graph.push(edge.value());
         }
 
-        let lexical = text_matches(index, args, repos, seen, limit - graph.len());
+        let lexical = text_matches(index, args, repos, &roots, seen, limit - graph.len());
         let (matches, lexical_error) = (lexical.matches, lexical.error);
 
         if let Some(error) = lexical
@@ -95,10 +95,10 @@ fn text_matches(
     index: &Index,
     args: &Value,
     repos: &[Repo],
+    roots: &[&Repo],
     mut seen: HashSet<Location>,
     remaining: usize,
 ) -> Lexical {
-    let key = string(args, "repo");
     let pattern = format!(r"\b{}\b", regex::escape(string(args, "symbol")));
     let mut lexical = Lexical {
         matches: Vec::new(),
@@ -106,10 +106,7 @@ fn text_matches(
         failure: None,
     };
 
-    for repo in repos
-        .iter()
-        .filter(|repo| key.is_empty() || repo.key == key)
-    {
+    for repo in roots {
         if lexical.matches.len() >= remaining {
             break;
         }
@@ -160,10 +157,6 @@ fn search(
         return Ok(lines);
     }
 
-    let options =
-        json!({ "repo": repo.key, "pattern": pattern, "limit": limit, "path_glob": path_glob });
-    match workspace::run(repos, "grep", &options)? {
-        Value::Array(lines) => Ok(lines),
-        _ => Ok(Vec::new()),
-    }
+    let options = json!({ "pattern": pattern, "path_glob": path_glob });
+    workspace::grep_owned(repos, &[repo], &options, limit)
 }

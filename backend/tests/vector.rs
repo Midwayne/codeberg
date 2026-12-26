@@ -352,3 +352,52 @@ async fn retrying_the_startup_project_keeps_its_embedding_cache() {
     );
     assert!(cache.with_extension("rust-v2").exists());
 }
+
+#[tokio::test]
+async fn hybrid_parent_scope_includes_nested_vectors_and_excludes_siblings() {
+    let app_root = tempfile::tempdir().unwrap();
+    let lib = app_root.path().join("lib");
+    let other = tempfile::tempdir().unwrap();
+    fs::create_dir(&lib).unwrap();
+
+    for root in [lib.as_path(), other.path()] {
+        fs::write(root.join("x.rs"), "fn needle() {}").unwrap();
+    }
+
+    let roots = format!(
+        "app\t{}\nlib\t{}\nother\t{}",
+        app_root.path().display(),
+        lib.display(),
+        other.path().display()
+    );
+    let worker = codeberg_d::WorkerConfig {
+        cache: None,
+        python: "python3".into(),
+        script: concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/embed_worker_mock.py"
+        )
+        .into(),
+        model: "fixture".into(),
+        backend: "mlx".into(),
+    };
+    let app = codeberg_d::with_worker(&roots, Some(worker)).unwrap();
+
+    // No lexical match, so a result must come from vector retrieval.
+    let request = json!({"name":"hybrid_search","args":{"query":"unrelated","repo":"app"}});
+    let response = app
+        .oneshot(
+            Request::post("/tools/call")
+                .body(Body::from(request.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let result: Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap();
+    let hits = result["result"].as_array().unwrap();
+
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0]["hit"]["repo"], "lib");
+    assert_eq!(hits[0]["hit"]["path"], "x.rs");
+}

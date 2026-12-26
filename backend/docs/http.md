@@ -240,8 +240,10 @@ with a single served repo it defaults to that repo; with several roots (`--root 
 the key is required and an invalid value returns the available keys in the error.
 
 When one served root lies inside another (a project directory and the
-repositories under it), the outer root leaves the inner one to itself: `grep`
-and `glob` skip it, and `tree` lists it as a directory without descending.
+repositories under it), `glob` skips the inner root and `tree` lists it without descending.
+For `grep`, `hybrid_search`, and `find_references`, omit `repo` to search all roots
+or select a root to include it and its descendants. Each file belongs to the
+innermost root. Paths and path globs are relative to that owner.
 `read_file` and `list_dir` still accept paths through the outer root.
 
 Structural tools are an exception: `search_graph`, `find_references`, hubs, and
