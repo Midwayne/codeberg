@@ -167,3 +167,21 @@ it.each(['completed', 'failed', 'cancelled'] as const)(
     expect((await jobs.get('chat', job.id)).status).toBe(status);
   },
 );
+
+it('reads only the current chat’s jobs for a status list while retaining the project-wide list', async () => {
+  const { jobs } = await fixture();
+  const pending = deferred();
+  const first = await jobs.start(owner, input, () => pending.promise);
+  const second = await jobs.start({ ...owner, chatId: 'other' }, input, () => pending.promise);
+  const read = vi.spyOn(jobs.store, 'read');
+
+  try {
+    expect(await jobs.list('chat')).toEqual([first]);
+    expect(await jobs.list('missing')).toEqual([]);
+    expect(read.mock.calls).toEqual([['chat', first.id]]);
+
+    expect(await jobs.listAll()).toEqual(expect.arrayContaining([first, second]));
+  } finally {
+    pending.resolve(null);
+  }
+});

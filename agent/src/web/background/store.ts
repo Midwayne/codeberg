@@ -39,11 +39,12 @@ export class BackgroundStore {
     return job;
   }
 
-  async all(): Promise<BackgroundJob[]> {
+  async all(scope?: { chatId: string }): Promise<BackgroundJob[]> {
     const root = join(this.directory, '.jobs');
     const chats = await readdir(root, { withFileTypes: true }).catch(ifMissing([]));
     const records: BackgroundJob[] = [];
     for (const chat of chats) {
+      if (scope && chat.name !== scope.chatId) continue;
       if (!chat.isDirectory() || !isValidSessionId(chat.name)) continue;
 
       for (const file of await readdir(join(root, chat.name), { withFileTypes: true })) {
