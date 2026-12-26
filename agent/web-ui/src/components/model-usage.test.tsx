@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { UsageChart } from './usage-chart';
 import { UsageView } from './model-usage';
 import type { UsageReport } from '@agent/core/usage';
 
@@ -158,4 +159,21 @@ describe('Usage view', () => {
     expect(html).not.toContain('Spend by activity');
     expect(html).not.toContain('≈');
   });
+});
+
+it('formats sparse daily bars in the browser locale without constructing a formatter per label', () => {
+  const values = { ...totals, date: report.start, inputTokens: 1234, outputTokens: 9876543 };
+  const compact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 });
+  const constructors = vi.spyOn(Intl, 'NumberFormat');
+
+  try {
+    const html = renderToStaticMarkup(<UsageChart report={{ ...report, daily: [values] }} />);
+
+    expect(html.match(/role="img"/g)).toHaveLength(7);
+    expect(html).toContain(compact.format(values.inputTokens));
+    expect(html).toContain(compact.format(values.outputTokens));
+    expect(constructors.mock.calls.length).toBeLessThanOrEqual(1);
+  } finally {
+    constructors.mockRestore();
+  }
 });
