@@ -134,7 +134,7 @@ async function* literalMatches(file: string, pattern: string, signal?: AbortSign
   let carry = '';
   let matched = false;
 
-  for await (const segment of textSegments(file, signal)) {
+  for await (const segment of textSegments(file, signal, pattern)) {
     if (!matched) {
       const text = carry + segment.text;
       const index = text.indexOf(pattern);
