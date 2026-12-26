@@ -11,8 +11,11 @@ The launcher supplies the absolute path of the same `codeberg-d` binary
 it started. Set `CODEBERG_AGENT_WORKER=off` before launching to opt out.
 When running Node directly, set `CODEBERG_AGENT_WORKER` to the absolute
 path of the matching, trusted binary.
-The agent checks for `agent_worker: 1` in `--capabilities`. Keep the
-binary and agent on the same version. The worker reads newline-delimited
+The agent checks for `agent_worker: 1` in `--capabilities`. Concurrent requests
+share one probe per executable path. A failed probe rejects those requests.
+The next request checks again. Successful checks stay cached for the agent
+process lifetime. The agent never automatically replays a worker operation.
+Keep the binary and agent on the same version. The worker reads newline-delimited
 JSON requests under `--agent-worker` without starting a server, indexing a
 project, loading embeddings or binding a socket. Each request receives one
 `value` or `error` reply in order. An idle connection closes after a second.
@@ -73,7 +76,7 @@ make agent-check
 python3 scripts/perf/agent.py
 export CODEBERG_AGENT_WORKER="$PWD/target/release/codeberg-d"
 cd agent
-npx vitest run sessions/native.test history-native history-storage context/ native-batch native-search
+npx vitest run local-worker.test sessions/native.test sessions/copy.test history-native history-storage context/ native-batch native-search journal-batch
 AGENT_REPLAY=1 npx vitest run replay-local replay-context history-native replay.test --maxWorkers=1 --reporter verbose
 AGENT_MATRIX=1 npx vitest run replay-matrix --reporter verbose
 ```

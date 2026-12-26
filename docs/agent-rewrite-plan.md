@@ -277,7 +277,7 @@ The [recorded trials](benchmarks/agent-rewrite/post-merge.json) compare
 master `553120cf` with migration `0e9e5d58` on the same two-CPU Linux host.
 Both use their own release daemon and agent. The only files copied into
 the master checkout were the two replay harness files. The tool catalog
-and CI workflow match master. The unchanged Go registry and the 66 legacy
+and legacy parity checks match master. The unchanged Go registry and the 66 legacy
 comparisons passed locally.
 
 Run `python3 scripts/perf/agent.py --journal --load /tmp/results.json`

@@ -10,6 +10,20 @@ async function verify(binary: string) {
   if (JSON.parse(stdout).agent_worker !== 1) throw new Error('Update codeberg-d to use the local agent worker');
 }
 
+/** Share concurrent probes, but let a later request recover from a failed check. */
+function ensureVerified(binary: string): Promise<void> {
+  const cached = verified.get(binary);
+  if (cached) return cached;
+
+  const probe = verify(binary).catch((error) => {
+    verified.delete(binary);
+    throw error;
+  });
+  verified.set(binary, probe);
+
+  return probe;
+}
+
 interface Pending {
   resolve: (value: unknown) => void;
   reject: (error: Error) => void;
@@ -28,8 +42,7 @@ export class LocalWorker {
   }
 
   async request<T>(input: object): Promise<T> {
-    if (!verified.has(this.binary)) verified.set(this.binary, verify(this.binary));
-    await verified.get(this.binary);
+    await ensureVerified(this.binary);
 
     const line = JSON.stringify(input) + '\n';
     this.connection ??= connect(this.root, this.binary, () => {

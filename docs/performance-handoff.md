@@ -7,8 +7,9 @@
 The performance changes landed on master under new commit IDs. The migration
 branch incorporated master `553120cf` at `0e9e5d58`. Master moved the nested
 repository guidance into tool summaries while preserving the parameter schemas.
-The migration uses the same tool catalog and CI workflow as master. The
-temporary patch to the pinned Go registry was removed.
+The migration uses the same tool catalog and legacy parity checks as master.
+The temporary patch to the pinned Go registry was removed. CI also runs
+the worker-enabled tests against the release daemon.
 
 The [post-merge comparison](agent-rewrite-plan.md#post-merge-comparison)
 supersedes the earlier branch comparison below. The open items are rollout
