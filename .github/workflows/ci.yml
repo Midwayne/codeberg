@@ -144,9 +144,6 @@ jobs:
           sudo apt-get install -y cmake libcurl4-openssl-dev libpq-dev
           ref="$GITHUB_WORKSPACE/target/reference"
           cp backend/src/api/tools.json "$ref/backend/src/tools.json"
-          # Only the three repo field descriptions changed for nested roots.
-          # Keep the pinned registry and exact parity assertions for every other field.
-          git -C "$ref" apply "$GITHUB_WORKSPACE/backend/tests/integration/legacy-repo-descriptions.patch"
           git -C "$ref" config submodule.core/third_party/onnxruntime-extensions.update none
           git -C "$ref" submodule update --init --recursive -- core/third_party
           cmake -S "$ref/core" -B "$ref/core/build" -DCBERG_ONNX=OFF
