@@ -2,6 +2,7 @@ use super::subscribe::relevant;
 use super::Changes;
 use crate::index::refresh::ignored;
 use crate::workspace::Repo;
+use notify::event::{ModifyKind, RemoveKind, RenameMode};
 use notify::{Event, EventKind};
 use std::path::Path;
 
@@ -103,4 +104,55 @@ fn a_burst_of_writes_settles_once_it_goes_quiet() {
 
     drop(writer.join().unwrap());
     assert!(!super::update::settle(&events));
+}
+
+#[test]
+fn removed_or_renamed_dotted_directories_drop_their_indexed_descendants() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let repos = [Repo {
+        key: "app".into(),
+        root: root.clone(),
+    }];
+    let old = root.join("api.v2");
+    std::fs::create_dir(&old).unwrap();
+    std::fs::write(old.join("lib.rs"), "fn gone() {}").unwrap();
+    let original = crate::index::Index::default().refresh(&repos).unwrap();
+    assert_eq!(original.chunks().count(), 1);
+    std::fs::remove_dir_all(&old).unwrap();
+
+    for kind in [
+        EventKind::Remove(RemoveKind::Folder),
+        EventKind::Remove(RemoveKind::Any),
+        EventKind::Modify(ModifyKind::Name(RenameMode::From)),
+    ] {
+        let mut changes = Changes::default();
+        let event = Event::new(kind).add_path(old.clone());
+        if let Some(event) = relevant(Ok(event), &repos) {
+            changes.record(event);
+        }
+
+        let next = original.scan(&repos, &changes).unwrap();
+        assert_eq!(next.chunks().count(), 0, "{kind:?}");
+    }
+
+    let log = Event::new(EventKind::Remove(RemoveKind::File)).add_path(root.join("build.log"));
+    assert!(relevant(Ok(log), &repos).is_none());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_missing_root_requires_the_short_fallback_interval() {
+    let dir = tempfile::tempdir().unwrap();
+    let repos = [Repo {
+        key: "missing".into(),
+        root: dir.path().join("missing"),
+    }];
+
+    let watch = super::subscribe::Watch::start(&repos, |_| {});
+    assert!(!watch.active());
+
+    std::fs::create_dir(&repos[0].root).unwrap();
+    watch.recheck(&repos);
+    assert!(watch.active());
 }

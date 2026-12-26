@@ -8,8 +8,10 @@ use super::super::parsing::Input;
 use super::super::refresh::ignored;
 use crate::sync::lock;
 use crate::workspace::{walk, Repo, Walk};
-use notify::{RecursiveMode, Watcher};
+use notify::event::{ModifyKind, RemoveKind};
+use notify::{EventKind, RecursiveMode, Watcher};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 // inotify needs one watch per directory, so Linux adds them individually and
@@ -18,6 +20,7 @@ const PER_DIRECTORY: bool = cfg!(any(target_os = "linux", target_os = "android")
 
 pub(super) struct Watch {
     watcher: Mutex<Option<notify::RecommendedWatcher>>,
+    incomplete: AtomicBool,
 }
 
 impl Watch {
@@ -40,6 +43,7 @@ impl Watch {
 
         let watch = Self {
             watcher: Mutex::new(watcher),
+            incomplete: AtomicBool::new(false),
         };
 
         for repo in repos {
@@ -58,31 +62,46 @@ impl Watch {
 
         if !PER_DIRECTORY {
             if repos.iter().any(|repo| repo.root == dir) {
-                subscribe(watcher, dir, RecursiveMode::Recursive);
+                self.subscribe(watcher, dir, RecursiveMode::Recursive);
             }
             return;
         }
 
-        for entry in walk(dir, repos, Walk::Index).flatten() {
+        for entry in walk(dir, repos, Walk::Index) {
+            let Ok(entry) = entry else {
+                self.incomplete.store(true, Ordering::Relaxed);
+                continue;
+            };
+
             if entry.file_type().is_some_and(|kind| kind.is_dir()) {
-                subscribe(watcher, entry.path(), RecursiveMode::NonRecursive);
+                self.subscribe(watcher, entry.path(), RecursiveMode::NonRecursive);
             }
         }
     }
 
-    /// False when the platform watcher could not start.
+    fn subscribe(&self, watcher: &mut notify::RecommendedWatcher, dir: &Path, mode: RecursiveMode) {
+        if let Err(error) = watcher.watch(dir, mode) {
+            self.incomplete.store(true, Ordering::Relaxed);
+            eprintln!("Not watching {}: {error}", dir.display());
+        }
+    }
+
+    /// Use the short fallback if any directory lacks coverage.
+    pub(super) fn recheck(&self, repos: &[Repo]) {
+        if PER_DIRECTORY || self.incomplete.load(Ordering::Relaxed) {
+            self.incomplete.store(false, Ordering::Relaxed);
+            for repo in repos {
+                self.add(&repo.root, repos);
+            }
+        }
+    }
+
     pub(super) fn active(&self) -> bool {
-        lock(&self.watcher).is_some()
+        lock(&self.watcher).is_some() && !self.incomplete.load(Ordering::Relaxed)
     }
 
     pub(super) fn per_directory(&self) -> bool {
         PER_DIRECTORY
-    }
-}
-
-fn subscribe(watcher: &mut notify::RecommendedWatcher, dir: &Path, mode: RecursiveMode) {
-    if let Err(error) = watcher.watch(dir, mode) {
-        eprintln!("Not watching {}: {error}", dir.display());
     }
 }
 
@@ -105,19 +124,27 @@ pub(super) fn relevant(
         return None;
     }
 
-    event.paths.retain(|path| indexable(repos, path));
+    // A removed directory can have an extension. Rename events often
+    // carry no file type, and the old path is already gone.
+    let may_remove_tree = matches!(
+        event.kind,
+        EventKind::Remove(RemoveKind::Folder | RemoveKind::Any | RemoveKind::Other)
+            | EventKind::Modify(ModifyKind::Name(_))
+    );
+    event
+        .paths
+        .retain(|path| indexable(repos, path, may_remove_tree));
 
     (!event.paths.is_empty()).then_some(Ok(event))
 }
 
-/// A file indexing parses, or a directory, which may hold some. A path that
-/// no longer exists and has no extension may have been a directory.
-fn indexable(repos: &[Repo], path: &Path) -> bool {
+/// A source file or a directory that may have contained sources.
+fn indexable(repos: &[Repo], path: &Path, may_remove_tree: bool) -> bool {
     if ignored(repos, path) {
         return false;
     }
 
     Input::for_path(path).is_some()
         || path.is_dir()
-        || (path.extension().is_none() && !path.exists())
+        || ((may_remove_tree || path.extension().is_none()) && !path.exists())
 }
