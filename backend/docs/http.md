@@ -315,8 +315,12 @@ bodies were available. A missing map signals a legacy server.
 `POST /tools/batch` accepts `{"calls":[{"name":"get_chunk","args":{"id":1}}]}`
 with one to eight entries. The ordered `results` array contains a `result` or
 a per-entry `status`, `code` and `message`. Identical requests share a result.
-The client groups only advertised calls sharing an abort signal and never
-automatically replays failed batches.
+The client groups advertised lookups dispatched in the same event loop turn.
+Within a model batch, each lookup retains its own deadline. Expired entries
+are omitted before dispatch. In flight, a cancellation rejects that caller
+and the client aborts the shared fetch once all callers cancel. Separate
+model batches stay isolated. Outside a model batch, lookups must share an
+abort signal to group. The client never automatically retries a failed batch.
 
 ### Local output budgets
 

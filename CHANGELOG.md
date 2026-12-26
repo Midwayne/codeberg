@@ -17,6 +17,7 @@ are in the git history.
 
 ### Changed
 
+- Batched code lookups share a daemon request even when each tool has its own timeout.
 - Search, symbol lookup, graph tools, `grep` and reference lookup respond much faster on large projects, including while files are re-indexed.
 - Projects become searchable sooner after launch, and saved edits become searchable sooner.
 - `find_symbol` lists exact names first, then names that start with the query, then other matches.
