@@ -29,6 +29,7 @@ are in the git history.
 - The embedding cache takes half the disk space and is converted on first start without re-embedding.
 - Switching back to a recent branch reuses its embeddings instead of embedding them again.
 - Full fallback rescans run every 10 minutes while file watching works, instead of every minute.
+- Training exports are faster when only some answers are approved and evaluation examples are reserved.
 - `trace_path` follows at most 16 steps.
 - Searching saved chats is faster when they contain large tool outputs or attachments.
 - Hidden browser tabs stop polling until they are shown again.
