@@ -74,12 +74,7 @@ export class WebSessionStore {
   }
 
   async page(id: string, offset: number, limit = 100) {
-    if (this.state.native) return this.state.native.load(id, offset, limit);
-
-    const record = await this.load(id);
-    const start = Math.max(0, offset);
-
-    return record && { ...record, messages: record.messages.slice(start, start + Math.min(400, Math.max(1, limit))) };
+    return load(this.state, id, { offset, limit });
   }
 
   load(id: string): Promise<WebSessionRecord | null> {
