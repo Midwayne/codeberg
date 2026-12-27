@@ -100,8 +100,12 @@ Use a matching launcher, daemon and agent. Stop Codeberg, then try one launch.
 CODEBERG_WEB_RUNTIME=rust codeberg
 ```
 
-The browser URL and chat storage stay the same. If startup reports a version
-mismatch, update all three components together. For a socket path error,
+The browser URL and chat storage stay the same. Rust serves the compiled UI
+and guide directly. It skips symbolic links inside the UI directory.
+Only set `CODEBERG_WEB_ROOT` to a directory containing public UI files.
+
+If startup reports a version mismatch, update all three components together.
+For a socket path error,
 use a shorter absolute temporary directory. To go back, stop Codeberg and
 restart with `CODEBERG_WEB_RUNTIME=node`.
 :::
@@ -189,7 +193,7 @@ Browser Use calls are not counted in Usage. `CODEBERG_WEB_USE=false` also turns 
 | `CODEBERG_HEALTH_TIMEOUT` | Launcher | Go duration such as `30m` for indexing readiness; normally at least 15 minutes. |
 | `CODEBERG_SKIP_DEP_INSTALL` | Launcher | `1` checks prerequisites without installing. |
 | `ONNXRUNTIME_ROOT` | Source builds | Prefix containing the ONNX Runtime shared library under `lib`. |
-| `CODEBERG_WEB_ROOT` | Agent server | Built UI directory. |
+| `CODEBERG_WEB_ROOT` | Browser listener | Public UI build directory. Set it to an empty string for the embedded chat page. The built-in guide needs the full UI. |
 | `PORT` | Agent server | Fallback when `CODEBERG_WEB_PORT` is unset. |
 | `CODEBERG_LOG_DIR` | Launcher, agent server | Log directory. |
 | `CODEBERG_ROOTS` | Daemon, agent | `key<TAB>absolute-path` lines; normally generated. |
