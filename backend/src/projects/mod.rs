@@ -1,5 +1,6 @@
 //! Project catalog, persisted identities and lazily started project routers.
 
+mod browser;
 mod deletion;
 mod discovery;
 mod mutations;
@@ -13,9 +14,11 @@ use crate::{
     WorkerConfig,
 };
 use axum::Router;
+pub use browser::ProjectRegistry;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-pub use startup::{catalog, startup};
+pub use startup::{catalog, startup, startup_with_registry};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use sha2::{Digest, Sha256};
 use std::{collections::HashMap, fs, io, path::PathBuf, sync::Arc};
@@ -54,6 +57,7 @@ fn project_id(identity: &str) -> String {
 
 struct Manager {
     home: PathBuf,
+    generation: Arc<AtomicU64>,
     worker: Option<WorkerConfig>,
     data: Catalog,
     active: HashMap<String, Runtime>,
@@ -81,6 +85,8 @@ impl Manager {
             .map_err(|e| e.error)?;
 
         self.data = data;
+        self.generation.fetch_add(1, Ordering::Release);
+
         Ok(())
     }
 

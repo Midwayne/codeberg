@@ -365,3 +365,22 @@ character and byte lengths, head, tail, optional array count and grep
 evidence. Missing tickets, incompatible homes and write failures retain
 the standard result. The agent publishes the body into its own context
 store before returning a preview and removes the transfer directory.
+
+## Local browser projects
+
+A daemon advertising `web_projects: 1` accepts the additional
+`--local-projects-v1` option after the private socket and browser port.
+Use it only with the [matching agent](agent-worker.md#private-project-generation)
+and the local project service.
+
+The browser's `GET /api/projects` reads the same registry as `GET /projects`.
+Only the browser response adds `catalogPath` and each project's
+`configDirectory`. It uses `Cache-Control: no-store`. When the registry lock
+is occupied the agent handles the request with its existing bounded read
+and last-known catalog fallback. The search API never delegates to the
+private web service.
+
+The daemon replaces any incoming `x-codeberg-catalog-generation` header.
+The generation advances after saving a catalog, including a restored
+catalog following a failed deletion. It is scoped to this daemon process.
+The agent retains migration, scheduled work, admission and write ownership.

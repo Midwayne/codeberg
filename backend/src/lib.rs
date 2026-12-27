@@ -11,4 +11,4 @@ mod workspace;
 pub use api::{app, monitor, with_worker};
 pub use embeddings::{onnx_available, shutdown_workers, WorkerConfig};
 pub use index::export_chunks;
-pub use projects::{catalog, startup};
+pub use projects::{catalog, startup, startup_with_registry, ProjectRegistry};
