@@ -50,6 +50,19 @@ describe('model usage', () => {
     expect(rows[0].key).toBe('custom:variant');
   });
 
+  it('reads a large month, preserving equal-time order and the unterminated last record', async () => {
+    const directory = await fixture();
+    const store = new UsageStore(directory);
+    const before = JSON.stringify({ timestamp: Date.UTC(2026, 9, 1) });
+    const start = Date.UTC(2026, 9, 2);
+    const rows = ['a' + '🍒'.repeat(40_000), 'b'].map((id) => ({ id, timestamp: start }));
+    const matches = rows.map((row) => JSON.stringify(row)).join('\r\n');
+
+    await writeFile(join(directory, '2026-10.jsonl'), (before + '\n').repeat(150_000) + '\n' + matches);
+
+    expect(await store.read('2026-10-02', '2026-10-03')).toEqual(rows);
+  });
+
   it('keeps unpriced and unreported usage visible and aggregates by day and model', async () => {
     const directory = await fixture();
     const store = new UsageStore(directory);
