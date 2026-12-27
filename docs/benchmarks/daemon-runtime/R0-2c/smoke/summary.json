@@ -1,0 +1,398 @@
+{
+  "visible": {
+    "seconds": 2.016,
+    "usage": {
+      "browser": {
+        "cpu_s": 0.02,
+        "switches": 125,
+        "peak_rss": 138428416,
+        "final_rss": 138428416
+      },
+      "browser_child": {
+        "cpu_s": 0,
+        "switches": 0,
+        "peak_rss": 52273152,
+        "final_rss": 52273152
+      },
+      "browser_child2": {
+        "cpu_s": 0,
+        "switches": 0,
+        "peak_rss": 52187136,
+        "final_rss": 52187136
+      },
+      "browser_child3": {
+        "cpu_s": 0,
+        "switches": 9,
+        "peak_rss": 65658880,
+        "final_rss": 65658880
+      },
+      "browser_child4": {
+        "cpu_s": 0,
+        "switches": 0,
+        "peak_rss": 16142336,
+        "final_rss": 16142336
+      },
+      "browser_child5": {
+        "cpu_s": 0,
+        "switches": 0,
+        "peak_rss": 23257088,
+        "final_rss": 23257088
+      },
+      "browser_child6": {
+        "cpu_s": 0,
+        "switches": 1,
+        "peak_rss": 97669120,
+        "final_rss": 97669120
+      },
+      "browser_child7": {
+        "cpu_s": 0,
+        "switches": 0,
+        "peak_rss": 37236736,
+        "final_rss": 37236736
+      },
+      "browser_child8": {
+        "cpu_s": 0.01,
+        "switches": 75,
+        "peak_rss": 118312960,
+        "final_rss": 118312960
+      },
+      "browser_child9": {
+        "cpu_s": 0,
+        "switches": 6,
+        "peak_rss": 58384384,
+        "final_rss": 58384384
+      },
+      "daemon": {
+        "cpu_s": 0,
+        "switches": 2,
+        "peak_rss": 11190272,
+        "final_rss": 11190272
+      },
+      "launcher": {
+        "cpu_s": 0,
+        "switches": 0,
+        "peak_rss": 9252864,
+        "final_rss": 9252864
+      },
+      "node": {
+        "cpu_s": 0,
+        "switches": 17,
+        "peak_rss": 97775616,
+        "final_rss": 97775616
+      },
+      "app": {
+        "cpu_s": 0,
+        "switches": 19,
+        "peak_rss": 118218752,
+        "final_rss": 118218752,
+        "peak_children": 2
+      },
+      "chromium": {
+        "cpu_s": 0.03,
+        "switches": 216,
+        "peak_rss": 659550208,
+        "final_rss": 659550208,
+        "peak_children": 9
+      }
+    }
+  },
+  "hidden": {
+    "seconds": 2.017,
+    "usage": {
+      "browser": {
+        "cpu_s": 0.04,
+        "switches": 178,
+        "peak_rss": 140902400,
+        "final_rss": 140902400
+      },
+      "browser_child": {
+        "cpu_s": 0,
+        "switches": 0,
+        "peak_rss": 52273152,
+        "final_rss": 52273152
+      },
+      "browser_child10": {
+        "cpu_s": 0,
+        "switches": 0,
+        "peak_rss": 37056512,
+        "final_rss": 37056512
+      },
+      "browser_child2": {
+        "cpu_s": 0,
+        "switches": 0,
+        "peak_rss": 52187136,
+        "final_rss": 52187136
+      },
+      "browser_child3": {
+        "cpu_s": 0,
+        "switches": 1,
+        "peak_rss": 65671168,
+        "final_rss": 65671168
+      },
+      "browser_child4": {
+        "cpu_s": 0,
+        "switches": 0,
+        "peak_rss": 16146432,
+        "final_rss": 16146432
+      },
+      "browser_child5": {
+        "cpu_s": 0,
+        "switches": 0,
+        "peak_rss": 23257088,
+        "final_rss": 23257088
+      },
+      "browser_child6": {
+        "cpu_s": 0.01,
+        "switches": 7,
+        "peak_rss": 97775616,
+        "final_rss": 97775616
+      },
+      "browser_child7": {
+        "cpu_s": 0.01,
+        "switches": 9,
+        "peak_rss": 51732480,
+        "final_rss": 51732480
+      },
+      "browser_child8": {
+        "cpu_s": 0,
+        "switches": 4,
+        "peak_rss": 110112768,
+        "final_rss": 110112768
+      },
+      "browser_child9": {
+        "cpu_s": 0.02,
+        "switches": 57,
+        "peak_rss": 56705024,
+        "final_rss": 51752960
+      },
+      "daemon": {
+        "cpu_s": 0,
+        "switches": 3,
+        "peak_rss": 11190272,
+        "final_rss": 11190272
+      },
+      "launcher": {
+        "cpu_s": 0,
+        "switches": 6,
+        "peak_rss": 9252864,
+        "final_rss": 9252864
+      },
+      "node": {
+        "cpu_s": 0.02,
+        "switches": 12,
+        "peak_rss": 98136064,
+        "final_rss": 98136064
+      },
+      "app": {
+        "cpu_s": 0.02,
+        "switches": 21,
+        "peak_rss": 118579200,
+        "final_rss": 118579200,
+        "peak_children": 2
+      },
+      "chromium": {
+        "cpu_s": 0.08,
+        "switches": 256,
+        "peak_rss": 703627264,
+        "final_rss": 698867712,
+        "peak_children": 10
+      }
+    }
+  },
+  "closed": {
+    "seconds": 2.014,
+    "usage": {
+      "browser": {
+        "cpu_s": 0.07,
+        "switches": 291,
+        "peak_rss": 141295616,
+        "final_rss": 141295616
+      },
+      "browser_child": {
+        "cpu_s": 0,
+        "switches": 0,
+        "peak_rss": 52273152,
+        "final_rss": 52273152
+      },
+      "browser_child10": {
+        "cpu_s": 0,
+        "switches": 0,
+        "peak_rss": 37056512,
+        "final_rss": 37056512
+      },
+      "browser_child2": {
+        "cpu_s": 0,
+        "switches": 0,
+        "peak_rss": 52187136,
+        "final_rss": 52187136
+      },
+      "browser_child3": {
+        "cpu_s": 0,
+        "switches": 5,
+        "peak_rss": 65593344,
+        "final_rss": 65593344
+      },
+      "browser_child4": {
+        "cpu_s": 0,
+        "switches": 0,
+        "peak_rss": 16162816,
+        "final_rss": 16162816
+      },
+      "browser_child5": {
+        "cpu_s": 0,
+        "switches": 1,
+        "peak_rss": 23261184,
+        "final_rss": 23261184
+      },
+      "browser_child6": {
+        "cpu_s": 0,
+        "switches": 1,
+        "peak_rss": 98185216,
+        "final_rss": 98185216
+      },
+      "browser_child7": {
+        "cpu_s": 0,
+        "switches": 3,
+        "peak_rss": 51740672,
+        "final_rss": 51740672
+      },
+      "browser_child9": {
+        "cpu_s": 0.01,
+        "switches": 58,
+        "peak_rss": 48283648,
+        "final_rss": 48234496
+      },
+      "daemon": {
+        "cpu_s": 0,
+        "switches": 2,
+        "peak_rss": 11190272,
+        "final_rss": 11190272
+      },
+      "launcher": {
+        "cpu_s": 0,
+        "switches": 0,
+        "peak_rss": 9252864,
+        "final_rss": 9252864
+      },
+      "node": {
+        "cpu_s": 0,
+        "switches": 14,
+        "peak_rss": 98152448,
+        "final_rss": 98152448
+      },
+      "app": {
+        "cpu_s": 0,
+        "switches": 16,
+        "peak_rss": 118595584,
+        "final_rss": 118595584,
+        "peak_children": 2
+      },
+      "chromium": {
+        "cpu_s": 0.08,
+        "switches": 359,
+        "peak_rss": 586031104,
+        "final_rss": 585990144,
+        "peak_children": 9
+      }
+    }
+  },
+  "busy": {
+    "seconds": 6.999,
+    "usage": {
+      "browser": {
+        "cpu_s": 0.01,
+        "switches": 33,
+        "peak_rss": 139886592,
+        "final_rss": 139874304
+      },
+      "browser_child": {
+        "cpu_s": 0,
+        "switches": 0,
+        "peak_rss": 52273152,
+        "final_rss": 52273152
+      },
+      "browser_child2": {
+        "cpu_s": 0,
+        "switches": 0,
+        "peak_rss": 52187136,
+        "final_rss": 52187136
+      },
+      "browser_child3": {
+        "cpu_s": 0,
+        "switches": 0,
+        "peak_rss": 65609728,
+        "final_rss": 65609728
+      },
+      "browser_child4": {
+        "cpu_s": 0,
+        "switches": 0,
+        "peak_rss": 16162816,
+        "final_rss": 16162816
+      },
+      "browser_child5": {
+        "cpu_s": 0,
+        "switches": 0,
+        "peak_rss": 23269376,
+        "final_rss": 23269376
+      },
+      "browser_child6": {
+        "cpu_s": 0.01,
+        "switches": 4,
+        "peak_rss": 96182272,
+        "final_rss": 96182272
+      },
+      "browser_child7": {
+        "cpu_s": 0,
+        "switches": 2,
+        "peak_rss": 51318784,
+        "final_rss": 51318784
+      },
+      "browser_child8": {
+        "cpu_s": 0.01,
+        "switches": 2,
+        "peak_rss": 37056512,
+        "final_rss": 36630528
+      },
+      "browser_child9": {
+        "cpu_s": 0,
+        "switches": 2,
+        "peak_rss": 47849472,
+        "final_rss": 47357952
+      },
+      "daemon": {
+        "cpu_s": 0.02,
+        "switches": 34,
+        "peak_rss": 12390400,
+        "final_rss": 12390400
+      },
+      "launcher": {
+        "cpu_s": 0,
+        "switches": 30,
+        "peak_rss": 9228288,
+        "final_rss": 9228288
+      },
+      "node": {
+        "cpu_s": 0.75,
+        "switches": 4104,
+        "peak_rss": 112345088,
+        "final_rss": 98811904
+      },
+      "app": {
+        "cpu_s": 0.77,
+        "switches": 4168,
+        "peak_rss": 133959680,
+        "final_rss": 120430592,
+        "peak_children": 2
+      },
+      "chromium": {
+        "cpu_s": 0.03,
+        "switches": 43,
+        "peak_rss": 581771264,
+        "final_rss": 580866048,
+        "peak_children": 9
+      }
+    },
+    "overlap_ms": 5558,
+    "late_ms": 4560
+  }
+}
