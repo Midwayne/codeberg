@@ -148,3 +148,18 @@ For each successful launch the test checks the daemon owns the search port
 and Node owns the browser port. No case starts an incompatible worker or
 creates JSON in the converted store. Stop all clients before changing versions.
 Restore a matching binary to read SQLite, then export offline before opting out.
+
+## Private project generation
+
+The optional agent bundle field `projects: 1` advertises support for
+`--web-socket-v1 PATH --local-projects-v1`. In this mode the local
+registry attaches a decimal `x-codeberg-catalog-generation` to forwarded
+requests. A browser-supplied value must be replaced by the proxy.
+Direct mode ignores this header.
+
+Generation zero represents the initial catalog. A newer generation requires
+a fresh read from the project service before dispatching to a project.
+Concurrent selections share the read. On failure the request fails closed
+and a later request may try the read again. A catalog replaced by a concurrent
+write must be reconciled too. At most two refresh waits are allowed per
+request. No mutation is replayed.

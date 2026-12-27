@@ -115,6 +115,7 @@ function createProjectServer(options: ProjectRuntimeOptions): Server {
 
   const router = new ProjectRequestRouter({
     catalog,
+    localProjects: process.argv[2] === '--web-socket-v1' && process.argv[4] === '--local-projects-v1',
     title: options.title,
     staticRoot: process.env.CODEBERG_WEB_ROOT ?? defaultStaticRoot(),
     daemonUrl: entry.daemonUrl,
