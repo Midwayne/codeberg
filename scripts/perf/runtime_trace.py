@@ -1,117 +1,16 @@
 """Capture a synthetic Linux browser journey for R0-1. No timing claims."""
 
 import json
-import os
 import re
 import shutil
-import socket
-import subprocess
 import sys
 import tempfile
-import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from playwright.sync_api import sync_playwright
 
-ROOT = Path(__file__).resolve().parents[2]
-PROJECT = "p-0000000000000001"
-TITLE = "Synthetic row"
-
-
-def fixture(home):
-    root = home / "sample"
-    root.mkdir()
-    (root / "sample.py").write_text("chunk = 1\n")
-
-    project = {
-        "id": PROJECT,
-        "name": "Sample",
-        "directory": str(root),
-        "roots": [{"key": "sample", "root": str(root)}],
-    }
-    catalog = {
-        "version": 1,
-        "defaultId": PROJECT,
-        "legacyId": "",
-        "projects": [project],
-    }
-    (home / "projects.json").write_text(json.dumps(catalog))
-
-    sessions = home / "projects" / PROJECT / "web-sessions"
-    sessions.mkdir(parents=True)
-    chat = sessions / "seed.json"
-    chat.write_text(
-        json.dumps(
-            {
-                "id": "seed",
-                "title": TITLE,
-                "titleEdited": True,
-                "createdAt": 1,
-                "updatedAt": 1,
-                "messages": [],
-            }
-        )
-    )
-    return chat
-
-
-def ports():
-    with socket.socket() as daemon, socket.socket() as web:
-        for sock in (daemon, web):
-            sock.bind(("127.0.0.1", 0))
-
-        return str(daemon.getsockname()[1]), str(web.getsockname()[1])
-
-
-def launch(binary, home):
-    # Take over the normal browser handoff without touching the desktop profile.
-    opener = home / "xdg-open"
-    opener.write_text('#!/bin/sh\nprintf "%s" "$1" > "$HOME/url"\n')
-    opener.chmod(0o700)
-
-    env = {
-        "PATH": f"{home}:{os.environ['PATH']}",
-        "HOME": str(home),
-        "NODE_OPTIONS": "--import=" + Path(__file__).with_suffix(".mjs").as_uri(),
-        "CODEBERG_DEMO_AGENT": "1",
-        "CODEBERG_DEMO_DELAY_MS": "0",
-    }
-    daemon, web = ports()
-    return subprocess.Popen(
-        [
-            binary,
-            "run",
-            "--repo",
-            str(ROOT),
-            "--home",
-            str(home),
-            "--no-vector",
-            "--model",
-            "demo:agent",
-            "--port",
-            daemon,
-            "--web-port",
-            web,
-        ],
-        env=env,
-        stdout=sys.stderr,
-        stdin=subprocess.DEVNULL,
-    )
-
-
-def browser_url(process, home):
-    for _ in range(300):
-        if process.poll() is not None:
-            raise RuntimeError("launcher exited before browser handoff")
-
-        marker = home / "url"
-        if marker.exists() and marker.stat().st_size:
-            return marker.read_text()
-
-        time.sleep(0.05)
-
-    raise TimeoutError("missing browser handoff")
+from runtime_fixture import PROJECT, TITLE, browser_url, fixture, launch
 
 
 def visit(page, url, events):
@@ -164,7 +63,7 @@ def describe(event):
 def capture(binary, home, browser):
     chat = fixture(home)
     events = ["launch"]
-    process = launch(binary, home)
+    process = launch(binary, home, trace=True)
     try:
         url = browser_url(process, home)
         events.append("web-ready")

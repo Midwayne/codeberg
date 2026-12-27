@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R0-2.** This is the working tracker for the migration.
+part of the baseline. **Next up is R0-2b.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -68,13 +68,16 @@ rollout controls are proposed work.
 | ID | Change | Where | Done when | Status |
 |---|---|---|---|---|
 | R0-1 | Inventory every startup call, route, timer and child process | `launcher/internal/run/`, `agent/src/web/{main,projects,server}.ts`, `web/server/routes.ts`, `backend/src/api/` | A trace from launch through first answer and shutdown maps each operation to its caller, owner, store, required permissions and proposed destination. Include CLI, demo and no-project startup. | [~] Codex · [inventory](daemon-runtime-inventory.md) and [replay](benchmarks/daemon-runtime/R0-1/demo/README.md) verified on `cf2409b0`. Review and merge pending |
-| R0-2 | Add a repeatable launcher-to-browser benchmark | Extend `scripts/perf/` alongside `bench.py` and `agent.py` | One documented command creates synthetic homes, times the journeys below and writes raw samples. Two unchanged builds establish noise. | [ ] Next |
+| R0-2a | Benchmark saved history, first answer and repeat answer | [Launcher-to-browser harness](../scripts/perf/runtime_bench.py) | One command creates synthetic homes and verifies real browser and persisted output. Five pairs of unchanged builds establish noise. | [~] Codex · [samples and replay](benchmarks/daemon-runtime/R0-2a/unchanged/README.md) on `d01254b0`. Review and merge pending |
+| R0-2b | Benchmark browsing and mutations during indexing | Extend the R0-2a fixture and browser harness | Measure the browse and edit journey below, including project isolation, output equality, disk reads, IPC and concurrent search. | [ ] Next |
+| R0-2c | Measure idle and busy processes | Extend the R0-2a launcher lifecycle | Report per-process and combined samples, tab visibility, queue lateness and concurrency. Add worker readiness and post-idle answer timing when R4 introduces the worker. | [ ] |
+| R0-2d | Extend fixture and failure coverage | Browser harness and replay instructions | Cover empty home, cold and warm restarts, upgrade, alternate stores, vectors, scale and failure cases in the measurement protocol. Keep each baseline separate. | [ ] |
 | R0-3 | Freeze the browser and worker contracts | `web/http.ts`, `web/projects/routing.ts`, `web/server/write-gate.ts`, `backend/docs/` | Replay fixtures cover status, headers, bodies, stream order, cancellation, origin checks and project isolation. Record capability versions and unsupported combinations. | [ ] |
 | R0-4 | Prove startup and rollback selection | `launcher/internal/run/`, `backend/src/main.rs`, `agent/src/core/local-worker.ts` | An older daemon, disabled worker, missing Node or failed handshake produces the documented fallback or actionable error. A single owner binds each port. | [ ] |
 
 **R0-1 finding.** A context read for a blank chat can initialize project
-services before the saved list loads. R0-2 should record first dispatch
-and queue recovery separately from the list request. Use the
+services before the saved list loads. R0-2a records browser request starts separately from the list response.
+R0-2c still needs to isolate queue recovery inside the server. Use the
 [observed request order](benchmarks/daemon-runtime/R0-1/demo/trace.txt)
 as one example. Concurrent requests can arrive in another order.
 
@@ -212,6 +215,7 @@ reason for non-runtime changes. Leave historical rows intact.
 |---|---|---|---|---|---|---|
 | Plan | Planning pass on `2fbd4d6` | Record current ownership and ordered migration | n/a, documentation only | Local links, IDs and table structure verified | n/a | No runtime change. Start R0-1. |
 | R0-1 [~] | Codex · runtime `cf2409b0` | [Map](daemon-runtime-inventory.md) startup, handlers, timers and child authority | Same runtime, [one synthetic capture and replay](benchmarks/daemon-runtime/R0-1/demo/README.md) | Route checks and live replay passed after callback and dialog fixes | Win n/a, low risk, tooling only | Review and merge. Revert docs and trace tools together. Next R0-2 |
+| R0-2a [~] | Codex · runtime `d01254b0` | Measure launch and two answers on unchanged builds | [5 pairs, 90 × 51 JSON](benchmarks/daemon-runtime/R0-2a/unchanged/README.md). Median absolute differences 436 ms to row and 57 ms submit to first text | 10 launches, 20 replies, unit checks and R0-1 replay passed. Fixed Playwright cleanup warnings | Win n/a, tooling only. High timing variance | Review and merge. Revert harness change to roll back. Next R0-2b |
 
 ### Per-change handoff
 
