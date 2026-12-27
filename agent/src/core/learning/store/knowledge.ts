@@ -33,18 +33,20 @@ export async function freshKnowledgeArtifacts(
   state: LearningStoreState,
   artifacts: KnowledgeArtifact[],
 ): Promise<KnowledgeArtifact[]> {
+  const candidates = artifacts.filter(
+    (artifact) => artifact.status === 'active' && artifact.source_interactions.length > 0,
+  );
+  if (!candidates.length) return [];
+
   const [events, repositories] = await Promise.all([readEvents(state), readRepositories(state)]);
   const revisions = interactionRevisions(events);
-  const feedbackFresh = artifacts.filter(
-    (artifact) =>
-      artifact.status === 'active' &&
-      artifact.source_interactions.length > 0 &&
-      artifact.source_interactions.every(
-        (id) =>
-          (artifact.source_revisions?.[id] ??
-            (artifact.source_interactions.length === 1 ? artifact.source_revision : undefined)) ===
-            revisions.get(id) && revisions.has(id),
-      ),
+  const feedbackFresh = candidates.filter((artifact) =>
+    artifact.source_interactions.every(
+      (id) =>
+        (artifact.source_revisions?.[id] ??
+          (artifact.source_interactions.length === 1 ? artifact.source_revision : undefined)) ===
+          revisions.get(id) && revisions.has(id),
+    ),
   );
 
   const sourceCache = new Map<string, Promise<SourceObservation>>();

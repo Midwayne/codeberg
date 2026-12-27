@@ -36,6 +36,7 @@ are in the git history.
 - Checking a long chat’s title and status is faster with SQLite storage.
 - Full fallback rescans run every 10 minutes while file watching works, instead of every minute.
 - Training exports are faster when only some answers are approved and evaluation examples are reserved.
+- Knowledge searches are faster when there are no active findings to verify.
 - `trace_path` follows at most 16 steps.
 - Searching saved chats is faster when they contain large tool outputs or attachments.
 - Hidden browser tabs stop polling until they are shown again.
