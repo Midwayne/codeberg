@@ -33,6 +33,7 @@ are in the git history.
 - Cleanup previews are faster when recent chats have many saved runs.
 - Re-indexing after the first index uses fewer, lower-priority threads so the machine stays responsive.
 - Literal searches in large context files are faster when the native worker is unavailable.
+- Opening a cited file is faster when a project has many repositories.
 - The embedding cache takes half the disk space and is converted on first start without re-embedding.
 - Marking a chat as read, renaming it or pinning it is faster for saved JSON chats with large attachments.
 - Switching back to a recent branch reuses its embeddings instead of embedding them again.

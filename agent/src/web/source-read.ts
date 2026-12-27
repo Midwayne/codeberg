@@ -49,21 +49,28 @@ export async function readCitedSource(
 }
 
 /*
- * Reads each candidate in turn. A repo that fails (say, a permission error) must not hide a copy
- * in another repo, so its error is kept and thrown only when no repo produced the file.
+ * Explicit paths stop at the first match. Otherwise read in bounded groups and
+ * consume results in catalog order so timing never changes the preferred copy,
+ * alternate names or the first error reported when no copy is found.
  */
 async function readEach(read: Reader, candidates: Candidate[], line: number, signal: AbortSignal | undefined,
   firstOnly: boolean): Promise<CitedSource[]> {
   const found: CitedSource[] = [];
   let failure: unknown;
 
-  for (const candidate of candidates) {
-    try {
-      const source = await readAround(read, candidate, line);
-      if (source) found.push(source);
-    } catch (error) {
-      signal?.throwIfAborted();
-      failure ??= error;
+  const width = firstOnly ? 1 : 8;
+
+  for (let offset = 0; offset < candidates.length; offset += width) {
+    signal?.throwIfAborted();
+
+    const group = candidates.slice(offset, offset + width);
+    const results = await Promise.allSettled(group.map((candidate) => readAround(read, candidate, line)));
+
+    signal?.throwIfAborted();
+
+    for (const result of results) {
+      if (result.status === 'rejected') failure ??= result.reason;
+      else if (result.value) found.push(result.value);
     }
 
     if (firstOnly && found.length > 0) break;
