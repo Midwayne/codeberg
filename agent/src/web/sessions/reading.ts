@@ -18,7 +18,7 @@ export async function load(
   return readRecord(state, id, page ?? 'full');
 }
 
-/** For metadata-only writes. Messages may contain unresolved blob references. */
+/** For metadata-only operations. Messages may contain unresolved blob references. */
 export function loadStored(state: WebSessionStoreState, id: string) {
   return readRecord(state, id, 'stored');
 }
@@ -69,7 +69,8 @@ async function readRecord(
 export function meta(state: WebSessionStoreState, id: string): Promise<WebSessionMeta | null> {
   if (state.native) return state.native.meta(id);
 
-  return readMeta(state, id, () => load(state, id));
+  // Counting turns only needs the message roles, which stay in the chat file.
+  return readMeta(state, id, () => loadStored(state, id));
 }
 
 export async function list(state: WebSessionStoreState, query = ''): Promise<WebSessionSummary[]> {
