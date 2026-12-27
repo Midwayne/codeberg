@@ -1,0 +1,228 @@
+# Daemon runtime migration plan
+
+**Goal.** Open Codeberg, browse and search saved chats, inspect a project,
+change settings and search code without starting Node. Start the TypeScript
+agent when a user or a due job needs model execution. Keep the first answer
+fast and the machine quiet after the last run finishes.
+
+**Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
+part of the baseline. **Next up is R0-1.** This is the working tracker for the migration.
+Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
+and [handoff](performance-handoff.md) as the record of earlier experiments.
+
+## What runs where
+
+Today the Go launcher waits for daemon health, starts Node and opens the
+browser on the web port. Node loads the catalog, migrates project data,
+serves the app, restores queues and builds project handlers. Some operations
+already use a second invocation of the Rust binary over private pipes.
+Read the [worker runbook](../backend/docs/agent-worker.md) before changing it.
+A fast worker operation still leaves Node on the startup path.
+
+| Owner | Keep or move here | Boundary |
+|---|---|---|
+| Go launcher | Installation, upgrades, configuration, browser launch, process supervision and shutdown | Select a compatible stack before taking ownership of ports or data. Keep the current web URL. |
+| Rust daemon | Existing indexing, watching, tools and project registry, plus browser HTTP, local storage, recovery, timers, accounting and resource policy | Use a separate loopback web listener. Keep private chat and settings access off the search API. Reuse Rust libraries behind the private worker. |
+| TypeScript agent | Provider SDKs, prompt construction, context selection, tool decisions, generation, model-driven learning and evaluation | A supervised Node child receives scoped work over a private channel. It can request data and propose events. Rust owns durable commits. |
+| React | Rendering, interaction, browser state and reconnect UI | Preserve the browser API, project selection, errors, event order and resume cursors. |
+
+A source lookup can stay in Rust. Asking a model to explain it starts the
+agent. Saving a schedule stays in Rust. A scheduled prompt can start the
+agent even with every tab closed. Classify mixed features operation by operation.
+
+## Rules for every item
+
+1. Follow [AGENTS.md](../AGENTS.md). Pick one ID and one independently
+   reversible change. Split a row into suffixed IDs before touching several
+   owners. Add a failing regression or parity test first.
+2. Write the claim and capture the parent before implementation. Compare
+   against the simplest TypeScript change, including IPC, copies and child
+   processes. Apply the [measurement protocol](#measurement-protocol).
+   Contract and instrumentation changes need passing checks and a working
+   consumer or replay. Claim a performance win only outside measured noise.
+3. Each change updates its row, the [change log](#change-log) and the next
+   step in the same PR. Keep the opening next item current. Log failed attempts, follow-up fixes, default changes
+   and reversions separately. Preserve prior results. Use a PR number or
+   tested revision, then add the squash SHA at the next reconciliation.
+4. Run the affected suites. Use `make check` for Rust, `make agent-check`
+   for agent and UI and `make launcher-check` for Go. Exercise the packaged
+   stack when ownership crosses a process. Record skips and failed retries.
+   Maintain [HTTP contracts](../backend/docs/http.md), the worker runbook,
+   in-app docs and changelog when their behaviour changes.
+5. Keep one writer per store and one scheduler per queue. Compare reads on
+   isolated copies. Never shadow a real mutation, tool call or provider request.
+   Make opt-in, default-on and legacy removal separate decisions.
+
+**Status key.** `[ ]` planned, `[~]` in progress or partial, `[!]` blocked,
+`[x]` verified and merged, `[-]` rejected or reverted. For partial work give
+the remaining gate. For a blocker give the dependency. For a completed row
+link the change and evidence. Rate win and risk high, medium or low after
+measurement. Use “unknown” until then.
+
+In the tables, `web/` and `core/` are relative to `agent/src/`. Paths
+describe the current implementation. The listener, child protocol and
+rollout controls are proposed work.
+
+## R0 — baseline and contracts
+
+| ID | Change | Where | Done when | Status |
+|---|---|---|---|---|
+| R0-1 | Inventory every startup call, route, timer and child process | `launcher/internal/run/`, `agent/src/web/{main,projects,server}.ts`, `web/server/routes.ts`, `backend/src/api/` | A trace from launch through first answer and shutdown maps each operation to its caller, owner, store, required permissions and proposed destination. Include CLI, demo and no-project startup. | [ ] Next |
+| R0-2 | Add a repeatable launcher-to-browser benchmark | Extend `scripts/perf/` alongside `bench.py` and `agent.py` | One documented command creates synthetic homes, times the journeys below and writes raw samples. Two unchanged builds establish noise. | [ ] |
+| R0-3 | Freeze the browser and worker contracts | `web/http.ts`, `web/projects/routing.ts`, `web/server/write-gate.ts`, `backend/docs/` | Replay fixtures cover status, headers, bodies, stream order, cancellation, origin checks and project isolation. Record capability versions and unsupported combinations. | [ ] |
+| R0-4 | Prove startup and rollback selection | `launcher/internal/run/`, `backend/src/main.rs`, `agent/src/core/local-worker.ts` | An older daemon, disabled worker, missing Node or failed handshake produces the documented fallback or actionable error. A single owner binds each port. | [ ] |
+
+**First implementation PR.** Commit the R0-1 inventory and one captured
+synthetic trace. Name each request the browser makes before the first visible
+row. Mark which calls cause project initialization, read credentials, start
+background work or need an SDK. Turn uncovered routes into tracker rows.
+No default or storage changes in this PR.
+
+## R1 — serve the first page from Rust
+
+Requires R0. Keep Node running during this phase so each route can move alone.
+
+| ID | Change | Where | Verify with | Status |
+|---|---|---|---|---|
+| R1-1 | Bind the web port in Rust behind an opt-in launcher choice. Forward unmigrated routes to a private Node endpoint. | `launcher/internal/run/{frontend,browser}.go`, `backend/src/main.rs`, `web/main.ts` | Match streaming, backpressure, disconnect and shutdown. Compare first HTML and first token with the current direct path. Reject unknown routes and cross-origin writes. | [ ] |
+| R1-2 | Serve compiled assets, docs and the setup shell | `web/static.ts`, `web/page.ts`, `web/server/routes.ts` | Open deep links and docs with no model. Check static root overrides, fallback page, content types, cache headers and traversal rejection. Measure first paint. | [ ] |
+| R1-3 | Serve catalog, project status and selection from the existing registry | `backend/src/projects/`, `web/projects/`, `core/projects/` | Two tabs select different projects. Verify add, rename, retry, delete, legacy migration lock and stale catalog handling. Test slow, dropped and restarted daemon connections. | [ ] |
+| R1-4 | Move deterministic setup, model catalog and settings reads, then writes | `web/setup/`, `web/model-selection/`, `core/models-file.ts` | Match missing-key and invalid-file results, preserve unknown settings and atomic saves. Return redacted availability only. Defer provider calls until requested. | [ ] |
+
+## R2 — saved chats and durable runs
+
+Start read-only comparisons after R0. Route through R1 only after parity.
+Keep JSON and explicitly converted SQLite homes as independent fixtures.
+
+| ID | Change | Where | Verify with | Status |
+|---|---|---|---|---|
+| R2-1 | Read JSON summaries and reuse SQLite listing | `web/sessions/{reading,meta,native}.ts`, `backend/src/agent/sessions.rs` | Compare every row, tie order, unread, pin and archive flags. Preserve bounded reads and serial fallback for large missing summaries. Measure first visible chat and peak memory. | [ ] |
+| R2-2 | Move paging, chat search, pinned results and attachment reads | `web/sessions/`, `backend/src/agent/` | Match offsets, limits, Unicode, hit positions and missing blobs. Fetch only requested pages. Reject references outside the owning project and chat. | [ ] |
+| R2-3 | Transfer mutation and cleanup ownership together per store | `web/sessions/writing.ts`, `web/server/write-gate.ts`, `web/resources/` | Concurrent tab edits, title races, stale revisions, low disk, interrupted deletes and cleanup during streams preserve data and busy responses. Reopen with the prior release. | [ ] |
+| R2-4 | Own run admission, journal append, checkpoints and cursors | `web/runs/`, `backend/src/agent/payloads.rs` | Retry the same request, disconnect mid-tool and kill processes around sync. Acknowledged chunks survive, completed tools never run twice and payload digests validate. | [ ] |
+| R2-5 | Recover incomplete work before accepting conflicting writes | `web/runs/{manager,persistence,recovery}.ts`, `web/runtime/project.ts` | Reuse verified snapshots. Replay stale or absent markers. Compare transcripts and timestamps after crashes before and after snapshot publication. Measure first upgrade and repeat launches separately. | [ ] |
+
+## R3 — idle work and remaining local operations
+
+Use the R0 inventory to split each family into reviewable changes. Finish
+R2 admission before transferring any job that can create a run.
+
+| ID | Change | Where | Verify with | Status |
+|---|---|---|---|---|
+| R3-1 | Reuse daemon sampling and move usage aggregation and retention | `backend/src/api/resources/`, `web/resource-monitor/`, `web/usage/` | Reconcile totals, time windows and cleanup after restart. No duplicate samplers. Compare ten-minute CPU, wakeups and retained memory. | [ ] |
+| R3-2 | Move queue discovery, schedules, retries and background job state | `web/projects/scheduled.ts`, `web/schedules/`, `web/background/` | Keep probes bounded. Test no tabs, sleep/wake, overdue jobs, time changes, deletion, competing launches and a crash after dispatch. Record lateness and duplicate effects. | [ ] |
+| R3-3 | Move deterministic discovery, source reads and local configuration | `web/extensions/`, `web/source-route.ts`, `core/context/`, `web/tools/` | Match root precedence, ignore rules, symlink boundaries, permissions and cancellation. Reuse watchers. Opening settings must not launch an external tool. | [ ] |
+| R3-4 | Separate local data from generation in canvas, themes, knowledge, learning and evaluation | `web/canvas/`, `web/themes/`, `web/learning/`, `core/learning/` | Compare saved state, review queues, exports and disabled capture. Count worker starts for viewing versus generating. Keep knowledge and training data separate. | [ ] |
+| R3-5 | Complete the remaining browser operations and launcher controls | `web/server/routes.ts`, `web/update/`, `web/launcher-controls.ts`, R0 inventory | Exercise updates, restart, commands, configuration and every remaining route. No unclassified operation or private launcher token reaches the browser. | [ ] |
+
+## R4 — start the agent on demand
+
+Prototype the channel after R0. Enable lazy startup only after R1–R3 can
+serve all local operations independently.
+
+| ID | Change | Where | Verify with | Status |
+|---|---|---|---|---|
+| R4-1 | Extract a Node execution entry point with no browser listener | `agent/src/web/runtime/`, `agent/src/web/runs/execution.ts`, `agent/tsup.config.ts` | Replay demo, provider errors, tool calls, subagents and cancellation through a versioned private channel. Bound message size and in-flight work. Preserve the standalone CLI. | [ ] |
+| R4-2 | Supervise startup, failure and exit | Rust runtime, `launcher/internal/run/` | Concurrent first requests share startup within the chosen isolation boundary. Enforce startup timeout, bounded restarts and explicit cancellation. No orphan workers, leaked secrets or duplicated requests. | [ ] |
+| R4-3 | Route agent operations to the child and remove eager Node startup under opt-in | Launcher, daemon web routes, schedule dispatcher | Process traces show zero Node starts through browsing, settings and local search with no due work. A prompt or due job starts execution. Measure cold first token and warm follow-up. | [ ] |
+| R4-4 | Reclaim idle workers | Supervisor, active runs, tool and job lifecycles | Drain outstanding work before exit. Race shutdown with a new prompt, reconnect and scheduled wake. Compare memory reclaimed against next-token delay before choosing an idle timeout. | [ ] |
+
+## R5 — rollout and removal
+
+| ID | Change | Where | Done when | Status |
+|---|---|---|---|---|
+| R5-1 | Ship an opt-in packaged build | Installer, launcher, CI, in-app docs | Test Linux and macOS upgrades, supported Node versions, JSON, SQLite, disabled acceleration and standalone operation. Rehearse rollback on copies. | [ ] |
+| R5-2 | Change the default in its own PR | Launcher and release docs | Publish the full comparison against the original baseline and current parent. All local journeys pass without Node, foreground latency and recovery gates pass, rollback remains available. | [ ] |
+| R5-3 | Retire redundant paths individually | Old routes, workers, switches and docs | Record compatibility window and removal decision. Remaining supported versions and CLI have a tested path. No unused listeners, duplicate writers or undocumented fallback remain. | [ ] |
+
+## Measurement protocol
+
+Use the [existing harness](../scripts/perf/) for daemon and agent replay.
+R0-2 adds the missing browser and process measurements. Store sanitized
+results under `docs/benchmarks/daemon-runtime/<ID>/<trial-set>/` with the
+command, parent and candidate revisions, build flags, OS, hardware, runtime
+versions, fixture seed, cache state, raw samples and output equality checks.
+Until the harness lands, attach equivalent replay instructions to the PR.
+Use synthetic data only. Exclude tokens, prompts, real paths and transcripts.
+
+| Journey | Start and finish | Guard against |
+|---|---|---|
+| Launch | Launcher exec → daemon healthy → HTML → first paint → first visible saved row or usable empty state → successful open of a chat | A splash screen hiding blocked input. Verify title, count and selected project. |
+| First answer | Submit → worker ready → first streamed token → durable completion. Also time launcher exec → first token. Repeat with a warm worker and after idle exit. | Moving latency to the first prompt. Use a deterministic local provider and report provider delay separately. |
+| Browse and edit | Open, page, search, rename, pin, archive, switch projects and delete during indexing | Compare returned data, order, disk reads, bytes over IPC and concurrent search latency. |
+| Idle and busy | Ten minutes each with a visible tab, hidden tab and no tabs, then concurrent runs and a due job | Record CPU-seconds, wakeups, peak and steady memory, child count and queue lateness. Include daemon, launcher, Node and helpers individually and together. Report browser separately and flag shared RSS double counting. |
+
+- Run release builds on the same host. Alternate parent and candidate for
+  five pairs. Report medians, spread and failures. Use a longer repeated
+  workload for tail percentiles. Measure first install, first legacy upgrade,
+  warm restart and cold caches separately. Never average those paths together.
+- Include an empty home, 90 chats × 51 inputs, 500 × 201 and 1,000 × 51,
+  10,000 projects, large attachments and missing metadata. Exercise vectors
+  on and off, indexing in progress, JSON and SQLite. Use disposable copies
+  of identical fixtures. Run the relevant subset per change and the full
+  matrix before changing defaults.
+- Constrain CPU and memory and throttle the browser. Label simulations.
+  Inject slow disk, full disk, delayed daemon and provider responses,
+  dropped connections before admission and mid-stream, worker death and
+  corrupt records. Check error messages, bounded retries, cancellation,
+  restart recovery and whether any user action was repeated.
+- Before changing code, record the primary metric and tolerable regression
+  for first answer, search, idle resources and job delay using R0-2 noise.
+  Block rollout for data loss, cross-project access, duplicate effects or
+  unexplained regressions. If the simpler TS version wins, retain it and
+  record the architectural dependency still outstanding.
+
+## Rollback
+
+1. Disable the candidate path for new work. Stop admission and queue claims,
+   drain active streams and writes or persist their interrupted state.
+2. Confirm the old and new owners cannot both hold the port, store or queue.
+   Release ownership, restart the last compatible stack and verify the
+   catalog, chat counts, pending jobs and final acknowledged stream cursor.
+3. After an uncertain write, look up its durable request ID and revision
+   before deciding what remains. Never retry by switching writers. Preserve
+   the existing store format. SQLite requires explicit offline export before
+   a JSON-only downgrade. Require a tested backup and restore procedure
+   before any future format migration.
+4. Append a rollback entry with the failed scenario, affected versions,
+   recovery checks and next safe action. Keep the failed evidence.
+
+## Evidence
+
+These earlier results explain the workloads. They predate this migration.
+R0-2 must measure its own parent. Ratios from different rows cannot be added.
+
+| Prior work | Measured boundary | Result and limitation |
+|---|---|---|
+| [#79](https://github.com/Midwayne/codeberg/pull/79) | Listening → first HTML, 10,000 projects | 942 → 82 ms. Preserve bounded queue discovery. |
+| [#80](https://github.com/Midwayne/codeberg/pull/80) | Launcher → chat list response, 500 long JSON chats | 17.243 → 1.509 s on repeat startup. First verification took 29.834 s. |
+| [#81](https://github.com/Midwayne/codeberg/pull/81) | Isolated sidebar mount and layout, 1,000 chats, 3× CPU slowdown | 12.157 → 0.835 s. Browser rendering remains a separate cost. |
+| [#82](https://github.com/Midwayne/codeberg/pull/82) | Launcher → visible history, 1,000 JSON chats | 4.229 → 3.617 s with demo provider and vectors off. No daemon migration or idle memory claim. |
+
+## Change log
+
+Append one row per change, including experiments that did not ship.
+For a split item, use the same ID in the phase table, PR and artifact path.
+Put the current owner and next action in the active row. Use `n/a` with a
+reason for non-runtime changes. Leave historical rows intact.
+
+| ID and state | Owner, PR or revision | Claim and scope | Parent → candidate, trials and evidence | Tests and failures | Win / risk | Decision, rollback and next action |
+|---|---|---|---|---|---|---|
+| Plan | Planning pass on `2fbd4d6` | Record current ownership and ordered migration | n/a, documentation only | Local links, IDs and table structure verified | n/a | No runtime change. Start R0-1. |
+
+### Per-change handoff
+
+Copy this block into the PR. Summarize it in the change log and link detailed
+evidence. A reviewer should be able to reproduce or reverse the change
+without reading the implementation thread.
+
+```md
+- ID, owner, parent SHA, tested SHA and PR
+- Previous owner → new owner, affected routes and unchanged paths
+- Claim, comparison, noise threshold and regression limits
+- Reproduction command, fixture, raw samples and median deltas
+- Startup, first answer, memory, CPU and correctness checks
+- Tests run, skips, failures, retries and parity differences
+- Rollout state, supported versions and tested rollback steps
+- Win, risk, decision, unresolved blockers and next ID
+```
