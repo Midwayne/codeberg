@@ -1,0 +1,112 @@
+//! Loopback browser traffic is separate from the search API. Only the
+//! launcher chooses the private destination, never the HTTP request.
+mod proxy;
+#[cfg(test)]
+mod tests;
+
+use crate::Result;
+use axum::extract::{Request, State};
+use axum::http::{header, HeaderMap, Method, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::{Json, Router};
+use serde_json::json;
+use std::ffi::OsString;
+use std::os::unix::fs::MetadataExt;
+use std::path::PathBuf;
+use tokio::net::TcpListener;
+
+pub async fn bind(mut args: impl Iterator<Item = OsString>) -> Result<(TcpListener, Router)> {
+    let path = PathBuf::from(args.next().ok_or("missing private web socket")?);
+    let port: u16 = args
+        .next()
+        .and_then(|arg| arg.into_string().ok())
+        .ok_or("missing web port")?
+        .parse()?;
+
+    if port == 0 || args.next().is_some() {
+        return Err("expected --web-socket-v1 PATH PORT with a nonzero web port".into());
+    }
+
+    let parent = path.parent().ok_or("missing private directory")?;
+    let info = parent.symlink_metadata()?;
+    if !path.is_absolute()
+        || path.as_os_str().len() > 103
+        || !info.is_dir()
+        || info.uid() != rustix::process::geteuid().as_raw()
+        || info.mode() & 0o077 != 0
+    {
+        return Err("use a short absolute socket path in a private directory".into());
+    }
+
+    let listener = TcpListener::bind(("127.0.0.1", port)).await?;
+
+    Ok((listener, router(path, port)))
+}
+
+#[derive(Clone)]
+struct Endpoint {
+    socket: PathBuf,
+    hosts: [String; 2],
+}
+
+fn router(socket: PathBuf, port: u16) -> Router {
+    Router::new().fallback(forward).with_state(Endpoint {
+        socket,
+        hosts: [format!("127.0.0.1:{port}"), format!("localhost:{port}")],
+    })
+}
+
+async fn forward(State(endpoint): State<Endpoint>, request: Request) -> Response {
+    let headers = request.headers();
+    let host = headers
+        .get(header::HOST)
+        .and_then(|value| value.to_str().ok());
+
+    if !endpoint
+        .hosts
+        .iter()
+        .any(|name| Some(name.as_str()) == host)
+        || headers.get_all(header::HOST).iter().count() != 1
+        || request.uri().authority().is_some()
+        || request.method() == Method::CONNECT
+        || headers.contains_key(header::UPGRADE)
+        || !valid_connection(headers)
+    {
+        return error(
+            StatusCode::BAD_REQUEST,
+            "invalid_web_request",
+            "Open the local Codeberg URL in your browser.",
+        );
+    }
+
+    // Preserve Host, Origin and project headers for Node's route-specific
+    // authorization and error responses. Never retry a potentially sent write.
+    match proxy::send(&endpoint.socket, request).await {
+        Ok(response) => response,
+        Err(()) => error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "web_unavailable",
+            "Check the web server and reload before retrying.",
+        ),
+    }
+}
+
+fn valid_connection(headers: &HeaderMap) -> bool {
+    headers.get_all(header::CONNECTION).iter().all(|value| {
+        value.to_str().is_ok_and(|text| {
+            text.split(',').all(|item| {
+                let token = item.trim();
+                token.eq_ignore_ascii_case("keep-alive") || token.eq_ignore_ascii_case("close")
+            })
+        })
+    })
+}
+
+fn error(status: StatusCode, code: &str, message: &str) -> Response {
+    (
+        status,
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(json!({ "code": code, "message": message })),
+    )
+        .into_response()
+}

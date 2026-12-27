@@ -1,3 +1,6 @@
+#[cfg(unix)]
+mod web;
+
 mod agent;
 
 use serde_json::json;
@@ -29,13 +32,16 @@ async fn start() -> Result<()> {
                 "onnx": codeberg_d::onnx_available(),
                 "backend": "rust",
                 "agent_worker": 1,
+                "web_socket": u8::from(cfg!(unix)),
             });
 
             println!("{capabilities}");
             Ok(())
         }
         Some("--export-chunks") => export(args),
-        _ => serve().await,
+        #[cfg(unix)]
+        Some("--web-socket-v1") => serve(Some(web::bind(args).await?)).await,
+        _ => serve(None).await,
     }
 }
 
@@ -57,7 +63,7 @@ fn port() -> Result<u16> {
     }
 }
 
-async fn serve() -> Result<()> {
+async fn serve(browser: Option<(TcpListener, axum::Router)>) -> Result<()> {
     let worker = codeberg_d::WorkerConfig::from_env()?;
     let roots = env::var("CODEBERG_ROOTS").unwrap_or_default();
     let home = match env::var_os("CODEBERG_HOME") {
@@ -71,28 +77,45 @@ async fn serve() -> Result<()> {
 
     eprintln!("Listening on {}", listener.local_addr()?);
 
-    let (stopping, stopped) = tokio::sync::oneshot::channel();
-    let server = axum::serve(listener, app).with_graceful_shutdown(async {
-        signal().await;
-        let _ = stopping.send(());
-    });
+    let (stop, stopped) = tokio::sync::watch::channel(());
+    let servers = async {
+        let search = run(listener, app, stopped.clone());
+        let web = async {
+            if let Some((listener, router)) = browser {
+                run(listener, router, stopped).await?;
+            }
 
-    // Long requests must not keep a stopped daemon alive indefinitely.
+            Ok::<(), std::io::Error>(())
+        };
+
+        tokio::try_join!(search, web)
+    };
+
     let deadline = async {
-        if stopped.await.is_ok() {
-            tokio::time::sleep(SHUTDOWN_DEADLINE).await;
-        } else {
-            std::future::pending::<()>().await;
-        }
+        signal().await;
+        drop(stop);
+        tokio::time::sleep(SHUTDOWN_DEADLINE).await;
     };
 
     tokio::select! {
-        result = server => result?,
+        result = servers => { result?; },
         () = deadline => eprintln!("Requests still running after shutdown; exiting"),
     }
 
     codeberg_d::shutdown_workers();
     Ok(())
+}
+
+async fn run(
+    listener: TcpListener,
+    router: axum::Router,
+    mut stopped: tokio::sync::watch::Receiver<()>,
+) -> std::io::Result<()> {
+    axum::serve(listener, router)
+        .with_graceful_shutdown(async move {
+            let _ = stopped.changed().await;
+        })
+        .await
 }
 
 async fn signal() {
