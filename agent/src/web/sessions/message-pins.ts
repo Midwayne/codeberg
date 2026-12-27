@@ -1,7 +1,6 @@
-import { load } from './reading.js';
 import type { WebSessionRecord } from './records.js';
 import type { WebSessionStoreState } from './state.js';
-import { serial, write } from './writing.js';
+import { editMetadata } from './writing.js';
 
 const MAX_MESSAGE_ID_LENGTH = 200;
 
@@ -22,15 +21,9 @@ export async function setMessagePin(
   messageId: string,
   pinned: boolean,
 ): Promise<string[] | null> {
-  return serial(state, id, async () => {
-    const record = await load(state, id);
-    if (!record) return null;
+  const updated = await editMetadata(state, id, (record) => withPin(record, messageId, pinned));
 
-    const updated = withPin(record, messageId, pinned);
-    await write(state, updated);
-
-    return updated.pinnedMessageIds ?? [];
-  });
+  return updated ? updated.pinnedMessageIds ?? [] : null;
 }
 
 function withPin(record: WebSessionRecord, messageId: string, pinned: boolean): WebSessionRecord {

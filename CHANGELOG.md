@@ -30,6 +30,7 @@ are in the git history.
 - Finding references to frequently used names is faster in large projects.
 - `find_symbol` lists exact names first, then names that start with the query, then other matches.
 - Searching pinned messages is faster in long chats.
+- Pinning and unpinning messages is faster in saved JSON chats with large attachments.
 - Cleanup previews are faster when recent chats have many saved runs.
 - Re-indexing after the first index uses fewer, lower-priority threads so the machine stays responsive.
 - Literal searches in large context files are faster when the native worker is unavailable.

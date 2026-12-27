@@ -53,6 +53,33 @@ it('patches chat metadata without opening spilled messages or replacing missing 
   }
 });
 
+it('pins and unpins a message without reading or replacing its stored attachment', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'message-pin-'));
+  const store = new WebSessionStore(dir, false);
+  const folder = blobDir(dir, 'chat');
+
+  try {
+    const url = 'data:image/png;base64,' + 'x'.repeat(SPILL_CHARS);
+    const record = await store.upsert({
+      id: 'chat',
+      messages: [{ id: 'q', role: 'user', parts: [{ type: 'file', mediaType: 'image/png', url }] }],
+    });
+    const path = chatPath(dir, 'chat');
+    const stored = JSON.parse(await readFile(path, 'utf8')).messages;
+
+    vi.mocked(readFile).mockClear();
+    expect(await store.setMessagePin('chat', 'q', true)).toEqual(['q']);
+    expect(vi.mocked(readFile).mock.calls.some(([file]) => String(file).startsWith(folder))).toBe(false);
+    expect((await new WebSessionStore(dir, false).load('chat'))?.messages).toEqual(record.messages);
+
+    await rm(folder, { recursive: true });
+    expect(await store.setMessagePin('chat', 'q', false)).toEqual([]);
+    expect(JSON.parse(await readFile(path, 'utf8')).messages).toEqual(stored);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 it.skipIf(!process.env.CODEBERG_AGENT_WORKER)('applies a combined SQLite patch without losing the transcript', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'native-chat-patch-'));
   const store = new WebSessionStore(dir, true);

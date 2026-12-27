@@ -90,19 +90,30 @@ export function edit(state: WebSessionStoreState, id: string, patch: Partial<Ses
   });
 }
 
-/** JSON metadata patches preserve the stored message references, so no blobs change or need pruning. */
 export async function patchMetadata(state: WebSessionStoreState, id: string, patch: SessionPatch) {
-  if (state.native) return (await edit(state, id, patch)) !== null;
+  return (await editMetadata(state, id, (record) => applyPatch(record, patch))) !== null;
+}
 
+/** Only change metadata. JSON messages retain their stored references, so no blobs need pruning. */
+export function editMetadata(
+  state: WebSessionStoreState,
+  id: string,
+  update: (record: WebSessionRecord) => WebSessionRecord,
+) {
   return serial(state, id, async () => {
     const record = await loadStored(state, id);
-    if (!record || record.id !== id) return false;
+    if (!record || record.id !== id) return null;
 
-    const updated = applyPatch(record, patch);
-    await writeJsonAtomic(chatPath(state.dir, id), updated);
-    await writeMeta(state, updated);
+    const updated = update(record);
 
-    return true;
+    if (state.native) {
+      await state.native.save(updated);
+    } else {
+      await writeJsonAtomic(chatPath(state.dir, id), updated);
+      await writeMeta(state, updated);
+    }
+
+    return updated;
   });
 }
 
