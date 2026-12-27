@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R0-1.** This is the working tracker for the migration.
+part of the baseline. **Next up is R0-2.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -67,16 +67,16 @@ rollout controls are proposed work.
 
 | ID | Change | Where | Done when | Status |
 |---|---|---|---|---|
-| R0-1 | Inventory every startup call, route, timer and child process | `launcher/internal/run/`, `agent/src/web/{main,projects,server}.ts`, `web/server/routes.ts`, `backend/src/api/` | A trace from launch through first answer and shutdown maps each operation to its caller, owner, store, required permissions and proposed destination. Include CLI, demo and no-project startup. | [ ] Next |
-| R0-2 | Add a repeatable launcher-to-browser benchmark | Extend `scripts/perf/` alongside `bench.py` and `agent.py` | One documented command creates synthetic homes, times the journeys below and writes raw samples. Two unchanged builds establish noise. | [ ] |
+| R0-1 | Inventory every startup call, route, timer and child process | `launcher/internal/run/`, `agent/src/web/{main,projects,server}.ts`, `web/server/routes.ts`, `backend/src/api/` | A trace from launch through first answer and shutdown maps each operation to its caller, owner, store, required permissions and proposed destination. Include CLI, demo and no-project startup. | [~] Codex · [inventory](daemon-runtime-inventory.md) and [replay](benchmarks/daemon-runtime/R0-1/demo/README.md) verified on `cf2409b0`. Review and merge pending |
+| R0-2 | Add a repeatable launcher-to-browser benchmark | Extend `scripts/perf/` alongside `bench.py` and `agent.py` | One documented command creates synthetic homes, times the journeys below and writes raw samples. Two unchanged builds establish noise. | [ ] Next |
 | R0-3 | Freeze the browser and worker contracts | `web/http.ts`, `web/projects/routing.ts`, `web/server/write-gate.ts`, `backend/docs/` | Replay fixtures cover status, headers, bodies, stream order, cancellation, origin checks and project isolation. Record capability versions and unsupported combinations. | [ ] |
 | R0-4 | Prove startup and rollback selection | `launcher/internal/run/`, `backend/src/main.rs`, `agent/src/core/local-worker.ts` | An older daemon, disabled worker, missing Node or failed handshake produces the documented fallback or actionable error. A single owner binds each port. | [ ] |
 
-**First implementation PR.** Commit the R0-1 inventory and one captured
-synthetic trace. Name each request the browser makes before the first visible
-row. Mark which calls cause project initialization, read credentials, start
-background work or need an SDK. Turn uncovered routes into tracker rows.
-No default or storage changes in this PR.
+**R0-1 finding.** A context read for a blank chat can initialize project
+services before the saved list loads. R0-2 should record first dispatch
+and queue recovery separately from the list request. Use the
+[observed request order](benchmarks/daemon-runtime/R0-1/demo/trace.txt)
+as one example. Concurrent requests can arrive in another order.
 
 ## R1 — serve the first page from Rust
 
@@ -113,7 +113,9 @@ R2 admission before transferring any job that can create a run.
 | R3-2 | Move queue discovery, schedules, retries and background job state | `web/projects/scheduled.ts`, `web/schedules/`, `web/background/` | Keep probes bounded. Test no tabs, sleep/wake, overdue jobs, time changes, deletion, competing launches and a crash after dispatch. Record lateness and duplicate effects. | [ ] |
 | R3-3 | Move deterministic discovery, source reads and local configuration | `web/extensions/`, `web/source-route.ts`, `core/context/`, `web/tools/` | Match root precedence, ignore rules, symlink boundaries, permissions and cancellation. Reuse watchers. Opening settings must not launch an external tool. | [ ] |
 | R3-4 | Separate local data from generation in canvas, themes, knowledge, learning and evaluation | `web/canvas/`, `web/themes/`, `web/learning/`, `core/learning/` | Compare saved state, review queues, exports and disabled capture. Count worker starts for viewing versus generating. Keep knowledge and training data separate. | [ ] |
-| R3-5 | Complete the remaining browser operations and launcher controls | `web/server/routes.ts`, `web/update/`, `web/launcher-controls.ts`, R0 inventory | Exercise updates, restart, commands, configuration and every remaining route. No unclassified operation or private launcher token reaches the browser. | [ ] |
+| R3-5a | Preserve native directory actions | `web/config-directory.ts`, `web/projects/catalog.ts`, `backend/src/projects/picker.rs` | Verify config opening, folder selection, missing desktop helpers, cancellation and origin checks on the private listener. | [ ] |
+| R3-5b | Move launcher control clients | `web/update/`, `web/launcher-controls.ts`, `web/tools/settings.ts` | Exercise update status, check, restart and search enable/disable. Keep tokens out of browser responses and descendant environments. | [ ] |
+| R3-5c | Audit remaining browser operations | `web/server/routes.ts`, [inventory](daemon-runtime-inventory.md) | Replay commands, configuration and all remaining routes. Account for new handlers and verify fallback before removing the proxy. | [ ] |
 
 ## R4 — start the agent on demand
 
@@ -209,6 +211,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | ID and state | Owner, PR or revision | Claim and scope | Parent → candidate, trials and evidence | Tests and failures | Win / risk | Decision, rollback and next action |
 |---|---|---|---|---|---|---|
 | Plan | Planning pass on `2fbd4d6` | Record current ownership and ordered migration | n/a, documentation only | Local links, IDs and table structure verified | n/a | No runtime change. Start R0-1. |
+| R0-1 [~] | Codex · runtime `cf2409b0` | [Map](daemon-runtime-inventory.md) startup, handlers, timers and child authority | Same runtime, [one synthetic capture and replay](benchmarks/daemon-runtime/R0-1/demo/README.md) | Route checks and live replay passed after callback and dialog fixes | Win n/a, low risk, tooling only | Review and merge. Revert docs and trace tools together. Next R0-2 |
 
 ### Per-change handoff
 
