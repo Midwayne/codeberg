@@ -39,6 +39,8 @@ const CITATION = /\[([^[\]\s]+):(\d+)(?:-(\d+))?\](?!\()/g;
 const CODE_REGION = /(?:^|\n)(?:```|~~~)[\s\S]*?(?:\n(?:```|~~~)[^\n]*|$)|`[^`\n]*`/g;
 
 export function transformCitations(markdown: string): string {
+  if (markdown.search(CITATION) === -1) return markdown;
+
   markdown = attachCitationLines(markdown);
   let out = '';
   let last = 0;

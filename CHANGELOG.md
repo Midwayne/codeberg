@@ -47,6 +47,7 @@ are in the git history.
 - Switching chats and opening chat menus is faster with a long sidebar.
 - Remote vector stores (Qdrant, pgvector) receive vectors in larger batches.
 - Hovering over or tabbing through long date ranges in the usage chart is faster.
+- Replies without source citations take less work to display while streaming.
 - The launcher and release packages now use one Rust backend. Existing projects rebuild search data on first use. Chats and learning data stay in place.
 - Upgrading parses every project and embeds every chunk again, which takes as long as a first index.
 - Loading a page of a saved chat skips attachments outside that page.
