@@ -39,13 +39,13 @@ esac
     return launcher
 
 
-def check_ports(url, launcher):
+def check_ports(url, launcher, web_owner="node"):
     processes = [p for p in psutil.Process().children() if p.exe() == str(launcher)]
     (parent,) = processes
     args = parent.cmdline()
     daemon = int(args[args.index("--port") + 1])
     web = urlsplit(url).port
-    expected = {daemon: ["codeberg-d"], web: ["node"]}
+    expected = {daemon: ["codeberg-d"], web: [web_owner]}
     owners = {daemon: [], web: []}
 
     for process in [parent, *parent.children()]:

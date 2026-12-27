@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R1-1c.** This is the working tracker for the migration.
+part of the baseline. **Next up is R1-2a.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -90,9 +90,10 @@ Requires R0. Keep Node running during this phase so each route can move alone.
 | ID | Change | Where | Verify with | Status |
 |---|---|---|---|---|
 | R1-1a | Support a private Unix socket in the agent | `web/main.ts`, build metadata | Preserve direct mode. Test host, origin, streaming, shutdown and unsafe directories. | [~] Codex · [private bundle replay](benchmarks/daemon-runtime/R1-1/README.md#agent-endpoint) against `35f55329`. Full suite passed. [#93](https://github.com/Midwayne/codeberg/pull/93) on develop, awaiting review |
-| R1-1b | Bind the loopback web port and forward to that socket in Rust | `backend/src/main.rs`, web listener | Test backpressure, disconnect, private route isolation, origin checks and shutdown. | [~] Codex · [proxy checks](benchmarks/daemon-runtime/R1-1/README.md#rust-listener) against `8467cd77`. Awaiting review |
-| R1-1c | Select compatible listeners before startup, behind launcher opt-in | `launcher/internal/run/` | Check protocol versions, single ownership, readiness and rollback. Compare first HTML and first token with the direct path. | [ ] Next |
-| R1-2 | Serve compiled assets, docs and the setup shell | `web/static.ts`, `web/page.ts`, `web/server/routes.ts` | Open deep links and docs with no model. Check static root overrides, fallback page, content types, cache headers and traversal rejection. Measure first paint. | [ ] |
+| R1-1b | Bind the loopback web port and forward to that socket in Rust | `backend/src/main.rs`, web listener | Test backpressure, disconnect, private route isolation, origin checks and shutdown. | [~] Codex · [proxy checks](benchmarks/daemon-runtime/R1-1/README.md#rust-listener) against `8467cd77`. [#94](https://github.com/Midwayne/codeberg/pull/94) on develop, awaiting review |
+| R1-1c | Select compatible listeners before startup, behind launcher opt-in | `launcher/internal/run/` | Check protocol versions, single ownership, readiness and rollback. Compare first HTML and first token with the direct path. | [~] Codex · [paired timings and rollback](benchmarks/daemon-runtime/R1-1/README.md#launcher-opt-in-and-rollback) against `cc72fdd2`. Node default. Awaiting review |
+| R1-2a | Serve public compiled files, docs and setup shell from an explicit static root | `backend/src/web/` | Verify deep links without Node, MIME and cache policy, canvas CSP, missing assets and traversal rejection. Retain Node fallback for the unbundled chat page. | [ ] Next |
+| R1-2b | Supply the installed UI root with override support and verify first paint | `launcher/internal/run/` | Check built UI and fallback with no configured project or model. Compare first paint with R1-1c, retaining direct mode as default. | [ ] |
 | R1-3 | Serve catalog, project status and selection from the existing registry | `backend/src/projects/`, `web/projects/`, `core/projects/` | Two tabs select different projects. Verify add, rename, retry, delete, legacy migration lock and stale catalog handling. Test slow, dropped and restarted daemon connections. | [ ] |
 | R1-4 | Move deterministic setup, model catalog and settings reads, then writes | `web/setup/`, `web/model-selection/`, `core/models-file.ts` | Match missing-key and invalid-file results, preserve unknown settings and atomic saves. Return redacted availability only. Defer provider calls until requested. | [ ] |
 
@@ -229,6 +230,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R0-4b [~] | Codex · runtime `0ed4c2ba` | Prove launcher rollback paths | [5 scenarios](../backend/docs/agent-worker.md#startup-and-rollback-replay) | Corrected fixture setup, zombie opener and expected 503. All passed, including port ownership | Win n/a, simulated older probe | Revert replay only. Next R1-1a |
 | R1-1a [~] | Codex · parent `35f55329` | Add private socket option, default unchanged | [Contract, smoke and comparison gates](benchmarks/daemon-runtime/R1-1/README.md) | Extracted startup helper after lint failure. Lint, typecheck, 3 listener tests and direct replay passed. make agent-check passed (2247 passed, 23 skipped) | Win unknown, risk low while unselected | Omit private argument to roll back. Next R1-1b |
 | R1-1b [~] | Codex · parent `8467cd77` | Optional Rust loopback listener, private forwarding | [Live replay](benchmarks/daemon-runtime/R1-1/README.md#rust-listener) | Initial compile failed before router implementation. make check passed twice, 124 passed and 1 ignored on final run | Win unknown, risk medium until assembled | Omit listener arguments to roll back. Next R1-1c |
+| R1-1c [~] | Codex · parent `cc72fdd2` | Select compatible listeners, default Node | [Two sets of five pairs](benchmarks/daemon-runtime/R1-1/README.md#timing-results) | make launcher-check, 31 docs tests and contract passed. Rollback passed after waiting for title commit | No measured win, medium risk. Repeat submit-to-first-text +53.1 ms | Set CODEBERG_WEB_RUNTIME=node and restart. Next R1-2a |
 
 ### Per-change handoff
 

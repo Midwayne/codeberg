@@ -8,6 +8,7 @@ are in the git history.
 
 ### Added
 
+- Unix users can try an experimental Rust web listener while Node continues to serve the app.
 - Chat answers can include interactive charts, tables, forms and code search results.
 - Local search retrieves matching code excerpts in one request.
 - Saved chats can use an optional local SQLite store with indexed text search.

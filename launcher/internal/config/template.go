@@ -65,6 +65,7 @@ func (c *Config) coreSummaryRows() []summaryRow {
 		{KeyDaemonURL, c.DaemonURL},
 		{KeyHTTPPort, c.HTTPPort},
 		{KeyWebPort, c.WebPort},
+		{KeyWebRuntime, c.WebRuntime},
 		{KeyWebUse, strconv.FormatBool(c.WebUse)},
 		{KeyLearningUse, strconv.FormatBool(c.LearningUse)},
 		{KeySearxngURL, orUnset(c.SearxngURL) + searxngManagedNote(c)},

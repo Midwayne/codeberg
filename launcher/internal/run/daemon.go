@@ -15,8 +15,12 @@ import (
 
 // startDaemon starts codeberg-d in its own process group, writing both of its
 // output streams to out.
-func startDaemon(bin, root string, c *config.Config, out io.Writer) (*exec.Cmd, error) {
+func startDaemon(bin, root string, c *config.Config, out io.Writer, web webRuntime) (*exec.Cmd, error) {
 	cmd := exec.Command(bin)
+	if web.socket != "" {
+		cmd.Args = append(cmd.Args, socketFlag, web.socket, c.WebPort)
+	}
+
 	cmd.Dir = root
 
 	env := c.DaemonEnv()

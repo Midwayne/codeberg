@@ -32,6 +32,18 @@ func Run(c *config.Config, term *console.Terminal, updates Updates) error {
 		return err
 	}
 
+	web, err := prepareWeb(c.WebRuntime, artifacts)
+	if err != nil {
+		return err
+	}
+	defer web.close()
+
+	fe := frontEnd{node: node, root: root, script: artifacts.WebScript, web: web}
+
+	return runStack(c, term, updates, fe, artifacts.DaemonBin)
+}
+
+func runStack(c *config.Config, term *console.Terminal, updates Updates, fe frontEnd, daemonBin string) error {
 	logs, err := openLogs(c.Home)
 	if err != nil {
 		return err
@@ -46,7 +58,7 @@ func Run(c *config.Config, term *console.Terminal, updates Updates) error {
 
 	// Daemon output goes to its log; verbose runs mirror it during startup.
 	progress := newStartupTee(logs.daemon, term, c.Verbose)
-	daemon, err := startDaemon(artifacts.DaemonBin, root, c, progress)
+	daemon, err := startDaemon(daemonBin, fe.root, c, progress, fe.web)
 	if err != nil {
 		return err
 	}
@@ -60,12 +72,10 @@ func Run(c *config.Config, term *console.Terminal, updates Updates) error {
 		return err
 	}
 
-	worker, err := filepath.Abs(artifacts.DaemonBin)
+	fe.worker, err = filepath.Abs(daemonBin)
 	if err != nil {
 		return err
 	}
-
-	fe := frontEnd{node: node, root: root, script: artifacts.WebScript, worker: worker}
 
 	return serveUntilStopped(c, term, fe, search, logs, updates, stop)
 }

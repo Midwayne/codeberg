@@ -24,6 +24,7 @@ func (c *Config) settings() map[string]string {
 		KeyVector:       strconv.FormatBool(c.Vector),
 		KeyNoIndex:      strconv.FormatBool(c.NoIndex),
 		KeyVerbose:      strconv.FormatBool(c.Verbose),
+		KeyWebRuntime:   c.WebRuntime,
 		KeyWebPort:      c.WebPort,
 		KeyWebUse:       strconv.FormatBool(c.WebUse),
 		KeyLearningUse:  strconv.FormatBool(c.LearningUse),

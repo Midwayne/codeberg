@@ -76,6 +76,7 @@ func (c *Config) loadServices(from layers, o Overrides) {
 	// uncommon high port, kept below the 49152+ ephemeral range so the OS does
 	// not hand it out to transient clients.
 	c.HTTPPort = from.valueOr(KeyHTTPPort, o.HTTPPort, "48080")
+	c.WebRuntime = from.valueOr(KeyWebRuntime, "", "node")
 	c.WebPort = from.valueOr(KeyWebPort, o.WebPort, DefaultWebPort)
 	c.DaemonURL = from.valueOr(KeyDaemonURL, o.DaemonURL, "http://127.0.0.1:"+c.HTTPPort)
 
