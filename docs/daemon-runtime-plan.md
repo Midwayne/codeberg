@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R0-4.** This is the working tracker for the migration.
+part of the baseline. **Next up is R0-4b.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -73,8 +73,9 @@ rollout controls are proposed work.
 | R0-2c | Measure idle and busy processes | Extend the R0-2a launcher lifecycle | Report per-process and combined samples, tab visibility, queue lateness and concurrency. Add worker readiness and post-idle answer timing when R4 introduces the worker. | [~] Codex · [smoke and command](benchmarks/daemon-runtime/R0-2c/smoke/README.md). [#87](https://github.com/Midwayne/codeberg/pull/87) on develop. Full ten-minute phases pending. Kernel exposes voluntary switches only |
 | R0-2d | Extend the storage and scale matrix | Browser harness and replay instructions | Cover empty home, cold and warm restarts, upgrade, alternate stores, scale and corrupt records. Keep each baseline separate. | [~] Codex · [11 paired cases](benchmarks/daemon-runtime/R0-2d/matrix/README.md) on `a49a6e4a`. [#88](https://github.com/Midwayne/codeberg/pull/88) on develop |
 | R0-2e | Replay failure and recovery paths | Disposable homes and demo provider | Simulate slow and full disk, delayed daemon and provider, interrupted connections and worker loss. Verify no duplicate effects or uncertain write replay. | [~] Codex · [fault replay](benchmarks/daemon-runtime/R0-2e/replay/README.md) on `7805830c`. [#89](https://github.com/Midwayne/codeberg/pull/89) on develop, awaiting review |
-| R0-3 | Freeze the browser and worker contracts | `web/http.ts`, `web/projects/routing.ts`, `web/server/write-gate.ts`, `backend/docs/` | Replay fixtures cover status, headers, bodies, stream order, cancellation, origin checks and project isolation. Record capability versions and unsupported combinations. | [~] Codex · [live contract replay](../backend/docs/agent-worker.md#replay-the-migration-contract) on `91fd5203`. Awaiting review |
-| R0-4 | Prove startup and rollback selection | `launcher/internal/run/`, `backend/src/main.rs`, `agent/src/core/local-worker.ts` | An older daemon, disabled worker, missing Node or failed handshake produces the documented fallback or actionable error. A single owner binds each port. | [ ] Next |
+| R0-3 | Freeze the browser and worker contracts | `web/http.ts`, `web/projects/routing.ts`, `web/server/write-gate.ts`, `backend/docs/` | Replay fixtures cover status, headers, bodies, stream order, cancellation, origin checks and project isolation. Record capability versions and unsupported combinations. | [~] Codex · [live contract replay](../backend/docs/agent-worker.md#replay-the-migration-contract) on `91fd5203`. [#90](https://github.com/Midwayne/codeberg/pull/90) on develop, awaiting review |
+| R0-4a | Explain failed worker handshakes | `agent/src/core/local-worker.ts` | Failed probes give recovery guidance without exposing command output. Retry only the next request. | [~] Codex · [worker tests](../agent/src/core/local-worker.test.ts) and packaged replay against `d9ee3003`. Awaiting review |
+| R0-4b | Prove startup and rollback selection | `launcher/internal/run/`, `backend/src/main.rs`, `agent/src/core/local-worker.ts` | An older daemon, disabled worker, missing Node or failed handshake produces the documented fallback or actionable error. A single owner binds each port. | [ ] Next |
 
 **R0-1 finding.** A context read for a blank chat can initialize project
 services before the saved list loads. R0-2a records browser request starts separately from the list response.
@@ -221,6 +222,8 @@ reason for non-runtime changes. Leave historical rows intact.
 | R0-2c [~] | Codex · runtime `1c081739` | Idle process tree and due job | [Short smoke](benchmarks/daemon-runtime/R0-2c/smoke/README.md) with two overlapping streams, admission 4560 ms late | Visibility and overlap checks corrected. Eight tests passed | Win n/a, short samples only | Record full idle phases. Revert process harness to roll back. Next R0-2d |
 | R0-2d [~] | Codex · runtime `a49a6e4a` | Check storage and scale variants | [11 unchanged pairs](benchmarks/daemon-runtime/R0-2d/matrix/README.md) | 22 checks and ten unit tests passed | Win n/a, overlapping smoke runs only | Revert history extension to roll back. Next R0-2e |
 | R0-2e [~] | Codex · runtime `7805830c` | Failure replay on isolated homes | [One run after reconnect and restart](benchmarks/daemon-runtime/R0-2e/replay/README.md) | Fixed Node probe preload, live replays and 11 tests passed | Win n/a, simulated I/O only | Revert fault harness to roll back. Next R0-3 |
+| R0-3 [~] | Codex · runtime `91fd5203` | Freeze observable browser and pipe behavior | [Replay](../backend/docs/agent-worker.md#replay-the-migration-contract) | Fixed fixture argument collision, live replay and 13 tests passed | Win n/a, demo only | Revert fixtures to roll back. Next R0-4 |
+| R0-4a [~] | Codex · parent `d9ee3003` | Report actionable worker failures without probe output | Malformed and failing probes leaked output before, both rejected safely now | make agent-check passed (2244 passed, 23 skipped), contract replay passed after restoring missing checkout markers | Win n/a, low risk, no retries added | Revert worker diagnostics to roll back. Next R0-4b |
 
 ### Per-change handoff
 
@@ -238,4 +241,3 @@ without reading the implementation thread.
 - Rollout state, supported versions and tested rollback steps
 - Win, risk, decision, unresolved blockers and next ID
 ```
-| R0-3 [~] | Codex · runtime `91fd5203` | Freeze observable browser and pipe behavior | [Replay](../backend/docs/agent-worker.md#replay-the-migration-contract) | Fixed fixture argument collision, live replay and 13 tests passed | Win n/a, demo only | Revert fixtures to roll back. Next R0-4 |
