@@ -5,6 +5,8 @@ import type { LearningServiceState } from './state.js';
 
 /** Replay the feedback-to-job handoff if the process stopped between the two durable writes. */
 export async function reconcileJobs(state: LearningServiceState): Promise<void> {
+  if (!state.knowledgeCaptureEnabled && !state.datasetEnabled) return;
+
   const events = await state.store.events();
   const interactionForAttempt = new Map(
     events.flatMap((event) =>
