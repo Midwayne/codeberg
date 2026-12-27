@@ -1,5 +1,6 @@
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { Semaphore } from '../../core/semaphore.js';
 import { writeJsonAtomic } from '../../core/fs.js';
 import { countTurns, isUnread, type WebSessionRecord, type WebSessionSummary } from './records.js';
 import type { CachedMeta, WebSessionStoreState } from './state.js';
@@ -86,6 +87,7 @@ export async function readMeta(
   state: WebSessionStoreState,
   id: string,
   loadRecord: () => Promise<WebSessionRecord | null>,
+  rebuilds?: Semaphore,
 ): Promise<WebSessionMeta | null> {
   const version = await chatVersion(state.dir, id);
   if (!version) {
@@ -104,15 +106,19 @@ export async function readMeta(
     return saved.meta;
   }
 
-  const record = await loadRecord();
-  if (!record) return null;
+  const rebuild = async () => {
+    const record = await loadRecord();
+    if (!record) return null;
 
-  // Only trust what was read if the file did not change while reading it.
-  if ((await chatVersion(state.dir, id)) !== version) return metaOf(record);
+    // Only trust what was read if the file did not change while reading it.
+    if ((await chatVersion(state.dir, id)) !== version) return metaOf(record);
 
-  const meta = metaOf(record);
-  state.metas.set(id, { version, meta });
-  await writeJsonAtomic(metaPath(state.dir, id), { version, meta } satisfies CachedMeta).catch(() => undefined);
+    const meta = metaOf(record);
+    state.metas.set(id, { version, meta });
+    await writeJsonAtomic(metaPath(state.dir, id), { version, meta } satisfies CachedMeta).catch(() => undefined);
 
-  return meta;
+    return meta;
+  };
+
+  return rebuilds ? rebuilds.run(rebuild) : rebuild();
 }

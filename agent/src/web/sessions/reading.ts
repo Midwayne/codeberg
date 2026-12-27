@@ -1,4 +1,5 @@
 import { readFile, readdir } from 'node:fs/promises';
+import { Semaphore } from '../../core/semaphore.js';
 import { messageSearchHits } from '../../core/session-search.js';
 import { hasBlobs, restore } from './blobs.js';
 import { chatPath, readMeta, summaryOf, type WebSessionMeta } from './meta.js';
@@ -7,6 +8,7 @@ import { pinnedChatTitles, searchPinnedMessages, type ChatSearchScope } from './
 import type { WebSessionStoreState } from './state.js';
 
 const MAX_SEARCH_RESULTS = 100;
+const METADATA_BATCH_SIZE = 16;
 
 type Page = { offset: number; limit: number };
 
@@ -133,9 +135,16 @@ async function allMetas(state: WebSessionStoreState, query = ''): Promise<WebSes
   const ids = await chatIds(state);
   const metas: WebSessionMeta[] = [];
 
-  for (const id of ids) {
-    const found = await meta(state, id);
-    if (found) metas.push(found);
+  // Overlap small metadata reads, but only rebuild one potentially large transcript at a time.
+  const rebuilds = new Semaphore(1);
+  for (let index = 0; index < ids.length; index += METADATA_BATCH_SIZE) {
+    const batch = ids.slice(index, index + METADATA_BATCH_SIZE);
+    const rows = await Promise.all(batch.map((id) => readMeta(state, id, () => loadStored(state, id), rebuilds)));
+
+    // Keep directory order for ties in the stable sort.
+    for (const row of rows) {
+      if (row) metas.push(row);
+    }
   }
 
   const present = new Set(ids);

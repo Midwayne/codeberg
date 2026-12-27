@@ -70,3 +70,38 @@ it('does not certify a competing write that replaces a just-published reply', as
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+it('overlaps a bounded set of sidecar reads but loads one transcript at a time when sidecars are missing', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'session-list-'));
+  const fs = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises');
+  const ids = Array.from({ length: 40 }, (_, index) => String(index).padStart(2, '0'));
+  const active = [0, 0];
+  const peak = [0, 0];
+
+  try {
+    await Promise.all(ids.map((id) => writeFile(chatPath(dir, id), JSON.stringify({
+      id, title: id, createdAt: 1, updatedAt: 1, messages: [],
+    }))));
+
+    vi.mocked(readFile).mockImplementation(async (file, options) => {
+      const kind = String(file).includes('.meta') ? 0 : 1;
+      active[kind]++;
+      peak[kind] = Math.max(peak[kind], active[kind]);
+
+      try {
+        return await fs.readFile(file, options);
+      } finally {
+        active[kind]--;
+      }
+    });
+
+    const rows = await new WebSessionStore(dir, false).list();
+    expect(rows.map((row) => row.id)).toEqual(ids);
+    expect(peak[0]).toBeGreaterThan(1);
+    expect(peak[0]).toBeLessThanOrEqual(16);
+    expect(peak[1]).toBe(1);
+  } finally {
+    vi.mocked(readFile).mockRestore();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
