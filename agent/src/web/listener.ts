@@ -1,0 +1,29 @@
+import { lstatSync } from 'node:fs';
+import type { Server } from 'node:http';
+import { dirname, isAbsolute } from 'node:path';
+
+export const HOST = '127.0.0.1';
+
+// Darwin's sockaddr_un has 104 bytes including the terminator. Node can
+// silently truncate longer paths, leaving the proxy unable to reach us.
+const MAX_SOCKET_BYTES = 103;
+
+export function listenWeb(server: Server, port: number, socket?: string): void {
+  if (socket === undefined) {
+    server.listen(port, HOST);
+
+    return;
+  }
+
+  if (!isAbsolute(socket) || Buffer.byteLength(socket) > MAX_SOCKET_BYTES) {
+    throw new Error('Use a short absolute path for the private web socket.');
+  }
+
+  const directory = lstatSync(dirname(socket));
+
+  if (!directory.isDirectory() || directory.uid !== process.getuid?.() || (directory.mode & 0o077) !== 0) {
+    throw new Error('Use an owner-only directory for the private web socket.');
+  }
+
+  server.listen(socket);
+}

@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+import { readFile, writeFile } from 'node:fs/promises';
+
 import { defineConfig } from 'tsup';
 
 export default defineConfig({
@@ -20,4 +23,13 @@ export default defineConfig({
     '@ai-sdk/mcp/mcp-stdio',
   ],
   splitting: false,
+
+  // Bind the private listener version to this exact bundle. An older web.js
+  // would ignore the argument and attempt to own the public port.
+  async onSuccess() {
+    const bundle = await readFile('dist/web.js');
+    const sha256 = createHash('sha256').update(bundle).digest('hex');
+
+    await writeFile('dist/web.protocol.json', JSON.stringify({ socket: 1, sha256 }));
+  },
 });
