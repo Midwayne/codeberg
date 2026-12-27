@@ -91,3 +91,18 @@ it('regenerates a corrupt checkpoint without failing the chat', async () => {
 
   expect(next.generate).toHaveBeenCalledOnce();
 });
+
+it('leaves attachment data unread when a cancellable turn fits and has no checkpoints', async () => {
+  const { agent } = fixture();
+  const url = new URL('data:image/png;base64,AA==');
+  const read = vi.spyOn(url, 'href', 'get');
+  const messages: ModelMessage[] = [{
+    role: 'user',
+    content: [{ type: 'file', mediaType: 'image/png', data: { type: 'url', url } }],
+  }];
+
+  const fitted = await agent.compactHistory(messages, new AbortController().signal);
+
+  expect(fitted).toBe(messages);
+  expect(read).not.toHaveBeenCalled();
+});

@@ -1,9 +1,10 @@
-import { HistoryIndex } from './history-native.js';
+import { HistoryIndex, type HistoryPlan, historyWorker } from './history-native.js';
 import type { ModelMessage } from 'ai';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { type FitOptions, fitHistory, historyArchivesResolve } from './history.js';
+import { type FitOptions, fitHistory, historyArchivesResolve, totalTokens } from './history.js';
+import { recentHistoryStart } from './history-recent.js';
 import { writeJsonAtomic } from './fs.js';
 import type { ContextStore } from './context/store.js';
 import { hash, prefixHashes } from './message-fingerprint.js';
@@ -27,16 +28,17 @@ export class HistoryCheckpoints {
   }
 
   fit(messages: ModelMessage[], options: FitOptions, policy: string): Promise<ModelMessage[]> {
-    const hashes = prefixHashes(messages);
     const key = hash(`${policy}:${options.budget}:${options.keepRecent}`);
-    // Independently cancellable turns must not share a live summarizer signal.
-    if (options.abortSignal) return this.run(messages, hashes, options, key);
 
+    // Independently cancellable turns must not share a live summarizer signal.
+    if (options.abortSignal) return this.run(messages, options, key);
+
+    const hashes = prefixHashes(messages);
     const request = `${key}:${hashes.at(-1) ?? ''}`;
     const existing = this.pending.get(request);
     if (existing) return existing;
 
-    const operation = this.run(messages, hashes, options, key).finally(() => {
+    const operation = this.run(messages, options, key, hashes).finally(() => {
       this.pending.delete(request);
     });
     this.pending.set(request, operation);
@@ -44,11 +46,26 @@ export class HistoryCheckpoints {
     return operation;
   }
 
-  private async run(messages: ModelMessage[], hashes: string[], options: FitOptions, key: string) {
+  private async run(messages: ModelMessage[], options: FitOptions, key: string, hashes?: string[]) {
     const directory = join(this.store.root, 'checkpoints', key);
-    const saved = await this.load(directory, hashes);
+    const files = new Set(await readdir(directory).catch(() => [] as string[]));
+    options.abortSignal?.throwIfAborted();
+
+    // With nothing to restore or send to a worker, a fitting transcript
+    // needs no content keys. Attachments can be much larger than their text.
+    let plan: HistoryPlan | undefined;
+    if (!hashes && !files.size && !historyWorker(messages, options)) {
+      const total = totalTokens(messages);
+      if (total <= options.budget) return messages;
+
+      plan = { total, split: recentHistoryStart(messages, options.budget, options.keepRecent) };
+    }
+
+    hashes ??= prefixHashes(messages);
+    const saved = files.size ? await this.load(directory, files, hashes) : undefined;
     const restored = saved ? [saved.marker, ...messages.slice(saved.count)] : messages;
-    const plan = saved ? undefined : await this.index.plan(restored, hashes, options, key);
+    if (!saved && !plan) plan = await this.index.plan(restored, hashes, options, key);
+
     const fitted = await fitHistory(restored, options, plan);
     if (fitted === restored || fitted[0]?.role !== 'user' || typeof fitted[0].content !== 'string') {
       return fitted;
@@ -69,8 +86,7 @@ export class HistoryCheckpoints {
     return fitted;
   }
 
-  private async load(directory: string, hashes: string[]): Promise<Checkpoint | undefined> {
-    const files = new Set(await readdir(directory).catch(() => [] as string[]));
+  private async load(directory: string, files: Set<string>, hashes: string[]): Promise<Checkpoint | undefined> {
     for (let index = hashes.length - 1; index >= 0; index--) {
       const hash = hashes[index]!;
       if (!files.has(`${hash}.json`)) continue;

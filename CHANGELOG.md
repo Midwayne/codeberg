@@ -18,6 +18,7 @@ are in the git history.
 
 ### Changed
 
+- Chat prepares short conversations with large attachments faster.
 - Checking background jobs in a chat is faster when other chats have many jobs.
 - Refreshing scheduled runs is faster after cancelling long-running tasks.
 - Batched code lookups share a daemon request even when each tool has its own timeout.
