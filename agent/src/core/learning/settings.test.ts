@@ -150,3 +150,32 @@ it('retains recall while recording, extraction, and refresh are disabled', async
   ).toEqual(['remember', 'forget', 'search_learning', 'search_knowledge']);
   expect(generate).not.toHaveBeenCalled();
 });
+
+it('skips feedback replay until a capture target is enabled, then schedules only that target', async () => {
+  const service = await fixture();
+  const [attempt] = await service.store.recordSession('saved', [
+    { id: 'u', role: 'user', parts: [{ type: 'text', text: 'Where?' }] },
+    { id: 'a', role: 'assistant', parts: [{ type: 'text', text: 'Here.' }] },
+  ]);
+  await service.store.recordFeedback({ attemptId: attempt.attempt_id, rating: 3, label: 'solved' });
+
+  const events = vi.spyOn(service.store, 'events');
+  const knowledge = vi.spyOn(service.queue, 'enqueueKnowledge');
+  const datasets = vi.spyOn(service.queue, 'enqueueDataset');
+
+  await service.updateSettings({ enabled: false });
+  await service.initialize();
+  expect(events).not.toHaveBeenCalled();
+
+  await service.updateSettings({ enabled: true, knowledgeCapture: false, datasets: false });
+  expect(events).not.toHaveBeenCalled();
+
+  await service.updateSettings({ knowledgeCapture: true });
+  expect(knowledge).toHaveBeenCalledWith(attempt.interaction_id);
+  expect(datasets).not.toHaveBeenCalled();
+
+  knowledge.mockClear();
+  await service.updateSettings({ knowledgeCapture: false, datasets: true });
+  expect(datasets).toHaveBeenCalledWith(attempt.interaction_id);
+  expect(knowledge).not.toHaveBeenCalled();
+});

@@ -27,6 +27,7 @@ are in the git history.
 - Grep, hybrid search and reference lookup include nested repositories and label matches with the owning repository.
 - Search, symbol lookup, graph tools, `grep` and reference lookup respond much faster on large projects, including while files are re-indexed.
 - Projects become searchable sooner after launch, and saved edits become searchable sooner.
+- Projects with long feedback histories start faster when learning is paused.
 - Finding references to frequently used names is faster in large projects.
 - `find_symbol` lists exact names first, then names that start with the query, then other matches.
 - Searching pinned messages is faster in long chats.
