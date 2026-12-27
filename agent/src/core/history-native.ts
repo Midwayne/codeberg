@@ -14,6 +14,12 @@ export interface HistoryPlan {
   split: number;
 }
 
+export function historyWorker(messages: ModelMessage[], options: FitOptions) {
+  if (messages.length < 32 || options.keepRecent !== undefined) return;
+
+  return process.env.CODEBERG_AGENT_WORKER;
+}
+
 /** A failed or racing delta falls back to the existing in-process calculation. */
 export class HistoryIndex {
   private previous?: { policy: string; rows: AccountingRow[] };
@@ -22,8 +28,8 @@ export class HistoryIndex {
   constructor(private readonly root: string) {}
 
   async plan(messages: ModelMessage[], hashes: string[], options: FitOptions, policy: string) {
-    const binary = process.env.CODEBERG_AGENT_WORKER;
-    if (!binary || messages.length < 32 || options.keepRecent !== undefined) return;
+    const binary = historyWorker(messages, options);
+    if (!binary) return;
     options.abortSignal?.throwIfAborted();
 
     const prior = this.previous?.policy === policy ? this.previous.rows : [];
