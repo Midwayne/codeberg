@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -176,4 +176,48 @@ it('does not refresh completed chats timestamps merely because the server restar
   const restarted = new SearchRuns(f.sessions, vi.fn<ChatGenerator>());
   await restarted.initialize();
   expect((await f.sessions.load('chat'))?.updatedAt).toBe(10);
+});
+
+it('skips journal replay for a saved reply and verifies a legacy snapshot only once', async () => {
+  const f = await fixture();
+  const run = await f.runs.admit(input);
+  await textRun(f);
+  await run.done;
+
+  const restart = async () => {
+    const sessions = new WebSessionStore(f.sessions.dir, false);
+    const runs = new SearchRuns(sessions, vi.fn<ChatGenerator>());
+    await runs.initialize();
+    await runs.close();
+  };
+
+  const read = vi.spyOn(RunJournal.prototype, 'read');
+  await restart();
+  expect(read).not.toHaveBeenCalled();
+
+  const saved = (await f.sessions.load('chat'))!;
+  await f.sessions.save(saved);
+  await restart();
+  expect(read).toHaveBeenCalledTimes(1);
+
+  await restart();
+  expect(read).toHaveBeenCalledTimes(1);
+  expect(await f.sessions.load('chat')).toEqual(saved);
+});
+
+it('recovers an externally replaced snapshot even if its contents claim the run was saved', async () => {
+  const f = await fixture();
+  const run = await f.runs.admit(input);
+  await textRun(f);
+  await run.done;
+
+  const saved = (await f.sessions.load('chat'))!;
+  const partial = { ...saved, messages, savedRunId: run.record.id };
+  await writeFile(join(f.sessions.dir, 'chat.json'), JSON.stringify(partial));
+
+  const sessions = new WebSessionStore(f.sessions.dir, false);
+  const restarted = new SearchRuns(sessions, vi.fn<ChatGenerator>());
+  await restarted.initialize();
+  expect((await sessions.load('chat'))?.messages).toEqual(saved.messages);
+  await restarted.close();
 });

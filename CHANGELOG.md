@@ -18,6 +18,7 @@ are in the git history.
 
 ### Changed
 
+- Projects with long chat histories reopen faster after a restart.
 - Chat prepares short conversations with large attachments faster.
 - Checking background jobs in a chat is faster when other chats have many jobs.
 - Refreshing scheduled runs is faster after cancelling long-running tasks.

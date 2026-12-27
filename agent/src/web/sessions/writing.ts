@@ -1,6 +1,5 @@
-import { writeJsonAtomic } from '../../core/fs.js';
 import { prune, spill } from './blobs.js';
-import { chatPath, writeMeta } from './meta.js';
+import { writeChat } from './meta.js';
 import { load, loadStored } from './reading.js';
 import { keptPins, type WebSessionRecord } from './records.js';
 import type { ModelSelection } from '../../core/model-types.js';
@@ -49,7 +48,7 @@ export async function upsert(
       ...(existing?.titledQuestions ? { titledQuestions: existing.titledQuestions } : {}),
     };
 
-    await write(state, record);
+    await write(state, record, responded);
 
     return record;
   });
@@ -109,8 +108,7 @@ export function editMetadata(
     if (state.native) {
       await state.native.save(updated);
     } else {
-      await writeJsonAtomic(chatPath(state.dir, id), updated);
-      await writeMeta(state, updated);
+      await writeChat(state, updated);
     }
 
     return updated;
@@ -153,12 +151,11 @@ function readState(existing: WebSessionRecord | null, respondedAt?: number): Pic
  * Blobs land before the chat file that references them, so a crash never leaves
  * a dangling reference; blobs the new file no longer uses are pruned afterwards.
  */
-export async function write(state: WebSessionStoreState, record: WebSessionRecord): Promise<void> {
+export async function write(state: WebSessionStoreState, record: WebSessionRecord, responded = false): Promise<void> {
   if (state.native) return state.native.save(record);
 
   const { value: messages, refs } = await spill(state.dir, record.id, record.messages);
-  await writeJsonAtomic(chatPath(state.dir, record.id), { ...record, messages });
-  await writeMeta(state, record);
+  await writeChat(state, { ...record, messages }, responded);
   await prune(state.dir, record.id, refs);
 }
 

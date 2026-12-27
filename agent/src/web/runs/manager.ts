@@ -188,12 +188,12 @@ export class SearchRuns {
     await this.background.initialize();
     for (const summary of await this.sessions.list()) {
       const session = await this.sessions.meta(summary.id);
-      if (!session?.serverRunId) continue;
+      if (!session?.serverRunId || this.sessions.hasSavedRun(session)) continue;
 
       const run = await this.load(join(this.sessions.dir, '.runs', session.id, session.serverRunId));
       if (!run) continue;
 
-      await saveRunSession(this.sessions, run);
+      await saveRunSession(this.sessions, run, undefined, session);
     }
   }
 }
