@@ -137,7 +137,7 @@ it.each(['submit', 'resume'])('interrupts %s immediately while server tool clean
       return Response.json({ ok: true });
     }
     if (String(url) === '/api/sessions/chat') return Response.json({ messages: canonical });
-    if (String(url).endsWith('/run')) return Response.json({ id: 'run', status: 'running', eventCount: 0 });
+    if (String(url).endsWith('/run?tools=0')) return Response.json({ id: 'run', status: 'running', eventCount: 0 });
 
     subscriptionSignal = options?.signal;
     return events(partial, true, subscriptionSignal);
@@ -191,7 +191,7 @@ it('interrupts submission before response headers arrive and stops by request id
 it.each(['stop', 'steer'] as const)('handles %s before a resumed stream returns headers and allows a follow-up', async (action) => {
   let subscriptionSignal: AbortSignal | null | undefined;
   const api = vi.fn<typeof fetch>(async (url, options) => {
-    if (String(url).endsWith('/run')) return Response.json({ id: 'run', status: 'running', eventCount: 0 });
+    if (String(url).endsWith('/run?tools=0')) return Response.json({ id: 'run', status: 'running', eventCount: 0 });
     if (String(url).endsWith('/stop')) return Response.json({ ok: true });
     if (String(url) === '/api/sessions/chat') return Response.json({ messages: [] });
     if (options?.method === 'POST') return events([{ type: 'start', messageId: 'next' }, { type: 'finish' }]);

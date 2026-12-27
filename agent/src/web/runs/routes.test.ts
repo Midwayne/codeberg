@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import type { UIMessageChunk } from 'ai';
 import { afterEach, expect, it, vi } from 'vitest';
+import { toolJournal } from '../../core/runs/tools.js';
 import { createWebServer } from '../server.js';
 import { WebSessionStore } from '../sessions/store.js';
 import type { ChatGenerator } from './types.js';
@@ -113,4 +114,32 @@ it('includes durable journals in cleanup size and removes them with the chat', a
   expect(cleanup.deletedChatIds).toEqual(['chat']);
   const { stat } = await import('node:fs/promises');
   await expect(stat(join(directory, '.runs', 'chat'))).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
+it('can omit tool observations from run status without changing replay metadata or default responses', async () => {
+  const generate = await setup();
+  const tool = { kind: 'tool', id: 't', name: 'read_file', state: 'completed', output: 'result' } as const;
+
+  generate.mockImplementationOnce(async () => {
+    await toolJournal.getStore()!.append(tool);
+
+    return { stream: new ReadableStream({
+      start(controller) {
+        controller.enqueue({ type: 'start', messageId: 'answer' });
+        controller.enqueue({ type: 'finish' });
+        controller.close();
+      },
+    }) };
+  });
+
+  const response = await submit();
+  await response.text();
+
+  const url = `${base}/api/chat/chat/run?requestId=request`;
+  const compact = await (await fetch(`${url}&tools=0`)).json();
+  const { tools, ...metadata } = await (await fetch(url)).json();
+
+  expect(tools).toEqual([tool]);
+  expect(metadata).toMatchObject({ messageId: 'answer', eventCount: 2, status: 'completed' });
+  expect(compact).toEqual(metadata);
 });

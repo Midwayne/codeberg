@@ -47,7 +47,8 @@ export async function routeSearchRun(req: IncomingMessage, res: ServerResponse, 
 
   if (action === 'run') return sendJson(res, 200, { id: run.record.id, requestId: run.record.requestId, status: run.record.status,
     createdAt: run.record.createdAt, finishedAt: run.record.finishedAt, error: run.record.error,
-    messageId: run.events.find((event) => event.type === 'start')?.messageId, eventCount: run.events.length, tools: run.tools });
+    messageId: run.events.find((event) => event.type === 'start')?.messageId, eventCount: run.events.length,
+    tools: url.searchParams.get('tools') === '0' ? undefined : run.tools });
 
   pipeRun(res, runs, run, Number(url.searchParams.get('after') ?? 0));
 }
