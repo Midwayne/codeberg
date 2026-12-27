@@ -31,18 +31,19 @@ def cpu_seconds(text):
 
 
 class Daemon:
-    def __init__(self, binary, repo, home, embed_ms=0.0, env=None):
+    def __init__(self, binary, repo, home, embed_ms=0.0, env=None, base_env=None):
         self.binary = binary
         self.repo = Path(repo)
         self.home = Path(home)
         self.port = free_port()
         self.embed_ms = embed_ms
+        self.base_env = base_env
         self.extra_env = env or {}
         self.process = None
         self.peak_rss = 0
 
     def environment(self):
-        env = dict(os.environ)
+        env = dict(os.environ if self.base_env is None else self.base_env)
 
         env.update(
             {
