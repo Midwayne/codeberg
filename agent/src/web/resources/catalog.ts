@@ -38,7 +38,9 @@ export async function listFiles(
       const path = join(dir, name);
       const file = await readStoredFile(path, name, category);
       if (file) {
-        if (category === 'chats') file.size += await sessionRunBytes(state.options.sessions.dir, file.id);
+        if (category === 'chats' && file.age < cutoff) {
+          file.size += await sessionRunBytes(state.options.sessions.dir, file.id);
+        }
 
         files.push(file);
       }
