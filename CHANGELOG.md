@@ -18,6 +18,7 @@ are in the git history.
 
 ### Changed
 
+- The chat list refreshes faster in projects with many saved conversations.
 - Large chat histories open faster by loading sidebar rows as you scroll.
 - Projects with long chat histories reopen faster after a restart.
 - The first page opens faster when many projects are registered.
