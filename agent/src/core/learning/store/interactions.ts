@@ -38,29 +38,48 @@ export async function interactions(
   state: LearningStoreState,
   interactionIds: Iterable<string>,
 ): Promise<Map<string, InteractionHistory>> {
-  const events = await readEvents(state);
-
-  return new Map([...interactionIds].map((id) => [id, interactionFrom(events, id)]));
+  return historiesFrom(await readEvents(state), interactionIds);
 }
 
 export function interactionFrom(
   events: LearningEvent[],
   interactionId: string,
 ): InteractionHistory {
-  const attempts = events.flatMap((event) =>
-    event.type === 'attempt_recorded' && event.attempt.interaction_id === interactionId
-      ? [event.attempt]
-      : [],
-  );
+  return historiesFrom(events, [interactionId]).get(interactionId)!;
+}
 
-  const ids = new Set(attempts.map((attempt) => attempt.attempt_id));
-  const feedback = events.flatMap((event) =>
-    event.type === 'feedback_recorded' && ids.has(event.feedback.attempt_id)
-      ? [event.feedback]
-      : [],
-  );
+function historiesFrom(
+  events: LearningEvent[],
+  interactionIds: Iterable<string>,
+): Map<string, InteractionHistory> {
+  const histories = new Map<string, InteractionHistory>();
+  for (const id of interactionIds) histories.set(id, { attempts: [], feedback: [] });
 
-  return { attempts, feedback };
+  const byAttempt = new Map<string, Set<InteractionHistory>>();
+  for (const event of events) {
+    if (event.type !== 'attempt_recorded') continue;
+
+    const attempt = event.attempt;
+    const history = histories.get(attempt.interaction_id);
+    if (!history) continue;
+
+    history.attempts.push(attempt);
+    const targets = byAttempt.get(attempt.attempt_id) ?? new Set<InteractionHistory>();
+    targets.add(history);
+    byAttempt.set(attempt.attempt_id, targets);
+  }
+
+  // Feedback can precede its attempt. Each history receives it once, in log order.
+  for (const event of events) {
+    if (event.type !== 'feedback_recorded') continue;
+
+    const targets = byAttempt.get(event.feedback.attempt_id);
+    if (!targets) continue;
+
+    for (const history of targets) history.feedback.push(event.feedback);
+  }
+
+  return histories;
 }
 
 export async function attempts(state: LearningStoreState): Promise<AttemptRecord[]> {
