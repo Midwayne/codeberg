@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"syscall"
@@ -17,13 +18,18 @@ import (
 // output streams to out.
 func startDaemon(bin, root string, c *config.Config, out io.Writer, web webRuntime) (*exec.Cmd, error) {
 	cmd := exec.Command(bin)
+	cmd.Dir = root
+	env := c.DaemonEnv()
+
 	if web.socket != "" {
 		cmd.Args = append(cmd.Args, socketFlag, web.socket, c.WebPort)
+
+		// An explicitly empty root requests the agent's embedded fallback.
+		if _, supplied := os.LookupEnv("CODEBERG_WEB_ROOT"); !supplied {
+			env["CODEBERG_WEB_ROOT"] = filepath.Join(root, "agent", "web-ui", "dist")
+		}
 	}
 
-	cmd.Dir = root
-
-	env := c.DaemonEnv()
 	env["CODEBERG_RESOURCE_ROOT_PID"] = strconv.Itoa(os.Getpid())
 	cmd.Env = mergeEnv(os.Environ(), env)
 

@@ -66,7 +66,16 @@ def ports():
 
 
 def launch(
-    binary, home, *, root=ROOT, preload=None, log=None, delay_ms=0, worker_off=False
+    binary,
+    home,
+    *,
+    root=ROOT,
+    preload=None,
+    log=None,
+    delay_ms=0,
+    worker_off=False,
+    demo=True,
+    web_root=None,
 ):
     # Take over the normal browser handoff without touching the desktop profile.
     opener = home / "xdg-open"
@@ -76,9 +85,16 @@ def launch(
     env = {
         "PATH": f"{home}:{os.environ['PATH']}",
         "HOME": str(home),
-        "CODEBERG_DEMO_AGENT": "1",
-        "CODEBERG_DEMO_DELAY_MS": str(delay_ms),
     }
+    model = []
+    if demo:
+        env["CODEBERG_DEMO_AGENT"] = "1"
+        env["CODEBERG_DEMO_DELAY_MS"] = str(delay_ms)
+        model = ["--model", "demo:agent"]
+
+    if web_root is not None:
+        env["CODEBERG_WEB_ROOT"] = web_root
+
     if worker_off:
         env["CODEBERG_AGENT_WORKER"] = "off"
 
@@ -95,8 +111,7 @@ def launch(
             "--home",
             str(home),
             "--no-vector",
-            "--model",
-            "demo:agent",
+            *model,
             "--port",
             daemon,
             "--web-port",
