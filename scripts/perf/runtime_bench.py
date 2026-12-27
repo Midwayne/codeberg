@@ -12,6 +12,7 @@ from playwright.sync_api import sync_playwright
 from .runtime_browse import browse
 from .runtime_journey import trial
 from .runtime_load import EMBED_MS
+from .runtime_matrix import SCENARIOS, history
 
 
 def summarize(rows):
@@ -58,7 +59,10 @@ def arguments():
             metavar=("LAUNCHER", "CHECKOUT"),
         )
 
-    parser.add_argument("--journey", choices=("launch", "browse"), default="launch")
+    parser.add_argument(
+        "--journey", choices=("launch", "browse", "history"), default="launch"
+    )
+    parser.add_argument("--scenario", choices=SCENARIOS)
     parser.add_argument("--pairs", type=int, default=5)
     parser.add_argument("--chats", type=int, default=90)
     parser.add_argument("--inputs", type=int, default=51)
@@ -67,6 +71,12 @@ def arguments():
 
     if min(args.pairs, args.chats) < 1 or args.inputs < 0:
         parser.error("provide positive pairs and chats, and nonnegative inputs")
+
+    if (args.journey == "history") != bool(args.scenario):
+        parser.error("--scenario is required exclusively for history")
+
+    if args.scenario == "attachment" and args.inputs == 0:
+        parser.error("an attachment requires an input")
 
     if args.journey == "browse" and args.inputs < 4:
         parser.error("browse requires at least four messages to verify paging")
@@ -98,6 +108,10 @@ def run(browser, args):
                         fixture = (root.resolve(), Path(home), args.chats, args.inputs)
                         if args.journey == "browse":
                             row.update(browse(browser, *fixture))
+                        elif args.journey == "history":
+                            row["ms"] = history(
+                                browser, binary.resolve(), *fixture, args.scenario
+                            )
                         else:
                             row["ms"] = trial(browser, binary.resolve(), *fixture)
                 except Exception as error:
@@ -117,6 +131,10 @@ def run(browser, args):
     }
     if args.journey == "launch":
         report["demo_delay_ms"] = 0
+    elif args.journey == "history":
+        report["scenario"] = args.scenario
+        if args.scenario == "empty":
+            report.update(chats=0, inputs=0)
     else:
         report["embedding_delay_ms"] = EMBED_MS
 

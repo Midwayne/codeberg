@@ -3,12 +3,13 @@
 import json
 import math
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 from .runtime_fixture import PROJECT, TITLE, browser_url, fixture, launch
 
 
-def open_chat(page, url, count):
+def open_chat(page, url, count, verify=None):
     with page.expect_response(lambda r: r.url == url + "/api/sessions") as listing:
         page.goto(url, wait_until="domcontentloaded")
 
@@ -28,8 +29,12 @@ def open_chat(page, url, count):
     with page.expect_response("**/api/sessions/seed*") as opened:
         row.click()
 
-    if opened.value.json()["title"] != TITLE:
+    record = opened.value.json()
+    if record["title"] != TITLE:
         raise ValueError("wrong chat opened")
+
+    if verify:
+        verify(record)
 
     page.locator('#chat-sidebar button[aria-current="true"]').wait_for()
     marks = page.evaluate("window.runtimeMarks.startup()")
@@ -92,6 +97,13 @@ def answer(page, url, chat, expected_count):
     return run_id, turn
 
 
+def navigation_offset(page, elapsed):
+    # Align browser timestamps to the midpoint of a driver round trip.
+    before = elapsed()
+    now = page.evaluate("performance.now()")
+    return (before + elapsed()) / 2 - now
+
+
 def measure(page, url, chat, chats, inputs, elapsed):
     marks = open_chat(page, url, chats)
     first_id, first = answer(page, url, chat, inputs + 2)
@@ -99,10 +111,7 @@ def measure(page, url, chat, chats, inputs, elapsed):
     if first_id == last_id:
         raise ValueError("second turn reused the first run")
 
-    # Convert relative browser times to the launcher's elapsed clock.
-    before = elapsed()
-    now = page.evaluate("performance.now()")
-    offset = (before + elapsed()) / 2 - now
+    offset = navigation_offset(page, elapsed)
     times = {key: value + offset for key, value in marks.items()}
     times["launch_to_token"] = offset + first["token"]
 
@@ -113,8 +122,8 @@ def measure(page, url, chat, chats, inputs, elapsed):
     return last_id, times
 
 
-def trial(browser, binary, root, home, chats, inputs):
-    chat = fixture(home, chats, inputs)
+@contextmanager
+def launched_page(browser, binary, root, home):
     page = browser.new_page()
     page.add_init_script(path=Path(__file__).with_name("runtime_marks.js"))
     log = home / "launcher.log"
@@ -133,8 +142,7 @@ def trial(browser, binary, root, home, chats, inputs):
         try:
             url = browser_url(process, home, check_ready)
             times["handoff"] = elapsed()
-            last_id, observed = measure(page, url, chat, chats, inputs, elapsed)
-            times.update(observed)
+            yield page, url, elapsed, times
         finally:
             process.terminate()
             status = process.wait(timeout=30)
@@ -142,6 +150,13 @@ def trial(browser, binary, root, home, chats, inputs):
 
     if status or "healthy_proxy" not in times:
         raise ValueError("launcher lifecycle failed")
+
+
+def trial(browser, binary, root, home, chats, inputs):
+    chat = fixture(home, chats, inputs)
+    with launched_page(browser, binary, root, home) as (page, url, elapsed, times):
+        last_id, observed = measure(page, url, chat, chats, inputs, elapsed)
+        times.update(observed)
 
     verify_reply(chat, last_id, inputs + 4)
     return {key: round(value, 2) for key, value in times.items()}
