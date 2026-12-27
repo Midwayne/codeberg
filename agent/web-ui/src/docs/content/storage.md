@@ -70,6 +70,10 @@ large tool results and history accounting. Existing JSON chats stay in
 place. To disable the worker, first export any SQLite stores, then start
 the launcher with `CODEBERG_AGENT_WORKER=off`.
 
+If Codeberg cannot verify the local agent worker, check that `codeberg-d`
+is executable and update it to match the agent. Retry after the repair.
+Keep the worker enabled for SQLite stores.
+
 For direct Node use, including both conversion commands below, set
 `CODEBERG_AGENT_WORKER` to the absolute path of the matching `codeberg-d`.
 Set `CODEBERG_SESSION_BACKEND=sqlite` only for empty or converted stores.
