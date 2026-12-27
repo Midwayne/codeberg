@@ -1,5 +1,8 @@
 //! Loopback browser traffic is separate from the search API. Only the
 //! launcher chooses the private destination, never the HTTP request.
+mod assets;
+#[cfg(test)]
+mod assets_test;
 mod proxy;
 #[cfg(test)]
 mod tests;
@@ -40,18 +43,24 @@ pub async fn bind(mut args: impl Iterator<Item = OsString>) -> Result<(TcpListen
 
     let listener = TcpListener::bind(("127.0.0.1", port)).await?;
 
-    Ok((listener, router(path, port)))
+    let root = std::env::var_os("CODEBERG_WEB_ROOT")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from);
+
+    Ok((listener, router(path, port, root)))
 }
 
 #[derive(Clone)]
 struct Endpoint {
     socket: PathBuf,
     hosts: [String; 2],
+    root: Option<PathBuf>,
 }
 
-fn router(socket: PathBuf, port: u16) -> Router {
+fn router(socket: PathBuf, port: u16, root: Option<PathBuf>) -> Router {
     Router::new().fallback(forward).with_state(Endpoint {
         socket,
+        root,
         hosts: [format!("127.0.0.1:{port}"), format!("localhost:{port}")],
     })
 }
@@ -77,6 +86,15 @@ async fn forward(State(endpoint): State<Endpoint>, request: Request) -> Response
             "invalid_web_request",
             "Open the local Codeberg URL in your browser.",
         );
+    }
+
+    let path = request.uri().path();
+    if request.method() == Method::GET && !path.starts_with("/api/") {
+        if let Some(root) = endpoint.root {
+            if let Some(response) = assets::serve(root, path).await {
+                return response;
+            }
+        }
     }
 
     // Preserve Host, Origin and project headers for Node's route-specific

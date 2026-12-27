@@ -17,6 +17,7 @@ memchr = "2"
 memmap2 = "0.9"
 native-tls = "0.2"
 notify = "8"
+percent-encoding = "2"
 postcard = { version = "1", default-features = false, features = ["use-std"] }
 ort = { version = "=2.0.0-rc.10", optional = true, default-features = false, features = ["load-dynamic", "std"] }
 postgres = "0.19"
@@ -29,7 +30,8 @@ sha2 = "0.10"
 sysinfo = { version = "0.37", default-features = false, features = ["system", "disk"] }
 tempfile = "3"
 tokenizers = { version = "0.21", optional = true, default-features = false, features = ["fancy-regex"] }
-tokio = { version = "1", features = ["io-util", "macros", "rt-multi-thread", "net", "signal", "time", "process", "sync"] }
+tokio-util = { version = "0.7", features = ["io"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "rt-multi-thread", "net", "signal", "time", "process", "sync"] }
 tower = { version = "0.5", features = ["util"] }
 tree-sitter = "0.25"
 tree-sitter-c = "0.24"
@@ -51,7 +53,7 @@ rusqlite = { version = "0.37", features = ["bundled"] }
 onnx = ["dep:ort", "dep:tokenizers"]
 
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "1", features = ["process", "thread"] }
+rustix = { version = "1", features = ["fs", "process", "thread"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"

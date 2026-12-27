@@ -56,7 +56,7 @@ async fn preserves_cursor_and_project_and_closes_silent_stream_on_disconnect() {
     });
 
     timeout(Duration::from_secs(3), async {
-        let response = router(path, 48088).oneshot(request).await.unwrap();
+        let response = router(path, 48088, None).oneshot(request).await.unwrap();
         assert_eq!(response.headers()["x-codeberg-run"], "abc");
         assert!(!response.headers().contains_key("connection"));
 
@@ -74,7 +74,7 @@ async fn preserves_cursor_and_project_and_closes_silent_stream_on_disconnect() {
 #[tokio::test]
 async fn rejects_foreign_hosts_and_connection_overrides_before_connecting() {
     let directory = tempfile::tempdir().unwrap();
-    let app = router(directory.path().join("absent"), 48088);
+    let app = router(directory.path().join("absent"), 48088, None);
 
     for request in [
         Request::builder()
@@ -116,10 +116,13 @@ async fn stalled_browser_applies_backpressure_until_it_reads() {
     });
 
     let request = browser().body(Body::empty()).unwrap();
-    let response = timeout(Duration::from_secs(3), router(path, 48088).oneshot(request))
-        .await
-        .unwrap()
-        .unwrap();
+    let response = timeout(
+        Duration::from_secs(3),
+        router(path, 48088, None).oneshot(request),
+    )
+    .await
+    .unwrap()
+    .unwrap();
 
     assert!(timeout(Duration::from_millis(100), &mut peer)
         .await
