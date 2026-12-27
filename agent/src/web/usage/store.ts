@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir, open } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { UsageRecord } from '../../core/usage.js';
 import { codebergHome } from '../../core/paths.js';
@@ -40,18 +40,44 @@ export class UsageStore {
 
     while (month.getTime() < until) {
       const path = join(this.directory, `${month.toISOString().slice(0, 7)}.jsonl`);
-      rows.push(...await readMonth(path));
+      await readMonth(path, from, until, rows);
       month.setUTCMonth(month.getUTCMonth() + 1);
     }
 
-    return rows.filter((row) => row.timestamp >= from && row.timestamp < until)
-      .sort((a, b) => b.timestamp - a.timestamp);
+    return rows.sort((a, b) => b.timestamp - a.timestamp);
   }
 }
 
-/** Strict: a corrupt spend record is reported, never silently dropped. */
-async function readMonth(path: string): Promise<UsageRecord[]> {
-  const content = await readFile(path, 'utf8').catch(ifMissing(''));
+/** Parse every record to surface corruption, retaining only the requested range. */
+async function readMonth(path: string, from: number, until: number, rows: UsageRecord[]): Promise<void> {
+  const file = await open(path).catch(ifMissing(undefined));
+  if (!file) return;
 
-  return content.split('\n').filter(Boolean).map((line) => JSON.parse(line) as UsageRecord);
+  try {
+    // Limit the read to the current size even if new calls are appended.
+    const { size } = await file.stat();
+    if (!size) return;
+
+    const stream = file.createReadStream({ encoding: 'utf8', end: size - 1 });
+    let partial = '';
+
+    for await (const chunk of stream) {
+      const lines = (chunk as string).split('\n');
+      lines[0] = partial + lines[0];
+      partial = lines.pop()!;
+
+      for (const line of lines) {
+        if (line) collect(line);
+      }
+    }
+
+    if (partial) collect(partial);
+  } finally {
+    await file.close();
+  }
+
+  function collect(line: string) {
+    const row = JSON.parse(line) as UsageRecord;
+    if (row.timestamp >= from && row.timestamp < until) rows.push(row);
+  }
 }
