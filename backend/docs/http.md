@@ -10,6 +10,27 @@ repos through internal `CODEBERG_ROOTS` records. With no projects it stays idle.
 Each repo has a stable key; search results and grep/glob hits
 carry it, and tools accept it as `repo`.
 
+## Optional browser listener
+
+On Unix, `--capabilities` reports `web_socket: 1`. The internal launcher
+argument `--web-socket-v1 PATH PORT` reserves a separate browser listener
+on `127.0.0.1`. Without it the daemon only serves the search API below.
+The browser port accepts the loopback address or localhost with its port.
+The socket must be in an owner-only directory and match the agent bundle.
+
+The browser listener forwards ordinary HTTP requests once to that Unix
+socket. It preserves the browser Host, Origin, project selection, cursor
+and response status. Node applies its route-specific authorization and
+origin checks. Streaming bodies flow in both directions. A disconnected
+browser closes the private connection. Use the existing run ID to reconnect.
+
+An invalid host, tunnel or unsupported connection option returns HTTP 400
+with code `invalid_web_request`. A missing private service or failure before
+response headers returns HTTP 503 with code `web_unavailable`. Both errors
+include a `message`. Verify the run or saved record before retrying a write.
+A broken response after headers ends the stream. The daemon never resubmits
+the request. See the [contract replay](agent-worker.md#replay-the-migration-contract).
+
 ## Endpoints
 
 | Method | Path | Purpose |

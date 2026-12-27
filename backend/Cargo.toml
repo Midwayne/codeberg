@@ -6,6 +6,8 @@ publish = false
 
 [dependencies]
 axum = "0.8"
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
 globset = "0.4"
 grep-regex = "0.1"
 half = "2"
@@ -27,7 +29,7 @@ sha2 = "0.10"
 sysinfo = { version = "0.37", default-features = false, features = ["system", "disk"] }
 tempfile = "3"
 tokenizers = { version = "0.21", optional = true, default-features = false, features = ["fancy-regex"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "time", "process", "sync"] }
+tokio = { version = "1", features = ["io-util", "macros", "rt-multi-thread", "net", "signal", "time", "process", "sync"] }
 tower = { version = "0.5", features = ["util"] }
 tree-sitter = "0.25"
 tree-sitter-c = "0.24"

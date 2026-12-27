@@ -35,3 +35,16 @@ streaming with a browser Host and Origin, unsafe permissions and path limits.
 A built-bundle smoke test checked the digest, opened a synthetic session
 through the Unix socket with the TCP port unbound, then sent SIGTERM and
 verified socket removal. The direct browser and worker replay also passed.
+
+## Rust listener
+
+The [proxy tests](../../../../backend/src/web/tests.rs) check that a stalled
+browser applies backpressure during an 8 MiB transfer. Dropping a silent
+stream closes the peer. Unsupported hosts, tunnels and attempts to override
+project selection with a connection option fail before contacting Node.
+
+With a release daemon and the R1-1a bundle, the browser contract passed twice
+through the Rust listener. The search port returned 404 for a session read.
+The web port returned 503 before and after Node ran, and 404 for an unknown
+API route with Node running. Both TCP ports closed on SIGTERM. No launcher
+default changed. The paired comparison needs the R1-1c launcher.
