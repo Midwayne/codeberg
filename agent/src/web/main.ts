@@ -10,6 +10,7 @@ import { codebergHome } from '../core/paths.js';
 import { migrateProjectData, projectEnvironment, type ProjectCatalog } from '../core/projects.js';
 import { defaultProviders } from '../providers/index.js';
 import { ExtensionStore } from './extensions.js';
+import { HOST, listenWeb } from './listener.js';
 import { launcherControls } from './launcher-controls.js';
 import { ModelSettingsStore } from './model-selection/settings.js';
 import { ProjectRequestRouter } from './projects.js';
@@ -41,7 +42,6 @@ import { trackChatContext } from './sessions/context-stats.js';
 // It sits just past the daemon's 48080 so codeberg's two ports group together.
 // Override with CODEBERG_WEB_PORT (the launcher sets it) or PORT.
 const DEFAULT_PORT = 48088;
-const HOST = '127.0.0.1';
 
 async function main(): Promise<void> {
   // Before anything starts a child process that would inherit them.
@@ -79,8 +79,15 @@ async function main(): Promise<void> {
 
   writeModuleLog('agent', 'started');
 
+  startListener(server, modelSettings);
+  installShutdown(server, owned);
+}
+
+function startListener(server: Server, modelSettings: ModelSettingsStore): void {
   const port = Number(process.env.CODEBERG_WEB_PORT ?? process.env.PORT ?? DEFAULT_PORT);
-  server.listen(port, HOST, () => {
+  const socket = process.argv[2] === '--web-socket-v1' ? process.argv[3] ?? '' : undefined;
+
+  server.once('listening', () => {
     const url = `http://${HOST}:${port}`;
     console.error(`codeberg-web listening on ${url}`);
 
@@ -90,7 +97,7 @@ async function main(): Promise<void> {
     });
   });
 
-  installShutdown(server, owned);
+  listenWeb(server, port, socket);
 }
 
 async function loadProjectCatalog(daemonUrl: string): Promise<ProjectCatalog> {
