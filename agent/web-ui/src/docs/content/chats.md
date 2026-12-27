@@ -4,6 +4,8 @@ Chats keep your questions, tool results, and answers with their project. A respo
 
 A chat appears in the sidebar as soon as you send its first question. You can open other chats, Settings, or another project while it runs; return to see progress or the answer. A chat that finished while you were away shows its title in bold with a dot.
 
+Scroll through long chat lists to reveal more rows, or use **Show more chats**. Chat search covers the full history.
+
 | What | Kept |
 | --- | --- |
 | Sent questions and answers | On the server, with the project |

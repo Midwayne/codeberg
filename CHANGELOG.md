@@ -18,6 +18,7 @@ are in the git history.
 
 ### Changed
 
+- Large chat histories open faster by loading sidebar rows as you scroll.
 - Chat prepares short conversations with large attachments faster.
 - Checking background jobs in a chat is faster when other chats have many jobs.
 - Refreshing scheduled runs is faster after cancelling long-running tasks.

@@ -85,3 +85,24 @@ describe('SessionSidebar', () => {
     expect(html.indexOf('Cancel')).toBeLessThan(html.indexOf('Save title'));
   });
 });
+
+it('limits initial rows for large histories while keeping the open chat accessible', () => {
+  const history = Array.from({ length: 1000 }, (_, index) => ({
+    ...sessions[2]!,
+    id: String(index),
+    title: `Question ${index}`,
+  }));
+
+  const html = renderToStaticMarkup(<SessionSidebar
+    sessions={history}
+    currentId="999" canBranch={false} onResume={() => undefined}
+    onNew={() => undefined} onBranch={() => undefined}
+    onDelete={() => undefined} onSetFlags={() => undefined} onRename={() => undefined}
+  />);
+
+  expect(html.match(/<li /g)).toHaveLength(51);
+  expect(html).toContain('Actions for Question 0"');
+  expect(html).toContain('Actions for Question 999"');
+  expect(html).toContain('aria-current="true"');
+  expect(html).toContain('Show more chats');
+});
