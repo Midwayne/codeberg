@@ -123,3 +123,28 @@ A missing or incompatible version cannot serve worker requests. Use JSON
 with the worker off for legacy operation. A converted SQLite store needs
 the compatible worker or an explicit export first. The replay checks ordered
 success, stale revision rejection, unknown operation and recovery on one pipe.
+
+## Startup and rollback replay
+
+On Linux with Python and psutil, use the builds from the contract replay.
+
+```sh
+python -m scripts.perf.runtime_startup /absolute/path/to/codeberg
+```
+
+The [fixture](../../scripts/perf/runtime_startup.py) copies the launcher into a
+temporary installation and links its agent payload. A shell adapter replaces
+only the capability response and detects unexpected worker starts. The
+search process still runs the real daemon. The older version is simulated.
+
+| Scenario | Expected result |
+|---|---|
+| No bundled Node and empty PATH | Launcher exits with a Node installation error before browser handoff. |
+| Worker off, JSON | The seeded chat opens. |
+| Worker off, converted SQLite | Project access returns 503 with export guidance. |
+| Worker version absent or probe exits unsuccessfully, converted SQLite | Project access returns 503 with repair guidance. Command output stays private. |
+
+For each successful launch the test checks the daemon owns the search port
+and Node owns the browser port. No case starts an incompatible worker or
+creates JSON in the converted store. Stop all clients before changing versions.
+Restore a matching binary to read SQLite, then export offline before opting out.

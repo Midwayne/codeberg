@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R0-4b.** This is the working tracker for the migration.
+part of the baseline. **Next up is R1-1a.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -74,8 +74,8 @@ rollout controls are proposed work.
 | R0-2d | Extend the storage and scale matrix | Browser harness and replay instructions | Cover empty home, cold and warm restarts, upgrade, alternate stores, scale and corrupt records. Keep each baseline separate. | [~] Codex · [11 paired cases](benchmarks/daemon-runtime/R0-2d/matrix/README.md) on `a49a6e4a`. [#88](https://github.com/Midwayne/codeberg/pull/88) on develop |
 | R0-2e | Replay failure and recovery paths | Disposable homes and demo provider | Simulate slow and full disk, delayed daemon and provider, interrupted connections and worker loss. Verify no duplicate effects or uncertain write replay. | [~] Codex · [fault replay](benchmarks/daemon-runtime/R0-2e/replay/README.md) on `7805830c`. [#89](https://github.com/Midwayne/codeberg/pull/89) on develop, awaiting review |
 | R0-3 | Freeze the browser and worker contracts | `web/http.ts`, `web/projects/routing.ts`, `web/server/write-gate.ts`, `backend/docs/` | Replay fixtures cover status, headers, bodies, stream order, cancellation, origin checks and project isolation. Record capability versions and unsupported combinations. | [~] Codex · [live contract replay](../backend/docs/agent-worker.md#replay-the-migration-contract) on `91fd5203`. [#90](https://github.com/Midwayne/codeberg/pull/90) on develop, awaiting review |
-| R0-4a | Explain failed worker handshakes | `agent/src/core/local-worker.ts` | Failed probes give recovery guidance without exposing command output. Retry only the next request. | [~] Codex · [worker tests](../agent/src/core/local-worker.test.ts) and packaged replay against `d9ee3003`. Awaiting review |
-| R0-4b | Prove startup and rollback selection | `launcher/internal/run/`, `backend/src/main.rs`, `agent/src/core/local-worker.ts` | An older daemon, disabled worker, missing Node or failed handshake produces the documented fallback or actionable error. A single owner binds each port. | [ ] Next |
+| R0-4a | Explain failed worker handshakes | `agent/src/core/local-worker.ts` | Failed probes give recovery guidance without exposing command output. Retry only the next request. | [~] Codex · [worker tests](../agent/src/core/local-worker.test.ts) and packaged replay against `d9ee3003`. [#91](https://github.com/Midwayne/codeberg/pull/91) on develop, awaiting review |
+| R0-4b | Prove startup and rollback selection | `launcher/internal/run/`, `backend/src/main.rs`, `agent/src/core/local-worker.ts` | An older daemon, disabled worker, missing Node or failed handshake produces the documented fallback or actionable error. A single owner binds each port. | [~] Codex · [packaged replay](../backend/docs/agent-worker.md#startup-and-rollback-replay) on `0ed4c2ba`. Awaiting review |
 
 **R0-1 finding.** A context read for a blank chat can initialize project
 services before the saved list loads. R0-2a records browser request starts separately from the list response.
@@ -89,7 +89,9 @@ Requires R0. Keep Node running during this phase so each route can move alone.
 
 | ID | Change | Where | Verify with | Status |
 |---|---|---|---|---|
-| R1-1 | Bind the web port in Rust behind an opt-in launcher choice. Forward unmigrated routes to a private Node endpoint. | `launcher/internal/run/{frontend,browser}.go`, `backend/src/main.rs`, `web/main.ts` | Match streaming, backpressure, disconnect and shutdown. Compare first HTML and first token with the current direct path. Reject unknown routes and cross-origin writes. | [ ] |
+| R1-1a | Support a private Unix socket in the agent | `web/main.ts`, build metadata | Preserve direct mode. Test host, origin, streaming, shutdown and unsafe directories. | [ ] Next |
+| R1-1b | Bind the loopback web port and forward to that socket in Rust | `backend/src/main.rs`, web listener | Test backpressure, disconnect, private route isolation, origin checks and shutdown. | [ ] |
+| R1-1c | Select compatible listeners before startup, behind launcher opt-in | `launcher/internal/run/` | Check protocol versions, single ownership, readiness and rollback. Compare first HTML and first token with the direct path. | [ ] |
 | R1-2 | Serve compiled assets, docs and the setup shell | `web/static.ts`, `web/page.ts`, `web/server/routes.ts` | Open deep links and docs with no model. Check static root overrides, fallback page, content types, cache headers and traversal rejection. Measure first paint. | [ ] |
 | R1-3 | Serve catalog, project status and selection from the existing registry | `backend/src/projects/`, `web/projects/`, `core/projects/` | Two tabs select different projects. Verify add, rename, retry, delete, legacy migration lock and stale catalog handling. Test slow, dropped and restarted daemon connections. | [ ] |
 | R1-4 | Move deterministic setup, model catalog and settings reads, then writes | `web/setup/`, `web/model-selection/`, `core/models-file.ts` | Match missing-key and invalid-file results, preserve unknown settings and atomic saves. Return redacted availability only. Defer provider calls until requested. | [ ] |
@@ -224,6 +226,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R0-2e [~] | Codex · runtime `7805830c` | Failure replay on isolated homes | [One run after reconnect and restart](benchmarks/daemon-runtime/R0-2e/replay/README.md) | Fixed Node probe preload, live replays and 11 tests passed | Win n/a, simulated I/O only | Revert fault harness to roll back. Next R0-3 |
 | R0-3 [~] | Codex · runtime `91fd5203` | Freeze observable browser and pipe behavior | [Replay](../backend/docs/agent-worker.md#replay-the-migration-contract) | Fixed fixture argument collision, live replay and 13 tests passed | Win n/a, demo only | Revert fixtures to roll back. Next R0-4 |
 | R0-4a [~] | Codex · parent `d9ee3003` | Report actionable worker failures without probe output | Malformed and failing probes leaked output before, both rejected safely now | make agent-check passed (2244 passed, 23 skipped), contract replay passed after restoring missing checkout markers | Win n/a, low risk, no retries added | Revert worker diagnostics to roll back. Next R0-4b |
+| R0-4b [~] | Codex · runtime `0ed4c2ba` | Prove launcher rollback paths | [5 scenarios](../backend/docs/agent-worker.md#startup-and-rollback-replay) | Corrected fixture setup, zombie opener and expected 503. All passed, including port ownership | Win n/a, simulated older probe | Revert replay only. Next R1-1a |
 
 ### Per-change handoff
 
