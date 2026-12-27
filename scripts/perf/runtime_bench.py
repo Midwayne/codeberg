@@ -9,7 +9,9 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+from .runtime_browse import browse
 from .runtime_journey import trial
+from .runtime_load import EMBED_MS
 
 
 def summarize(rows):
@@ -56,6 +58,7 @@ def arguments():
             metavar=("LAUNCHER", "CHECKOUT"),
         )
 
+    parser.add_argument("--journey", choices=("launch", "browse"), default="launch")
     parser.add_argument("--pairs", type=int, default=5)
     parser.add_argument("--chats", type=int, default=90)
     parser.add_argument("--inputs", type=int, default=51)
@@ -64,6 +67,9 @@ def arguments():
 
     if min(args.pairs, args.chats) < 1 or args.inputs < 0:
         parser.error("provide positive pairs and chats, and nonnegative inputs")
+
+    if args.journey == "browse" and args.inputs < 4:
+        parser.error("browse requires at least four messages to verify paging")
 
     for launcher, root in (args.a, args.b):
         for path in (
@@ -89,14 +95,11 @@ def run(browser, args):
                 row = {"pair": pair, "build": label}
                 try:
                     with tempfile.TemporaryDirectory() as home:
-                        row["ms"] = trial(
-                            browser,
-                            binary.resolve(),
-                            root.resolve(),
-                            Path(home),
-                            args.chats,
-                            args.inputs,
-                        )
+                        fixture = (root.resolve(), Path(home), args.chats, args.inputs)
+                        if args.journey == "browse":
+                            row.update(browse(browser, *fixture))
+                        else:
+                            row["ms"] = trial(browser, binary.resolve(), *fixture)
                 except Exception as error:
                     row["failure"] = type(error).__name__
                     print(json.dumps(row), file=output, flush=True)
@@ -109,9 +112,14 @@ def run(browser, args):
         "chats": args.chats,
         "inputs": args.inputs,
         "pairs": args.pairs,
-        "demo_delay_ms": 0,
+        "journey": args.journey,
         "ms": summarize(rows),
     }
+    if args.journey == "launch":
+        report["demo_delay_ms"] = 0
+    else:
+        report["embedding_delay_ms"] = EMBED_MS
+
     (args.out / "summary.json").write_text(json.dumps(report, indent=2) + "\n")
 
 
