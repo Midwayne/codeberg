@@ -1,5 +1,5 @@
 import { remove, removeOlder } from './deletion.js';
-import type { WebSessionMeta } from './meta.js';
+import { rememberSavedRun, type WebSessionMeta } from './meta.js';
 import { setMessagePin } from './message-pins.js';
 import type { ChatSearchScope } from './scoped-search.js';
 import { list, load, meta, search } from './reading.js';
@@ -89,6 +89,17 @@ export class WebSessionStore {
   /** Title, flags and run id without the messages; prefer this when messages are not needed. */
   meta(id: string): Promise<WebSessionMeta | null> {
     return meta(this.state, id);
+  }
+
+  /** Trust only a version-checked sidecar, never fields from a chat transcript. */
+  hasSavedRun(meta: WebSessionMeta): boolean {
+    const cached = this.state.metas.get(meta.id);
+
+    return cached?.meta === meta && !!meta.serverRunId && cached.savedRunId === meta.serverRunId;
+  }
+
+  rememberSavedRun(meta: WebSessionMeta): Promise<void> {
+    return rememberSavedRun(this.state, meta);
   }
 
   /** All sessions, newest first. Corrupt/unreadable files are skipped. */
