@@ -1,12 +1,11 @@
-import { access } from 'node:fs/promises';
+import { access } from 'node:fs';
 import { join } from 'node:path';
-import { ifMissing } from '../../core/fs.js';
 import { projectDataHome } from '../../core/projects.js';
 import { projectHandler } from './routing.js';
 import type { ProjectRequestRouterState } from './state.js';
 
 // Leave room for the first page's file reads instead of queueing the entire catalog.
-const PROBE_WORKERS = 16;
+const PROBE_WORKERS = 64;
 
 /** Wake persisted project queues on startup even if no browser opens the project. */
 export async function restoreScheduledProjects(state: ProjectRequestRouterState): Promise<void> {
@@ -44,7 +43,7 @@ export async function restoreScheduledProjects(state: ProjectRequestRouterState)
 async function hasQueue(home: string, id: string): Promise<boolean> {
   const directory = join(projectDataHome(home, id), 'web-sessions');
   const found = await Promise.allSettled(['.schedules/queue.json', '.jobs'].map((name) =>
-    access(join(directory, name)).then(() => true, ifMissing(false)),
+    queueExists(join(directory, name)),
   ));
 
   for (const result of found) {
@@ -52,4 +51,15 @@ async function hasQueue(home: string, id: string): Promise<boolean> {
   }
 
   return found.some((result) => result.status === 'fulfilled' && result.value);
+}
+
+// Missing queues are common. Handle ENOENT in the callback to avoid creating
+// rejected promises and capturing async stacks for every inactive project.
+function queueExists(path: string): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    access(path, (error) => {
+      if (error && error.code !== 'ENOENT') reject(error);
+      else resolve(!error);
+    });
+  });
 }
