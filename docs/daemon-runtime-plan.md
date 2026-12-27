@@ -89,7 +89,7 @@ Requires R0. Keep Node running during this phase so each route can move alone.
 
 | ID | Change | Where | Verify with | Status |
 |---|---|---|---|---|
-| R1-1a | Support a private Unix socket in the agent | `web/main.ts`, build metadata | Preserve direct mode. Test host, origin, streaming, shutdown and unsafe directories. | [~] Codex · [private bundle replay](benchmarks/daemon-runtime/R1-1/README.md#agent-endpoint) against `35f55329`. Full suite running. Awaiting review |
+| R1-1a | Support a private Unix socket in the agent | `web/main.ts`, build metadata | Preserve direct mode. Test host, origin, streaming, shutdown and unsafe directories. | [~] Codex · [private bundle replay](benchmarks/daemon-runtime/R1-1/README.md#agent-endpoint) against `35f55329`. Full suite passed. Awaiting review |
 | R1-1b | Bind the loopback web port and forward to that socket in Rust | `backend/src/main.rs`, web listener | Test backpressure, disconnect, private route isolation, origin checks and shutdown. | [ ] Next |
 | R1-1c | Select compatible listeners before startup, behind launcher opt-in | `launcher/internal/run/` | Check protocol versions, single ownership, readiness and rollback. Compare first HTML and first token with the direct path. | [ ] |
 | R1-2 | Serve compiled assets, docs and the setup shell | `web/static.ts`, `web/page.ts`, `web/server/routes.ts` | Open deep links and docs with no model. Check static root overrides, fallback page, content types, cache headers and traversal rejection. Measure first paint. | [ ] |
@@ -227,7 +227,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R0-3 [~] | Codex · runtime `91fd5203` | Freeze observable browser and pipe behavior | [Replay](../backend/docs/agent-worker.md#replay-the-migration-contract) | Fixed fixture argument collision, live replay and 13 tests passed | Win n/a, demo only | Revert fixtures to roll back. Next R0-4 |
 | R0-4a [~] | Codex · parent `d9ee3003` | Report actionable worker failures without probe output | Malformed and failing probes leaked output before, both rejected safely now | make agent-check passed (2244 passed, 23 skipped), contract replay passed after restoring missing checkout markers | Win n/a, low risk, no retries added | Revert worker diagnostics to roll back. Next R0-4b |
 | R0-4b [~] | Codex · runtime `0ed4c2ba` | Prove launcher rollback paths | [5 scenarios](../backend/docs/agent-worker.md#startup-and-rollback-replay) | Corrected fixture setup, zombie opener and expected 503. All passed, including port ownership | Win n/a, simulated older probe | Revert replay only. Next R1-1a |
-| R1-1a [~] | Codex · parent `35f55329` | Add private socket option, default unchanged | [Contract, smoke and comparison gates](benchmarks/daemon-runtime/R1-1/README.md) | Extracted startup helper after lint failure. Lint, typecheck, 3 listener tests and direct replay passed. Full suite pending | Win unknown, risk low while unselected | Omit private argument to roll back. Next R1-1b |
+| R1-1a [~] | Codex · parent `35f55329` | Add private socket option, default unchanged | [Contract, smoke and comparison gates](benchmarks/daemon-runtime/R1-1/README.md) | Extracted startup helper after lint failure. Lint, typecheck, 3 listener tests and direct replay passed. make agent-check passed (2247 passed, 23 skipped) | Win unknown, risk low while unselected | Omit private argument to roll back. Next R1-1b |
 
 ### Per-change handoff
 
