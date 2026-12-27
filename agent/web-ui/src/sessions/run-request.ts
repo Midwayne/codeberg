@@ -29,7 +29,8 @@ export function runStatusUrl(chatId: string, runId?: string, requestId?: string)
   const identity = runId ? `runId=${encodeURIComponent(runId)}`
     : requestId ? `requestId=${encodeURIComponent(requestId)}` : '';
 
-  return `/api/chat/${encodeURIComponent(chatId)}/run${identity ? `?${identity}` : ''}`;
+  // Tool results arrive in the event stream. Retry and resume need only status and replay metadata.
+  return `/api/chat/${encodeURIComponent(chatId)}/run?tools=0${identity ? `&${identity}` : ''}`;
 }
 
 /** Where a run's events resume, after the ones already consumed. */

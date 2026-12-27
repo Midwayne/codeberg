@@ -149,14 +149,14 @@ it('discovers the latest scheduled run after an idle history reload clears the p
   ]));
   await chat.resumeStream();
 
-  expect(String(api.mock.calls[1]![0])).toBe('/api/chat/chat/run');
+  expect(String(api.mock.calls[1]![0])).toBe('/api/chat/chat/run?tools=0');
   expect(String(api.mock.calls[2]![0])).toBe('/api/chat/chat/stream?runId=scheduled-run&after=0');
   expect(chat.messages.at(-1)?.parts).toEqual([{ type: 'text', text: 'Scheduled result', state: 'done' }]);
 });
 
 it.each(['status', 'stream'])('reports genuine failures during resume %s setup', async (phase) => {
   const api = vi.fn<typeof fetch>(async (url) => {
-    if (String(url).endsWith('/run') && phase === 'stream') {
+    if (String(url).endsWith('/run?tools=0') && phase === 'stream') {
       return Response.json({ id: 'run', status: 'running', eventCount: 0 });
     }
 
@@ -174,7 +174,7 @@ it('discards a late stream response when Stop has already cancelled resume setup
   let releaseHeaders!: (response: Response) => void;
   const cancel = vi.fn();
   const api = vi.fn<typeof fetch>(async (url) => {
-    if (String(url).endsWith('/run')) return Response.json({ id: 'run', status: 'running', eventCount: 0 });
+    if (String(url).endsWith('/run?tools=0')) return Response.json({ id: 'run', status: 'running', eventCount: 0 });
     if (String(url).endsWith('/stop')) return Response.json({ ok: true });
 
     return new Promise((resolve) => { releaseHeaders = resolve; });
