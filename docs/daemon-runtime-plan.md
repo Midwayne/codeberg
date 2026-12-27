@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R0-2e.** This is the working tracker for the migration.
+part of the baseline. **Next up is R0-3.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -71,9 +71,9 @@ rollout controls are proposed work.
 | R0-2a | Benchmark saved history, first answer and repeat answer | [Launcher-to-browser harness](../scripts/perf/runtime_bench.py) | One command creates synthetic homes and verifies real browser and persisted output. Five pairs of unchanged builds establish noise. | [~] Codex · [samples and replay](benchmarks/daemon-runtime/R0-2a/unchanged/README.md) on `d01254b0`. [#85](https://github.com/Midwayne/codeberg/pull/85) on develop, awaiting review |
 | R0-2b | Benchmark browsing and mutations during indexing | Extend the R0-2a fixture and browser harness | Measure the browse and edit journey below, including project isolation, output equality, disk reads, IPC and concurrent search. | [~] Codex · [5 pairs](benchmarks/daemon-runtime/R0-2b/unchanged/README.md) on `26c453a7`. [#86](https://github.com/Midwayne/codeberg/pull/86) on develop, awaiting review |
 | R0-2c | Measure idle and busy processes | Extend the R0-2a launcher lifecycle | Report per-process and combined samples, tab visibility, queue lateness and concurrency. Add worker readiness and post-idle answer timing when R4 introduces the worker. | [~] Codex · [smoke and command](benchmarks/daemon-runtime/R0-2c/smoke/README.md). [#87](https://github.com/Midwayne/codeberg/pull/87) on develop. Full ten-minute phases pending. Kernel exposes voluntary switches only |
-| R0-2d | Extend the storage and scale matrix | Browser harness and replay instructions | Cover empty home, cold and warm restarts, upgrade, alternate stores, scale and corrupt records. Keep each baseline separate. | [~] Codex · [11 paired cases](benchmarks/daemon-runtime/R0-2d/matrix/README.md) on `a49a6e4a`. Awaiting review |
-| R0-2e | Replay failure and recovery paths | Disposable homes and demo provider | Simulate slow and full disk, delayed daemon and provider, interrupted connections and worker loss. Verify no duplicate effects or uncertain write replay. | [ ] Next |
-| R0-3 | Freeze the browser and worker contracts | `web/http.ts`, `web/projects/routing.ts`, `web/server/write-gate.ts`, `backend/docs/` | Replay fixtures cover status, headers, bodies, stream order, cancellation, origin checks and project isolation. Record capability versions and unsupported combinations. | [ ] |
+| R0-2d | Extend the storage and scale matrix | Browser harness and replay instructions | Cover empty home, cold and warm restarts, upgrade, alternate stores, scale and corrupt records. Keep each baseline separate. | [~] Codex · [11 paired cases](benchmarks/daemon-runtime/R0-2d/matrix/README.md) on `a49a6e4a`. [#88](https://github.com/Midwayne/codeberg/pull/88) on develop |
+| R0-2e | Replay failure and recovery paths | Disposable homes and demo provider | Simulate slow and full disk, delayed daemon and provider, interrupted connections and worker loss. Verify no duplicate effects or uncertain write replay. | [~] Codex · [fault replay](benchmarks/daemon-runtime/R0-2e/replay/README.md) on `7805830c`. Awaiting review |
+| R0-3 | Freeze the browser and worker contracts | `web/http.ts`, `web/projects/routing.ts`, `web/server/write-gate.ts`, `backend/docs/` | Replay fixtures cover status, headers, bodies, stream order, cancellation, origin checks and project isolation. Record capability versions and unsupported combinations. | [ ] Next |
 | R0-4 | Prove startup and rollback selection | `launcher/internal/run/`, `backend/src/main.rs`, `agent/src/core/local-worker.ts` | An older daemon, disabled worker, missing Node or failed handshake produces the documented fallback or actionable error. A single owner binds each port. | [ ] |
 
 **R0-1 finding.** A context read for a blank chat can initialize project
@@ -220,6 +220,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R0-2b [~] | Codex · runtime `26c453a7` | Browse and edit under indexing load | [5 unchanged pairs](benchmarks/daemon-runtime/R0-2b/unchanged/README.md), 491 searches | Passed after adding a searchable fixture function. Both projects isolated | Win n/a, tooling only. Browser body bytes exclude private pipes | Review and merge. Revert browse extension to roll back. Next R0-2c |
 | R0-2c [~] | Codex · runtime `1c081739` | Idle process tree and due job | [Short smoke](benchmarks/daemon-runtime/R0-2c/smoke/README.md) with two overlapping streams, admission 4560 ms late | Visibility and overlap checks corrected. Eight tests passed | Win n/a, short samples only | Record full idle phases. Revert process harness to roll back. Next R0-2d |
 | R0-2d [~] | Codex · runtime `a49a6e4a` | Check storage and scale variants | [11 unchanged pairs](benchmarks/daemon-runtime/R0-2d/matrix/README.md) | 22 checks and ten unit tests passed | Win n/a, overlapping smoke runs only | Revert history extension to roll back. Next R0-2e |
+| R0-2e [~] | Codex · runtime `7805830c` | Failure replay on isolated homes | [One run after reconnect and restart](benchmarks/daemon-runtime/R0-2e/replay/README.md) | Fixed Node probe preload, live replays and 11 tests passed | Win n/a, simulated I/O only | Revert fault harness to roll back. Next R0-3 |
 
 ### Per-change handoff
 
