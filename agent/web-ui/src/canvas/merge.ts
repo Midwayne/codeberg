@@ -41,3 +41,54 @@ function mergeRecords<T>(base: Record<string, T>, local: Record<string, T>, remo
   }
   return merged;
 }
+
+/** Compare portable scene content without serializing two complete canvases on every drag. */
+export function sameScene(left: Scene, right: Scene): boolean {
+  return sameValue(left.elements, right.elements)
+    && sameValue(left.appState, right.appState)
+    && sameValue(left.files, right.files);
+}
+
+function sameValue(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+
+  if (!left || !right || typeof left !== 'object' || typeof right !== 'object') {
+    return nullLike(left) && nullLike(right);
+  }
+
+  if (Array.isArray(left)) {
+    if (!Array.isArray(right) || left.length !== right.length) return false;
+
+    for (let i = 0; i < left.length; i++) {
+      if (!sameValue(left[i], right[i])) return false;
+    }
+
+    return true;
+  }
+
+  if (Array.isArray(right)) return false;
+
+  return sameRecord(left as Record<string, unknown>, right as Record<string, unknown>);
+}
+
+// JSON omits undefined object properties, but encodes holes and non-finite array values as null.
+function nullLike(value: unknown): boolean {
+  return value === undefined || value === null || (typeof value === 'number' && !Number.isFinite(value));
+}
+
+function sameRecord(left: Record<string, unknown>, right: Record<string, unknown>): boolean {
+  let count = 0;
+
+  for (const key of Object.keys(left)) {
+    if (transient.has(key) || left[key] === undefined) continue;
+    if (!Object.hasOwn(right, key) || right[key] === undefined || !sameValue(left[key], right[key])) return false;
+
+    count++;
+  }
+
+  for (const key of Object.keys(right)) {
+    if (!transient.has(key) && right[key] !== undefined) count--;
+  }
+
+  return count === 0;
+}

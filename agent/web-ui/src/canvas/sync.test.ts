@@ -65,3 +65,40 @@ it('keeps unsaved edits on write failures and explicit conflicts', async () => {
   expect(sync.base!.name).toBe('one');
   sync.stop();
 });
+
+it('skips transient edits without serializing images and snapshots in-place changes', () => {
+  vi.useFakeTimers();
+
+  const sync = new CanvasSync({ fetch: vi.fn(), apply: vi.fn(), status: vi.fn(), conflict: vi.fn() });
+  const scene: Scene = {
+    ...base,
+    files: { image: { dataURL: 'data:image/png;base64,AAAA' } },
+    elements: [{
+      id: 'box', type: 'rectangle', x: 1, y: 0, width: 10, height: 10, version: 2, isDeleted: false,
+      customData: { note: 'one', index: 'a1' },
+    }],
+  };
+  sync.receive(scene);
+
+  const next = structuredClone(scene);
+  next.elements[0]!.version++;
+  next.elements[0]!.customData = { index: 'a2', note: 'one', extra: undefined };
+  const stringify = vi.spyOn(JSON, 'stringify');
+
+  try {
+    sync.stage(next.elements, {}, next.files);
+    expect(stringify).not.toHaveBeenCalled();
+    expect(sync.local).toBeUndefined();
+  } finally {
+    stringify.mockRestore();
+  }
+
+  next.elements[0]!.x = 2;
+  sync.stage(next.elements, {}, next.files);
+  next.elements[0]!.x = 3;
+
+  expect(sync.local?.elements[0]!.x).toBe(2);
+  sync.stage(next.elements, {}, next.files);
+  expect(sync.local?.elements[0]!.x).toBe(3);
+  sync.stop();
+});
