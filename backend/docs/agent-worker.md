@@ -99,3 +99,27 @@ Run the local replay again with the worker variable unset to measure the
 original context and dataset paths. The scale matrix creates a temporary
 1 GB corpus, exercises 10,000 chats and removes its fixtures. Allow at least
 2 GB of free scratch space. Run it outside the ordinary test suite.
+
+## Replay the migration contract
+
+From the source checkout with a built launcher, release daemon, agent and UI,
+run the following on Linux. The replay uses temporary homes and the demo model.
+
+```sh
+python -m scripts.perf.runtime_contract /absolute/path/to/codeberg
+```
+
+The [browser fixtures](../../scripts/perf/runtime_contract.py) check status,
+MIME type, cache policy, JSON and text responses, two projects sharing a chat
+ID, missing runs, method and origin checks, cancellation and cursor replay.
+The browser has no negotiated version. The stream uses
+`x-vercel-ai-ui-message-stream: v1`. Only adjacent deltas of the same kind
+are grouped for event order. Cursor replay compares every event, including IDs.
+Dates, port numbers and transport framing may vary.
+
+The [pipe fixtures](../../scripts/perf/runtime_protocol.py) require a Rust
+binary reporting numeric `agent_worker: 1`. Either ONNX build is valid.
+A missing or incompatible version cannot serve worker requests. Use JSON
+with the worker off for legacy operation. A converted SQLite store needs
+the compatible worker or an explicit export first. The replay checks ordered
+success, stale revision rejection, unknown operation and recovery on one pipe.
