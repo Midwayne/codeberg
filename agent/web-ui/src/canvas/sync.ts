@@ -1,5 +1,5 @@
 import type { Scene } from '@agent/core/canvas/types';
-import { mergeScenes, sceneFingerprint } from './merge';
+import { mergeScenes, sameScene, sceneFingerprint } from './merge';
 import { ensureOk, jsonInit, readJson } from '../lib/http';
 
 export class CanvasSync {
@@ -48,7 +48,7 @@ export class CanvasSync {
     if (!this.base || this.stopped) return;
 
     const next = { ...this.base, elements, appState, files };
-    if (sceneFingerprint(next) === sceneFingerprint(this.local ?? this.base)) return;
+    if (sameScene(next, this.local ?? this.base)) return;
 
     this.local = structuredClone(next);
     if (this.blocked) return;
