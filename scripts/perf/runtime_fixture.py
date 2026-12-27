@@ -65,7 +65,7 @@ def ports():
         return str(daemon.getsockname()[1]), str(web.getsockname()[1])
 
 
-def launch(binary, home, *, root=ROOT, trace=False, log=None, delay_ms=0):
+def launch(binary, home, *, root=ROOT, preload=None, log=None, delay_ms=0):
     # Take over the normal browser handoff without touching the desktop profile.
     opener = home / "xdg-open"
     opener.write_text('#!/bin/sh\nprintf "%s" "$1" > "$HOME/url"\n')
@@ -77,10 +77,8 @@ def launch(binary, home, *, root=ROOT, trace=False, log=None, delay_ms=0):
         "CODEBERG_DEMO_AGENT": "1",
         "CODEBERG_DEMO_DELAY_MS": str(delay_ms),
     }
-    if trace:
-        env["NODE_OPTIONS"] = (
-            "--import=" + Path(__file__).with_name("runtime_trace.mjs").as_uri()
-        )
+    if preload:
+        env["NODE_OPTIONS"] = "--import=" + preload.as_uri()
 
     daemon, web = ports()
     return subprocess.Popen(

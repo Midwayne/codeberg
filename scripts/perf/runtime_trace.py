@@ -63,7 +63,7 @@ def describe(event):
 def capture(binary, home, browser):
     chat = fixture(home)
     events = ["launch"]
-    process = launch(binary, home, trace=True)
+    process = launch(binary, home, preload=Path(__file__).with_suffix(".mjs"))
     try:
         url = browser_url(process, home)
         events.append("web-ready")
