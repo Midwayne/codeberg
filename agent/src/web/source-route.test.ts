@@ -169,3 +169,61 @@ describe('readCitedSource', () => {
     await expect(readCitedSource({ callTool }, 'a.c', 1)).rejects.toThrow('indexer crashed');
   });
 });
+
+describe('multi-repo citation reads', () => {
+  const keys = Array.from({ length: 20 }, (_, index) => 'repo' + index);
+  const repos = keys.map((key) => ({ key }));
+
+  it('overlaps a bounded number of reads and keeps catalog order when the first finishes late', async () => {
+    let pending = 0;
+    let peak = 0;
+
+    const callTool = async (name: string, args: Record<string, unknown>) => {
+      if (name === 'repos') return repos;
+
+      pending++;
+      peak = Math.max(peak, pending);
+
+      if (args.repo === keys[0]) await new Promise<void>((resolve) => setImmediate(resolve));
+      pending--;
+
+      return { content: 'hello', total_lines: 1, start_line: 1 };
+    };
+
+    const source = await readCitedSource({ callTool }, 'main.ts', 1);
+
+    expect(peak).toBeGreaterThan(1);
+    expect(peak).toBeLessThanOrEqual(8);
+    expect(source).toMatchObject({ repo: keys[0], alsoIn: keys.slice(1) });
+  });
+
+  it('reports the first catalog error when a later failure arrives sooner', async () => {
+    const callTool = async (name: string, args: Record<string, unknown>) => {
+      if (name === 'repos') return repos;
+
+      if (args.repo === keys[0]) await new Promise<void>((resolve) => setImmediate(resolve));
+
+      throw new Error(String(args.repo));
+    };
+
+    await expect(readCitedSource({ callTool }, 'main.ts', 1)).rejects.toThrow('repo0');
+  });
+
+  it('starts no more reads after an in-flight group is cancelled', async () => {
+    const controller = new AbortController();
+    let reads = 0;
+
+    const callTool = async (name: string) => {
+      if (name === 'repos') return repos;
+
+      reads++;
+      await Promise.resolve();
+      controller.abort(new Error('abandoned'));
+
+      return { content: 'hello', total_lines: 1, start_line: 1 };
+    };
+
+    await expect(readCitedSource({ callTool }, 'main.ts', 1, controller.signal)).rejects.toThrow('abandoned');
+    expect(reads).toBeLessThanOrEqual(8);
+  });
+});
