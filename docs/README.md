@@ -35,6 +35,8 @@ articles describe the previous C implementation.
 |----------|-------------|
 | [agent/README.md](../agent/README.md) | CLI, web UI, providers, daemon client |
 | [agent/web-ui/README.md](../agent/web-ui/README.md) | React chat SPA development |
+| [Daemon runtime migration](daemon-runtime-plan.md) | Incremental plan, verification gates and change history for running Node on demand |
+| [Earlier performance plan](performance-plan.md) and [agent rewrite](agent-rewrite-plan.md) | Benchmarks, completed work and rejected experiments |
 | [agent-accuracy.md](agent-accuracy.md) | Retrieval quality & eval roadmap |
 | [continuous-learning.md](continuous-learning.md) | Graded interactions, durable jobs, knowledge extraction, retrieval, and dataset export |
 | [models.md](models.md) | Browser model catalog, per-model efforts/context windows, and persistent chat/learning selections |

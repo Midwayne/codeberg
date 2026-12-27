@@ -90,6 +90,10 @@ TypeScript agent and web UI. Match the relevant layer for local verification.
   (5) run the matching tests (`make check` / layer tests). Keep the change only
   when the median improves outside noise and tests stay green; otherwise revert
   and document the negative result.
+- **Daemon runtime migration.** For each change in
+  [the migration plan](docs/daemon-runtime-plan.md), include the item ID,
+  update its status and append a change log entry in the same PR. Record
+  measurements, tests, rollback and next steps, including rejected attempts.
 
 ## User-facing documentation
 
