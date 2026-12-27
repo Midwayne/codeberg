@@ -25,6 +25,7 @@ export class ProjectRequestRouter {
 
 export interface ProjectRouterOptions {
   catalog: ProjectCatalog;
+  localProjects?: boolean;
   home?: string;
   staticRoot?: string;
   title?: string;
