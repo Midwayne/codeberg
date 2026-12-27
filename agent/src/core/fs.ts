@@ -22,8 +22,14 @@ export async function appendDurable(path: string, value: unknown): Promise<void>
   }
 }
 
-export async function writeJsonAtomic(path: string, value: unknown): Promise<void> {
-  await writeAtomic(path, JSON.stringify(value, null, 2) + '\n');
+type WriteOptions = {
+  dirMode?: number;
+  /** Inspect the finished file before another writer can replace it. */
+  beforeRename?: (temp: string) => Promise<void>;
+};
+
+export async function writeJsonAtomic(path: string, value: unknown, options?: WriteOptions): Promise<void> {
+  await writeAtomic(path, JSON.stringify(value, null, 2) + '\n', options);
 }
 
 /** Publish a version exactly once: an interrupted writer leaves no visible record. */
@@ -57,7 +63,7 @@ export async function writeJsonImmutable(path: string, value: unknown): Promise<
 }
 
 /** Replace a file all at once: readers see the old or the new content, never a partial write. */
-export async function writeAtomic(path: string, value: string, options: { dirMode?: number } = {}): Promise<void> {
+export async function writeAtomic(path: string, value: string, options: WriteOptions = {}): Promise<void> {
   const dir = dirname(path);
   await mkdir(dir, { recursive: true, mode: options.dirMode });
   const temp = `${path}.${process.pid}.${crypto.randomUUID()}.tmp`;
@@ -70,6 +76,7 @@ export async function writeAtomic(path: string, value: string, options: { dirMod
       await file.close();
     }
 
+    if (options.beforeRename) await options.beforeRename(temp);
     await rename(temp, path);
   } catch (error) {
     await unlink(temp).catch(() => {});

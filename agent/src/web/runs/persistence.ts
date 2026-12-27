@@ -1,15 +1,26 @@
 import { readUIMessageStream, type UIMessage, type UIMessageChunk } from 'ai';
 import { titleFromMessages } from '../../core/title.js';
 import type { LearningService } from '../../core/learning/service.js';
-import type { WebSessionStore } from '../sessions/store.js';
+import type { WebSessionMeta, WebSessionStore } from '../sessions/store.js';
 import type { SearchRun } from './types.js';
 
-export async function saveRunSession(sessions: WebSessionStore, run: SearchRun, learning?: LearningService) {
+export async function saveRunSession(
+  sessions: WebSessionStore,
+  run: SearchRun,
+  learning?: LearningService,
+  recovering?: WebSessionMeta,
+) {
   const messages = await runMessages(run);
   const existing = await sessions.load(run.record.chatId);
   // An older recovered run cannot overwrite a newer turn or resurrect a deleted chat.
   if (!existing || existing.serverRunId !== run.record.id) return;
-  if (sameMessages(existing.messages, messages)) return;
+  if (sameMessages(existing.messages, messages)) {
+    if (recovering && recovering.id === existing.id && recovering.serverRunId === run.record.id) {
+      await sessions.rememberSavedRun(recovering);
+    }
+
+    return;
+  }
 
   const record = await sessions.upsert({
     id: run.record.chatId,

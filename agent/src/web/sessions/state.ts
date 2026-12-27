@@ -4,7 +4,12 @@ import { home } from './records.js';
 import type { WebSessionMeta } from './meta.js';
 
 /** A chat's metadata, valid while its file keeps this identity. */
-export type CachedMeta = { version: string; meta: WebSessionMeta };
+export type CachedMeta = {
+  version: string;
+  meta: WebSessionMeta;
+  /** Set only by a terminal snapshot write or a successful journal comparison. */
+  savedRunId?: string;
+};
 
 export class WebSessionStoreState {
   readonly native;
