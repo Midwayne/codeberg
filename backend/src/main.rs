@@ -33,6 +33,7 @@ async fn start() -> Result<()> {
                 "backend": "rust",
                 "agent_worker": 1,
                 "web_socket": u8::from(cfg!(unix)),
+                "web_projects": u8::from(cfg!(unix)),
             });
 
             println!("{capabilities}");
@@ -63,7 +64,13 @@ fn port() -> Result<u16> {
     }
 }
 
-async fn serve(browser: Option<(TcpListener, axum::Router)>) -> Result<()> {
+struct Browser {
+    listener: TcpListener,
+    router: axum::Router,
+    local_projects: bool,
+}
+
+async fn serve(browser: Option<Browser>) -> Result<()> {
     let worker = codeberg_d::WorkerConfig::from_env()?;
     let roots = env::var("CODEBERG_ROOTS").unwrap_or_default();
     let home = match env::var_os("CODEBERG_HOME") {
@@ -72,7 +79,7 @@ async fn serve(browser: Option<(TcpListener, axum::Router)>) -> Result<()> {
     };
 
     let listener = TcpListener::bind(("127.0.0.1", port()?)).await?;
-    let app = codeberg_d::startup(&home, &roots, worker)?;
+    let (app, registry) = codeberg_d::startup_with_registry(&home, &roots, worker)?;
     let app = codeberg_d::monitor(app, &home)?;
 
     eprintln!("Listening on {}", listener.local_addr()?);
@@ -81,8 +88,14 @@ async fn serve(browser: Option<(TcpListener, axum::Router)>) -> Result<()> {
     let servers = async {
         let search = run(listener, app, stopped.clone());
         let web = async {
-            if let Some((listener, router)) = browser {
-                run(listener, router, stopped).await?;
+            if let Some(browser) = browser {
+                let router = if browser.local_projects {
+                    browser.router.layer(axum::Extension(registry))
+                } else {
+                    browser.router
+                };
+
+                run(browser.listener, router, stopped).await?;
             }
 
             Ok::<(), std::io::Error>(())

@@ -1,12 +1,12 @@
 use super::discovery::discover;
-use super::{project_id, routes::route, Catalog, Manager, Project};
+use super::{project_id, Catalog, Manager, Project, ProjectRegistry};
 use crate::api::build_router;
 use crate::workspace::{parse_roots, Repo};
 use crate::WorkerConfig;
 use axum::Router;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::{fs, io};
 use tokio::sync::OnceCell;
 
@@ -15,7 +15,16 @@ pub fn catalog(home: &Path, worker: Option<WorkerConfig>) -> io::Result<Router> 
 }
 
 pub fn startup(home: &Path, config: &str, worker: Option<WorkerConfig>) -> io::Result<Router> {
+    startup_with_registry(home, config, worker).map(|(router, _)| router)
+}
+
+pub fn startup_with_registry(
+    home: &Path,
+    config: &str,
+    worker: Option<WorkerConfig>,
+) -> io::Result<(Router, ProjectRegistry)> {
     let mut manager = Manager {
+        generation: Arc::default(),
         home: home.into(),
         data: Catalog::load(home)?,
         worker,
@@ -35,9 +44,7 @@ pub fn startup(home: &Path, config: &str, worker: Option<WorkerConfig>) -> io::R
         manager.start_configured(config, id, roots)?;
     }
 
-    Ok(Router::new()
-        .fallback(route)
-        .with_state(Arc::new(Mutex::new(manager))))
+    Ok(ProjectRegistry::attach(manager))
 }
 
 fn configured_id(roots: &[Repo]) -> String {
