@@ -18,7 +18,15 @@ on `127.0.0.1`. Without it the daemon only serves the search API below.
 The browser port accepts the loopback address or localhost with its port.
 The socket must be in an owner-only directory and match the agent bundle.
 
-The browser listener forwards ordinary HTTP requests once to that Unix
+With a nonempty `CODEBERG_WEB_ROOT`, the browser listener serves public
+GET requests outside `/api/` from that UI directory. Only point it at
+public build files. It rejects parent traversal and symlinks below the root.
+Existing files are immutable for one year. SPA navigation falls back to a
+revalidated index, except missing files under `/assets/` return 404.
+`/canvas` retains its restrictive content security policy. If no index exists,
+Node supplies the embedded chat page.
+
+The browser listener forwards remaining HTTP requests once to that Unix
 socket. It preserves the browser Host, Origin, project selection, cursor
 and response status. Node applies its route-specific authorization and
 origin checks. Streaming bodies flow in both directions. A disconnected
