@@ -21,6 +21,7 @@ type frontEnd struct {
 	root   string
 	script string
 	worker string
+	web    webRuntime
 }
 
 // ErrRestart reports that the browser UI asked to restart into an update.
@@ -68,7 +69,15 @@ func frontEndEnv(c *config.Config, search *searxng.ControlServer, updates Update
 // open) and runs the browser UI until it exits or a restart is requested.
 func serveBrowser(c *config.Config, term *console.Terminal, fe frontEnd, search *searxng.ControlServer,
 	logs *sessionLogs, updates Updates, stops stopRequests) error {
-	announceReady(term, c, !updates.Restarted)
+	ready := func() { announceReady(term, c, !updates.Restarted) }
+	if fe.web.socket == "" {
+		ready()
+	} else {
+		done := make(chan struct{})
+		defer close(done)
+
+		go fe.web.whenReady(done, ready)
+	}
 
 	return runFrontEnd(fe, frontEndEnv(c, search, updates, fe.worker), logs, updates.Restart, stops)
 }
@@ -78,6 +87,10 @@ func serveBrowser(c *config.Config, term *console.Terminal, fe frontEnd, search 
 // returns ErrRestart; a shutdown stops it the same way.
 func runFrontEnd(fe frontEnd, env map[string]string, logs *sessionLogs, restart <-chan struct{}, stops stopRequests) error {
 	cmd := exec.Command(fe.node, fe.script)
+	if fe.web.socket != "" {
+		cmd.Args = append(cmd.Args, socketFlag, fe.web.socket)
+	}
+
 	cmd.Dir = fe.root
 	cmd.Env = mergeEnv(os.Environ(), env)
 

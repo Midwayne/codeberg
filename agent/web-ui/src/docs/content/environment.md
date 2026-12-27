@@ -83,6 +83,7 @@ Turns and subagents have no overall time limit; they run until they answer or yo
 | Variable | Default | Changes |
 | --- | --- | --- |
 | `CODEBERG_WEB_PORT` | `48088` | Browser UI. |
+| `CODEBERG_WEB_RUNTIME` | `node` | Experimental `rust` mode on Unix lets the daemon accept browser requests and forward them to Node over a private socket. Node is still required. |
 | `CODEBERG_HTTP_PORT` | `48080` | Daemon API (`8080` for direct `codeberg-d`). |
 | `CODEBERG_DAEMON_URL` | `http://127.0.0.1:<port>` | Daemon used by the agent. |
 | `CBERG_POLL_MS` | `1000` | How often an idle indexer wakes for housekeeping, in milliseconds. |
@@ -90,6 +91,20 @@ Turns and subagents have no overall time limit; they run until they answer or yo
 | `CBERG_MAX_FILE_BYTES` | `1048576` | Largest file indexed; `0` removes the limit. See [What gets indexed](/docs/indexing#what-gets-indexed). |
 | `CODEBERG_GIT_PULL_INTERVAL_SEC` | Off | Periodically `git pull` served roots. |
 | `CODEBERG_GIT_DIR` | — | Pull this checkout instead of the project root that contains it. |
+
+::: details Try the Rust web listener
+
+Use a matching launcher, daemon and agent. Stop Codeberg, then try one launch.
+
+```sh
+CODEBERG_WEB_RUNTIME=rust codeberg
+```
+
+The browser URL and chat storage stay the same. If startup reports a version
+mismatch, update all three components together. For a socket path error,
+use a shorter absolute temporary directory. To go back, stop Codeberg and
+restart with `CODEBERG_WEB_RUNTIME=node`.
+:::
 
 ## Embeddings and vector storage
 

@@ -35,6 +35,7 @@ const (
 	KeyLogDir       = "CODEBERG_LOG_DIR"               // backend log directory
 	KeyRepo         = "CODEBERG_REPO"                  // source checkout to build/run
 	KeyDist         = "CODEBERG_DIST"                  // prebuilt artifact dir (installs)
+	KeyWebRuntime   = "CODEBERG_WEB_RUNTIME"           // browser listener owner
 	KeyWebPort      = "CODEBERG_WEB_PORT"              // web UI listen port (agent scope)
 	KeyWebUse       = "CODEBERG_WEB_USE"               // "false" => disable agent web tools (agent scope)
 	KeySearxngURL   = "CODEBERG_SEARXNG_URL"           // external SearXNG for web_search (agent scope)
@@ -126,7 +127,8 @@ type Config struct {
 	GitPullSec   string
 	GitDir       string
 	Vector       bool
-	WebPort      string // codeberg-web listen port
+	WebPort      string // browser port
+	WebRuntime   string // node (default) or rust
 	WebUse       bool   // agent web tools (web_search + fetch_url) enabled
 	LearningUse  bool   // learning storage, retrieval tools, and feedback enabled
 	SearxngURL   string // external SearXNG instance; "" => launcher manages one
