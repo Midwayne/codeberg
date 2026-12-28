@@ -228,3 +228,34 @@ median gain would need to exceed 126.80 ms for JSON or 55.74 ms for
 SQLite to clear the repeat's largest absolute differences. The JSON
 threshold exceeds its own parent median. Use longer repeated workloads
 before judging smaller changes. No speedup claimed, no default change.
+
+## JSON writer gate
+
+Parent `65b6f58a`. Keep JSON mutations, journal recovery and deletion
+under one project gate and per-chat queue. Run with the release stack.
+
+```sh
+python -m scripts.perf.runtime_json_owner "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+A rename is the first request against a stale snapshot. Observe
+recovery and rename before holding the next pin immediately before
+atomic publication. Queue an archive, require cleanup to return 409 and
+allow a pin on the same id in another project. Release the hold, check
+both flags and all recovered messages, then remove an old chat through
+cleanup and the recovered chat individually. Check the other project
+and absence of both deleted chats after restart.
+
+Without a hold the cleanup control returned 200. In an isolated copy of
+the bundle, replacing the prior write lookup in `serial` with an already
+resolved promise let the second writer reach publication during the hold.
+The replay caught it. Both unmodified listeners passed and 14 harness
+tests passed. One Node pid handled all observed publications and
+removals per launch. This trace covers fixture paths, not a system-wide
+lock or a proof against uninstrumented writers.
+
+**Decision.** Keep forwarding. The Rust listener has no equivalent of
+the project write gate or the queue shared with run recovery. Moving
+only a PATCH or DELETE would bypass both. Revisit after R2-4 and R2-5
+with one owner for the full store, the R2-3a–c checks, edit measurements
+and rollback. No production or timing change.
