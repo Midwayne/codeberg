@@ -27,12 +27,14 @@ function watchCompletion(file) {
   let completed = false;
 
   file.writeFile = async (data, ...args) => {
-    await write(data, ...args);
-
     for (const line of String(data).trimEnd().split('\n')) {
       const event = JSON.parse(line);
-      if (event.kind === 'tool' && event.state === 'completed') completed = true;
+      if (event.kind === 'tool' && event.state === 'completed') {
+        exitAt('before-result');
+        completed = true;
+      }
     }
+    await write(data, ...args);
   };
 
   file.sync = async () => {

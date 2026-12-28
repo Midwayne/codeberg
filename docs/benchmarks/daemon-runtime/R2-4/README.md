@@ -194,3 +194,35 @@ All 20 decisions matched across four store and listener combinations.
 All four cursor regression cases, 14 harness tests, Rust formatting,
 Clippy and 157 Rust tests passed. One macOS CoreML test was skipped.
 No runtime or performance change.
+
+## Admission ownership and rollback
+
+Parent `55590eed`. Add a fourth interruption point to the process
+exit replay. Stop after grep returns but before its completed entry
+is written. This is an uncertain outcome for the recovering process.
+Require a start without an invented result, a preserved client prefix
+and no additional grep call when retrying the same request.
+
+```sh
+python -m scripts.perf.runtime_run_exit "$LAUNCHER" --root "$RELEASE_ROOT"
+python -m scripts.perf.runtime_run_exit "$LAUNCHER" --root "$RELEASE_ROOT" \
+  --rollback "$PREVIOUS_LAUNCHER" "$PREVIOUS_ROOT"
+```
+
+Use the [pre-migration application](../R2-3/README.md#concurrent-browser-edits)
+for the second command. The missing hook control failed without an exit
+marker. Release the first owner before starting either recovery target.
+The previous application reopened both stores behind the direct listener
+after all four exit points on both original listeners. The result covers
+the pre-migration application with SQLite support, not the JSON-only tag.
+
+**Decision.** Keep admission, append, terminal checkpoints and subscriptions
+together on Node. The Rust comparisons can inspect settled copies. They
+cannot own an active subscription or coordinate a browser request with
+a due job during recovery. Moving only retry routing could miss the
+in-memory admission queue. The [timing results](timing/README.md) also
+show no demonstrated first-answer gain. Revisit with project recovery
+in R2-5 before enabling an additional owner.
+
+Both recovery targets passed all 16 cases each. The 14 harness tests
+passed. No changes to production execution or admission.

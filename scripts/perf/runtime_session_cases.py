@@ -7,12 +7,18 @@ from tempfile import TemporaryDirectory
 from .runtime_fixture import ROOT
 
 
-def run_cases(description, replay, stores=("json", "sqlite")):
+def stack_parser(description):
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("launcher", type=Path)
     parser.add_argument("--root", type=Path, default=ROOT)
-    args = parser.parse_args()
+    return parser
 
+
+def run_cases(description, replay, stores=("json", "sqlite")):
+    run_matrix(stack_parser(description).parse_args(), replay, stores)
+
+
+def run_matrix(args, replay, stores=("json", "sqlite")):
     for storage in stores:
         for listener, owner in (("node", "node"), ("rust", "codeberg-d")):
             with TemporaryDirectory() as temp:
