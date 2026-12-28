@@ -3,6 +3,7 @@
 mod api;
 mod embeddings;
 mod index;
+mod model_catalog;
 mod projects;
 mod settings;
 mod sync;
@@ -11,4 +12,5 @@ mod workspace;
 pub use api::{app, monitor, with_worker};
 pub use embeddings::{onnx_available, shutdown_workers, WorkerConfig};
 pub use index::export_chunks;
+pub use model_catalog::ModelCatalog;
 pub use projects::{catalog, startup, startup_with_registry, ProjectRegistry};

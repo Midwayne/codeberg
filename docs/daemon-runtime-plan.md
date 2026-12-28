@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R1-4c3.** This is the working tracker for the migration.
+part of the baseline. **Next up is R1-4c3b.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -101,8 +101,11 @@ Requires R0. Keep Node running during this phase so each route can move alone.
 | R1-4a | Preserve unknown model settings during the migration | `web/model-selection/` | Save validated changes atomically without losing stored extensions or accepting unknown client fields. | [~] Codex · [settings regressions](../agent/src/web/model-selection/settings.test.ts) against `4b88446e`. [#103](https://github.com/Midwayne/codeberg/pull/103) on develop, awaiting review |
 | R1-4b | Freeze setup and catalog parity | `web/setup/`, `core/models-file.ts`, replay fixtures | Cover empty, malformed, missing-key and configured catalogs. No credentials in responses or provider calls. | [~] Codex · [five-state replay](../backend/docs/http.md#browser-model-setup) against `62423cba`. [#104](https://github.com/Midwayne/codeberg/pull/104) on develop, awaiting review |
 | R1-4c1 | Answer empty setup in Rust behind an explicit flag | Rust browser listener | Match no-model output with no agent. Delegate on either file, metadata uncertainty or absent negotiation. | [~] Codex · [empty setup](../backend/docs/http.md#empty-setup-in-the-rust-listener) against `69c15660`. [#105](https://github.com/Midwayne/codeberg/pull/105) on develop, awaiting review |
-| R1-4c2 | Negotiate empty setup for local opt-in launches | Go launcher | Require daemon support, compatible local agent and no model override. Replay R1-4b, pause Node, verify rollback. | [~] Codex · [empty setup comparison](benchmarks/daemon-runtime/R1-4/README.md) against `1c919d81`. Awaiting review |
-| R1-4c3 | Move configured setup and catalog reads | Rust browser routes | Compare redacted results against R1-4b, preserve project admission and keep unsupported configurations on the compatible path. | [ ] Next |
+| R1-4c2 | Negotiate empty setup for local opt-in launches | Go launcher | Require daemon support, compatible local agent and no model override. Replay R1-4b, pause Node, verify rollback. | [~] Codex · [empty setup comparison](benchmarks/daemon-runtime/R1-4/README.md) against `1c919d81`. [#106](https://github.com/Midwayne/codeberg/pull/106) on develop, awaiting review |
+| R1-4c3a | Resolve saved roles against normalized catalog defaults | Rust resolver and Node replay | Compare legacy names, duplicate wire names, removed models, unavailable providers, decisions and private extensions with live Node responses. | [~] Codex · [normalized replay](benchmarks/daemon-runtime/R1-4/README.md#configured-model-choices) against `4f0c152a`. Awaiting review |
+| R1-4c3b | Provide normalized defaults privately | Agent model selection | Bind defaults to the exact YAML input. Exclude saved choices and credentials. No public snapshot endpoint. | [ ] Next |
+| R1-4c3c | Read configured setup and model selections in Rust | Browser routes | Verify source freshness, project admission, deletion, unsupported configurations and fallback before launcher selection. | [ ] |
+| R1-4c3d | Negotiate configured reads | Launcher | Require compatible components. Compare to R1-4b and test rollback under edits before writes. | [ ] |
 | R1-4d | Transfer settings writes after read parity | Settings store | Preserve unknown fields, concurrent updates, invalid-file recovery and atomic saves with one writer. | [ ] |
 
 ## R2 — saved chats and durable runs
@@ -250,6 +253,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R1-4b [~] | Codex · parent `62423cba` | Match setup and model reads with safe parse errors | [Replay](../scripts/perf/runtime_setup.py) | YAML and JSON exposed snippets. Mixed catalog masked corrupt settings. Regressions and packaged replay passed after fixes. make agent-check passed, 2253 passed and 23 skipped | Win unknown, low risk. Synthetic credentials only | Revert diagnostics and replay together. Next R1-4c1 |
 | R1-4c1 [~] | Codex · parent `69c15660` | Answer empty setup without Node | [Flag and fallback tests](../backend/src/web/setup_test.rs) | Parent rejected flag and paused launch timed out. Corrected isolated build inputs and header import. make check passed, 131 passed and 1 ignored. Packaged flag replay passed | Win unknown, low risk behind explicit flag | Omit flag. Next R1-4c2 |
 | R1-4c2 [~] | Codex · parent `1c919d81` | Negotiate empty setup only with a compatible daemon | [Five pairs](benchmarks/daemon-runtime/R1-4/README.md) | Launcher check, five paused reads, override, current and older daemon setup, shell and rollback passed | Win unknown for full startup, low risk behind opt-in | Restart in Node mode. Next R1-4c3 |
+| R1-4c3a [~] | Codex · parent `4f0c152a` | Match saved role resolution in Rust | [Direct Node fixture](../backend/tests/fixtures/model-settings.json) | Two identical captures. New resolver passed defaults and three saved documents. make check passed, 132 passed and 1 ignored | Win unknown, low risk. Replay only | Revert resolver and fixture. Next R1-4c3b |
 
 ### Per-change handoff
 
