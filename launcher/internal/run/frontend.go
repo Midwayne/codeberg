@@ -23,6 +23,7 @@ type frontEnd struct {
 	worker   string
 	web      webRuntime
 	projects bool
+	catalog  bool
 }
 
 // ErrRestart reports that the browser UI asked to restart into an update.
@@ -71,6 +72,7 @@ func frontEndEnv(c *config.Config, search *searxng.ControlServer, updates Update
 func serveBrowser(c *config.Config, term *console.Terminal, fe frontEnd, search *searxng.ControlServer,
 	logs *sessionLogs, updates Updates, stops stopRequests) error {
 	fe.projects = fe.web.localProjects(c)
+	fe.catalog = fe.web.localCatalog(c)
 	ready := func() { announceReady(term, c, !updates.Restarted) }
 	if fe.web.socket == "" {
 		ready()
@@ -93,6 +95,9 @@ func runFrontEnd(fe frontEnd, env map[string]string, logs *sessionLogs, restart 
 		cmd.Args = append(cmd.Args, socketFlag, fe.web.socket)
 		if fe.projects {
 			cmd.Args = append(cmd.Args, projectsFlag)
+		}
+		if fe.catalog {
+			cmd.Args = append(cmd.Args, catalogFlag)
 		}
 	}
 

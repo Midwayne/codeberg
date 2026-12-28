@@ -64,6 +64,7 @@ func TestWebRuntimeSelection(t *testing.T) {
 	}
 
 	write(runtime.socket, "")
+	write(filepath.Join(parent, "models-v1.json"), "{}")
 	runtime.close()
 	if _, err := os.Stat(parent); !os.IsNotExist(err) {
 		t.Fatalf("private endpoint left behind: %v", err)
@@ -84,23 +85,25 @@ func TestLocalProjectNegotiation(t *testing.T) {
 	}
 
 	for _, tc := range []struct {
-		agent, daemon, setup int
-		url                  string
-		want, wantSetup      bool
+		agent, daemon, setup         int
+		agentCatalog, daemonCatalog  int
+		url                          string
+		want, wantSetup, wantCatalog bool
 	}{
-		{1, 1, 1, "http://127.0.0.1:48080", true, true},
-		{1, 1, 0, "http://127.0.0.1:48080", true, false},
-		{1, 1, 2, "http://127.0.0.1:48080", true, false},
-		{0, 1, 1, "http://127.0.0.1:48080", false, false},
-		{1, 0, 1, "http://127.0.0.1:48080", false, false},
-		{1, 1, 1, "http://127.0.0.1:3000", false, false},
+		{1, 1, 1, 1, 1, "http://127.0.0.1:48080", true, true, true},
+		{1, 1, 0, 0, 1, "http://127.0.0.1:48080", true, false, false},
+		{1, 1, 2, 1, 0, "http://127.0.0.1:48080", true, false, false},
+		{1, 1, 1, 2, 1, "http://127.0.0.1:48080", true, true, false},
+		{0, 1, 1, 1, 1, "http://127.0.0.1:48080", false, false, false},
+		{1, 0, 1, 1, 1, "http://127.0.0.1:48080", false, false, false},
+		{1, 1, 1, 1, 1, "http://127.0.0.1:3000", false, false, false},
 	} {
-		manifest := fmt.Sprintf(`{"socket":1,"projects":%d,"sha256":"%x"}`, tc.agent, sha256.Sum256([]byte("current")))
+		manifest := fmt.Sprintf(`{"socket":1,"projects":%d,"catalog":%d,"sha256":"%x"}`, tc.agent, tc.agentCatalog, sha256.Sum256([]byte("current")))
 		if err := os.WriteFile(filepath.Join(dir, "web.protocol.json"), []byte(manifest), 0600); err != nil {
 			t.Fatal(err)
 		}
 
-		script := fmt.Sprintf("#!/bin/sh\necho '{\"web_socket\":1,\"web_projects\":%d,\"web_empty_setup\":%d}'", tc.daemon, tc.setup)
+		script := fmt.Sprintf("#!/bin/sh\necho '{\"web_socket\":1,\"web_projects\":%d,\"web_empty_setup\":%d,\"web_catalog\":%d}'", tc.daemon, tc.setup, tc.daemonCatalog)
 		if err := os.WriteFile(artifacts.DaemonBin, []byte(script), 0700); err != nil {
 			t.Fatal(err)
 		}
@@ -123,6 +126,10 @@ func TestLocalProjectNegotiation(t *testing.T) {
 		c.Model = "openai:sample"
 		if runtime.emptySetup(c) {
 			t.Fatal("a configured model must be resolved by the agent")
+		}
+
+		if got := runtime.localCatalog(c); got != tc.wantCatalog {
+			t.Fatalf("catalog negotiation %+v got %v", tc, got)
 		}
 	}
 }
