@@ -5,7 +5,11 @@ mod embeddings;
 mod index;
 mod model_catalog;
 mod projects;
+#[cfg(unix)]
+mod session_files;
 mod session_metadata;
+#[cfg(unix)]
+pub mod session_page;
 mod settings;
 #[cfg(unix)]
 pub mod sidebar;

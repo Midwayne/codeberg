@@ -27,3 +27,33 @@ This captures response parity only. The JSON agent still parses the
 whole record. R2-2b will check whether a streaming reader can retain
 only the selected messages while preserving metadata and rejecting
 damaged or misdirected records. No listener switch or speed claim.
+
+## Stored JSON pages
+
+Parent `7466855c`. Build the Unix comparison example separately from
+the packaged server. Run against the disposable fixture only.
+
+```sh
+cargo build --release --locked --all-features --example page_compare
+python -m scripts.perf.runtime_pages "$PROXY_LAUNCHER" --root "$RELEASE_ROOT" \
+  --reader "${CARGO_TARGET_DIR:-target}/release/examples/page_compare"
+```
+
+The reader scans the entire JSON stream. It materializes metadata and
+at most 400 selected messages. It skips other messages with Serde's
+ignored-value visitor, including content after the page. This still
+costs a full file scan and a selected large message can consume
+substantial memory. Stored blob references stay unresolved until
+R2-2d. This experiment makes no latency, disk or RSS claim.
+
+The caller supplies a trusted project store. Relative file opens refuse
+links and non-regular chat files. The reader fails closed on mixed
+stores, mismatched ids, duplicate top-level fields, invalid page sizes
+and trailing data. The comparison does not authorize project access,
+implement HTTP error mapping or change any listener.
+
+Both listener replays matched all five JSON pages. The focused test
+skips nested data beyond the normal JSON value depth before and after
+the requested page, and fails when that same data is selected. This
+is a known limit on selected values. The full Rust check passed 141
+tests with the macOS-only CoreML check ignored.

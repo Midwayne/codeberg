@@ -2,8 +2,10 @@
 
 import argparse
 import json
+import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.parse import parse_qs
 
 from .runtime_api import read, request, running
 from .runtime_browse import OTHER, prepare
@@ -63,6 +65,18 @@ def verify_http(url, chat):
         pass
 
 
+def verify_reader(reader, storage, store, chat):
+    for query, expected in pages(chat):
+        params = parse_qs(query)
+        offset = params["offset"][0]
+        limit = params.get("limit", ["100"])[0]
+        args = [reader, storage, store, "seed", offset, limit]
+        record = json.loads(subprocess.check_output(args, timeout=30))
+
+        if record != expected:
+            raise ValueError(f"{storage} reader disagrees for {query}")
+
+
 def replay(args, storage, home):
     store, chat = saved_chat(home)
     if storage == "sqlite":
@@ -71,11 +85,15 @@ def replay(args, storage, home):
     with running(args.launcher.resolve(), args.root.resolve(), home) as url:
         verify_http(url, chat)
 
+    if args.reader and storage == "json":
+        verify_reader(args.reader.resolve(), storage, store, chat)
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("launcher", type=Path)
     parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--reader", type=Path, help="compare stored JSON pages")
     args = parser.parse_args()
 
     for storage in ("json", "sqlite"):
