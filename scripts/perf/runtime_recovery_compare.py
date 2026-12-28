@@ -1,0 +1,66 @@
+"""Compare offline recovery selection with actual checkpoint reads at startup."""
+
+import json
+import subprocess
+from pathlib import Path
+
+from .runtime_api import read, running
+from .runtime_pages import ITEM
+from .runtime_row_recovery import first_list, interrupted
+from .runtime_session_cases import run_cases
+from .runtime_session_rollback import contents
+from .runtime_startup import check_ports
+
+PENDING = [["seed", "run"]]
+
+
+def observe(launcher, root, home, owner):
+    trace = home / "opened"
+    trace.write_text("")
+    with running(
+        launcher, root, home, preload=Path(__file__).with_suffix(".mjs")
+    ) as url:
+        check_ports(url, launcher, web_owner=owner)
+        first_list(url)
+        record = read(url, ITEM)
+    return [row.split() for row in trace.read_text().splitlines()], record
+
+
+def compare(reader, store, expected):
+    before = contents(store)
+    result = subprocess.check_output([reader, store], timeout=10)
+    if json.loads(result) != expected or contents(store) != before:
+        raise ValueError("selection mismatch or store changed during inspection")
+
+
+def replay(launcher, root, home, _storage, owner):
+    store = interrupted(home)
+    reader = root / "target/release/examples/recovery_compare"
+    marker = store / ".meta" / "seed.json"
+    path = store / "seed.json"
+    original = None
+    for case in ("interrupted", "current", "wrong-id", "stale", "missing", "verified"):
+        if case == "wrong-id":
+            cached = json.loads(marker.read_text())
+            cached["savedRunId"] = "old"
+            marker.write_text(json.dumps(cached))
+        elif case == "stale":
+            replacement = home / "replacement"
+            replacement.write_bytes(path.read_bytes())
+            replacement.replace(path)
+        elif case == "missing":
+            marker.unlink()
+
+        expected = [] if case in ("current", "verified") else PENDING
+        compare(reader, store, expected)
+        observed, record = observe(launcher, root, home, owner)
+        if observed != expected:
+            raise ValueError(f"{case} owner opened {observed} instead of {expected}")
+        if original is None:
+            original = record
+        elif original != record:
+            raise ValueError(f"{case} recovery changed an already saved chat")
+
+
+if __name__ == "__main__":
+    run_cases(__doc__, replay, stores=("json",))
