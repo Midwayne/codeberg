@@ -4,10 +4,18 @@ import { ifMissing, writeJsonAtomic } from '../../core/fs.js';
 import type { JudgeSettings, ModelSelection, ModelSelections } from '../../core/model-types.js';
 import { record } from '../../core/record.js';
 
+export class InvalidSavedChoices extends Error {}
+
 export async function readChoices(path: string) {
   const text = await readFile(path, 'utf8').catch(ifMissing(undefined));
 
-  return text === undefined ? undefined : record(JSON.parse(text));
+  if (text === undefined) return undefined;
+
+  try {
+    return record(JSON.parse(text));
+  } catch {
+    throw new InvalidSavedChoices('Invalid model-settings.json. Repair the JSON or restore a backup.');
+  }
 }
 
 function selection(previous: unknown, next: ModelSelection | null) {

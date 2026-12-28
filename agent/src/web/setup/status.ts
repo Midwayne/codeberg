@@ -1,5 +1,6 @@
 import { missingProviderEnv, providerLabel } from '../../providers/requirements.js';
 import type { SetupStatus } from '../../core/setup-types.js';
+import { InvalidSavedChoices } from '../model-selection/persistence.js';
 import type { ModelSettingsStore } from '../model-selection/settings.js';
 import { errorMessage } from '../../core/errors.js';
 
@@ -16,6 +17,10 @@ export async function setupStatus(
 
     return { ready: true };
   } catch (error) {
+    if (error instanceof InvalidSavedChoices) {
+      return { ready: false, reason: 'invalid-config', detail: error.message, providers: [] };
+    }
+
     return required(settings, env, errorMessage(error));
   }
 }
