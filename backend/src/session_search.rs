@@ -25,24 +25,7 @@ impl Query {
     }
 
     pub fn message(&self, message: &Value, index: usize) -> Result<Option<Value>, FromUtf16Error> {
-        let Some(role @ ("assistant" | "user")) = message["role"].as_str() else {
-            return Ok(None);
-        };
-
-        let text = conversational_text(message);
-        let Some(snippet) = self.snippet(&text)? else {
-            return Ok(None);
-        };
-
-        let id = message["id"]
-            .as_str()
-            .filter(|id| !id.is_empty())
-            .map(str::to_owned)
-            .unwrap_or_else(|| format!("{role}-{index}"));
-
-        Ok(Some(
-            json!({"messageId":id, "role":role, "snippet":snippet}),
-        ))
+        message_hit(Some(self), message, index)
     }
 
     fn snippet(&self, text: &str) -> Result<Option<String>, FromUtf16Error> {
@@ -70,6 +53,52 @@ impl Query {
 
         Ok(Some(result))
     }
+}
+
+fn message_id(message: &Value, index: usize, fallback: bool) -> Option<String> {
+    let role @ ("assistant" | "user") = message["role"].as_str()? else {
+        return None;
+    };
+
+    message["id"]
+        .as_str()
+        .filter(|id| !id.is_empty())
+        .map(str::to_owned)
+        .or_else(|| fallback.then(|| format!("{role}-{index}")))
+}
+
+fn message_hit(
+    query: Option<&Query>,
+    message: &Value,
+    index: usize,
+) -> Result<Option<Value>, FromUtf16Error> {
+    let Some(id) = message_id(message, index, query.is_some()) else {
+        return Ok(None);
+    };
+
+    let text = conversational_text(message);
+    let snippet = match query {
+        Some(query) => match query.snippet(&text)? {
+            Some(snippet) => snippet,
+            None => return Ok(None),
+        },
+        None => preview(&text)?,
+    };
+
+    Ok(Some(
+        json!({"messageId":id,"role":message["role"],"snippet":snippet}),
+    ))
+}
+
+fn preview(text: &str) -> Result<String, FromUtf16Error> {
+    let text = normalize(text);
+    let mut units = text.encode_utf16();
+    let start: Vec<_> = units.by_ref().take(150).collect();
+    if units.next().is_none() {
+        return Ok(text);
+    }
+
+    Ok(format!("{}…", String::from_utf16(&start)?))
 }
 
 fn conversational_text(message: &Value) -> String {

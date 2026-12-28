@@ -274,3 +274,27 @@ Both direct readers matched all three pinned-chat cases and the original
 eight searches. Fifteen agent tests, 14 harness tests and 147 Rust tests
 passed with macOS CoreML ignored. The Unicode comparison still matched
 42 and declined three.
+
+## Pinned message comparison
+
+Parent `b8d85903`. Rebuild the search example and use the
+[search command](#json-chat-search). The final argument on a direct
+store comparison can now be `pinned-messages`. Both stores use
+private candidate metadata to skip chats without pins. Search hits
+and public sidebar rows exclude the pin id set. JSON skips spilled
+text in unselected messages. Both stores still load candidate
+conversations. This comparison assumes stable metadata on offline
+copies. Recheck pin freshness before live routing.
+
+A blank query normalizes whitespace then takes the first 150 UTF-16
+units, adding an ellipsis if longer. It uses explicit ids only.
+A query with text uses the original message index for fallback ids.
+The same surrogate boundary limitation applies to previews.
+
+Both readers and listeners passed all seven scoped cases, the eight
+unscoped searches and the sidebar capture. A linked text blob on an
+unpinned message fails ordinary search and is skipped for both pinned
+message queries. The test also checks pin ids stay private. Rust
+checks passed 148 tests with macOS CoreML ignored, plus 15 agent
+tests and 14 harness tests. The Unicode comparison matched 42 and
+declined three.
