@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R2-4c.** This is the working tracker for the migration.
+part of the baseline. **Next up is R2-4d.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -149,9 +149,9 @@ Keep JSON and explicitly converted SQLite homes as independent fixtures.
 | R2-3d2 | Gate JSON mutation and cleanup ownership together | JSON session store, browser write gate and cleanup | Prove single ownership across recovery, browser and run writes. Require R2-3a–c, parent timing and previous-reader rollback. Keep Node on failure. | [!] Codex · [JSON writer gate](benchmarks/daemon-runtime/R2-3/README.md#json-writer-gate) against `65b6f58a`. Retain Node until R2-4 and R2-5. [#143](https://github.com/Midwayne/codeberg/pull/143) on develop, awaiting review |
 | R2-3d3 | Gate SQLite mutation and cleanup ownership together | Worker revisions, browser write gate and cleanup | Require the same gates, explicit bulk cleanup scope and verified export rollback. Keep the existing writer on failure. | [!] Codex · [SQLite writer gate](benchmarks/daemon-runtime/R2-3/README.md#sqlite-writer-gate) against `9ce2a740`. Keep worker behind Node until R2-4 and R2-5. [#144](https://github.com/Midwayne/codeberg/pull/144) on develop, awaiting review |
 | R2-4a | Freeze admission and retry behavior | Packaged chat routes | Race identical requests and conflicting ids, disconnect and retry across restart. Verify one journal, tool outcomes and cursor replay. | [~] Codex · [admission race](benchmarks/daemon-runtime/R2-4/README.md#concurrent-admission) against `e5336ae2`. [#145](https://github.com/Midwayne/codeberg/pull/145) on develop, awaiting review |
-| R2-4b | Verify shared message integrity | Run journal history | Reject a modified shared message or invalid digest before restoring history. Keep legacy inline records readable. | [~] Codex · [shared message integrity](benchmarks/daemon-runtime/R2-4/README.md#shared-message-integrity) against `3a0852f9`. Awaiting review |
-| R2-4c | Probe journal sync and checkpoint interruption | Run journal and recovery | Stop the disposable agent before and after sync, during tool events and around checkpoint writes. Acknowledged chunks survive and completed tools never run twice. | [ ] Next |
-| R2-4d | Verify external payloads and cursors | Worker payloads and stream replay | Compare payload digests and replay boundaries, including incomplete lines and corruption. | [ ] |
+| R2-4b | Verify shared message integrity | Run journal history | Reject a modified shared message or invalid digest before restoring history. Keep legacy inline records readable. | [~] Codex · [shared message integrity](benchmarks/daemon-runtime/R2-4/README.md#shared-message-integrity) against `3a0852f9`. [#146](https://github.com/Midwayne/codeberg/pull/146) on develop, awaiting review |
+| R2-4c | Probe journal sync and checkpoint interruption | Run journal and recovery | Stop the disposable agent before and after sync, during tool events and around checkpoint writes. Acknowledged chunks survive and completed tools never run twice. | [~] Codex · [process exit around sync](benchmarks/daemon-runtime/R2-4/README.md#process-exit-around-sync) against `8cb9c4c7`. Awaiting review |
+| R2-4d | Verify external payloads and cursors | Worker payloads and stream replay | Compare payload digests and replay boundaries, including incomplete lines and corruption. | [ ] Next |
 | R2-4e | Gate admission and journal ownership | Project runtime, runs and daemon | Split owner changes before implementation. Require R2-4a–d, measured first answer and busy behavior, one owner and previous-reader rollback. | [ ] |
 | R2-5 | Recover incomplete work before accepting conflicting writes | `web/runs/{manager,persistence,recovery}.ts`, `web/runtime/project.ts` | Reuse verified snapshots. Replay stale or absent markers. Compare transcripts and timestamps after crashes before and after snapshot publication. Measure first upgrade and repeat launches separately. | [ ] |
 
@@ -327,6 +327,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R2-3d3 [!] | Codex · parent `9ce2a740` | Preserve the gate through SQLite contention | [Lock and retry](benchmarks/daemon-runtime/R2-3/README.md#sqlite-writer-gate) | Unlocked control failed. Both listeners, export, restart and 14 tests passed | High risk from independent recovery and cleanup | Revert harness. Next R2-4a |
 | R2-4a [~] | Codex · parent `e5336ae2` | One run and one tool call across duplicate clients and restart | [Admission replay](benchmarks/daemon-runtime/R2-4/README.md#concurrent-admission) | Identical retry returned 200. Four cases twice, browser and worker contracts and 14 tests passed | Demo tool only | Revert fixture. Next R2-4b |
 | R2-4b [~] | Codex · parent `3a0852f9` | Validate referenced messages before recovery | [History integrity](benchmarks/daemon-runtime/R2-4/README.md#shared-message-integrity) | Three red tests, 86 focused tests passed. Agent checks 2260 passed, 23 skipped. Four recovery cases and guide passed | Damaged history can block the affected project until restored | Revert validation without changing disk format. Next R2-4c |
+| R2-4c [~] | Codex · parent `8cb9c4c7` | Preserve acknowledged events across agent exit | [Exit replay](benchmarks/daemon-runtime/R2-4/README.md#process-exit-around-sync) | No-hook control failed. Twelve cases and 14 tests passed | Process loss only, no power failure claim | Revert harness. Next R2-4d |
 
 ### Per-change handoff
 

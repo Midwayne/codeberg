@@ -58,3 +58,28 @@ All 86 focused run tests passed with the worker enabled. Agent checks
 passed with 2260 tests, 23 skips and the existing bundle size warning.
 Both packaged matrices (integrity and admission), 14 harness tests and
 the Chromium storage guide check before project or model setup passed.
+
+## Process exit around sync
+
+Parent `8cb9c4c7`. Use the release stack and local demo provider.
+
+```sh
+python -m scripts.perf.runtime_run_exit "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+The control without an exit hook failed the interruption check.
+The disposable agent exits just before or after syncing the batch
+containing the completed grep observation, or immediately after the
+completed run checkpoint is renamed into place. Compare every event
+received by the HTTP client with the on-disk prefix before reopening.
+Restart on Node, verify the recovered question and answer id, then
+retry the request and reconnect from the exact client cursor. Require
+one grep dispatch, its recorded start and completion, and no missing
+or duplicated prefix events.
+
+All 12 combinations of interruption point, listener and store passed.
+Each sync case delivered 16 events before disconnect and recovered as
+interrupted. Each checkpoint case delivered 99 and reopened completed.
+The 14 harness tests passed. The OS stays running and can retain
+unsynced writes. This exercises process loss only. Uncertain tool
+outcomes and torn final records still require separate checks.
