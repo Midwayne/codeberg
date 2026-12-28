@@ -410,3 +410,18 @@ on a built Unix stack. The replay compares direct and Rust-fronted responses
 for absent and malformed catalogs, missing credentials, malformed choices
 and repaired choices. It uses disposable homes, a synthetic marker and
 read requests only. No provider calls are needed.
+
+### Empty setup in the Rust listener
+
+A Unix daemon with `web_empty_setup: 1` accepts `--empty-setup-v1` after
+`--local-projects-v1`. Supply this only when the agent has no default
+model and shares the daemon home. Rust answers `GET /api/setup` with the
+same no-model response when both configuration files are absent. Each
+request checks both paths. An existing entry, including a broken symlink,
+or an uncertain metadata result delegates to Node. Model reads and all
+writes continue through Node. Omit the option to restore forwarding.
+
+With a disposable launcher wrapper adding the flag only to the web daemon
+command, the five-state replay passed. An empty home returned the same
+setup JSON while its private Node process was suspended. The parent timed
+out at two seconds under the same pause. This is an ownership check.
