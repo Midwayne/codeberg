@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import urlencode
@@ -114,16 +115,35 @@ def verify(url):
         raise ValueError("search crossed projects")
 
 
+def verify_messages(reader, store):
+    messages = json.loads((store / "seed.json").read_text())["messages"]
+    for query, hits in expected().items():
+        selected = [
+            {key: hit[key] for key in ("messageId", "role", "snippet")}
+            for hit in hits
+            if hit["id"] == "seed" and hit["role"] != "title"
+        ]
+        output = subprocess.check_output(
+            [reader, query], input=json.dumps(messages).encode(), timeout=30
+        )
+        if json.loads(output) != selected:
+            raise ValueError(f"message comparison failed for {query!r}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("launcher", type=Path)
     parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--messages", type=Path, help="compare selected message hits")
     args = parser.parse_args()
 
     for storage in ("json", "sqlite"):
         with TemporaryDirectory() as directory:
             home = Path(directory)
             store = records(home)
+            if storage == "json" and args.messages:
+                verify_messages(args.messages.resolve(), store)
+
             if storage == "sqlite":
                 sqlite_store(args.root.resolve(), home, store)
 
