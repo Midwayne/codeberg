@@ -16,10 +16,12 @@ import (
 
 const socketFlag = "--web-socket-v1"
 const projectsFlag = "--local-projects-v1"
+const emptySetupFlag = "--empty-setup-v1"
 
 type webRuntime struct {
 	socket   string
 	projects bool
+	setup    bool
 }
 
 // Never answer project reads from the local registry if the agent has
@@ -28,10 +30,15 @@ func (w webRuntime) localProjects(c *config.Config) bool {
 	return w.projects && c.DaemonURL == "http://127.0.0.1:"+c.HTTPPort
 }
 
+// Only the agent can resolve a configured default and its credentials.
+func (w webRuntime) emptySetup(c *config.Config) bool {
+	return w.setup && w.localProjects(c) && c.Model == ""
+}
+
 // Check both executables before either can take a port or open project data.
 // An older Node bundle would ignore the extra argument and bind the web port.
 func prepareWeb(mode string, artifacts config.Artifacts) (webRuntime, error) {
-	var projects bool
+	var projects, setup bool
 
 	switch mode {
 	case "", "node":
@@ -48,6 +55,7 @@ func prepareWeb(mode string, artifacts config.Artifacts) (webRuntime, error) {
 		}
 
 		projects = agent.Projects == 1 && daemon.Projects == 1
+		setup = daemon.EmptySetup == 1
 
 	default:
 		return webRuntime{}, fmt.Errorf("set %s to node or rust", config.KeyWebRuntime)
@@ -64,7 +72,7 @@ func prepareWeb(mode string, artifacts config.Artifacts) (webRuntime, error) {
 		return webRuntime{}, fmt.Errorf("set TMPDIR to a shorter absolute path or set %s=node", config.KeyWebRuntime)
 	}
 
-	return webRuntime{socket: socket, projects: projects}, nil
+	return webRuntime{socket: socket, projects: projects, setup: setup}, nil
 }
 
 type agentManifest struct {
@@ -90,8 +98,9 @@ func agentCapabilities(script string) (agentManifest, bool) {
 }
 
 type daemonManifest struct {
-	Socket   int `json:"web_socket"`
-	Projects int `json:"web_projects"`
+	Socket     int `json:"web_socket"`
+	Projects   int `json:"web_projects"`
+	EmptySetup int `json:"web_empty_setup"`
 }
 
 func daemonCapabilities(daemon string) (daemonManifest, bool) {

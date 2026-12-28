@@ -425,3 +425,7 @@ With a disposable launcher wrapper adding the flag only to the web daemon
 command, the five-state replay passed. An empty home returned the same
 setup JSON while its private Node process was suspended. The parent timed
 out at two seconds under the same pause. This is an ownership check.
+
+The launcher selects this flag only in Rust web mode with local project
+negotiation, a version 1 empty-setup capability and no model override.
+An older daemon or external project service keeps setup on Node.

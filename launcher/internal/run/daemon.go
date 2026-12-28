@@ -27,6 +27,10 @@ func startDaemon(bin, root string, c *config.Config, out io.Writer, web webRunti
 			cmd.Args = append(cmd.Args, projectsFlag)
 		}
 
+		if web.emptySetup(c) {
+			cmd.Args = append(cmd.Args, emptySetupFlag)
+		}
+
 		// An explicitly empty root requests the agent's embedded fallback.
 		if _, supplied := os.LookupEnv("CODEBERG_WEB_ROOT"); !supplied {
 			env["CODEBERG_WEB_ROOT"] = filepath.Join(root, "agent", "web-ui", "dist")
