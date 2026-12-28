@@ -1,6 +1,7 @@
+use super::JSON_HEADERS;
 use axum::body::to_bytes;
 use axum::extract::Request;
-use axum::http::{header, HeaderName, Method, StatusCode};
+use axum::http::{header, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use codeberg_d::ProjectRegistry;
@@ -11,11 +12,6 @@ use std::sync::{
 };
 use std::time::Duration;
 use tokio::time::timeout;
-
-const JSON_HEADERS: [(HeaderName, &str); 2] = [
-    (header::CACHE_CONTROL, "no-store"),
-    (header::CONTENT_TYPE, "application/json; charset=utf-8"),
-];
 
 /// Node owns the deletion gate. Delegate status while it is disposing
 /// runtimes, so a poll cannot reopen a project during cleanup.

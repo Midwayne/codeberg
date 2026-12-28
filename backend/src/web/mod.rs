@@ -7,6 +7,9 @@ mod assets_test;
 mod catalog_test;
 mod projects;
 mod proxy;
+mod setup;
+#[cfg(test)]
+mod setup_test;
 #[cfg(test)]
 mod status_test;
 #[cfg(test)]
@@ -14,16 +17,21 @@ mod tests;
 
 use crate::{Browser, Result};
 use axum::extract::{Request, State};
-use axum::http::{header, HeaderMap, Method, StatusCode};
+use axum::http::{header, HeaderMap, HeaderName, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
 use serde_json::json;
 use std::ffi::OsString;
 use std::os::unix::fs::MetadataExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tokio::net::TcpListener;
 
-pub async fn bind(mut args: impl Iterator<Item = OsString>) -> Result<Browser> {
+const JSON_HEADERS: [(HeaderName, &str); 2] = [
+    (header::CACHE_CONTROL, "no-store"),
+    (header::CONTENT_TYPE, "application/json; charset=utf-8"),
+];
+
+pub async fn bind(mut args: impl Iterator<Item = OsString>, home: &Path) -> Result<Browser> {
     let path = PathBuf::from(args.next().ok_or("missing private web socket")?);
     let port: u16 = args
         .next()
@@ -35,6 +43,12 @@ pub async fn bind(mut args: impl Iterator<Item = OsString>) -> Result<Browser> {
         None => false,
         Some(flag) if flag == "--local-projects-v1" => true,
         Some(_) => return Err("unexpected web listener option".into()),
+    };
+
+    let empty_setup = match args.next() {
+        None => false,
+        Some(flag) if local_projects && flag == "--empty-setup-v1" => true,
+        Some(_) => return Err("unexpected setup option".into()),
     };
 
     if port == 0 || args.next().is_some() {
@@ -58,9 +72,14 @@ pub async fn bind(mut args: impl Iterator<Item = OsString>) -> Result<Browser> {
         .filter(|value| !value.is_empty())
         .map(PathBuf::from);
 
+    let mut router = router(path, port, root);
+    if empty_setup {
+        router = router.layer(axum::Extension(setup::EmptySetup(home.to_owned())));
+    }
+
     Ok(Browser {
         listener,
-        router: router(path, port, root),
+        router,
         local_projects,
     })
 }
@@ -109,6 +128,14 @@ async fn forward(State(endpoint): State<Endpoint>, mut request: Request) -> Resp
     if request.method() == Method::GET && !path.starts_with("/api/") {
         if let Some(root) = endpoint.root {
             if let Some(response) = assets::serve(root, path).await {
+                return response;
+            }
+        }
+    }
+
+    if request.method() == Method::GET && path == "/api/setup" {
+        if let Some(setup) = request.extensions().get::<setup::EmptySetup>().cloned() {
+            if let Some(response) = setup.response().await {
                 return response;
             }
         }

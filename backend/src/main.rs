@@ -34,6 +34,7 @@ async fn start() -> Result<()> {
                 "agent_worker": 1,
                 "web_socket": u8::from(cfg!(unix)),
                 "web_projects": u8::from(cfg!(unix)),
+                "web_empty_setup": u8::from(cfg!(unix)),
             });
 
             println!("{capabilities}");
@@ -41,8 +42,13 @@ async fn start() -> Result<()> {
         }
         Some("--export-chunks") => export(args),
         #[cfg(unix)]
-        Some("--web-socket-v1") => serve(Some(web::bind(args).await?)).await,
-        _ => serve(None).await,
+        Some("--web-socket-v1") => {
+            let home = codeberg_home()?;
+            let browser = web::bind(args, &home).await?;
+
+            serve(Some(browser), home).await
+        }
+        _ => serve(None, codeberg_home()?).await,
     }
 }
 
@@ -70,13 +76,16 @@ struct Browser {
     local_projects: bool,
 }
 
-async fn serve(browser: Option<Browser>) -> Result<()> {
-    let worker = codeberg_d::WorkerConfig::from_env()?;
-    let roots = env::var("CODEBERG_ROOTS").unwrap_or_default();
-    let home = match env::var_os("CODEBERG_HOME") {
+fn codeberg_home() -> Result<PathBuf> {
+    Ok(match env::var_os("CODEBERG_HOME") {
         Some(path) => PathBuf::from(path),
         None => PathBuf::from(env::var("HOME")?).join(".codeberg"),
-    };
+    })
+}
+
+async fn serve(browser: Option<Browser>, home: PathBuf) -> Result<()> {
+    let worker = codeberg_d::WorkerConfig::from_env()?;
+    let roots = env::var("CODEBERG_ROOTS").unwrap_or_default();
 
     let listener = TcpListener::bind(("127.0.0.1", port()?)).await?;
     let (app, registry) = codeberg_d::startup_with_registry(&home, &roots, worker)?;
