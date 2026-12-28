@@ -83,3 +83,27 @@ interrupted. Each checkpoint case delivered 99 and reopened completed.
 The 14 harness tests passed. The OS stays running and can retain
 unsynced writes. This exercises process loss only. Uncertain tool
 outcomes and torn final records still require separate checks.
+
+## External results and torn lines
+
+Parent `28fc7103`. A cursor counts published chunks, regardless of tool
+entries or an incomplete final line. Use the release stack.
+
+```sh
+python -m scripts.perf.runtime_run_payload "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+The empty control failed with no tool observations. Store the same
+Unicode result twice through the worker. Require matching SHA-256
+digests and a single byte-identical file. Interleave the tool records
+with text chunks, ending halfway through a multibyte character on the
+next line. Substitute valid but different JSON for the payload. Both
+the worker and project recovery must reject it. Only the incomplete
+line may be truncated.
+
+After offline repair, require one text closure and one interruption
+event, the original tool result, matching cursor suffixes through the
+end and 400 for negative, fractional and out-of-range cursors.
+A second restart must leave the journal unchanged. All four listener
+and store cases passed, as did 14 harness tests. This fixture exercises
+existing behavior without moving a reader or writer.
