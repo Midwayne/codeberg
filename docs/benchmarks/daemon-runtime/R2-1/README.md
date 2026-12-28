@@ -15,3 +15,16 @@ and malformed metadata and missing summaries. Tied timestamps sorted
 by file name or SQLite id. The fixture checks user turn counts including
 an empty branch, Unicode titles, parent id, strict unread comparison,
 pinned state and archive state. No application code changes here.
+
+## JSON comparison
+
+Run `cargo test --locked --release --all-features --test sidebar` on
+Unix. The Rust reader opens entries relative to the store without following
+links. It accepts metadata with a matching inode, size, nanosecond mtime
+and chat id. A miss streams the transcript one message at a time without
+materializing message parts. This comparison never rewrites the sidecar.
+
+The three tests cover the captured response, identity changes, mixed
+stores and filename ties. A prefix such as `a-` sorts before `a` when
+the filenames include the extension. SQLite orders the bare ids.
+No browser route selects this reader yet. Timing and peak RSS remain open.
