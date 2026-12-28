@@ -126,3 +126,29 @@ stream events and reopened SQLite after worker exit. Agent checks
 passed (2257 tests, 23 skips, existing bundle warning), as did 29
 focused tests with the worker, 14 harness tests and the Chromium guide
 check before project or model setup. No routing or format change.
+
+## Failed replacements and stale revisions
+
+Parent `a63c8305`. A rejected replacement must leave the original
+three messages intact, and a later successful retry must survive
+restart. Use the release stack above with Python SQLite supporting
+FTS5 and the trigram tokenizer.
+
+```sh
+python -m scripts.perf.runtime_session_failures "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+The negative control without the SQLite trigger returned 200 instead
+of the required 500. In a disposable offline database the trigger
+aborts a replacement insert after the header update and message
+deletions. On JSON, the fixture injects ENOSPC at temporary file open.
+Neither case fills a real disk. Require the specific error, unchanged
+HTTP response on read, and identical JSON bytes or SQLite header,
+revision, messages, digests and FTS rows after shutdown.
+
+Restart, retry with new content and shut down. On SQLite submit both
+delete and save with the original revision through the packaged worker.
+Require two conflicts and unchanged persisted state. Reopen with Node
+and verify the complete acknowledged chat. Both stores passed behind
+both listeners (12 launches). The ordered worker replay and 14 harness
+tests passed. No production code, performance claim or routing change.

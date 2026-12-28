@@ -14,7 +14,7 @@ def check_worker(capabilities):
         raise ValueError("requires Rust agent_worker version 1")
 
 
-def worker(binary, directory):
+def worker_replies(binary, directory, operations):
     def invoke(flag, data=""):
         return subprocess.run(
             [binary, flag],
@@ -28,6 +28,13 @@ def worker(binary, directory):
 
     check_worker(json.loads(invoke("--capabilities")))
 
+    wire = "".join(json.dumps(op) + "\n" for op in operations)
+    replies = invoke("--agent-worker", wire).splitlines()
+
+    return [json.loads(line) for line in replies]
+
+
+def worker(binary, directory):
     meta = {"id": "seed", "updatedAt": 1}
     listing = {"op": "list"}
     save = {
@@ -39,10 +46,7 @@ def worker(binary, directory):
         "changes": [],
     }
     operations = [listing, save, save, {"op": "unknown"}, listing]
-    wire = "".join(json.dumps(op) + "\n" for op in operations)
-    replies = invoke("--agent-worker", wire).splitlines()
-
-    if [json.loads(line) for line in replies] != [
+    if worker_replies(binary, directory, operations) != [
         {"value": []},
         {"value": None},
         {"error": "chat changed during save, reload before retrying"},
