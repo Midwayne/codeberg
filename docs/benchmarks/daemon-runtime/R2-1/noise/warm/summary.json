@@ -1,0 +1,81 @@
+{
+  "chats": 90,
+  "inputs": 51,
+  "pairs": 5,
+  "journey": "history",
+  "ms": {
+    "healthy_proxy": {
+      "A_median": 792.57,
+      "B_median": 796.59,
+      "delta_median": 27.39,
+      "absolute_delta_median": 78.78,
+      "absolute_delta_max": 154.64
+    },
+    "handoff": {
+      "A_median": 797.95,
+      "B_median": 802.56,
+      "delta_median": 27.47,
+      "absolute_delta_median": 84.19,
+      "absolute_delta_max": 155.96
+    },
+    "html": {
+      "A_median": 851.62,
+      "B_median": 820.86,
+      "delta_median": 41.9,
+      "absolute_delta_median": 87.73,
+      "absolute_delta_max": 122.67
+    },
+    "paint": {
+      "A_median": 1003.76,
+      "B_median": 912.96,
+      "delta_median": 38.4,
+      "absolute_delta_median": 85.71,
+      "absolute_delta_max": 138.97
+    },
+    "first_handler_request": {
+      "A_median": 1250.46,
+      "B_median": 1121.16,
+      "delta_median": 33.97,
+      "absolute_delta_median": 62.53,
+      "absolute_delta_max": 245.87
+    },
+    "list_request": {
+      "A_median": 1281.96,
+      "B_median": 1184.16,
+      "delta_median": 10.6,
+      "absolute_delta_median": 64.37,
+      "absolute_delta_max": 216.17
+    },
+    "list_response": {
+      "A_median": 1589.46,
+      "B_median": 1537.96,
+      "delta_median": 6.97,
+      "absolute_delta_median": 70.83,
+      "absolute_delta_max": 108.97
+    },
+    "row": {
+      "A_median": 1760.56,
+      "B_median": 1616.76,
+      "delta_median": -45.93,
+      "absolute_delta_median": 54.83,
+      "absolute_delta_max": 167.57
+    },
+    "open": {
+      "A_median": 2061.23,
+      "B_median": 1835.86,
+      "delta_median": -24.7,
+      "absolute_delta_median": 71.73,
+      "absolute_delta_max": 225.37
+    }
+  },
+  "bytes": {
+    "app_peak_rss": {
+      "A_median": 121565184,
+      "B_median": 122028032,
+      "delta_median": -790528,
+      "absolute_delta_median": 1396736,
+      "absolute_delta_max": 9240576
+    }
+  },
+  "scenario": "warm"
+}

@@ -15,19 +15,19 @@ from .runtime_load import EMBED_MS
 from .runtime_matrix import SCENARIOS, history
 
 
-def summarize(rows):
+def summarize(rows, field="ms"):
     pairs = {}
     for row in rows:
         pair = pairs.setdefault(row["pair"], {})
         if row["build"] in pair:
             raise ValueError("duplicate sample")
-        pair[row["build"]] = row["ms"]
+        pair[row["build"]] = row[field]
 
     if not pairs or any(pair.keys() != {"A", "B"} for pair in pairs.values()):
         raise ValueError("incomplete comparison")
 
-    metrics = rows[0]["ms"].keys()
-    if any(row["ms"].keys() != metrics for row in rows):
+    metrics = rows[0][field].keys()
+    if any(row[field].keys() != metrics for row in rows):
         raise ValueError("inconsistent measurements")
 
     return {key: differences(pairs.values(), key) for key in metrics}
@@ -62,6 +62,7 @@ def arguments():
     parser.add_argument(
         "--journey", choices=("launch", "browse", "history"), default="launch"
     )
+    parser.add_argument("--peak-rss", action="store_true")
     parser.add_argument("--scenario", choices=SCENARIOS)
     parser.add_argument("--pairs", type=int, default=5)
     parser.add_argument("--chats", type=int, default=90)
@@ -74,6 +75,9 @@ def arguments():
 
     if (args.journey == "history") != bool(args.scenario):
         parser.error("--scenario is required exclusively for history")
+
+    if args.peak_rss and args.journey != "history":
+        parser.error("--peak-rss requires the history journey")
 
     if args.scenario == "attachment" and args.inputs == 0:
         parser.error("an attachment requires an input")
@@ -110,7 +114,15 @@ def run(browser, args):
                             row.update(browse(browser, *fixture))
                         elif args.journey == "history":
                             row["ms"] = history(
-                                browser, binary.resolve(), *fixture, args.scenario
+                                browser,
+                                binary.resolve(),
+                                *fixture,
+                                args.scenario,
+                                memory=(
+                                    row.setdefault("bytes", {})
+                                    if args.peak_rss
+                                    else None
+                                ),
                             )
                         else:
                             row["ms"] = trial(browser, binary.resolve(), *fixture)
@@ -129,6 +141,8 @@ def run(browser, args):
         "journey": args.journey,
         "ms": summarize(rows),
     }
+    if args.peak_rss:
+        report["bytes"] = summarize(rows, "bytes")
     if args.journey == "launch":
         report["demo_delay_ms"] = 0
     elif args.journey == "history":

@@ -127,7 +127,7 @@ def empty(page, url):
     return {"add_dialog": page.evaluate("performance.now()")}
 
 
-def history(browser, binary, root, home, chats, inputs, scenario):
+def history(browser, binary, root, home, chats, inputs, scenario, memory=None):
     store = prepare(scenario, home, root, chats, inputs)
 
     def verify(record):
@@ -144,7 +144,12 @@ def history(browser, binary, root, home, chats, inputs, scenario):
             open_chat(page, url, chats, verify)
         (home / "url").unlink()
 
-    with launched_page(browser, binary, root, home) as (page, url, elapsed, times):
+    with launched_page(browser, binary, root, home, memory) as (
+        page,
+        url,
+        elapsed,
+        times,
+    ):
         marks = (
             empty(page, url)
             if scenario == "empty"
