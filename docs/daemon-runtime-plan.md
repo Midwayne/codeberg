@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R2-1a.** This is the working tracker for the migration.
+part of the baseline. **Next up is R2-1b.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -109,7 +109,7 @@ Requires R0. Keep Node running during this phase so each route can move alone.
 | R1-4d1 | Capture model write behavior before transfer | Packaged replay | Compare concurrent partial saves, rejection, private fields, corruption, repair, atomic visibility and restart. | [~] Codex · [save contract](benchmarks/daemon-runtime/R1-4/README.md#model-save-contract) against `11c6248a`. [#111](https://github.com/Midwayne/codeberg/pull/111) on develop, awaiting review |
 | R1-4d2 | Commit validated settings at a fixed private destination | Rust daemon | Serialize commits, check the prior version, sync and replace atomically. Exercise rejection, I/O failure and shutdown. No public write route. | [~] Codex · [private model commits](../backend/docs/agent-worker.md#private-model-commits) against `67cf408b`. [#112](https://github.com/Midwayne/codeberg/pull/112) on develop, awaiting review |
 | R1-4d3 | Delegate durable saves behind explicit negotiation | Agent settings | Keep validation and learning refresh. Never replay uncertain commits or fall back to a second writer. | [~] Codex · [uncertain commit regression](../agent/src/web/model-selection/writer.test.ts) against `a92bd67c`. [#113](https://github.com/Midwayne/codeberg/pull/113) on develop, awaiting review |
-| R1-4d4 | Negotiate one writer and verify rollback | Launcher | Compare R1-4d1 outcomes and failure injection in isolated homes, then restart in direct mode. | [~] Codex · [writer failure replay](benchmarks/daemon-runtime/R1-4/README.md#negotiated-settings-writes) against `83a0e338`. Awaiting review |
+| R1-4d4 | Negotiate one writer and verify rollback | Launcher | Compare R1-4d1 outcomes and failure injection in isolated homes, then restart in direct mode. | [~] Codex · [writer failure replay](benchmarks/daemon-runtime/R1-4/README.md#negotiated-settings-writes) against `83a0e338`. [#114](https://github.com/Midwayne/codeberg/pull/114) on develop, awaiting review |
 
 ## R2 — saved chats and durable runs
 
@@ -118,8 +118,8 @@ Keep JSON and explicitly converted SQLite homes as independent fixtures.
 
 | ID | Change | Where | Verify with | Status |
 |---|---|---|---|---|
-| R2-1a | Freeze sidebar parity | Packaged JSON and SQLite replay | Compare every row, ties, unread flags, pinning, archiving, parent ids, warm reads and restart. | [ ] Next |
-| R2-1b | Compare read-only JSON summaries | Rust sidebar reader | Bind sidecars to file identity. Stream missing summaries serially, reject links and mixed stores, and match captured rows. | [ ] |
+| R2-1a | Freeze sidebar parity | Packaged JSON and SQLite replay | Compare every row, ties, unread flags, pinning, archiving, parent ids, warm reads and restart. | [~] Codex · [sidebar replay](benchmarks/daemon-runtime/R2-1/README.md) against `eff8a121`. Awaiting review |
+| R2-1b | Compare read-only JSON summaries | Rust sidebar reader | Bind sidecars to file identity. Stream missing summaries serially, reject links and mixed stores, and match captured rows. | [ ] Next |
 | R2-1c | Reuse SQLite listing for read-only comparisons | Rust session query | Share ordering and metadata projection. No database creation, conversion or mixed stores. | [ ] |
 | R2-1d | Measure and gate local list reads | Browser listener and benchmarks | Test fresh and stale rows, project boundaries, startup recovery, first visible chat and peak memory before selecting local reads. Retain Node if parity fails. | [ ] |
 | R2-2 | Move paging, chat search, pinned results and attachment reads | `web/sessions/`, `backend/src/agent/` | Match offsets, limits, Unicode, hit positions and missing blobs. Fetch only requested pages. Reject references outside the owning project and chat. | [ ] |
@@ -267,6 +267,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R1-4d2 [~] | Codex · parent `67cf408b` | Publish one revision at a fixed path | [Writer tests](../backend/src/web/writer_test.rs) | Competing commits, corrupt predecessor, symlink, private-only smoke and clean shutdown passed. make check passed with 135 passed and 1 ignored | Win unknown, medium risk. External editors remain uncoordinated | Omit writer flag. Next R1-4d3 |
 | R1-4d3 [~] | Codex · parent `a92bd67c` | Send one validated revision to the selected writer | [Transport and startup](../agent/src/web/listener.test.ts) | Lost acknowledgement, conflict and misordered options covered. Agent tests passed with 2256 passed and 23 skipped | Win unknown, medium risk. Reload after uncertain outcomes | Omit the writer option on both processes. Next R1-4d4 |
 | R1-4d4 [~] | Codex · parent `83a0e338` | Negotiate one writer | [Packaged failure and restart](../scripts/perf/runtime_writer_failure.py) | Parent lacked socket. Launcher checks and seven replays passed, including lost writer, concurrent edits, direct restart, projects and shell | Win unknown, medium risk. 1 MiB private commit limit. Keep opt-in | Restart in Node mode. Next R2-1a |
+| R2-1a [~] | Codex · parent `eff8a121` | Freeze first, warm and restarted sidebar responses | [Captured rows](../backend/tests/fixtures/sidebar-rows.json) | JSON and explicitly migrated SQLite returned identical five rows across two captures, including flags and ties | Win n/a, synthetic data | Revert fixture and replay. Next R2-1b |
 
 ### Per-change handoff
 
