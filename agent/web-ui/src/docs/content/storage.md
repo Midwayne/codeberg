@@ -74,6 +74,10 @@ If Codeberg cannot verify the local agent worker, check that `codeberg-d`
 is executable and update it to match the agent. Retry after the repair.
 Keep the worker enabled for SQLite stores.
 
+**Settings → Free up resources** counts and removes old chats in JSON
+storage only. For SQLite, delete individual chats from the sidebar.
+A zero count in the cleanup preview can still mean you have saved chats.
+
 For direct Node use, including both conversion commands below, set
 `CODEBERG_AGENT_WORKER` to the absolute path of the matching `codeberg-d`.
 Set `CODEBERG_SESSION_BACKEND=sqlite` only for empty or converted stores.
