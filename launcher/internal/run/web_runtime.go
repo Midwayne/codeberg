@@ -16,12 +16,14 @@ import (
 
 const socketFlag = "--web-socket-v1"
 const projectsFlag = "--local-projects-v1"
+const catalogFlag = "--model-catalog-v1"
 const emptySetupFlag = "--empty-setup-v1"
 
 type webRuntime struct {
 	socket   string
 	projects bool
 	setup    bool
+	catalog  bool
 }
 
 // Never answer project reads from the local registry if the agent has
@@ -35,10 +37,14 @@ func (w webRuntime) emptySetup(c *config.Config) bool {
 	return w.setup && w.localProjects(c) && c.Model == ""
 }
 
+func (w webRuntime) localCatalog(c *config.Config) bool {
+	return w.catalog && w.localProjects(c)
+}
+
 // Check both executables before either can take a port or open project data.
 // An older Node bundle would ignore the extra argument and bind the web port.
 func prepareWeb(mode string, artifacts config.Artifacts) (webRuntime, error) {
-	var projects, setup bool
+	var projects, setup, catalog bool
 
 	switch mode {
 	case "", "node":
@@ -56,6 +62,7 @@ func prepareWeb(mode string, artifacts config.Artifacts) (webRuntime, error) {
 
 		projects = agent.Projects == 1 && daemon.Projects == 1
 		setup = daemon.EmptySetup == 1
+		catalog = agent.Catalog == 1 && daemon.Catalog == 1
 
 	default:
 		return webRuntime{}, fmt.Errorf("set %s to node or rust", config.KeyWebRuntime)
@@ -72,12 +79,13 @@ func prepareWeb(mode string, artifacts config.Artifacts) (webRuntime, error) {
 		return webRuntime{}, fmt.Errorf("set TMPDIR to a shorter absolute path or set %s=node", config.KeyWebRuntime)
 	}
 
-	return webRuntime{socket: socket, projects: projects, setup: setup}, nil
+	return webRuntime{socket: socket, projects: projects, setup: setup, catalog: catalog}, nil
 }
 
 type agentManifest struct {
 	Socket   int
 	Projects int
+	Catalog  int
 	SHA256   string
 }
 
@@ -101,6 +109,7 @@ type daemonManifest struct {
 	Socket     int `json:"web_socket"`
 	Projects   int `json:"web_projects"`
 	EmptySetup int `json:"web_empty_setup"`
+	Catalog    int `json:"web_catalog"`
 }
 
 func daemonCapabilities(daemon string) (daemonManifest, bool) {
@@ -122,7 +131,9 @@ func daemonCapabilities(daemon string) (daemonManifest, bool) {
 func (w webRuntime) close() {
 	if w.socket != "" {
 		_ = os.Remove(w.socket)
-		_ = os.Remove(filepath.Dir(w.socket))
+		dir := filepath.Dir(w.socket)
+		_ = os.Remove(filepath.Join(dir, "models-v1.json"))
+		_ = os.Remove(dir)
 	}
 }
 

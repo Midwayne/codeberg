@@ -12,8 +12,8 @@ from .runtime_fixture import ROOT, browser_url, launch
 
 
 @contextmanager
-def application(launcher, root, home, override):
-    (home / "config").write_text("CODEBERG_WEB_RUNTIME=rust\n")
+def application(launcher, root, home, override, *, config=""):
+    (home / "config").write_text("CODEBERG_WEB_RUNTIME=rust\n" + config)
     with (home / "log").open("wb") as log:
         child = launch(
             launcher, home, root=root, log=log, demo=False, web_root=override
