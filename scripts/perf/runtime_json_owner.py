@@ -1,18 +1,17 @@
 """Check recovery, edit serialization and cleanup at JSON publication."""
 
-import argparse
 import json
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 from .runtime_api import read, request, running
 from .runtime_browse import OTHER
-from .runtime_fixture import ROOT, message
+from .runtime_fixture import message
 from .runtime_pages import ITEM
 from .runtime_projects import selected
 from .runtime_row_recovery import interrupted
+from .runtime_session_cases import run_cases
 from .runtime_session_cleanup import CLEANUP, POLICY, blocked
 from .runtime_startup import check_ports
 
@@ -61,7 +60,7 @@ def overlap(home, url):
             raise ValueError("queued edit failed")
 
 
-def replay(launcher, root, home, listener):
+def replay(launcher, root, home, _storage, owner):
     store = interrupted(home)
     old = {
         "id": "old",
@@ -71,13 +70,9 @@ def replay(launcher, root, home, listener):
         "messages": [],
     }
     (store / "old.json").write_text(json.dumps(old))
-    config = home / "config"
-    config.write_text(f"CODEBERG_WEB_RUNTIME={listener}\n")
     preload = Path(__file__).with_suffix(".mjs")
     with running(launcher, root, home, preload=preload) as url:
-        check_ports(
-            url, launcher, web_owner="node" if listener == "node" else "codeberg-d"
-        )
+        check_ports(url, launcher, web_owner=owner)
         read(url, ITEM, method="PATCH", body={"title": "Recovered"})
         if events(home) != ["published", "published"]:
             raise ValueError(f"expected recovery then rename: {events(home)}")
@@ -111,7 +106,7 @@ def replay(launcher, root, home, listener):
         if events(home) != expected:
             raise ValueError(f"unexpected writer events: {events(home)}")
 
-    config.write_text("CODEBERG_WEB_RUNTIME=node\n")
+    (home / "config").write_text("CODEBERG_WEB_RUNTIME=node\n")
     with running(launcher, root, home) as url:
         if read(url, "/api/sessions"):
             raise ValueError("deleted chats reappeared on restart")
@@ -123,11 +118,4 @@ def replay(launcher, root, home, listener):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("launcher", type=Path)
-    parser.add_argument("--root", type=Path, default=ROOT)
-    args = parser.parse_args()
-    for listener in ("node", "rust"):
-        with TemporaryDirectory() as temp:
-            replay(args.launcher.resolve(), args.root.resolve(), Path(temp), listener)
-        print(listener, "passed")
+    run_cases(__doc__, replay, stores=("json",))

@@ -259,3 +259,30 @@ the project write gate or the queue shared with run recovery. Moving
 only a PATCH or DELETE would bypass both. Revisit after R2-4 and R2-5
 with one owner for the full store, the R2-3a–c checks, edit measurements
 and rollback. No production or timing change.
+
+## SQLite writer gate
+
+Parent `9ce2a740`. Recover the legacy journal before the first rename.
+On the disposable converted database reserve the writer using
+`BEGIN IMMEDIATE` without editing rows. The unlocked control returned
+200 instead of the expected error.
+
+```sh
+python -m scripts.perf.runtime_sqlite_owner "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+While a pin waits for the worker transaction, another project can
+commit and cleanup must return 409. The initial direct and proxy waits
+were 5.019 and 5.023 seconds. After sharing the fixture runner, both
+again returned 500 with the lock error at 5.020 and 5.055 seconds.
+This is consistent with one five-second busy timeout. No revision
+changed until the explicit retry. Cleanup released, all recovered turns
+and flags matched the offline export and both projects reopened intact.
+
+**Decision.** Retain the SQLite worker behind the existing Node gate.
+A revision check protects the row, but cannot reserve a project during
+recovery or cleanup. The R2-3b bulk scope and R2-3a2 tagged-reader
+limitation remain. Transfer requires shared admission and recovery
+(R2-4 and R2-5), full store replay, parent timing and verified rollback.
+No performance claim. The JSON gate, failed saves, interrupted deletion
+and 14 harness tests are regression checks for the shared runner.
