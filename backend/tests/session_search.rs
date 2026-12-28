@@ -1,6 +1,8 @@
-#[cfg(unix)]
-use codeberg_d::session_search::json_search;
 use codeberg_d::session_search::Query;
+#[cfg(unix)]
+use codeberg_d::session_search::{json_search, sqlite_search};
+#[cfg(unix)]
+use rusqlite::Connection;
 use serde_json::json;
 #[cfg(unix)]
 use sha2::{Digest, Sha256};
@@ -78,4 +80,33 @@ fn searches_spilled_text_without_opening_linked_tool_data() {
     assert_eq!(hits[0]["role"], "title");
     assert_eq!(hits[1]["snippet"], text);
     assert_eq!(hits[1]["messageId"], "u");
+}
+
+#[cfg(unix)]
+#[test]
+fn sqlite_skips_unmatched_payloads_and_reads_matching_chats_in_order() {
+    let home = tempfile::tempdir().unwrap();
+    let db = Connection::open(home.path().join("sessions.sqlite")).unwrap();
+    // Two-character searches use the worker's non-FTS branch.
+    db.execute_batch(
+        r#"CREATE TABLE chats(id TEXT PRIMARY KEY, meta TEXT, title TEXT, updated INTEGER);
+           CREATE TABLE messages(chat TEXT, pos INTEGER, payload TEXT, folded TEXT);
+           INSERT INTO chats VALUES
+             ('a','{"id":"a","title":"A","updatedAt":1,"turns":1}', 'a', 1),
+             ('b','{"id":"b","title":"XY","updatedAt":2,"turns":0}', 'xy', 2),
+             ('c','{"id":"c","title":"C","updatedAt":3,"turns":1}', 'c', 3);
+           INSERT INTO messages VALUES
+             ('a',0,'{"role":"user","parts":[{"type":"text","text":"Xy"}]}','xy'),
+             ('c',0,x'ff','other');"#,
+    )
+    .unwrap();
+
+    let hits = sqlite_search(home.path(), "XY").unwrap();
+    assert_eq!(hits.len(), 2);
+    assert_eq!(hits[0]["role"], "title");
+    assert_eq!(hits[0]["id"], "b");
+    assert_eq!(hits[1]["snippet"], "Xy");
+    assert_eq!(hits[1]["id"], "a");
+
+    assert!(sqlite_search(home.path(), "ot").is_err());
 }

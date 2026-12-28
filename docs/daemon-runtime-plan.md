@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R2-2e4.** This is the working tracker for the migration.
+part of the baseline. **Next up is R2-2f1.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -131,9 +131,11 @@ Keep JSON and explicitly converted SQLite homes as independent fixtures.
 | R2-2d2 | Compare selected attachment reads | Rust session pages | Resolve only references in selected pages. Reject links and references outside the owning project and chat. Match R2-2d1. | [~] Codex · [selected blobs](benchmarks/daemon-runtime/R2-2/README.md#selected-blob-restoration) against `41c63179`. [#125](https://github.com/Midwayne/codeberg/pull/125) on develop, awaiting review |
 | R2-2e1 | Capture chat search responses | Packaged replay | Compare full results, Unicode snippets, fallback ids, title and message order, exclusions and limits on both stores. | [~] Codex · [search responses](benchmarks/daemon-runtime/R2-2/README.md#search-contract) against `5d9ddb8a`. [#126](https://github.com/Midwayne/codeberg/pull/126) on develop, awaiting review |
 | R2-2e2 | Compare message matching | Rust text matching | Match conversational text, whitespace, case and UTF-16 positions. Identify unsupported locales and split characters. | [~] Codex · [UTF-16 comparison](benchmarks/daemon-runtime/R2-2/README.md#message-matching) against `22a8fe7c`. [#127](https://github.com/Midwayne/codeberg/pull/127) on develop, awaiting review |
-| R2-2e3 | Compare JSON chat search | Rust session reader | Verify ordered title and message hits, blob-backed text, limits and one-chat-at-a-time reads against R2-2e1. | [~] Codex · [JSON search](benchmarks/daemon-runtime/R2-2/README.md#json-chat-search) against `4601e8fa`. Awaiting review |
-| R2-2e4 | Compare SQLite chat search | Rust session queries | Reuse worker filtering. Match JSON results and check selected candidates and transaction boundaries. | [ ] Next |
-| R2-2f | Compare pinned results | Session search scopes | Match pinned messages and pinned chats, including empty queries. | [ ] |
+| R2-2e3 | Compare JSON chat search | Rust session reader | Verify ordered title and message hits, blob-backed text, limits and one-chat-at-a-time reads against R2-2e1. | [~] Codex · [JSON search](benchmarks/daemon-runtime/R2-2/README.md#json-chat-search) against `4601e8fa`. [#128](https://github.com/Midwayne/codeberg/pull/128) on develop, awaiting review |
+| R2-2e4 | Compare SQLite chat search | Rust session queries | Reuse worker filtering. Match JSON results and check selected candidates and transaction boundaries. | [~] Codex · [SQLite search](benchmarks/daemon-runtime/R2-2/README.md#sqlite-chat-search) against `e2345ffc`. Awaiting review |
+| R2-2f1 | Capture pinned scopes | Packaged search replay | Compare empty and filtered queries, previews, missing ids, title-only results and invalid scope handling. | [ ] Next |
+| R2-2f2 | Compare pinned chats | Rust search | Select pinned rows before opening chats and return title-only results on empty input in both stores. | [ ] |
+| R2-2f3 | Compare pinned messages | Rust search | Preserve message order, id fallback, selected text and UTF-16 previews while excluding unpinned content. | [ ] |
 | R2-2g | Gate browser reads by operation | Browser listener | Preserve project selection and recovery. Verify parity, rejected reads, disk and IPC bytes, timing and rollback per operation. | [ ] |
 | R2-3 | Transfer mutation and cleanup ownership together per store | `web/sessions/writing.ts`, `web/server/write-gate.ts`, `web/resources/` | Concurrent tab edits, title races, stale revisions, low disk, interrupted deletes and cleanup during streams preserve data and busy responses. Reopen with the prior release. | [ ] |
 | R2-4 | Own run admission, journal append, checkpoints and cursors | `web/runs/`, `backend/src/agent/payloads.rs` | Retry the same request, disconnect mid-tool and kill processes around sync. Acknowledged chunks survive, completed tools never run twice and payload digests validate. | [ ] |
@@ -293,6 +295,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R2-2e1 [~] | Codex · parent `5d9ddb8a` | Freeze search order and Unicode windows | [Packaged search](benchmarks/daemon-runtime/R2-2/README.md#search-contract) | Initial fixture ids corrected, including page pin. Four search and page combinations and 14 harness tests passed | Win n/a, synthetic and default locale | Revert replay. Next R2-2e2 |
 | R2-2e2 [~] | Codex · parent `22a8fe7c` | Match conversational messages with browser offsets | [Message matcher](benchmarks/daemon-runtime/R2-2/README.md#message-matching) | 42 direct matches and 3 declined split surrogates. Packaged replay, 2 matcher, 14 harness and 145 Rust tests passed, macOS CoreML ignored | Win unknown, locale and lone surrogates require fallback | Revert matcher. Next R2-2e3 |
 | R2-2e3 [~] | Codex · parent `4601e8fa` | Compare ordered JSON search including spilled text | [Search replay](benchmarks/daemon-runtime/R2-2/README.md#json-chat-search) | Prior executable hit EOF, rebuilt reader matched eight cases including 101-hit boundary. 146 Rust, 14 harness, 2 matcher tests passed, CoreML ignored | Win unknown, one full chat and no snapshot across files | Revert comparison. Next R2-2e4 |
+| R2-2e4 [~] | Codex · parent `e2345ffc` | Reuse worker candidate selection in one read transaction | [SQLite search](benchmarks/daemon-runtime/R2-2/README.md#sqlite-chat-search) | Eight search results and page and sidebar replays matched, 147 Rust tests passed, CoreML ignored. 5 native, 2 matcher and 14 harness tests passed | Win unknown, long reads can prolong WAL retention | Revert comparison and extraction. Next R2-2f1 |
 
 ### Per-change handoff
 

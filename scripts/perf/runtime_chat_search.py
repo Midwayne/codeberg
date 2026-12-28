@@ -65,7 +65,7 @@ def main():
     parser.add_argument("launcher", type=Path)
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--messages", type=Path, help="compare selected message hits")
-    parser.add_argument("--reader", type=Path, help="compare whole JSON search results")
+    parser.add_argument("--reader", type=Path, help="compare both search stores")
     args = parser.parse_args()
 
     for storage in ("json", "sqlite"):
@@ -81,7 +81,7 @@ def main():
             with running(args.launcher.resolve(), args.root.resolve(), home) as url:
                 boundary = verify(url)
 
-            if args.reader and storage == "json":
+            if args.reader:
                 verify_store(args.reader.resolve(), storage, store, boundary)
         print(storage, "chat search checks passed")
 

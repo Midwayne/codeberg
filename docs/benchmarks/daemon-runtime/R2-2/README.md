@@ -217,3 +217,24 @@ was still in progress and ended at EOF. After the release build the
 direct JSON reader matched all eight results. Both packaged listener
 modes passed, as did the matcher cases, two agent tests, 14 harness
 tests and 146 Rust tests. macOS CoreML remains ignored.
+
+## SQLite chat search
+
+Parent `e2345ffc`. Run the [JSON search command](#json-chat-search)
+with the rebuilt release example. The same flag now compares both
+stores with the browser results. The SQLite comparison holds a read
+transaction across the worker's candidate query and the original
+payloads. It loads candidate conversations one at a time and uses
+the same message decoder as SQLite paging. The query uses the
+existing folded columns and, for eligible strings, the trigram index.
+A two-character test provides no FTS table and places an invalid
+payload in an unrelated chat. Selecting that chat must fail.
+
+The reader assumes a healthy worker-maintained index. Long read
+transactions may prolong WAL retention. The command is for disposable
+copies only and does not exercise concurrent catalog or session edits.
+
+Both direct readers matched the eight queries. The sidebar and page
+comparisons, five native tests, two agent matcher tests and 14 harness
+tests passed. Rust checks passed 147 tests with macOS CoreML ignored.
+The Unicode window comparison still matched 42 and declined three.
