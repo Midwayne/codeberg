@@ -155,3 +155,29 @@ sidecar. The Rust variant also bypassed the Node read concurrency
 spy, so this test cannot establish Rust concurrency. Retain the
 current reader. A future comparison could measure bounded refresh
 after recovery while keeping metadata version and cleanup guarantees.
+
+## Recovery gate
+
+At `91f03632` a synthetic chat with one saved question has a running
+legacy journal containing two. A second project has the same chat id
+and no messages. Test both JSON and an offline SQLite conversion.
+
+```sh
+python -m scripts.perf.runtime_row_recovery "$PROXY_LAUNCHER" \
+  --root "$RELEASE_ROOT" --reader "$RELEASE_ROOT/target/release/examples/sidebar_compare"
+```
+
+The direct reader before startup returned one turn in both stores.
+The first browser API list returned two, and the journal was marked
+interrupted. The direct reader after shutdown matched that response.
+A second launch preserved the full row. The other project stayed empty
+of messages and an unknown project returned 404. All six cases passed
+across the unchanged stack and both disposable builds above. Moving
+the synthetic JSON journal aside before launch made the first-list
+assertion fail as expected.
+
+Keep the current Node list path. Its run manager calls the list itself
+to discover snapshots that need replay. Serving the direct read before
+that work would expose stale history. Revisit after R2-5 establishes
+a recovery barrier per project and after the sidecar and timing gates
+pass. No rollout, data conversion or rollback action for users.
