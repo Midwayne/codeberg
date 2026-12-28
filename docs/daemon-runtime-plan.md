@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R2-1d2.** This is the working tracker for the migration.
+part of the baseline. **Next up is R2-1d3.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -121,9 +121,9 @@ Keep JSON and explicitly converted SQLite homes as independent fixtures.
 | R2-1a | Freeze sidebar parity | Packaged JSON and SQLite replay | Compare every row, ties, unread flags, pinning, archiving, parent ids, warm reads and restart. | [~] Codex · [sidebar replay](benchmarks/daemon-runtime/R2-1/README.md) against `eff8a121`. [#115](https://github.com/Midwayne/codeberg/pull/115) on develop, awaiting review |
 | R2-1b | Compare read-only JSON summaries | Rust sidebar reader | Bind sidecars to file identity. Stream missing summaries serially, reject links and mixed stores, and match captured rows. | [~] Codex · [JSON comparison](benchmarks/daemon-runtime/R2-1/README.md#json-comparison) against `c6203bd9`. [#116](https://github.com/Midwayne/codeberg/pull/116) on develop, awaiting review |
 | R2-1c | Reuse SQLite listing for read-only comparisons | Rust session query | Share ordering and metadata projection. No database creation, conversion or mixed stores. | [~] Codex · [read-only comparison](benchmarks/daemon-runtime/R2-1/README.md#sqlite-comparison) against `9a646b00`. [#117](https://github.com/Midwayne/codeberg/pull/117) on develop, awaiting review |
-| R2-1d1 | Measure unchanged sidebar launches | History harness | Sample simultaneous peak application RSS and first visible chat on both stores. | [~] Codex · [unchanged launches](benchmarks/daemon-runtime/R2-1/README.md#unchanged-launch-noise) against `6d181293`. Awaiting review |
-| R2-1d2 | Compare isolated list readers | Disposable bundles | Preserve project and recovery checks. Measure first visible chat, open and peak RSS against unchanged launches. | [ ] Next |
-| R2-1d3 | Gate local list reads | Browser listener | Verify fresh and stale rows, project boundaries and startup recovery before selecting local reads. Retain Node if parity or cost gates fail. | [ ] |
+| R2-1d1 | Measure unchanged sidebar launches | History harness | Sample simultaneous peak application RSS and first visible chat on both stores. | [~] Codex · [unchanged launches](benchmarks/daemon-runtime/R2-1/README.md#unchanged-launch-noise) against `6d181293`. [#118](https://github.com/Midwayne/codeberg/pull/118) on develop, awaiting review |
+| R2-1d2 | Compare isolated list readers | Disposable bundles | Preserve project and recovery checks. Measure first visible chat, open and peak RSS against unchanged launches. | [~] Codex · [isolated builds](benchmarks/daemon-runtime/R2-1/README.md#isolated-list-comparison) against `b6c62b05`. Awaiting review |
+| R2-1d3 | Gate local list reads | Browser listener | Verify fresh and stale rows, project boundaries and startup recovery before selecting local reads. Retain Node if parity or cost gates fail. | [ ] Next |
 | R2-2 | Move paging, chat search, pinned results and attachment reads | `web/sessions/`, `backend/src/agent/` | Match offsets, limits, Unicode, hit positions and missing blobs. Fetch only requested pages. Reject references outside the owning project and chat. | [ ] |
 | R2-3 | Transfer mutation and cleanup ownership together per store | `web/sessions/writing.ts`, `web/server/write-gate.ts`, `web/resources/` | Concurrent tab edits, title races, stale revisions, low disk, interrupted deletes and cleanup during streams preserve data and busy responses. Reopen with the prior release. | [ ] |
 | R2-4 | Own run admission, journal append, checkpoints and cursors | `web/runs/`, `backend/src/agent/payloads.rs` | Retry the same request, disconnect mid-tool and kill processes around sync. Acknowledged chunks survive, completed tools never run twice and payload digests validate. | [ ] |
@@ -273,6 +273,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R2-1b [~] | Codex · parent `c6203bd9` | Match JSON sidebar rows with serial fallback | [Reader tests](../backend/tests/sidebar.rs) | Three sidebar tests passed including identity, tie order and links. make check passed, 138 passed and 1 ignored | Win unknown, read-only comparison. Peak memory pending | Revert reader. Next R2-1c |
 | R2-1c [~] | Codex · parent `9a646b00` | Reuse the worker query for SQLite | [Comparison harness](../backend/examples/sidebar_compare.rs) | Both stores matched Node before startup and after restart. Five native tests passed. make check passed with 139 passed and 1 ignored | Win unknown, comparison only, WAL side files possible | Revert query extraction and comparator. Next R2-1d |
 | R2-1d1 [~] | Codex · parent `6d181293` | Bound launch noise before testing list alternatives | [30 opens](benchmarks/daemon-runtime/R2-1/noise/) | 14 harness tests passed. No failed launches | Win n/a, shared RSS may count twice, brief peaks may be missed | Omit --peak-rss. Next R2-1d2 |
+| R2-1d2 [~] | Codex · parent `b6c62b05` | Compare list changes behind project checks | [50 opens](benchmarks/daemon-runtime/R2-1/README.md#isolated-list-comparison) | Parsed rows matched after object-key diff. Metadata tests passed 3/3 unchanged, 1/3 Rust, 2/3 TS | Reject both patches. TS first JSON −310.37 ms but missing sidecar. Rust first JSON open +189.32 ms, noisy | No production change. Next R2-1d3 |
 
 ### Per-change handoff
 
