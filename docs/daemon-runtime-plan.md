@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R1-4a.** This is the working tracker for the migration.
+part of the baseline. **Next up is R1-4b.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -97,9 +97,9 @@ Requires R0. Keep Node running during this phase so each route can move alone.
 | R1-3a | Refresh Node project selection when the private registry generation changes | `web/projects/`, agent manifest | Test two tabs, stale selection, failed refresh and unchanged direct mode. | [~] Codex · [private generation protocol](../backend/docs/agent-worker.md#private-project-generation) against `9c900bf1`. Full suite passed. [#98](https://github.com/Midwayne/codeberg/pull/98) on develop, awaiting review |
 | R1-3b | Serve the browser catalog from the existing Rust registry | `backend/src/projects/`, web listener | Preserve paths, metadata, default selection, migration boundaries and invalidation on mutation. | [~] Codex · [shared catalog](../backend/docs/http.md#local-browser-projects) against `58c69dd7`. [#99](https://github.com/Midwayne/codeberg/pull/99) on develop, awaiting review |
 | R1-3c | Resolve project status in Rust | Registry and web listener | Verify isolation across selections, unavailable directories, deletion guard and status errors. | [~] Codex · [project health tests](../backend/src/web/status_test.rs) against `9902b4d7`. [#100](https://github.com/Midwayne/codeberg/pull/100) on develop, awaiting review |
-| R1-3d | Select local project reads for compatible stacks | Go launcher and packaged replays | Verify add, rename, retry, delete, legacy migration lock, slow or dropped services, restarts, external daemon fallback and two-tab parity. | [~] Codex · [five pairs and lifecycle replay](benchmarks/daemon-runtime/R1-3/README.md) against `082b9e06`. One early launch exit remains unexplained. Awaiting review |
-| R1-4a | Preserve unknown model settings during the migration | `web/model-selection/` | Save validated changes atomically without losing stored extensions or accepting unknown client fields. | [ ] Next |
-| R1-4b | Freeze setup and catalog parity | `web/setup/`, `core/models-file.ts`, replay fixtures | Cover empty, malformed, missing-key and configured catalogs. No credentials in responses or provider calls. | [ ] |
+| R1-3d | Select local project reads for compatible stacks | Go launcher and packaged replays | Verify add, rename, retry, delete, legacy migration lock, slow or dropped services, restarts, external daemon fallback and two-tab parity. | [~] Codex · [five pairs and lifecycle replay](benchmarks/daemon-runtime/R1-3/README.md) against `082b9e06`. One early launch exit remains unexplained. [#101](https://github.com/Midwayne/codeberg/pull/101) on develop, awaiting review |
+| R1-4a | Preserve unknown model settings during the migration | `web/model-selection/` | Save validated changes atomically without losing stored extensions or accepting unknown client fields. | [~] Codex · [settings regressions](../agent/src/web/model-selection/settings.test.ts) against `4b88446e`. Awaiting review |
+| R1-4b | Freeze setup and catalog parity | `web/setup/`, `core/models-file.ts`, replay fixtures | Cover empty, malformed, missing-key and configured catalogs. No credentials in responses or provider calls. | [ ] Next |
 | R1-4c | Move deterministic setup and model catalog reads | Rust browser routes | Compare redacted results against R1-4b. Keep unsupported configurations on the compatible path. | [ ] |
 | R1-4d | Transfer settings writes after read parity | Settings store | Preserve unknown fields, concurrent updates, invalid-file recovery and atomic saves with one writer. | [ ] |
 
@@ -244,6 +244,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R1-3c [~] | Codex · parent `9902b4d7` | Resolve selected status in Rust, retain Node deletion checks | [Status replay](../backend/src/web/status_test.rs) | Initial 503 instead of 404. make check passed (130 passed, 1 ignored). Live independent reads before Node and browser contract passed | Win unknown, medium risk | Omit --local-projects-v1. Next R1-3d |
 | R1-3d [~] | Codex · parent `082b9e06` | Negotiate local registry only for compatible stacks | [Launcher and restart verification](benchmarks/daemon-runtime/R1-3/README.md) | make launcher-check, 54 agent tests and project replay passed. One shell exit, nine immediate retries passed | Win unknown, medium risk, keep opt-in | Set CODEBERG_WEB_RUNTIME=node. Next R1-4a |
 | R0-2c follow-up [~] | Codex · runtime `d01254b0`, harness `26365f81` | Complete idle baseline | [390 observations](benchmarks/daemon-runtime/R0-2c/full/README.md) | First run interrupted during closed phase. All phases and three journals passed on retry, admission 4945 ms late | Win n/a, concurrent host load | Revert data only. Next R1-4a, worker checks at R4 |
+| R1-4a [~] | Codex · parent `4b88446e` | Retain private extensions and omitted roles during atomic saves | [Tests](../agent/src/web/model-selection/settings.test.ts) | Both regressions failed first. Fixed decision type narrowing. make agent-check passed, 2251 passed and 23 skipped | Win unknown, low risk. Explicit reset clears the selection | Revert persistence change. Next R1-4b |
 
 ### Per-change handoff
 

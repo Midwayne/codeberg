@@ -1,7 +1,6 @@
-import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { ifMissing, writeJsonAtomic } from '../../core/fs.js';
+import { readChoices, writeChoices } from './persistence.js';
 import type { CatalogModel, JudgeSettings, ModelSelection, ModelSettings, SubagentSettings } from '../../core/model-types.js';
 import { codebergHome } from '../../core/paths.js';
 import { loadModelCatalog, object, validEffort, type ModelCatalogOptions } from './catalog.js';
@@ -51,13 +50,16 @@ export class ModelSettingsStore {
   }
 
   async current(): Promise<ModelSettings> {
+    return (await this.snapshot()).settings;
+  }
+
+  private async snapshot() {
     // Both catalogs come from one models.yml parse, read alongside the saved choices.
-    const [file, stored] = await Promise.all([readModelsFile(this.catalog.catalogPath), this.stored()]);
+    const [file, values] = await Promise.all([readModelsFile(this.catalog.catalogPath), readChoices(this.settingsPath)]);
     const models = await loadModelCatalog(this.catalog, file);
     const catalog = await loadDecisionCatalog(this.catalog.catalogPath, this.env, file);
-    const values = object(stored);
 
-    return {
+    const settings: ModelSettings = {
       models,
       decisionModels: catalog.decisionModels,
       decisions: resolveDecision(catalog, values?.decisions),
@@ -67,12 +69,8 @@ export class ModelSettingsStore {
       judge: this.resolveSwitched(values?.judge, models, true),
       subagents: this.resolveSwitched(values?.subagents, models, true),
     };
-  }
 
-  private async stored(): Promise<unknown> {
-    const text = await readFile(this.settingsPath, 'utf8').catch(ifMissing(undefined));
-
-    return text === undefined ? undefined : JSON.parse(text);
+    return { settings, stored: values };
   }
 
   /** Providers the catalog names, whether or not their credentials are set. */
@@ -88,19 +86,29 @@ export class ModelSettingsStore {
 
     // Serialize validation and writes so two browser tabs cannot overwrite each other.
     const update = this.writing.then(async () => {
-      const models = await loadModelCatalog(this.catalog);
+      const { settings: current, stored } = await this.snapshot();
+      const { models } = current;
+
       const chat = this.validate(values.chat, models);
       const learning = this.validate(values.learning, models);
-      const current = await this.current();
-      const summary = this.validateOptional(values.summary, current.summary ?? null, models);
-      const judge = values.judge === undefined ? current.judge : this.validateSwitched(values.judge, models, 'judge');
-      const subagents = values.subagents === undefined ? current.subagents : this.validateSwitched(values.subagents, models, 'subagents');
-      const decisions = values.decisions === undefined ? current.decisions : values.decisions;
-      if (decisions !== null && !current.decisionModels?.some((model) => model.key === decisions)) {
+      const summary = values.summary == null ? values.summary : this.validate(values.summary, models);
+
+      const judge = values.judge === undefined
+        ? undefined
+        : this.validateSwitched(values.judge, models, 'judge');
+      const subagents = values.subagents === undefined
+        ? undefined
+        : this.validateSwitched(values.subagents, models, 'subagents');
+
+      const decisions = values.decisions;
+      if (
+        decisions != null &&
+        (typeof decisions !== 'string' || !current.decisionModels?.some((model) => model.key === decisions))
+      ) {
         throw new ModelSelectionError('unknown or unavailable decision model');
       }
 
-      await writeJsonAtomic(this.settingsPath, { chat, learning, summary, judge, subagents, decisions });
+      await writeChoices(this.settingsPath, stored, { chat, learning, summary, judge, subagents, decisions });
     });
 
     this.writing = update.catch(() => undefined);
@@ -166,17 +174,6 @@ export class ModelSettingsStore {
     const model = input.model == null ? null : this.validate(input.model, models);
 
     return { enabled: input.enabled, model };
-  }
-
-  /** Omitted keeps the saved choice; null returns summaries to the chat model. */
-  private validateOptional(
-    raw: unknown,
-    saved: ModelSelection | null,
-    models: CatalogModel[],
-  ): ModelSelection | null {
-    if (raw === undefined) return saved;
-
-    return raw === null ? null : this.validate(raw, models);
   }
 
   private validate(raw: unknown, models: CatalogModel[]): ModelSelection {

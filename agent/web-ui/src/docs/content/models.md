@@ -1,4 +1,6 @@
 Codeberg uses hosted models in five roles. Set them under **Models** in the header.
+Saving a choice keeps extra fields from newer versions. Resetting an optional choice to its default clears that selection and its extra fields.
+
 
 | Role | Does | Default |
 | --- | --- | --- |
