@@ -178,3 +178,53 @@ the sibling and the same id in another project were unchanged. Both
 stores and listeners passed. The direct fault suite and 14 harness
 tests passed. No ownership change. Measure existing writers before
 considering JSON and SQLite independently.
+
+## Unchanged edit timing
+
+Parent `8a9aed58`. Use the current release stack on both sides and
+the pre-migration application from the concurrency replay for rollback.
+
+```sh
+python -m scripts.perf.runtime_edit_pairs \
+  --parent "$LAUNCHER" "$RELEASE_ROOT" \
+  --candidate "$LAUNCHER" "$RELEASE_ROOT" \
+  --rollback "$PREVIOUS_LAUNCHER" "$PREVIOUS_ROOT"
+```
+
+Alternate five pairs per store on fresh homes with 90 chats × 51
+messages. Load the sidebar through the Rust listener. Sum five
+sequential loopback HTTP durations through response body read. Rename,
+pin, archive, save 52 messages with a derived title and delete a
+different chat. Exclude setup, verification and rollback. Compare the
+saved record and all 89 sidebar rows again after reopening with the
+previous stack. Omitting the pin failed validation. Each sample sent
+5033 and received 44 HTTP body bytes. These exclude headers, internal
+IPC, browser work and indexing pressure.
+
+The [first run](edits/initial.jsonl) passed but a separate fixture
+overlapped the SQLite series. Its largest absolute paired differences
+were 58.85 ms JSON and 297.83 ms SQLite. Use the [separate repeat](edits/repeat.jsonl)
+below for the initial screen. Values in ms, differences parent minus
+candidate. Both labels run identical code.
+
+| Store | Operation | Parent median | Candidate median | Paired min | Paired median | Paired max |
+|---|---|---:|---:|---:|---:|---:|
+| json | rename | 8.83 | 17.36 | -10.29 | -6.73 | 2.16 |
+| json | pin | 6.88 | 8.59 | -10.01 | 0.04 | 2.02 |
+| json | archive | 7.63 | 7.37 | -6.00 | 1.12 | 1.28 |
+| json | replace | 60.60 | 81.76 | -105.08 | -21.16 | 12.39 |
+| json | delete | 4.27 | 4.92 | -3.53 | -1.28 | 2.01 |
+| json | total | 94.93 | 119.06 | -126.80 | -37.38 | 19.86 |
+| sqlite | rename | 9.85 | 11.73 | -6.38 | -1.56 | 10.45 |
+| sqlite | pin | 4.97 | 5.62 | -2.61 | -1.47 | 0.41 |
+| sqlite | archive | 4.03 | 4.79 | -6.58 | 0.28 | 2.45 |
+| sqlite | replace | 57.42 | 59.48 | -31.00 | 2.97 | 8.86 |
+| sqlite | delete | 6.13 | 8.41 | -9.85 | -0.45 | 5.55 |
+| sqlite | total | 89.19 | 91.60 | -55.74 | 2.15 | 16.04 |
+
+All 40 sequences and previous-stack reopens passed across the two
+runs, along with 14 harness tests. On this host a five-pair total
+median gain would need to exceed 126.80 ms for JSON or 55.74 ms for
+SQLite to clear the repeat's largest absolute differences. The JSON
+threshold exceeds its own parent median. Use longer repeated workloads
+before judging smaller changes. No speedup claimed, no default change.
