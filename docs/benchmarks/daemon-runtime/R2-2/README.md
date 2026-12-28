@@ -406,3 +406,32 @@ Keep search as a comparison. The direction was consistent on this
 fixture but the repeat missed the threshold, and the subprocess
 transport has size, privacy and Unicode limitations. Neither patch
 is part of the application build.
+
+## Read dispatch gate
+
+Parent `0ee698ba`. Build both examples in the candidate's release
+tree and use the ordinary launcher. Repeat with the unchanged stack,
+the two-patch experiment and the search-only experiment.
+
+```sh
+python -m scripts.perf.runtime_read_recovery "$LAUNCHER" \
+  --root "$RELEASE_ROOT" --candidate "$CANDIDATE_ROOT"
+```
+
+Each case uses a separate synthetic home. The first request is either
+a page or a search for the same journaled message. Both direct readers
+missed it before recovery in JSON and SQLite. All 12 first requests
+through the Rust listener returned the recovered message. The same
+chat id in another project stayed separate and an unknown project
+returned 404. After shutdown, the offline results agreed. All 12
+homes reopened on the unchanged Node listener with identical results.
+The replay checks listener ownership on both launches. Hiding the
+synthetic journal caused both first-read checks to fail as intended.
+
+Keep Node for both operations. Direct paging before recovery returns
+stale data and the subprocess regressed timing. Direct search before
+recovery also returns stale data. The search-only timing repeat missed
+the screening threshold. Preserve the comparisons for work after R2-5.
+Unresolved routing issues include unreadable attachment behavior,
+locale differences, surrogate boundaries and writes racing metadata
+reads. There is no shipped reader switch or application rollback step.
