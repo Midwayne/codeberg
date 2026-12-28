@@ -1,16 +1,13 @@
 //! The agent publishes normalized defaults once per private socket directory.
 //! Only use those defaults while their exact source still matches.
-use super::JSON_HEADERS;
+use super::{files::read, JSON_HEADERS};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use codeberg_d::ModelCatalog;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::fs::OpenOptions;
-use std::io::{self, Read};
-use std::os::unix::fs::OpenOptionsExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 #[derive(Clone)]
 pub(super) struct CatalogFiles {
@@ -58,33 +55,4 @@ fn matches_source(source: &Value, bytes: Option<Vec<u8>>) -> bool {
         Some(bytes) => *source == format!("{:x}", Sha256::digest(bytes)),
         None => source.is_null(),
     }
-}
-
-// Bound reads even if a file grows after opening. Node retains ownership
-// of oversized files, links, non-regular entries and filesystem errors.
-fn read(path: &Path) -> io::Result<Option<Vec<u8>>> {
-    const LIMIT: u64 = 1024 * 1024;
-
-    let flags = rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK;
-    let file = match OpenOptions::new()
-        .read(true)
-        .custom_flags(flags.bits() as i32)
-        .open(path)
-    {
-        Ok(file) => file,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(error),
-    };
-
-    if !file.metadata()?.is_file() {
-        return Err(io::ErrorKind::InvalidInput.into());
-    }
-
-    let mut bytes = Vec::new();
-    file.take(LIMIT + 1).read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > LIMIT {
-        return Err(io::ErrorKind::InvalidData.into());
-    }
-
-    Ok(Some(bytes))
 }

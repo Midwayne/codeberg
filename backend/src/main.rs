@@ -36,6 +36,7 @@ async fn start() -> Result<()> {
                 "web_projects": u8::from(cfg!(unix)),
                 "web_empty_setup": u8::from(cfg!(unix)),
                 "web_catalog": u8::from(cfg!(unix)),
+                "web_model_writer": u8::from(cfg!(unix)),
             });
 
             println!("{capabilities}");
@@ -75,6 +76,8 @@ struct Browser {
     listener: TcpListener,
     router: axum::Router,
     local_projects: bool,
+    #[cfg(unix)]
+    writer: Option<web::writer::Writer>,
 }
 
 fn codeberg_home() -> Result<PathBuf> {
@@ -105,7 +108,11 @@ async fn serve(browser: Option<Browser>, home: PathBuf) -> Result<()> {
                     browser.router
                 };
 
-                run(browser.listener, router, stopped).await?;
+                let listener = run(browser.listener, router, stopped.clone());
+                #[cfg(unix)]
+                tokio::try_join!(listener, web::writer::serve(browser.writer, stopped))?;
+                #[cfg(not(unix))]
+                listener.await?;
             }
 
             Ok::<(), std::io::Error>(())

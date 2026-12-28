@@ -179,3 +179,26 @@ and validates YAML. The document excludes raw YAML, environment values
 and saved choices. Invalid input or failed publication leaves the agent
 serving requests normally. A consumer must check the source on each read
 and delegate if it has changed. Restarting refreshes the private document.
+
+### Private model commits
+
+A Unix daemon advertising `web_model_writer: 1` accepts
+`--model-writer-v1` after the model catalog option. It binds `m.sock`
+in the same private directory. Only that listener serves
+`PUT /model-settings`. The caller supplies the validated JSON object
+as bytes and `X-Codeberg-Prior` as the previous file's SHA-256 hex
+digest or `missing`. The only destination is the home settings file.
+
+The daemon stages up to 1 MiB in the same directory, flushes the file,
+checks the stored revision under its process lock, replaces the file
+and syncs the directory. Two callers using the same prior revision and
+different content cannot both replace it. The lock coordinates daemon
+requests. External editors do not participate in this lock.
+
+HTTP 204 confirms the commit. A stale or corrupt predecessor returns
+409. A storage or connection failure can occur after replacement.
+Reload before retrying and never automatically resubmit to either writer.
+
+A release smoke test used a disposable home and no agent. The search
+port returned 404 and the web port 503 without changing disk. The private
+socket returned 204, published the submitted bytes and shut down cleanly.
