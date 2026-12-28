@@ -134,3 +134,25 @@ readers matched all attachment pages. The ordinary page replay passed.
 A linked blob root, chat directory or file fails only when the affected
 message is selected. Rust checks passed 143 tests with macOS CoreML
 ignored. All 14 harness tests passed.
+
+## Search contract
+
+Parent `5d9ddb8a`, same packaged setup as the page replay.
+
+```sh
+python -m scripts.perf.runtime_chat_search "$LAUNCHER" --root "$RELEASE_ROOT"
+python -m scripts.perf.runtime_chat_search "$PROXY_LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+Both stores and listeners matched the full ordered result objects for
+seven queries. These cover accented case folding, Greek final sigma,
+emoji context windows counted in UTF-16 units, multi-part text, title
+before message, a generated assistant id, excluded system and non-text
+content, blank input and 100 hits out of 104 matching messages. A
+second project with the same chat id returned no matches.
+
+The first comparison used the wrong synthetic message id spelling.
+Both stores returned `m-0` where the test expected `m0`. The replay
+now uses the fixture generator's ids. The earlier page fixture also
+had a dangling pin. It now points at the actual message, and the
+four page comparisons still pass. No runtime behavior changed.
