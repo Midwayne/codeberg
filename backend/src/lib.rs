@@ -5,6 +5,7 @@ mod embeddings;
 mod index;
 mod model_catalog;
 mod projects;
+mod session_metadata;
 mod settings;
 #[cfg(unix)]
 pub mod sidebar;
@@ -16,3 +17,4 @@ pub use embeddings::{onnx_available, shutdown_workers, WorkerConfig};
 pub use index::export_chunks;
 pub use model_catalog::ModelCatalog;
 pub use projects::{catalog, startup, startup_with_registry, ProjectRegistry};
+pub use session_metadata::session_metadata;
