@@ -14,7 +14,8 @@ export type {
   ModelSettings,
 } from '../../core/model-types.js';
 import { HttpError } from '../../core/http-error.js';
-import { readModelsFile } from '../../core/models-file.js';
+import { readModelsFile, type ModelsFile } from '../../core/models-file.js';
+import { resolveOptional, resolveSwitched } from './optional.js';
 
 type SwitchedRole = SubagentSettings & JudgeSettings;
 
@@ -56,21 +57,33 @@ export class ModelSettingsStore {
   private async snapshot() {
     // Both catalogs come from one models.yml parse, read alongside the saved choices.
     const [file, values] = await Promise.all([readModelsFile(this.catalog.catalogPath), readChoices(this.settingsPath)]);
+    const settings = await this.resolveSettings(file, values);
+
+    return { settings, stored: values };
+  }
+
+  async defaults(file: ModelsFile): Promise<ModelSettings> {
+    return this.resolveSettings(file);
+  }
+
+  get catalogPath(): string {
+    return this.catalog.catalogPath;
+  }
+
+  private async resolveSettings(file: ModelsFile, values?: Record<string, unknown>): Promise<ModelSettings> {
     const models = await loadModelCatalog(this.catalog, file);
     const catalog = await loadDecisionCatalog(this.catalog.catalogPath, this.env, file);
 
-    const settings: ModelSettings = {
+    return {
       models,
       decisionModels: catalog.decisionModels,
       decisions: resolveDecision(catalog, values?.decisions),
       chat: this.resolve(values?.chat, this.catalog.defaultChat, models),
       learning: this.resolve(values?.learning, this.catalog.defaultLearning, models),
-      summary: this.resolveOptional(values?.summary, models),
-      judge: this.resolveSwitched(values?.judge, models, true),
-      subagents: this.resolveSwitched(values?.subagents, models, true),
+      summary: resolveOptional(values?.summary, models),
+      judge: resolveSwitched(values?.judge, models, true),
+      subagents: resolveSwitched(values?.subagents, models, true),
     };
-
-    return { settings, stored: values };
   }
 
   /** Providers the catalog names, whether or not their credentials are set. */
@@ -142,29 +155,6 @@ export class ModelSettingsStore {
       throw new Error('models.yml contains no providers available with the current credentials');
 
     return { key: first.key, effort: first.efforts[0] };
-  }
-
-  /** An optional model choice (summaries, judge, subagents); null follows another model, including when a saved choice is gone. */
-  private resolveOptional(raw: unknown, models: CatalogModel[]): ModelSelection | null {
-    const input = object(raw);
-    const effort = input?.effort;
-    const item = models.find((entry) => entry.key === input?.key);
-    if (!item || !validEffort(effort) || !item.efforts.includes(effort)) return null;
-
-    return { key: item.key, effort };
-  }
-
-  /**
-   * A role with an on/off switch and an optional model (subagents, judge).
-   * Unsaved, it starts at `enabled`; a removed model falls back to the role's default.
-   */
-  private resolveSwitched(raw: unknown, models: CatalogModel[], enabled: boolean): SwitchedRole {
-    const input = object(raw);
-
-    return {
-      enabled: typeof input?.enabled === 'boolean' ? input.enabled : enabled,
-      model: this.resolveOptional(input?.model, models),
-    };
   }
 
   private validateSwitched(raw: unknown, models: CatalogModel[], role: string): SwitchedRole {

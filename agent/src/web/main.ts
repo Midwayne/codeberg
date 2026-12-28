@@ -12,6 +12,7 @@ import { defaultProviders } from '../providers/index.js';
 import { ExtensionStore } from './extensions.js';
 import { HOST, listenWeb } from './listener.js';
 import { launcherControls } from './launcher-controls.js';
+import { publishCatalog } from './model-selection/publish.js';
 import { ModelSettingsStore } from './model-selection/settings.js';
 import { ProjectRequestRouter } from './projects.js';
 import { setupNotice, startupTitle, webEntry } from './startup.js';
@@ -90,6 +91,12 @@ function startListener(server: Server, modelSettings: ModelSettingsStore): void 
   server.once('listening', () => {
     const url = `http://${HOST}:${port}`;
     console.error(`codeberg-web listening on ${url}`);
+
+    if (socket && process.argv[4] === '--local-projects-v1' && process.argv[5] === '--model-catalog-v1') {
+      void publishCatalog(socket, modelSettings).catch(() => {
+        writeModuleLog('agent', 'local_model_catalog_unavailable');
+      });
+    }
 
     void setupStatus(modelSettings).then((status) => {
       const notice = setupNotice(status, url);

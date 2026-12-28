@@ -163,3 +163,19 @@ Concurrent selections share the read. On failure the request fails closed
 and a later request may try the read again. A catalog replaced by a concurrent
 write must be reconciled too. At most two refresh waits are allowed per
 request. No mutation is replayed.
+
+### Private model defaults
+
+The agent advertises `catalog: 1` in its digest-bound web manifest.
+Only a private listener started with `--local-projects-v1 --model-catalog-v1`
+publishes `models-v1.json` alongside its socket after listening. The launcher
+must provide a fresh owner-only directory for every invocation. Publication
+uses a mode 0600 immutable file. No public route serves it.
+
+The document contains `source`, the SHA-256 hex digest of the exact
+`models.yml` bytes or null when absent, and `defaults`, the browser model
+response before applying saved selections. The agent filters providers
+and validates YAML. The document excludes raw YAML, environment values
+and saved choices. Invalid input or failed publication leaves the agent
+serving requests normally. A consumer must check the source on each read
+and delegate if it has changed. Restarting refreshes the private document.
