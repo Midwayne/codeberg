@@ -336,3 +336,73 @@ than twice the corresponding median absolute difference to consider
 a longer test. Block promotion if concurrent search regresses by more
 than 0.69 ms, results differ or any recovery or project gate fails.
 These small samples cannot establish tail behavior or justify rollout.
+
+## Isolated browsing comparison
+
+Parent `e41840d4`. A is unchanged. B is a disposable copy of A
+with the [search patch](search-only.patch) and [page addition](add-page.patch). This tests
+a subprocess per operation behind the existing agent checks. It
+includes a metadata check before page selection, spawning, parsing
+and copying. It does not predict the cost of a resident reader.
+The experiment passes a synthetic query as a command argument and
+limits stdout to 16 MiB. Never use it with private or live data.
+
+In the disposable checkout only, with its own agent sources and
+the same UI assets and release binaries as A, run the following.
+
+```sh
+git apply --unidiff-zero docs/benchmarks/daemon-runtime/R2-2/search-only.patch
+git apply --unidiff-zero docs/benchmarks/daemon-runtime/R2-2/add-page.patch
+cargo build --release --locked --all-features --example page_compare --example search_compare
+npm run build --prefix agent
+```
+
+Make the examples available in B's `target/release/examples` directory.
+Run the page, search and attachment replays above with the proxy
+launcher and B as the root. Repeat the [unchanged browsing](#unchanged-browsing)
+command with B as the second root, no other changes. The timed
+journey uses the direct browser API, a fresh JSON fixture per launch
+and a simulated embedding worker. No SQLite timing is inferred.
+
+[Five paired trials](candidate/samples.jsonl) · [Summary](candidate/summary.json)
+
+| Operation | A median (ms) | B median (ms) | Paired B − A (ms) | Maximum absolute difference (ms) |
+|---|---:|---:|---:|---:|
+| Page | 5.5 | 13.1 | +8.4 | 17.8 |
+| Chat search | 72.5 | 27.8 | −50.8 | 90.7 |
+| Concurrent code search | 1.92 | 1.79 | +0.06 | 0.45 |
+
+All ten journeys passed, with 663 overlapping code searches. The
+packaged proxy also matched the page, attachment and search fixtures
+on both stores. Paging regressed in all five pairs. Reject this page
+variant. Chat search improved in four pairs, clearing the threshold
+for a longer test. This does not isolate the effect of the preceding
+page call.
+
+HTTP body sizes stayed at 354 and 138 bytes. The example stdout on
+the same deterministic fixture was an additional 354 bytes for
+`page_compare json STORE seed 1 3` and 138 for
+`search_compare "Synthetic row" json STORE all`. These counts exclude
+arguments, framing and process startup. Across each entire journey
+the median paired change was +36295 logical web read bytes and +214
+read calls. Median physical reads were zero on both sides, for both
+web and daemon. No cold-disk inference is possible.
+
+For the longer comparison build B again from a fresh copy with only
+the search patch applied. Use ten pairs and all other settings unchanged.
+Both patch sequences reproduced the exact experiment source files.
+
+[Ten search-only pairs](repeat/samples.jsonl) · [Summary](repeat/summary.json)
+
+All 20 journeys passed, with 1530 overlapping code searches. Chat
+search improved in every pair (A median 63.55 ms, B 28.20 ms).
+The paired median saving was 34.25 ms, ranging from 13.7 to 92.7 ms.
+That fell below the 38.2 ms screening threshold on repeat. Concurrent
+code search changed by −0.23 ms paired median. Web logical reads rose
+by 25371 bytes paired median and median physical reads stayed at zero.
+Both response sizes were unchanged.
+
+Keep search as a comparison. The direction was consistent on this
+fixture but the repeat missed the threshold, and the subprocess
+transport has size, privacy and Unicode limitations. Neither patch
+is part of the application build.
