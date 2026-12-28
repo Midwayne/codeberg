@@ -1,5 +1,8 @@
 //! Read-only access to the same manager used by the search API.
-use super::{routes::route, Manager};
+use super::{routes::route, Manager, PROJECT_NOT_FOUND};
+use axum::body::Body;
+use axum::extract::{Request, State};
+use axum::response::{IntoResponse, Response};
 use axum::Router;
 use serde_json::{json, Value};
 use std::sync::{
@@ -47,5 +50,34 @@ impl ProjectRegistry {
         }
 
         Some(view)
+    }
+
+    /// Use the registry's validated identity to construct the internal route.
+    /// The selection header is never used as a URI or filesystem path.
+    pub async fn health(&self, selected: Option<&str>) -> Option<Response> {
+        let id = {
+            let manager = self.manager.try_lock().ok()?;
+            let key = selected.unwrap_or(&manager.data.default_id);
+
+            match manager
+                .data
+                .projects
+                .iter()
+                .find(|project| project.id == key)
+            {
+                Some(project) => project.id.clone(),
+                None => return Some(PROJECT_NOT_FOUND.into_response()),
+            }
+        };
+
+        let request = Request::get(format!("/projects/{id}/health"))
+            .body(Body::empty())
+            .ok()?;
+
+        Some(
+            route(State(self.manager.clone()), request)
+                .await
+                .into_response(),
+        )
     }
 }

@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R1-3c.** This is the working tracker for the migration.
+part of the baseline. **Next up is R1-3d.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -95,9 +95,9 @@ Requires R0. Keep Node running during this phase so each route can move alone.
 | R1-2a | Serve public compiled files, docs and setup shell from an explicit static root | `backend/src/web/` | Verify deep links without Node, MIME and cache policy, canvas CSP, missing assets and traversal rejection. Retain Node fallback for the unbundled chat page. | [~] Codex · [standalone docs replay](benchmarks/daemon-runtime/R1-2/README.md) against `550cb75d`. [#96](https://github.com/Midwayne/codeberg/pull/96) on develop, awaiting review |
 | R1-2b | Supply the installed UI root with override support and verify first paint | `launcher/internal/run/` | Check built UI and fallback with no configured project or model. Compare first paint with R1-1c, retaining direct mode as default. | [~] Codex · [launcher comparison](benchmarks/daemon-runtime/R1-2/README.md#launcher-verification) against `550cb75d`. [#97](https://github.com/Midwayne/codeberg/pull/97) on develop, awaiting review |
 | R1-3a | Refresh Node project selection when the private registry generation changes | `web/projects/`, agent manifest | Test two tabs, stale selection, failed refresh and unchanged direct mode. | [~] Codex · [private generation protocol](../backend/docs/agent-worker.md#private-project-generation) against `9c900bf1`. Full suite passed. [#98](https://github.com/Midwayne/codeberg/pull/98) on develop, awaiting review |
-| R1-3b | Serve the browser catalog from the existing Rust registry | `backend/src/projects/`, web listener | Preserve paths, metadata, default selection, migration boundaries and invalidation on mutation. | [~] Codex · [shared catalog](../backend/docs/http.md#local-browser-projects) against `58c69dd7`. Awaiting review |
-| R1-3c | Resolve project status in Rust | Registry and web listener | Verify isolation across selections, unavailable directories, deletion guard and status errors. | [ ] Next |
-| R1-3d | Select local project reads for compatible stacks | Go launcher and packaged replays | Verify add, rename, retry, delete, legacy migration lock, slow or dropped services, restarts, external daemon fallback and two-tab parity. | [ ] |
+| R1-3b | Serve the browser catalog from the existing Rust registry | `backend/src/projects/`, web listener | Preserve paths, metadata, default selection, migration boundaries and invalidation on mutation. | [~] Codex · [shared catalog](../backend/docs/http.md#local-browser-projects) against `58c69dd7`. [#99](https://github.com/Midwayne/codeberg/pull/99) on develop, awaiting review |
+| R1-3c | Resolve project status in Rust | Registry and web listener | Verify isolation across selections, unavailable directories, deletion guard and status errors. | [~] Codex · [project health tests](../backend/src/web/status_test.rs) against `9902b4d7`. Awaiting review |
+| R1-3d | Select local project reads for compatible stacks | Go launcher and packaged replays | Verify add, rename, retry, delete, legacy migration lock, slow or dropped services, restarts, external daemon fallback and two-tab parity. | [ ] Next |
 | R1-4 | Move deterministic setup, model catalog and settings reads, then writes | `web/setup/`, `web/model-selection/`, `core/models-file.ts` | Match missing-key and invalid-file results, preserve unknown settings and atomic saves. Return redacted availability only. Defer provider calls until requested. | [ ] |
 
 ## R2 — saved chats and durable runs
@@ -238,6 +238,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R1-2b [~] | Codex · parent `98041d39` | Supply the installed UI directory | [Five pairs](benchmarks/daemon-runtime/R1-2/README.md#launcher-verification) | Default root timed out before change. make launcher-check, make agent-check, 31 docs tests, root checks, contract and rollback passed | Win unknown, first paint +13.49 ms, medium risk | Switch to node and restart. Next R1-3a |
 | R1-3a [~] | Codex · parent `9c900bf1` | Reconcile Node selections on private catalog changes | [HTTP replay tests](../agent/src/web/projects/generation.test.ts) | Two-tab test failed on old default, both focused tests passed. make agent-check passed (2249 passed, 23 skipped) | Win unknown, inactive until negotiated | Omit --local-projects-v1. Next R1-3b |
 | R1-3b [~] | Codex · parent `58c69dd7` | Browser catalog from the active registry | [Route and generation checks](../backend/src/web/catalog_test.rs) | Initial compile failed on missing registry. make check passed (128 passed, 1 ignored). Live two-project catalog read before Node and contract replay passed | Win unknown, inactive until negotiated | Omit --local-projects-v1. Next R1-3c |
+| R1-3c [~] | Codex · parent `9902b4d7` | Resolve selected status in Rust, retain Node deletion checks | [Status replay](../backend/src/web/status_test.rs) | Initial 503 instead of 404. make check passed (130 passed, 1 ignored). Live independent reads before Node and browser contract passed | Win unknown, medium risk | Omit --local-projects-v1. Next R1-3d |
 
 ### Per-change handoff
 

@@ -5,7 +5,10 @@ mod assets;
 mod assets_test;
 #[cfg(test)]
 mod catalog_test;
+mod projects;
 mod proxy;
+#[cfg(test)]
+mod status_test;
 #[cfg(test)]
 mod tests;
 
@@ -14,7 +17,6 @@ use axum::extract::{Request, State};
 use axum::http::{header, HeaderMap, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
-use codeberg_d::ProjectRegistry;
 use serde_json::json;
 use std::ffi::OsString;
 use std::os::unix::fs::MetadataExt;
@@ -68,12 +70,14 @@ struct Endpoint {
     socket: PathBuf,
     hosts: [String; 2],
     root: Option<PathBuf>,
+    deletions: projects::Deletions,
 }
 
 fn router(socket: PathBuf, port: u16, root: Option<PathBuf>) -> Router {
     Router::new().fallback(forward).with_state(Endpoint {
         socket,
         root,
+        deletions: projects::Deletions::default(),
         hosts: [format!("127.0.0.1:{port}"), format!("localhost:{port}")],
     })
 }
@@ -110,7 +114,8 @@ async fn forward(State(endpoint): State<Endpoint>, mut request: Request) -> Resp
         }
     }
 
-    if let Some(response) = projects(&mut request).await {
+    let _deletion = endpoint.deletions.track(&request);
+    if let Some(response) = projects::route(&mut request, &endpoint.deletions).await {
         return response;
     }
 
@@ -124,31 +129,6 @@ async fn forward(State(endpoint): State<Endpoint>, mut request: Request) -> Resp
             "Check the web server and reload before retrying.",
         ),
     }
-}
-
-async fn projects(request: &mut Request) -> Option<Response> {
-    const GENERATION: &str = "x-codeberg-catalog-generation";
-
-    request.headers_mut().remove(GENERATION);
-    let registry = request.extensions().get::<ProjectRegistry>()?.clone();
-    let generation = registry.generation();
-    request.headers_mut().insert(GENERATION, generation.into());
-
-    if request.method() != Method::GET || request.uri().path() != "/api/projects" {
-        return None;
-    }
-
-    tokio::task::spawn_blocking(move || {
-        let view = registry.browser_catalog()?;
-        let headers = [
-            (header::CACHE_CONTROL, "no-store"),
-            (header::CONTENT_TYPE, "application/json; charset=utf-8"),
-        ];
-
-        Some((headers, Json(view)).into_response())
-    })
-    .await
-    .ok()?
 }
 
 fn valid_connection(headers: &HeaderMap) -> bool {
