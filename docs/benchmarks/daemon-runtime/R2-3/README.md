@@ -63,3 +63,36 @@ previous-stack replay passed again in all four combinations, along with
 This exercises the tagged storage reader with current dependencies,
 not the full historical launcher, UI, journal recovery or installer.
 Never point the tagged application at an unexported SQLite store.
+
+## Cleanup during writes
+
+Parent `24956a31`. Run the ordinary release launcher with disposable
+projects, a demo provider and a 500 ms delay between model chunks.
+
+```sh
+python -m scripts.perf.runtime_session_cleanup "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+A cleanup request must return 409 during a stream and after disconnect
+while the run still owns the chat. Deleting the active chat must also
+return 409. After stopping the run, send a cleanup request with its
+final byte held back. An empty patch changes from 400 to 409 when the
+gate is reserved. A competing cleanup and pin update must then fail
+with 409. A pin in another project remains writable. After the final
+byte, verify the reported ids and bytes, the retained pinned and recent
+chats, a subsequent successful edit and the records after restart.
+
+The initial parity check expected one old unpinned chat to be removed
+from either store. It failed on SQLite. The cleanup catalog enumerates
+JSON files only. Both listeners reported and removed one JSON chat
+but correctly reported their current zero SQLite targets. The replay
+now records those distinct behaviors and passed all four cases. This
+is a **rollout difference**. Do not implicitly expand bulk deletion
+when moving ownership. Decide SQLite preview and deletion semantics
+together, with a user-visible change and recovery coverage. Individual
+SQLite deletion was verified separately in the mutation replay.
+
+The in-app storage guide documents the SQLite limitation. Chromium
+opened the updated guide without a project or chat model configured.
+Agent checks passed with 2256 tests and 23 skips and the existing
+bundle size warning. The 14 harness tests passed.
