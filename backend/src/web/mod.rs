@@ -5,6 +5,9 @@ mod assets;
 mod assets_test;
 #[cfg(test)]
 mod catalog_test;
+mod models;
+#[cfg(test)]
+mod models_test;
 mod projects;
 mod proxy;
 mod setup;
@@ -45,13 +48,17 @@ pub async fn bind(mut args: impl Iterator<Item = OsString>, home: &Path) -> Resu
         Some(_) => return Err("unexpected web listener option".into()),
     };
 
-    let empty_setup = match args.next() {
-        None => false,
-        Some(flag) if local_projects && flag == "--empty-setup-v1" => true,
-        Some(_) => return Err("unexpected setup option".into()),
-    };
+    let mut empty_setup = false;
+    let mut catalog = false;
+    for flag in args {
+        match flag.to_str() {
+            Some("--empty-setup-v1") if local_projects && !empty_setup => empty_setup = true,
+            Some("--model-catalog-v1") if local_projects && !catalog => catalog = true,
+            _ => return Err("unexpected setup option".into()),
+        }
+    }
 
-    if port == 0 || args.next().is_some() {
+    if port == 0 {
         return Err("expected --web-socket-v1 PATH PORT with a nonzero web port".into());
     }
 
@@ -72,7 +79,15 @@ pub async fn bind(mut args: impl Iterator<Item = OsString>, home: &Path) -> Resu
         .filter(|value| !value.is_empty())
         .map(PathBuf::from);
 
+    let snapshot = parent.join("models-v1.json");
     let mut router = router(path, port, root);
+    if catalog {
+        router = router.layer(axum::Extension(models::CatalogFiles {
+            home: home.to_owned(),
+            snapshot,
+        }));
+    }
+
     if empty_setup {
         router = router.layer(axum::Extension(setup::EmptySetup(home.to_owned())));
     }

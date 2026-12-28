@@ -429,3 +429,18 @@ out at two seconds under the same pause. This is an ownership check.
 The launcher selects this flag only in Rust web mode with local project
 negotiation, a version 1 empty-setup capability and no model override.
 An older daemon or external project service keeps setup on Node.
+
+### Configured browser reads
+
+On Unix, `web_catalog: 1` advertises the optional `--model-catalog-v1`
+daemon flag after `--local-projects-v1`. The option uses the agent's
+[private defaults](agent-worker.md#private-model-defaults). No search
+route exposes the defaults, settings or configuration files.
+
+For each GET the listener checks the YAML bytes against the private
+source digest and reads the current saved choices. With a valid snapshot
+it answers setup before project selection. Model reads also require
+a known project and no active deletion. A missing snapshot, changed
+source, malformed saved JSON, symlink, nonregular file, input over 1 MiB,
+or uncertain project selection delegates to Node. A YAML change can
+therefore take effect without a restart. Node retains all writes.

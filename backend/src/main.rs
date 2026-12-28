@@ -35,6 +35,7 @@ async fn start() -> Result<()> {
                 "web_socket": u8::from(cfg!(unix)),
                 "web_projects": u8::from(cfg!(unix)),
                 "web_empty_setup": u8::from(cfg!(unix)),
+                "web_catalog": u8::from(cfg!(unix)),
             });
 
             println!("{capabilities}");
