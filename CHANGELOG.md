@@ -72,6 +72,8 @@ are in the git history.
 
 ### Fixed
 
+- Saving model choices preserves extra settings from newer versions.
+
 - Local worker verification failures now explain how to recover without exposing command output.
 - Usage reports open even when a month contains hundreds of thousands of requests.
 - Offline chat conversion rejects destination paths that lead back into the source through a symbolic link.

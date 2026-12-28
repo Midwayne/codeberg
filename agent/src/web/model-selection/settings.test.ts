@@ -323,3 +323,51 @@ describe('ModelSettingsStore', () => {
     await expect(store.current()).rejects.toThrow(/context_window/i);
   });
 });
+
+it('keeps disk extensions private, ignores client extensions and clears an explicit null choice', async () => {
+  const home = await fixture();
+  const path = join(home, 'model-settings.json');
+  const initial = { key: 'openai:gpt-5.6-sol', effort: 'none' } as const;
+  const store = new ModelSettingsStore({ home, defaultChat: initial, defaultLearning: initial });
+
+  await writeFile(path, JSON.stringify({
+    future: { version: 2 },
+    chat: { model: 'gpt-5.6-sol', effort: 'none', custom: true },
+    judge: { enabled: false, extra: 4, model: { ...initial, option: 3 } },
+    summary: { ...initial, extra: true },
+  }));
+
+  const chat = { key: 'openai:gpt-5.6-luna', effort: 'low' };
+  const result = await store.update({
+    future: 'injected',
+    chat: { ...chat, custom: false },
+    learning: { ...initial, injected: true },
+    summary: null,
+    judge: { enabled: true, extra: 5, model: { ...chat, option: 9 } },
+  });
+
+  expect(result).not.toHaveProperty('future');
+  expect(result.chat).toEqual(chat);
+  expect(result.judge).toEqual({ enabled: true, model: chat });
+
+  const saved = JSON.parse(await readFile(path, 'utf8'));
+  expect(saved.future).toEqual({ version: 2 });
+  expect(saved.chat).toEqual({ ...chat, custom: true });
+  expect(saved.learning).toEqual(initial);
+  expect(saved.judge).toEqual({ enabled: true, extra: 4, model: { ...chat, option: 3 } });
+  expect(saved.summary).toBeNull();
+});
+
+it('retains an omitted extension on a selection unavailable in the current catalog', async () => {
+  const home = await fixture();
+  const path = join(home, 'model-settings.json');
+  const chat = { key: 'openai:gpt-5.6-sol', effort: 'none' } as const;
+  const store = new ModelSettingsStore({ home, defaultChat: chat, defaultLearning: chat });
+  const summary = { key: 'other:future', effort: 'none', option: 5 };
+
+  await writeFile(path, JSON.stringify({ summary }));
+  const result = await store.update({ chat, learning: chat });
+
+  expect(result.summary).toBeNull();
+  expect(JSON.parse(await readFile(path, 'utf8')).summary).toEqual(summary);
+});
