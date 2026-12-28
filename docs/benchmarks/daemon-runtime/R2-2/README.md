@@ -298,3 +298,41 @@ message queries. The test also checks pin ids stay private. Rust
 checks passed 148 tests with macOS CoreML ignored, plus 15 agent
 tests and 14 harness tests. The Unicode comparison matched 42 and
 declined three.
+
+## Unchanged browsing
+
+[Raw trials](unchanged/samples.jsonl) and [paired summary](unchanged/summary.json).
+Both sides use release `64d793eb`, the [sidebar host and versions](../R2-1/README.md#unchanged-launch-noise)
+and the [R0-2b setup](../R0-2b/unchanged/README.md). The servers start
+directly, with the deterministic 2 ms embedding worker. Go startup,
+React rendering and proxy latency are outside this comparison.
+
+```sh
+python -m scripts.perf.runtime_bench --journey browse \
+  --a "$LAUNCHER" "$RELEASE_ROOT" --b "$LAUNCHER" "$RELEASE_ROOT" \
+  --pairs 5 --chats 90 --inputs 51 --out "$NEW_RESULTS_DIRECTORY"
+```
+
+Fresh JSON home per trial, shared Chromium with a new context each
+time, OS cache uncontrolled, no browser throttling. All ten trials
+passed the indexing checks, page slice, title search, edits, deletion
+and project isolation checks. There were 818 overlapping code searches.
+
+| Operation (ms) | Median A | Median B | Median absolute difference | Maximum absolute difference |
+|---|---:|---:|---:|---:|
+| Page | 7.2 | 6.6 | 1.7 | 33.9 |
+| Chat search | 62.8 | 54.5 | 19.1 | 76.9 |
+| Concurrent code search | 2.55 | 2.73 | 0.69 | 2.04 |
+
+Page and search responses were 354 and 138 bytes. Across the entire
+journey the web process read 1080012 and 1080117 median logical bytes
+(A and B). Both web and daemon median physical reads were zero in
+each group. Linux process counters include non-file reads and can
+include reaped children. They cannot isolate the cost of one request.
+
+For R2-2g2 compare each operation independently against its paired
+parent. Require at least four faster pairs and a median saving greater
+than twice the corresponding median absolute difference to consider
+a longer test. Block promotion if concurrent search regresses by more
+than 0.69 ms, results differ or any recovery or project gate fails.
+These small samples cannot establish tail behavior or justify rollout.
