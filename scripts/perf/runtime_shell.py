@@ -21,9 +21,10 @@ def application(launcher, root, home, override):
         try:
             yield browser_url(child, home), psutil.Process(child.pid)
         finally:
-            child.terminate()
-            if child.wait(timeout=25):
-                raise RuntimeError("launcher shutdown failed")
+            if child.poll() is None:
+                child.terminate()
+                if child.wait(timeout=25):
+                    raise RuntimeError("launcher shutdown failed")
 
 
 def check(launcher, root, home, override):
@@ -36,20 +37,26 @@ def check(launcher, root, home, override):
 
         directory = Path(override) if override else root / "agent/web-ui/dist"
         expected = (directory / "index.html").read_bytes()
-        (node,) = (
-            p
-            for p in launcher_process.children()
-            if p.status() != psutil.STATUS_ZOMBIE and Path(p.exe()).name == "node"
-        )
-
-        # Suspend only our disposable agent to prove the response came from Rust.
-        node.suspend()
-        try:
+        with paused_agent(launcher_process):
             with urlopen(url + "/docs/models", timeout=3) as response:
                 if response.read() != expected:
                     raise ValueError("wrong asset root")
-        finally:
-            node.resume()
+
+
+@contextmanager
+def paused_agent(launcher_process):
+    (node,) = (
+        p
+        for p in launcher_process.children()
+        if p.status() != psutil.STATUS_ZOMBIE and Path(p.exe()).name == "node"
+    )
+
+    # Suspend only our disposable agent to prove the response came from Rust.
+    node.suspend()
+    try:
+        yield
+    finally:
+        node.resume()
 
 
 def main():
