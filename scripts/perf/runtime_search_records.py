@@ -15,7 +15,11 @@ def text(value):
 def records(home):
     path, _ = prepare(home, 2, 0)
     chat = json.loads(path.read_text())
-    chat.update(title="Résumé notes", pinned=True, pinnedMessageIds=["first"])
+    chat.update(
+        title="Résumé notes",
+        pinned=True,
+        pinnedMessageIds=["assistant-2", "missing", "first"],
+    )
     chat["messages"] = [
         {
             "role": "user",
@@ -111,3 +115,18 @@ def add_limit_case(store):
             "messages": messages,
         }
         (store / f"{name}.json").write_text(json.dumps(chat))
+
+
+def pinned_cases():
+    title, first, reply, last = expected()[QUERY]
+    preview = "a" * 70 + "🐾🐾Résumé" + "b" * 70 + "…"
+
+    return {
+        ("pinned-chats", ""): [title],
+        ("pinned-chats", QUERY): [title, first, reply],
+        ("pinned-chats", "history"): [],
+        ("pinned-messages", "  "): [dict(first, snippet=preview), last],
+        ("pinned-messages", QUERY): [first, reply, last],
+        ("pinned-messages", "lines"): [reply],
+        ("pinned-messages", "history"): [],
+    }

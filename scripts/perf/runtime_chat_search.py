@@ -7,12 +7,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import urlencode
 
-from .runtime_api import read, running
+from .runtime_api import read, request, running
 from .runtime_browse import OTHER
 from .runtime_fixture import ROOT
 from .runtime_matrix import sqlite_store
 from .runtime_projects import selected
-from .runtime_search_records import expected, records
+from .runtime_search_records import expected, pinned_cases, records
 
 ROUTE = "/api/chat-search"
 
@@ -32,6 +32,14 @@ def verify(url):
 
     if read(url, ROUTE + "?q=history", headers=selected(OTHER)):
         raise ValueError("search crossed projects")
+
+    for (scope, query), hits in pinned_cases().items():
+        path = ROUTE + "?" + urlencode({"scope": scope, "q": query})
+        if read(url, path) != hits:
+            raise ValueError(f"wrong {scope} response for {query!r}")
+
+    with request(url, ROUTE + "?scope=unknown", status=400):
+        pass
 
     return boundary
 

@@ -238,3 +238,20 @@ Both direct readers matched the eight queries. The sidebar and page
 comparisons, five native tests, two agent matcher tests and 14 harness
 tests passed. Rust checks passed 147 tests with macOS CoreML ignored.
 The Unicode window comparison still matched 42 and declined three.
+
+## Pinned search contract
+
+Parent `ca1ae575`. Repeat the [packaged search replay](#search-contract).
+Seven scoped cases and an invalid scope check now run alongside all
+unscoped queries. Empty pinned-chat searches return titles. Empty
+pinned-message searches return text previews, including a UTF-16
+truncation, for explicit message ids only. A nonempty search also
+matches an id synthesized from the original position. Hits follow
+conversation order even if the pins are reversed, and an unmatched
+pin contributes no hit. An unknown scope returns 400.
+
+Both stores and both listeners passed. Removing the synthesized pin
+in a disposable JSON copy failed the filtered pinned-message assertion.
+Ten agent tests and 14 harness tests passed. No new route or timing
+claim. The comparison executable still handles only unscoped queries
+at this checkpoint.
