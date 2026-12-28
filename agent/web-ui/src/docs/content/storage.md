@@ -51,6 +51,13 @@ Codeberg's own services bind to loopback. These docs are bundled and need no net
 
 Stop Codeberg, then copy its home, including `projects/`, to keep chats and knowledge. Back up your repositories separately. Changing `CODEBERG_HOME` points at another home without moving data. Moving a project directory gives it a new identity.
 
+When restoring a run, Codeberg checks shared messages against their
+saved checksums. A damaged journal message or invalid reference can
+prevent the affected project from opening. Other projects remain usable.
+Stop Codeberg and keep a copy of the affected home. Restore
+the project data from a known good backup as a unit. Mixing files from
+different backups can leave a run without its messages.
+
 ## Free up space
 
 Open **Settings → Free up resources**, choose what to remove, and check the bar for how much space it frees. **Settings → Resource usage** shows memory and disk.

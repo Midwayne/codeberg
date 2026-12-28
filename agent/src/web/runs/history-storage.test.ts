@@ -75,3 +75,36 @@ it.skipIf(!process.env.CODEBERG_AGENT_WORKER)('recovers identical large tool res
   const restored = await new RunJournal(directory).read();
   expect(restored?.entries).toMatchObject([{ id: 'first', output }, { id: 'second', output }]);
 });
+
+it('rejects a shared history file replaced by another valid message', async () => {
+  const root = await chatRuns();
+  const journal = new RunJournal(join(root, 'run'));
+  await journal.create(record('run', [user('u1', 'original')]));
+
+  const loaded = (await journal.read())!.record;
+  const path = join(root, '.messages', `${loaded.messageRefs![0]}.json`);
+  await writeFile(path, JSON.stringify(user('u1', 'changed')));
+
+  await expect(journal.history(loaded)).rejects.toThrow(/damaged/i);
+});
+
+it('rejects malformed history references before opening a message', async () => {
+  const root = await chatRuns();
+  const journal = new RunJournal(join(root, 'run'));
+  const stored = { ...record('run', []), messages: undefined, messageRefs: ['short'] };
+
+  await expect(journal.history(stored)).rejects.toThrow(/invalid/i);
+});
+
+it('rejects a null message list instead of silently restoring an empty history', async () => {
+  const root = await chatRuns();
+  const directory = join(root, 'run');
+  const journal = new RunJournal(directory);
+  await journal.create(record('run', [user('u1', 'original')]));
+
+  const stored = { ...record('run', []), messages: undefined, messageRefs: null };
+  await writeFile(join(directory, 'run.json'), JSON.stringify(stored));
+
+  const loaded = (await journal.read())!.record;
+  await expect(journal.history(loaded)).rejects.toThrow(/invalid/i);
+});

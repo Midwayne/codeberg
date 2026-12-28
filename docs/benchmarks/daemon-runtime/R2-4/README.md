@@ -26,3 +26,35 @@ passed on both listeners twice. The original browser and worker
 contracts and 14 harness tests passed. This checks one read-only
 demo tool and a subscriber disconnect. Process death and durability
 need independent probes. No production route or timing change.
+
+## Shared message integrity
+
+Parent `3a0852f9`. Only load a referenced history message when its
+stored bytes match the recorded digest. Keep inline history readable.
+The original reader accepted substituted JSON, attempted to open a
+malformed reference and returned empty history for a null reference
+list. The first malformed reference test used the word “invalid” as
+a filename and matched the filesystem error. Using “short” instead
+made the test fail as intended.
+
+```sh
+CODEBERG_AGENT_WORKER="$RELEASE_ROOT/target/release/codeberg-d" \
+  npm test --prefix agent -- src/web/runs
+make agent-check
+python -m scripts.perf.runtime_history_integrity "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+The parent returned 200 for a substituted message. The corrected
+reader shares digest validation with tool payloads and checks raw
+bytes before parsing JSON. The packaged replay initially expected
+500, but project initialization reports 503. On both listeners and
+stores a different project remained usable. Restoring the original
+bytes offline allowed recovery after restart. The check runs when
+history is loaded, not as a scan of every journal. Checksums detect
+damage and do not authenticate a changed reference and file together.
+No storage format or ownership change. Reverting removes this check.
+
+All 86 focused run tests passed with the worker enabled. Agent checks
+passed with 2260 tests, 23 skips and the existing bundle size warning.
+Both packaged matrices (integrity and admission), 14 harness tests and
+the Chromium storage guide check before project or model setup passed.
