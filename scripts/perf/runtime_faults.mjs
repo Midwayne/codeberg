@@ -15,7 +15,15 @@ function active(name) {
   return true;
 }
 
-const { open, readFile } = fs;
+const { open, readFile, unlink } = fs;
+
+fs.unlink = async (path) => {
+  if (path === seed && active('delete-denied')) {
+    throw Object.assign(new Error('Chat removal denied'), { code: 'EACCES' });
+  }
+
+  return unlink(path);
+};
 
 fs.open = async (path, ...args) => {
   if (String(path).startsWith(seed + '.') && active('disk-full')) {

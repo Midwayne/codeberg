@@ -13,7 +13,8 @@ import psutil
 
 from .runtime_api import events, read, request, running, submission
 from .runtime_fixture import PROJECT, ROOT, fixture
-from .runtime_matrix import sqlite_store
+from .runtime_matrix import add_attachment, sqlite_store
+from .runtime_pages import ITEM
 
 
 @contextmanager
@@ -109,6 +110,33 @@ def replay(binary, root, home):
     }
 
 
+def refused_delete(binary, root, home):
+    store = fixture(home, 1, 1).parent
+    add_attachment(store)
+    (blob,) = (store / ".blobs" / "seed").glob("*.txt")
+    attachment = blob.read_bytes()
+
+    with running(binary, root, home, preload=Path(__file__).with_suffix(".mjs")) as url:
+        original = read(url, ITEM)
+        with inject(home, "delete-denied"):
+            with request(url, ITEM, method="DELETE", status=500):
+                pass
+
+    with running(binary, root, home) as url:
+        if read(url, ITEM) != original or blob.read_bytes() != attachment:
+            raise ValueError("failed deletion lost chat content on restart")
+
+        with request(url, ITEM, method="DELETE", status=204):
+            pass
+        with request(url, ITEM, status=404):
+            pass
+
+    if blob.exists():
+        raise ValueError("retry left an orphaned attachment")
+
+    return "failed delete preserved the attachment and retry completed"
+
+
 def lose_worker(binary, root, home):
     store = fixture(home).parent
     sqlite_store(root, home, store)
@@ -136,7 +164,7 @@ if __name__ == "__main__":
     parser.add_argument("--root", type=Path, default=ROOT)
     args = parser.parse_args()
     results = {}
-    for check in (replay, lose_worker):
+    for check in (replay, refused_delete, lose_worker):
         with tempfile.TemporaryDirectory() as directory:
             results[check.__name__] = check(
                 args.binary.resolve(), args.root.resolve(), Path(directory)

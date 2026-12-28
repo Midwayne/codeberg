@@ -16,8 +16,13 @@ export async function remove(state: WebSessionStoreState, id: string): Promise<v
     await closeBrowserSessions({ owner: join(state.dir, id) });
 
     // Each file goes on its own, so a chat whose record is already gone still loses its runs and stats.
-    if (state.native) await state.native.delete(id);
-    else await unlink(join(state.dir, `${id}.json`)).catch(() => undefined);
+    if (state.native) {
+      await state.native.delete(id);
+    } else {
+      // Only a missing record makes it safe to continue an interrupted delete.
+      await unlink(join(state.dir, `${id}.json`)).catch(ifMissing(undefined));
+    }
+
     state.metas.delete(id);
     await removeChatFiles(state.dir, id);
   });

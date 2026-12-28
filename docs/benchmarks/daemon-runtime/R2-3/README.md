@@ -96,3 +96,33 @@ The in-app storage guide documents the SQLite limitation. Chromium
 opened the updated guide without a project or chat model configured.
 Agent checks passed with 2256 tests and 23 skips and the existing
 bundle size warning. The 14 harness tests passed.
+
+## Failed JSON removal
+
+Parent `4f8d035f`. A refused primary unlink must fail the request
+and preserve the chat, journal and spilled content. On both listeners
+the parent returned 204 and removed the attachment while leaving
+the JSON record in place. The store regression also resolved instead
+of rejecting. The TypeScript writer now propagates the failure before
+invalidating metadata or removing related files. A missing record
+still allows a retry. Closing active browser sessions happens first
+and is not reversed. Ancillary file cleanup remains best effort.
+
+Build the agent and release stack, then run the following with the
+direct launcher. For the Rust listener repeat `refused_delete` with
+a launcher wrapper that sets `CODEBERG_WEB_RUNTIME=rust`.
+
+```sh
+make agent-check
+python -m scripts.perf.runtime_faults "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+Only the disposable fixture's seed file receives EACCES. Require one
+failed attempt, HTTP 500, the full saved record and original attachment
+bytes after restart, then 204, 404 on read and no attachment after retry.
+
+Both listeners passed. The direct fault suite also recovered all 76
+stream events and reopened SQLite after worker exit. Agent checks
+passed (2257 tests, 23 skips, existing bundle warning), as did 29
+focused tests with the worker, 14 harness tests and the Chromium guide
+check before project or model setup. No routing or format change.
