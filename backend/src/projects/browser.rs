@@ -52,22 +52,30 @@ impl ProjectRegistry {
         Some(view)
     }
 
-    /// Use the registry's validated identity to construct the internal route.
-    /// The selection header is never used as a URI or filesystem path.
-    pub async fn health(&self, selected: Option<&str>) -> Option<Response> {
-        let id = {
-            let manager = self.manager.try_lock().ok()?;
-            let key = selected.unwrap_or(&manager.data.default_id);
+    /// Delegate on contention, keeping a missing selection distinct from a busy registry.
+    fn selected_id(&self, selected: Option<&str>) -> Option<Option<String>> {
+        let manager = self.manager.try_lock().ok()?;
+        let key = selected.unwrap_or(&manager.data.default_id);
 
-            match manager
+        Some(
+            manager
                 .data
                 .projects
                 .iter()
                 .find(|project| project.id == key)
-            {
-                Some(project) => project.id.clone(),
-                None => return Some(PROJECT_NOT_FOUND.into_response()),
-            }
+                .map(|project| project.id.clone()),
+        )
+    }
+
+    pub fn contains_project(&self, selected: Option<&str>) -> bool {
+        self.selected_id(selected).flatten().is_some()
+    }
+
+    /// Use the registry's validated identity to construct the internal route.
+    /// The selection header is never used as a URI or filesystem path.
+    pub async fn health(&self, selected: Option<&str>) -> Option<Response> {
+        let Some(id) = self.selected_id(selected)? else {
+            return Some(PROJECT_NOT_FOUND.into_response());
         };
 
         let request = Request::get(format!("/projects/{id}/health"))

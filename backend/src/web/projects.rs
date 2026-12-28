@@ -1,4 +1,4 @@
-use super::JSON_HEADERS;
+use super::{models::CatalogFiles, JSON_HEADERS};
 use axum::body::to_bytes;
 use axum::extract::Request;
 use axum::http::{header, Method, StatusCode};
@@ -54,7 +54,15 @@ pub(super) async fn route(request: &mut Request, deletions: &Deletions) -> Optio
 
     match (request.method(), request.uri().path()) {
         (&Method::GET, "/api/projects") => catalog(registry).await,
-        (&Method::GET, "/api/project/status") if !deletions.active() => {
+        (&Method::GET, "/api/setup") => {
+            let files = request.extensions().get::<CatalogFiles>()?.clone();
+            files.response(true).await
+        }
+        (&Method::GET, path @ ("/api/project/status" | "/api/models")) if !deletions.active() => {
+            if path == "/api/models" && request.extensions().get::<CatalogFiles>().is_none() {
+                return None;
+            }
+
             let headers = request.headers();
             if headers.get_all("x-codeberg-project").iter().count() > 1 {
                 return Some(text(StatusCode::BAD_REQUEST, "invalid project selection"));
@@ -64,6 +72,15 @@ pub(super) async fn route(request: &mut Request, deletions: &Deletions) -> Optio
                 Some(value) => Some(value.to_str().ok()?.to_owned()),
                 None => None,
             };
+
+            if path == "/api/models" {
+                let files = request.extensions().get::<CatalogFiles>()?.clone();
+                if !registry.contains_project(selected.as_deref()) {
+                    return None;
+                }
+
+                return files.response(false).await;
+            }
 
             status(registry, selected).await
         }
