@@ -255,3 +255,22 @@ in a disposable JSON copy failed the filtered pinned-message assertion.
 Ten agent tests and 14 harness tests passed. No new route or timing
 claim. The comparison executable still handles only unscoped queries
 at this checkpoint.
+
+## Pinned chat comparison
+
+Parent `3240b542`. Rebuild the search example and rerun the
+[search command](#json-chat-search). The executable also accepts
+`pinned-chats` after the store path. The default stays `all`.
+Filtering happens before loading candidate messages. Blank input
+returns every pinned title and avoids the message query. JSON can
+still scan transcripts to obtain missing metadata.
+
+The SQL fixture checks that even a candidate with an unreadable payload
+is skipped when unpinned. After pinning that row a blank search must
+return the title without decoding the damaged message. This comparison
+does not change browser search or write pins.
+
+Both direct readers matched all three pinned-chat cases and the original
+eight searches. Fifteen agent tests, 14 harness tests and 147 Rust tests
+passed with macOS CoreML ignored. The Unicode comparison still matched
+42 and declined three.

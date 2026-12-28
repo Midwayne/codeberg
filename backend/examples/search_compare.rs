@@ -1,7 +1,7 @@
 //! Replay a query against synthetic messages on stdin or a disposable store.
 use codeberg_d::session_search::Query;
 #[cfg(unix)]
-use codeberg_d::session_search::{json_search, sqlite_search};
+use codeberg_d::session_search::{json_search, sqlite_search, Scope};
 use serde_json::Value;
 use std::{env, io};
 
@@ -11,10 +11,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     if let Some(storage) = args.next() {
         let dir = args.next().ok_or("expected store")?;
+        let scope = args.next().unwrap_or_else(|| "all".to_owned());
         if args.next().is_some() {
             return Err("unexpected argument".into());
         }
-        return compare_store(&storage, &dir, &raw);
+        return compare_store(&storage, &dir, &raw, &scope);
     }
 
     let messages: Vec<Value> = serde_json::from_reader(io::stdin().lock())?;
@@ -33,10 +34,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 #[cfg(unix)]
-fn compare_store(storage: &str, dir: &str, raw: &str) -> Result<(), Box<dyn std::error::Error>> {
+fn compare_store(
+    storage: &str,
+    dir: &str,
+    raw: &str,
+    scope: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let scope = match scope {
+        "all" => Scope::All,
+        "pinned-chats" => Scope::PinnedChats,
+        _ => return Err("unknown search scope".into()),
+    };
+
     let hits = match storage {
-        "json" => json_search(dir.as_ref(), raw)?,
-        "sqlite" => sqlite_search(dir.as_ref(), raw)?,
+        "json" => json_search(dir.as_ref(), raw, scope)?,
+        "sqlite" => sqlite_search(dir.as_ref(), raw, scope)?,
         _ => return Err("expected json or sqlite".into()),
     };
 
@@ -45,6 +57,6 @@ fn compare_store(storage: &str, dir: &str, raw: &str) -> Result<(), Box<dyn std:
 }
 
 #[cfg(not(unix))]
-fn compare_store(_: &str, _: &str, _: &str) -> Result<(), Box<dyn std::error::Error>> {
+fn compare_store(_: &str, _: &str, _: &str, _: &str) -> Result<(), Box<dyn std::error::Error>> {
     Err("Store comparisons require Unix file identities".into())
 }

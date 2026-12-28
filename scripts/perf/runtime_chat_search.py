@@ -60,12 +60,18 @@ def verify_messages(reader, store):
 
 
 def verify_store(reader, storage, store, boundary):
-    for query, hits in (expected() | {"boundary": boundary}).items():
+    cases = {("all", query): hits for query, hits in expected().items()}
+    cases["all", "boundary"] = boundary
+    cases.update(
+        {key: hits for key, hits in pinned_cases().items() if key[0] == "pinned-chats"}
+    )
+
+    for (scope, query), hits in cases.items():
         output = subprocess.check_output(
-            [reader, query, storage, store], stdin=subprocess.DEVNULL, timeout=30
+            [reader, query, storage, store, scope], stdin=subprocess.DEVNULL, timeout=30
         )
         if json.loads(output) != hits:
-            raise ValueError(f"{storage} comparison failed for {query!r}")
+            raise ValueError(f"{storage} {scope} comparison failed for {query!r}")
 
 
 def main():

@@ -11,33 +11,42 @@ use std::path::Path;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const LIMIT: usize = 100;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Scope {
+    All,
+    PinnedChats,
+}
+
 #[derive(Deserialize)]
 struct Chat {
     id: String,
     messages: Vec<Value>,
 }
 
-pub fn json_search(dir: &Path, raw: &str) -> Result<Vec<Value>> {
-    let Some(query) = Query::new(raw) else {
+pub fn json_search(dir: &Path, raw: &str, scope: Scope) -> Result<Vec<Value>> {
+    let query = Query::new(raw);
+    if scope == Scope::All && query.is_none() {
         return Ok(Vec::new());
-    };
+    }
 
     let store = json_directory(dir)?;
     let summaries = sidebar::json_rows(dir)?;
-    search(&query, summaries, |id| load(&store, id))
+    search(scope, query.as_ref(), summaries, |id| load(&store, id))
 }
 
-pub fn sqlite_search(dir: &Path, raw: &str) -> Result<Vec<Value>> {
-    let Some(query) = Query::new(raw) else {
+pub fn sqlite_search(dir: &Path, raw: &str, scope: Scope) -> Result<Vec<Value>> {
+    let query = Query::new(raw);
+    if scope == Scope::All && query.is_none() {
         return Ok(Vec::new());
-    };
+    }
 
     let mut db = sqlite_database(dir)?;
     let tx = db.transaction()?;
-    let candidates = sidebar::selected_rows(&tx, &query.needle)?;
+    let needle = query.as_ref().map_or("", |query| query.needle.as_str());
+    let candidates = sidebar::selected_rows(&tx, needle)?;
 
     // Keep the same view of titles, indexed text and original messages.
-    let hits = search(&query, candidates, |id| {
+    let hits = search(scope, query.as_ref(), candidates, |id| {
         let payloads = message_payloads(&tx, id, 0, -1)?;
         Ok(decode_messages(payloads)?)
     })?;
@@ -71,22 +80,31 @@ fn load(store: &File, id: &str) -> Result<Vec<Value>> {
 }
 
 fn search(
-    query: &Query,
+    scope: Scope,
+    query: Option<&Query>,
     summaries: Value,
     mut messages: impl FnMut(&str) -> Result<Vec<Value>>,
 ) -> Result<Vec<Value>> {
     let mut hits = Vec::new();
     for summary in summaries.as_array().ok_or("expected sidebar rows")? {
+        if scope == Scope::PinnedChats && summary["pinned"] != true {
+            continue;
+        }
+
         let id = summary["id"]
             .as_str()
             .filter(|id| valid_id(id))
             .ok_or("invalid chat id")?;
         let title = summary["title"].as_str().ok_or("missing chat title")?;
-        let chat = messages(id)?;
-
-        if title.to_lowercase().contains(&query.needle) {
+        if query.is_none_or(|query| title.to_lowercase().contains(&query.needle)) {
             hits.push(merge(summary, json!({"role":"title","snippet":title}))?);
         }
+
+        // Blank pinned-chat searches list all titles without opening payloads.
+        let Some(query) = query else {
+            continue;
+        };
+        let chat = messages(id)?;
 
         // The agent checks the limit after the first message hit and at
         // chat boundaries. A title at position 100 can yield 101 hits.
