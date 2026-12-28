@@ -42,3 +42,11 @@ pub fn message_payloads(
     let rows = statement.query_map(params![id, offset, limit], |row| row.get(0))?;
     rows.collect()
 }
+
+#[cfg(unix)]
+pub(crate) fn decode_messages(payloads: Vec<String>) -> serde_json::Result<Vec<Value>> {
+    payloads
+        .into_iter()
+        .map(|raw| serde_json::from_str(&raw))
+        .collect()
+}

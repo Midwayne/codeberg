@@ -1,5 +1,7 @@
 //! Replay a query against synthetic messages on stdin or a disposable store.
 use codeberg_d::session_search::Query;
+#[cfg(unix)]
+use codeberg_d::session_search::{json_search, sqlite_search};
 use serde_json::Value;
 use std::{env, io};
 
@@ -9,13 +11,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     if let Some(storage) = args.next() {
         let dir = args.next().ok_or("expected store")?;
-        #[cfg(unix)]
-        if storage == "json" {
-            let hits = codeberg_d::session_search::json_search(dir.as_ref(), &raw)?;
-            serde_json::to_writer(io::stdout().lock(), &hits)?;
-            return Ok(());
+        if args.next().is_some() {
+            return Err("unexpected argument".into());
         }
-        return Err(format!("unsupported {storage} store {dir}").into());
+        return compare_store(&storage, &dir, &raw);
     }
 
     let messages: Vec<Value> = serde_json::from_reader(io::stdin().lock())?;
@@ -31,4 +30,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     serde_json::to_writer(io::stdout().lock(), &hits)?;
     Ok(())
+}
+
+#[cfg(unix)]
+fn compare_store(storage: &str, dir: &str, raw: &str) -> Result<(), Box<dyn std::error::Error>> {
+    let hits = match storage {
+        "json" => json_search(dir.as_ref(), raw)?,
+        "sqlite" => sqlite_search(dir.as_ref(), raw)?,
+        _ => return Err("expected json or sqlite".into()),
+    };
+
+    serde_json::to_writer(io::stdout().lock(), &hits)?;
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn compare_store(_: &str, _: &str, _: &str) -> Result<(), Box<dyn std::error::Error>> {
+    Err("Store comparisons require Unix file identities".into())
 }

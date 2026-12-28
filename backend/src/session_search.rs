@@ -3,7 +3,7 @@
 #[cfg(unix)]
 mod records;
 #[cfg(unix)]
-pub use records::json_search;
+pub use records::{json_search, sqlite_search};
 
 use serde_json::{json, Value};
 use std::string::FromUtf16Error;

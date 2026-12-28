@@ -1,7 +1,7 @@
 //! Ordered search of one saved conversation at a time.
 use super::Query;
-use crate::session_files::{json_directory, regular, valid_id};
-use crate::{session_blobs, sidebar};
+use crate::session_files::{json_directory, regular, sqlite_database, valid_id};
+use crate::{message_payloads, session_blobs, session_queries::decode_messages, sidebar};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::fs::File;
@@ -25,6 +25,25 @@ pub fn json_search(dir: &Path, raw: &str) -> Result<Vec<Value>> {
     let store = json_directory(dir)?;
     let summaries = sidebar::json_rows(dir)?;
     search(&query, summaries, |id| load(&store, id))
+}
+
+pub fn sqlite_search(dir: &Path, raw: &str) -> Result<Vec<Value>> {
+    let Some(query) = Query::new(raw) else {
+        return Ok(Vec::new());
+    };
+
+    let mut db = sqlite_database(dir)?;
+    let tx = db.transaction()?;
+    let candidates = sidebar::selected_rows(&tx, &query.needle)?;
+
+    // Keep the same view of titles, indexed text and original messages.
+    let hits = search(&query, candidates, |id| {
+        let payloads = message_payloads(&tx, id, 0, -1)?;
+        Ok(decode_messages(payloads)?)
+    })?;
+    tx.commit()?;
+
+    Ok(hits)
 }
 
 fn load(store: &File, id: &str) -> Result<Vec<Value>> {

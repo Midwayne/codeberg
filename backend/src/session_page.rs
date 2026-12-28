@@ -1,6 +1,6 @@
 //! Compare selected chat pages without writing metadata.
 use crate::session_files::{json_directory, regular, sqlite_database, valid_id};
-use crate::{message_payloads, session_blobs};
+use crate::{message_payloads, session_blobs, session_queries::decode_messages};
 use serde::de::{DeserializeSeed, Error, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::Deserializer;
 use serde_json::{Map, Value};
@@ -138,10 +138,7 @@ pub fn sqlite_page(
     let payloads = message_payloads(&tx, id, page.offset.try_into()?, page.limit.try_into()?)?;
     tx.commit()?;
 
-    let messages = payloads
-        .into_iter()
-        .map(|raw| serde_json::from_str(&raw))
-        .collect::<serde_json::Result<Vec<Value>>>()?;
+    let messages = decode_messages(payloads)?;
     record.insert("messages".to_owned(), Value::Array(messages));
 
     Ok(Value::Object(record))

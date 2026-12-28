@@ -4,6 +4,7 @@ mod sqlite;
 mod turns;
 
 pub use json_store::json_rows;
+pub(crate) use sqlite::selected_rows;
 pub use sqlite::sqlite_rows;
 
 use serde::Deserialize;
