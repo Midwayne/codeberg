@@ -62,9 +62,7 @@ def verify_messages(reader, store):
 def verify_store(reader, storage, store, boundary):
     cases = {("all", query): hits for query, hits in expected().items()}
     cases["all", "boundary"] = boundary
-    cases.update(
-        {key: hits for key, hits in pinned_cases().items() if key[0] == "pinned-chats"}
-    )
+    cases.update(pinned_cases())
 
     for (scope, query), hits in cases.items():
         output = subprocess.check_output(

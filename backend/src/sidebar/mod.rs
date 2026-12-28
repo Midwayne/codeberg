@@ -3,12 +3,14 @@ mod json_store;
 mod sqlite;
 mod turns;
 
+pub(crate) use json_store::json_candidates;
 pub use json_store::json_rows;
 pub(crate) use sqlite::selected_rows;
 pub use sqlite::sqlite_rows;
 
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::collections::HashSet;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -18,6 +20,7 @@ struct Metadata {
     updated_at: i64,
     turns: Option<usize>,
     pinned: Option<bool>,
+    pinned_message_ids: Option<HashSet<String>>,
     archived: Option<bool>,
     parent_id: Option<String>,
     read_at: Option<i64>,
@@ -26,8 +29,17 @@ struct Metadata {
     messages: Option<usize>,
 }
 
+pub(crate) struct Candidate {
+    pub summary: Value,
+    pub pins: HashSet<String>,
+}
+
+fn summaries(rows: Vec<Candidate>) -> Value {
+    Value::Array(rows.into_iter().map(|row| row.summary).collect())
+}
+
 impl Metadata {
-    fn summary(self) -> Option<Value> {
+    fn candidate(self) -> Option<Candidate> {
         let mut row = json!({
             "id": self.id,
             "title": self.title,
@@ -44,6 +56,9 @@ impl Metadata {
             row["unread"] = Value::Bool(true);
         }
 
-        Some(row)
+        Some(Candidate {
+            summary: row,
+            pins: self.pinned_message_ids.unwrap_or_default(),
+        })
     }
 }

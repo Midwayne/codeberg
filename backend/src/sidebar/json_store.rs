@@ -1,4 +1,4 @@
-use super::Metadata;
+use super::{summaries, Candidate, Metadata};
 use crate::session_files::{json_directory, regular, subdirectory};
 use serde::Deserialize;
 use serde_json::Value;
@@ -15,6 +15,10 @@ struct Sidecar {
 
 /// Never create metadata or touch a database while comparing the two readers.
 pub fn json_rows(dir: &Path) -> io::Result<Value> {
+    Ok(summaries(json_candidates(dir)?))
+}
+
+pub(crate) fn json_candidates(dir: &Path) -> io::Result<Vec<Candidate>> {
     let store = json_directory(dir)?;
     let cache = subdirectory(&store, ".meta").ok();
     let mut rows = Vec::new();
@@ -37,11 +41,10 @@ pub fn json_rows(dir: &Path) -> io::Result<Value> {
             .then_with(|| left.cmp(right))
     });
 
-    Ok(Value::Array(
-        rows.into_iter()
-            .filter_map(|(_, row)| row.summary())
-            .collect(),
-    ))
+    Ok(rows
+        .into_iter()
+        .filter_map(|(_, row)| row.candidate())
+        .collect())
 }
 
 fn metadata(store: &File, cache: Option<&File>, name: &str) -> Option<Metadata> {

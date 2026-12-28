@@ -43,6 +43,7 @@ fn compare_store(
     let scope = match scope {
         "all" => Scope::All,
         "pinned-chats" => Scope::PinnedChats,
+        "pinned-messages" => Scope::PinnedMessages,
         _ => return Err("unknown search scope".into()),
     };
 

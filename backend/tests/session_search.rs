@@ -121,3 +121,34 @@ fn sqlite_skips_unmatched_payloads_and_reads_matching_chats_in_order() {
     assert_eq!(titles.len(), 1);
     assert_eq!(titles[0]["snippet"], "C");
 }
+
+#[cfg(unix)]
+#[test]
+fn pinned_messages_skip_unpinned_blob_reads_and_keep_pin_ids_private() {
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path();
+    let blobs = dir.join(".blobs/chat");
+    fs::create_dir_all(&blobs).unwrap();
+
+    let digest = "a".repeat(64);
+    symlink(dir, blobs.join(format!("{digest}.txt"))).unwrap();
+    let record = json!({
+        "id":"chat", "title":"text", "updatedAt":5, "pinnedMessageIds":["kept"],
+        "messages":[
+            {"role":"user","id":"excluded","parts":[{"type":"text","text":{"$codebergBlob":digest}}]},
+            {"role":"assistant","id":"kept","parts":[{"type":"text","text":"text"}]}
+        ]
+    });
+    fs::write(dir.join("chat.json"), record.to_string()).unwrap();
+
+    assert!(json_search(dir, "text", Scope::All).is_err());
+    for raw in ["", "text"] {
+        let hits = json_search(dir, raw, Scope::PinnedMessages).unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0]["messageId"], "kept");
+        assert!(hits[0].get("pinnedMessageIds").is_none());
+    }
+
+    let rows = codeberg_d::sidebar::json_rows(dir).unwrap();
+    assert!(rows[0].get("pinnedMessageIds").is_none());
+}
