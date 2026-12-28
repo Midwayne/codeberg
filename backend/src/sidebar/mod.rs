@@ -1,8 +1,10 @@
 //! Read-only sidebar comparison. Callers supply an already selected project store.
 mod json_store;
+mod sqlite;
 mod turns;
 
 pub use json_store::json_rows;
+pub use sqlite::sqlite_rows;
 
 use serde::Deserialize;
 use serde_json::{json, Value};

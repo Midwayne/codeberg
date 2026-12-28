@@ -28,3 +28,23 @@ The three tests cover the captured response, identity changes, mixed
 stores and filename ties. A prefix such as `a-` sorts before `a` when
 the filenames include the extension. SQLite orders the bare ids.
 No browser route selects this reader yet. Timing and peak RSS remain open.
+
+## SQLite comparison
+
+The worker and comparison use the same ordered query. The comparison
+opens the existing database read-only, rejects mixed directories and
+links, and projects only the public sidebar fields.
+
+```sh
+cargo build --release --locked --all-features --example sidebar_compare
+python -m scripts.perf.runtime_rows "$LAUNCHER" --root "$RELEASE_ROOT" \
+  --reader "${CARGO_TARGET_DIR:-target}/release/examples/sidebar_compare"
+CODEBERG_AGENT_WORKER="$RELEASE_ROOT/target/release/codeberg-d" \
+  npm test --prefix agent -- src/web/sessions/native.test.ts
+```
+
+The example matched the original captured rows for both stores before
+launch and after shutdown. All five native worker tests passed. A
+separate SQL test checks prefix ties, missing databases and absence of
+message-table dependencies. SQLite may manage its normal WAL side files.
+This comparison does not route browser requests.

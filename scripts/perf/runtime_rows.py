@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -25,7 +26,13 @@ def records(store):
         (store / f"{key}.json").write_text(json.dumps(item))
 
 
-def capture(binary, root, home, storage):
+def capture(binary, root, home, storage, reader):
+    def compare():
+        if reader is None:
+            return None
+        result = subprocess.check_output([reader, storage, store], timeout=30)
+        return json.loads(result)
+
     store = fixture(home, 1, 5).parent
     records(store)
     if storage == "sqlite":
@@ -39,6 +46,7 @@ def capture(binary, root, home, storage):
         )
         (sidecars / "aa.json").write_text("{")
 
+    before = compare()
     with running(binary, root, home) as url:
         rows = read(url, "/api/sessions")
         if read(url, "/api/sessions") != rows:
@@ -48,6 +56,8 @@ def capture(binary, root, home, storage):
         if read(url, "/api/sessions") != rows:
             raise ValueError("restart changed rows")
 
+    if reader and (before != rows or compare() != rows):
+        raise ValueError(f"{storage} reader differs from Node")
     return rows
 
 
@@ -55,6 +65,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("launcher", type=Path)
     parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--reader", type=Path)
     args = parser.parse_args()
 
     results = []
@@ -62,7 +73,11 @@ def main():
         with TemporaryDirectory() as home:
             results.append(
                 capture(
-                    args.launcher.resolve(), args.root.resolve(), Path(home), storage
+                    args.launcher.resolve(),
+                    args.root.resolve(),
+                    Path(home),
+                    storage,
+                    args.reader,
                 )
             )
     if results[0] != results[1] or len(results[0]) != 5:
