@@ -1,10 +1,15 @@
 import { join } from 'node:path';
 
+import type { ModelWriter } from './writer.js';
 import { readChoices, writeChoices } from './persistence.js';
 import type { CatalogModel, JudgeSettings, ModelSelection, ModelSettings, SubagentSettings } from '../../core/model-types.js';
 import { codebergHome } from '../../core/paths.js';
 import { loadModelCatalog, object, validEffort, type ModelCatalogOptions } from './catalog.js';
 import { loadDecisionCatalog, resolveDecision } from '../../core/decisions/catalog.js';
+
+import { HttpError } from '../../core/http-error.js';
+import { readModelsFile, type ModelsFile } from '../../core/models-file.js';
+import { resolveOptional, resolveSwitched } from './optional.js';
 
 export type {
   CatalogModel,
@@ -13,9 +18,6 @@ export type {
   ModelSelections,
   ModelSettings,
 } from '../../core/model-types.js';
-import { HttpError } from '../../core/http-error.js';
-import { readModelsFile, type ModelsFile } from '../../core/models-file.js';
-import { resolveOptional, resolveSwitched } from './optional.js';
 
 type SwitchedRole = SubagentSettings & JudgeSettings;
 
@@ -28,6 +30,7 @@ export class ModelSelectionError extends HttpError {
 export class ModelSettingsStore {
   private readonly catalog: ModelCatalogOptions;
   private readonly settingsPath: string;
+  private readonly writer?: ModelWriter;
   private writing: Promise<void> = Promise.resolve();
   private readonly env: NodeJS.ProcessEnv;
 
@@ -35,11 +38,13 @@ export class ModelSettingsStore {
     home?: string;
     env?: NodeJS.ProcessEnv;
     catalogPath?: string;
+    writer?: ModelWriter;
     defaultChat: ModelSelection;
     defaultLearning: ModelSelection;
     availableProvider?: (provider: string) => boolean;
   }) {
     const home = options.home ?? codebergHome(options.env);
+    this.writer = options.writer;
     this.env = options.env ?? process.env;
     this.catalog = {
       catalogPath: options.catalogPath ?? join(home, 'models.yml'),
@@ -56,10 +61,10 @@ export class ModelSettingsStore {
 
   private async snapshot() {
     // Both catalogs come from one models.yml parse, read alongside the saved choices.
-    const [file, values] = await Promise.all([readModelsFile(this.catalog.catalogPath), readChoices(this.settingsPath)]);
-    const settings = await this.resolveSettings(file, values);
+    const [file, stored] = await Promise.all([readModelsFile(this.catalog.catalogPath), readChoices(this.settingsPath)]);
+    const settings = await this.resolveSettings(file, stored.values);
 
-    return { settings, stored: values };
+    return { settings, stored };
   }
 
   async defaults(file: ModelsFile): Promise<ModelSettings> {
@@ -121,7 +126,8 @@ export class ModelSettingsStore {
         throw new ModelSelectionError('unknown or unavailable decision model');
       }
 
-      await writeChoices(this.settingsPath, stored, { chat, learning, summary, judge, subagents, decisions });
+      const changes = { chat, learning, summary, judge, subagents, decisions };
+      await writeChoices(this.settingsPath, stored, changes, this.writer);
     });
 
     this.writing = update.catch(() => undefined);

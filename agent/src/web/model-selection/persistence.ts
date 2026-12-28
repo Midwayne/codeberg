@@ -4,15 +4,17 @@ import { ifMissing, writeJsonAtomic } from '../../core/fs.js';
 import type { JudgeSettings, ModelSelection, ModelSelections } from '../../core/model-types.js';
 import { record } from '../../core/record.js';
 
+import type { ModelWriter } from './writer.js';
+
 export class InvalidSavedChoices extends Error {}
 
 export async function readChoices(path: string) {
-  const text = await readFile(path, 'utf8').catch(ifMissing(undefined));
+  const bytes = await readFile(path).catch(ifMissing(undefined));
 
-  if (text === undefined) return undefined;
+  if (bytes === undefined) return { bytes, values: undefined };
 
   try {
-    return record(JSON.parse(text));
+    return { bytes, values: record(JSON.parse(bytes.toString('utf8'))) };
   } catch {
     throw new InvalidSavedChoices('Invalid model-settings.json. Repair the JSON or restore a backup.');
   }
@@ -35,7 +37,13 @@ function switched(previous: unknown, next: JudgeSettings) {
 }
 
 /** Only the stored document can supply extensions. Client choices have already been validated. */
-export function writeChoices(path: string, stored: Record<string, unknown> | undefined, next: ModelSelections) {
+export function writeChoices(
+  path: string,
+  previous: Awaited<ReturnType<typeof readChoices>>,
+  next: ModelSelections,
+  writer?: ModelWriter,
+) {
+  const stored = previous.values;
   const document: Record<string, unknown> = {
     ...stored,
     chat: selection(stored?.chat, next.chat),
@@ -47,6 +55,8 @@ export function writeChoices(path: string, stored: Record<string, unknown> | und
   if (next.judge) document.judge = switched(stored?.judge, next.judge);
   if (next.subagents) document.subagents = switched(stored?.subagents, next.subagents);
   if (next.decisions !== undefined) document.decisions = next.decisions;
+
+  if (writer) return writer(previous.bytes, document);
 
   return writeJsonAtomic(path, document);
 }

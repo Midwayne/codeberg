@@ -303,3 +303,8 @@ If setup reports a YAML error, check the indicated line and column in
 `models.yml`. For invalid `model-settings.json`, repair the JSON or restore
 a backup. Reload after saving. Keep provider keys in your environment or
 launcher configuration.
+
+If a save is unconfirmed, reload **Models** and check the selections
+before trying again. A disconnected browser can miss confirmation after
+the file changes. If another edit won a conflict, reapply your changes
+to the reloaded settings.
