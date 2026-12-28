@@ -1,16 +1,11 @@
 use super::Metadata;
-use rustix::fs::{openat, Mode, OFlags};
+use crate::session_files::{json_directory, regular, subdirectory};
 use serde::Deserialize;
 use serde_json::Value;
 use std::fs::{self, File};
 use std::io::{self, BufReader, Read};
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
-
-const FLAGS: OFlags = OFlags::RDONLY
-    .union(OFlags::CLOEXEC)
-    .union(OFlags::NOFOLLOW)
-    .union(OFlags::NONBLOCK);
 
 #[derive(Deserialize)]
 struct Sidecar {
@@ -20,18 +15,8 @@ struct Sidecar {
 
 /// Never create metadata or touch a database while comparing the two readers.
 pub fn json_rows(dir: &Path) -> io::Result<Value> {
-    if dir.join("sessions.sqlite").try_exists()? {
-        return Err(io::ErrorKind::InvalidInput.into());
-    }
-
-    let store = File::from(rustix::fs::open(
-        dir,
-        FLAGS | OFlags::DIRECTORY,
-        Mode::empty(),
-    )?);
-    let cache = openat(&store, ".meta", FLAGS | OFlags::DIRECTORY, Mode::empty())
-        .ok()
-        .map(File::from);
+    let store = json_directory(dir)?;
+    let cache = subdirectory(&store, ".meta").ok();
     let mut rows = Vec::new();
 
     // A single pass bounds fallback to one buffered transcript at a time.
@@ -60,7 +45,7 @@ pub fn json_rows(dir: &Path) -> io::Result<Value> {
 }
 
 fn metadata(store: &File, cache: Option<&File>, name: &str) -> Option<Metadata> {
-    let chat = regular(store, name)?;
+    let chat = regular(store, name).ok()?;
     let info = chat.metadata().ok()?;
     let nanos = i128::from(info.mtime()) * 1_000_000_000 + i128::from(info.mtime_nsec());
     let version = format!("{}:{}:{nanos}", info.ino(), info.size());
@@ -78,7 +63,7 @@ fn metadata(store: &File, cache: Option<&File>, name: &str) -> Option<Metadata> 
 }
 
 fn cached(cache: &File, name: &str) -> Option<Sidecar> {
-    let file = regular(cache, name)?;
+    let file = regular(cache, name).ok()?;
     let mut bytes = Vec::new();
     file.take(1024 * 1024 + 1).read_to_end(&mut bytes).ok()?;
     if bytes.len() > 1024 * 1024 {
@@ -86,9 +71,4 @@ fn cached(cache: &File, name: &str) -> Option<Sidecar> {
     }
 
     serde_json::from_slice(&bytes).ok()
-}
-
-fn regular(dir: &File, name: &str) -> Option<File> {
-    let file = File::from(openat(dir, name, FLAGS, Mode::empty()).ok()?);
-    file.metadata().ok()?.is_file().then_some(file)
 }
