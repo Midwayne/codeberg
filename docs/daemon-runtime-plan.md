@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R2-2a.** This is the working tracker for the migration.
+part of the baseline. **Next up is R2-2b.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -123,9 +123,9 @@ Keep JSON and explicitly converted SQLite homes as independent fixtures.
 | R2-1c | Reuse SQLite listing for read-only comparisons | Rust session query | Share ordering and metadata projection. No database creation, conversion or mixed stores. | [~] Codex · [read-only comparison](benchmarks/daemon-runtime/R2-1/README.md#sqlite-comparison) against `9a646b00`. [#117](https://github.com/Midwayne/codeberg/pull/117) on develop, awaiting review |
 | R2-1d1 | Measure unchanged sidebar launches | History harness | Sample simultaneous peak application RSS and first visible chat on both stores. | [~] Codex · [unchanged launches](benchmarks/daemon-runtime/R2-1/README.md#unchanged-launch-noise) against `6d181293`. [#118](https://github.com/Midwayne/codeberg/pull/118) on develop, awaiting review |
 | R2-1d2 | Compare isolated list readers | Disposable bundles | Preserve project and recovery checks. Measure first visible chat, open and peak RSS against unchanged launches. | [~] Codex · [isolated builds](benchmarks/daemon-runtime/R2-1/README.md#isolated-list-comparison) against `b6c62b05`. [#119](https://github.com/Midwayne/codeberg/pull/119) on develop, awaiting review |
-| R2-1d3 | Gate local list reads | Browser listener | Verify fresh and stale rows, project boundaries and startup recovery before selecting local reads. Retain Node if parity or cost gates fail. | [-] Codex · [recovery gate](benchmarks/daemon-runtime/R2-1/README.md#recovery-gate) against `91f03632`. Keep Node until R2-5 and sidecar parity. Awaiting review |
-| R2-2a | Capture page behavior | Packaged replay | Compare full records and page slices including offsets, limits, metadata, missing ids and project selection across JSON and SQLite. | [ ] Next |
-| R2-2b | Compare JSON pages | Rust transcript reader | Stream past unrequested messages, preserve selected payloads and metadata, reject invalid ids and links. Keep blob reads separate. | [ ] |
+| R2-1d3 | Gate local list reads | Browser listener | Verify fresh and stale rows, project boundaries and startup recovery before selecting local reads. Retain Node if parity or cost gates fail. | [-] Codex · [recovery gate](benchmarks/daemon-runtime/R2-1/README.md#recovery-gate) against `91f03632`. Keep Node until R2-5 and sidecar parity. [#120](https://github.com/Midwayne/codeberg/pull/120) on develop, awaiting review |
+| R2-2a | Capture page behavior | Packaged replay | Compare full records and page slices including offsets, limits, metadata, missing ids and project selection across JSON and SQLite. | [~] Codex · [page contract](benchmarks/daemon-runtime/R2-2/README.md#browser-pages) against `97abb6cc`. Awaiting review |
+| R2-2b | Compare JSON pages | Rust transcript reader | Stream past unrequested messages, preserve selected payloads and metadata, reject invalid ids and links. Keep blob reads separate. | [ ] Next |
 | R2-2c | Compare SQLite pages | Rust session query | Share worker selection and transaction semantics. Fetch only requested rows, preserve metadata and compare with R2-2a. | [ ] |
 | R2-2d | Compare attachment reads | Session blobs | Match missing content and large payloads. Reject references outside the owning project and chat. Resolve only selected messages. | [ ] |
 | R2-2e | Compare chat search | Session search | Match Unicode, hit positions, title and message results with limits. | [ ] |
@@ -281,6 +281,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R2-1d1 [~] | Codex · parent `6d181293` | Bound launch noise before testing list alternatives | [30 opens](benchmarks/daemon-runtime/R2-1/noise/) | 14 harness tests passed. No failed launches | Win n/a, shared RSS may count twice, brief peaks may be missed | Omit --peak-rss. Next R2-1d2 |
 | R2-1d2 [~] | Codex · parent `b6c62b05` | Compare list changes behind project checks | [50 opens](benchmarks/daemon-runtime/R2-1/README.md#isolated-list-comparison) | Parsed rows matched after object-key diff. Metadata tests passed 3/3 unchanged, 1/3 Rust, 2/3 TS | Reject both patches. TS first JSON −310.37 ms but missing sidecar. Rust first JSON open +189.32 ms, noisy | No production change. Next R2-1d3 |
 | R2-1d3 [-] | Codex · parent `91f03632` | Reject pre-recovery list dispatch | [Recovery probe](benchmarks/daemon-runtime/R2-1/README.md#recovery-gate) | Six cases passed, negative control detected missing journal. Early read returned one turn instead of two | Win unproven, high stale-history risk. Revisit after R2-5 | No route switched. Next R2-2a |
+| R2-2a [~] | Codex · parent `97abb6cc` | Pin HTTP pages and limits | [Packaged replay](benchmarks/daemon-runtime/R2-2/README.md#browser-pages) | Four store/listener cases passed, incorrect cap detected, 14 harness tests passed | Win n/a, synthetic payloads only | Revert replay. Next R2-2b |
 
 ### Per-change handoff
 
