@@ -6,6 +6,8 @@ mod index;
 mod model_catalog;
 mod projects;
 mod settings;
+#[cfg(unix)]
+pub mod sidebar;
 mod sync;
 mod workspace;
 
