@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R2-4a.** This is the working tracker for the migration.
+part of the baseline. **Next up is R2-4b.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -147,9 +147,9 @@ Keep JSON and explicitly converted SQLite homes as independent fixtures.
 | R2-3c3 | Check interruption around deletion | Session and resource cleanup | Stop between primary deletion and dependent cleanup. Preserve unrelated chats, prevent resurrection and test idempotent retry. | [~] Codex · [interrupted deletion](benchmarks/daemon-runtime/R2-3/README.md#interrupted-deletion) against `d6a36627`. [#141](https://github.com/Midwayne/codeberg/pull/141) on develop, awaiting review |
 | R2-3d1 | Measure unchanged edits per store | Packaged session replay | Alternate five pairs on fresh homes. Check rename, pin, archive, replace and delete, payloads, persisted state and rollback before setting a timing gate. | [~] Codex · [unchanged edit timing](benchmarks/daemon-runtime/R2-3/README.md#unchanged-edit-timing) against `8a9aed58`. [#142](https://github.com/Midwayne/codeberg/pull/142) on develop, awaiting review |
 | R2-3d2 | Gate JSON mutation and cleanup ownership together | JSON session store, browser write gate and cleanup | Prove single ownership across recovery, browser and run writes. Require R2-3a–c, parent timing and previous-reader rollback. Keep Node on failure. | [!] Codex · [JSON writer gate](benchmarks/daemon-runtime/R2-3/README.md#json-writer-gate) against `65b6f58a`. Retain Node until R2-4 and R2-5. [#143](https://github.com/Midwayne/codeberg/pull/143) on develop, awaiting review |
-| R2-3d3 | Gate SQLite mutation and cleanup ownership together | Worker revisions, browser write gate and cleanup | Require the same gates, explicit bulk cleanup scope and verified export rollback. Keep the existing writer on failure. | [!] Codex · [SQLite writer gate](benchmarks/daemon-runtime/R2-3/README.md#sqlite-writer-gate) against `9ce2a740`. Keep worker behind Node until R2-4 and R2-5. Awaiting review |
-| R2-4a | Freeze admission and retry behavior | Packaged chat routes | Race identical requests and conflicting ids, disconnect and retry across restart. Verify one journal, tool outcomes and cursor replay. | [ ] Next |
-| R2-4b | Verify shared message integrity | Run journal history | Reject a modified shared message or invalid digest before restoring history. Keep legacy inline records readable. | [ ] |
+| R2-3d3 | Gate SQLite mutation and cleanup ownership together | Worker revisions, browser write gate and cleanup | Require the same gates, explicit bulk cleanup scope and verified export rollback. Keep the existing writer on failure. | [!] Codex · [SQLite writer gate](benchmarks/daemon-runtime/R2-3/README.md#sqlite-writer-gate) against `9ce2a740`. Keep worker behind Node until R2-4 and R2-5. [#144](https://github.com/Midwayne/codeberg/pull/144) on develop, awaiting review |
+| R2-4a | Freeze admission and retry behavior | Packaged chat routes | Race identical requests and conflicting ids, disconnect and retry across restart. Verify one journal, tool outcomes and cursor replay. | [~] Codex · [admission race](benchmarks/daemon-runtime/R2-4/README.md#concurrent-admission) against `e5336ae2`. Awaiting review |
+| R2-4b | Verify shared message integrity | Run journal history | Reject a modified shared message or invalid digest before restoring history. Keep legacy inline records readable. | [ ] Next |
 | R2-4c | Probe journal sync and checkpoint interruption | Run journal and recovery | Stop the disposable agent before and after sync, during tool events and around checkpoint writes. Acknowledged chunks survive and completed tools never run twice. | [ ] |
 | R2-4d | Verify external payloads and cursors | Worker payloads and stream replay | Compare payload digests and replay boundaries, including incomplete lines and corruption. | [ ] |
 | R2-4e | Gate admission and journal ownership | Project runtime, runs and daemon | Split owner changes before implementation. Require R2-4a–d, measured first answer and busy behavior, one owner and previous-reader rollback. | [ ] |
@@ -325,6 +325,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R2-3d1 [~] | Codex · parent `8a9aed58` | Bound unchanged edit noise | [Edit pairs](benchmarks/daemon-runtime/R2-3/README.md#unchanged-edit-timing) | Dropped pin failed. Repeated after overlap. 40 sequences and rollback checks, 14 tests passed | High timing noise, no win claimed | Revert harness. Next R2-3d2 |
 | R2-3d2 [!] | Codex · parent `65b6f58a` | Detect a bypassed JSON queue | [Publication replay](benchmarks/daemon-runtime/R2-3/README.md#json-writer-gate) | Queue bypass failed. Both listeners and 14 tests passed | High risk of lost updates before run recovery moves | Keep Node. Revert probe only. Next R2-3d3 |
 | R2-3d3 [!] | Codex · parent `9ce2a740` | Preserve the gate through SQLite contention | [Lock and retry](benchmarks/daemon-runtime/R2-3/README.md#sqlite-writer-gate) | Unlocked control failed. Both listeners, export, restart and 14 tests passed | High risk from independent recovery and cleanup | Revert harness. Next R2-4a |
+| R2-4a [~] | Codex · parent `e5336ae2` | One run and one tool call across duplicate clients and restart | [Admission replay](benchmarks/daemon-runtime/R2-4/README.md#concurrent-admission) | Identical retry returned 200. Four cases twice, browser and worker contracts and 14 tests passed | Demo tool only | Revert fixture. Next R2-4b |
 
 ### Per-change handoff
 
