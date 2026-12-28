@@ -106,3 +106,31 @@ All four combinations passed. The SQLite conversion checks blob
 integrity and stores restored text inline, so its input uses only
 available blobs. This check does not cover hostile links or corrupted
 content. No live homes were read or migrated.
+
+## Selected blob restoration
+
+Parent `41c63179`. Rebuild the page example and pass it to the
+[attachment replay](#attachment-pages) for each listener.
+
+```sh
+cargo build --release --locked --all-features --example page_compare
+python -m scripts.perf.runtime_attachments "$PROXY_LAUNCHER" --root "$RELEASE_ROOT" \
+  --reader "${CARGO_TARGET_DIR:-target}/release/examples/page_compare"
+```
+
+Only the selected JSON page and metadata are visited. A single-field
+object with a lowercase 64-digit hex digest is resolved under the open
+store, in the selected chat's blob folder. Duplicate references share
+a read within the page. The reader returns the existing notice for
+missing files. It fails on links, non-regular files, invalid UTF-8
+and other I/O errors. Node can replace unreadable files with a notice,
+so errors still need a routing decision. No digest verification is
+claimed. Retained strings and repeated output copies can be large.
+SQLite pages use already restored values from offline conversion.
+
+Before implementation the direct reader failed the second page and the
+linked-directory test failed. After implementation both listeners and
+readers matched all attachment pages. The ordinary page replay passed.
+A linked blob root, chat directory or file fails only when the affected
+message is selected. Rust checks passed 143 tests with macOS CoreML
+ignored. All 14 harness tests passed.

@@ -1,6 +1,6 @@
-//! Compare stored chat pages without restoring blobs or writing metadata.
-use crate::message_payloads;
+//! Compare selected chat pages without writing metadata.
 use crate::session_files::{json_directory, regular, sqlite_database};
+use crate::{message_payloads, session_blobs};
 use serde::de::{DeserializeSeed, Error, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::Deserializer;
 use serde_json::{Map, Value};
@@ -42,12 +42,13 @@ pub fn json_page(
     let file = regular(&store, &format!("{id}.json"))?;
     let mut input = serde_json::Deserializer::from_reader(BufReader::new(file));
 
-    let record = input.deserialize_map(Record(page))?;
+    let mut record = input.deserialize_map(Record(page))?;
     input.end()?;
     if record["id"] != id {
         return Err("chat id does not match file".into());
     }
 
+    session_blobs::restore(&store, id, &mut record)?;
     Ok(record)
 }
 
