@@ -7,6 +7,10 @@ use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read};
 use std::path::Path;
 
+mod retry;
+
+pub use retry::{compare_retry, RetryIdentity};
+
 const MAX_BYTES: u64 = 32 * 1024 * 1024;
 
 #[derive(Deserialize)]
@@ -15,6 +19,9 @@ struct Checkpoint {
     #[serde(rename = "chatId")]
     chat_id: String,
     status: String,
+    #[serde(rename = "requestId")]
+    request_id: Option<String>,
+    fingerprint: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -64,7 +71,7 @@ fn bounded_reader(
     Ok(BufReader::new(file.take(size)))
 }
 
-fn open_run(root: &Path, chat: &str, run: &str) -> io::Result<File> {
+fn open_run(root: &Path, chat: &str, run: &str) -> io::Result<(File, Checkpoint)> {
     if !valid_id(chat) || !valid_id(run) {
         return Err(io::ErrorKind::InvalidInput.into());
     }
@@ -80,7 +87,7 @@ fn open_run(root: &Path, chat: &str, run: &str) -> io::Result<File> {
     }
 
     match record.status.as_str() {
-        "completed" | "failed" | "interrupted" | "stopped" => Ok(folder),
+        "completed" | "failed" | "interrupted" | "stopped" => Ok((folder, record)),
         _ => Err(io::ErrorKind::InvalidData.into()),
     }
 }
@@ -93,7 +100,7 @@ pub fn settled_chunks(
     run: &str,
     after: usize,
 ) -> io::Result<Vec<Box<RawValue>>> {
-    let folder = open_run(root, chat, run)?;
+    let (folder, _) = open_run(root, chat, run)?;
     // Count each expanded reference, even when several rows use the same file.
     let mut remaining = MAX_BYTES;
     let mut reader = bounded_reader(&folder, "events.jsonl", &mut remaining)?;

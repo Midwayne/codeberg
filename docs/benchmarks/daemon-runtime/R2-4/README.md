@@ -164,3 +164,33 @@ Both listeners and stores passed, including the original changed-output
 control. Rust formatting and Clippy passed. The suite passed 155 tests
 with one macOS CoreML skip and all 14 harness tests passed. No routing
 change or speed claim.
+
+## Settled retry identity
+
+Parent `d0aa0a12`. Compare the stored request id and fingerprint
+before history reconstruction. The first Rust test lacked the reader.
+An explicit string slice type fixed a test closure borrowing a
+temporary. Run the following with the release stack.
+
+```sh
+make check
+cargo build --locked --release --all-features --example retry_compare --example run_compare
+python -m scripts.perf.runtime_retry_compare "$LAUNCHER" --root "$RELEASE_ROOT"
+python -m scripts.perf.runtime_cursor_compare "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+Submit a full request with Unicode text and a compact follow-up with
+ordered history ids. Retry both after the second answer. Require the
+original event streams and run ids. Change the first message, change
+the trigger, then change the compact history ids. Require three 409s.
+After shutdown, give the Rust example the same JS-serialized arrays
+over stdin, including the null trigger slot. Require identical decisions
+and unchanged store bytes. A missing, mismatched or active checkpoint
+cannot decide a retry. The comparison assumes the agent's serialization
+and an isolated snapshot. It cannot authorize new work, decide current
+liveness or replace project admission.
+
+All 20 decisions matched across four store and listener combinations.
+All four cursor regression cases, 14 harness tests, Rust formatting,
+Clippy and 157 Rust tests passed. One macOS CoreML test was skipped.
+No runtime or performance change.
