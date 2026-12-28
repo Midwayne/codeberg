@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R2-4e3b.** This is the working tracker for the migration.
+part of the baseline. **Next up is R2-4e3c.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -154,9 +154,9 @@ Keep JSON and explicitly converted SQLite homes as independent fixtures.
 | R2-4d | Verify external payloads and cursors | Worker payloads and stream replay | Compare payload digests and replay boundaries, including incomplete lines and corruption. | [~] Codex · [external results and torn lines](benchmarks/daemon-runtime/R2-4/README.md#external-results-and-torn-lines) against `28fc7103`. [#148](https://github.com/Midwayne/codeberg/pull/148) on develop, awaiting review |
 | R2-4e1 | Compare settled run cursors in Rust | Read-only journal reader | Preserve opaque chunks, count only published events, reject unsettled journals, missing runs, invalid cursors and torn lines. Compare against R2-4d. | [~] Codex · [settled cursor comparison](benchmarks/daemon-runtime/R2-4/README.md#settled-cursor-comparison) against `a9ce6b96`. [#149](https://github.com/Midwayne/codeberg/pull/149) on develop, awaiting review |
 | R2-4e2 | Verify tool references in settled replay | Read-only journal reader | Verify external payload bytes and bounds, reject corruption and links, compare actual recovered runs. | [~] Codex · [output verification](benchmarks/daemon-runtime/R2-4/README.md#referenced-output-verification) against `4c517335`. [#150](https://github.com/Midwayne/codeberg/pull/150) on develop, awaiting review |
-| R2-4e3a | Compare settled retry identity in Rust | Isolated journal checkpoints | Match run selection and fingerprint for identical, changed and compact requests. Keep exact agent serialization. Never admit from a missing or stale record. | [~] Codex · [settled retry identity](benchmarks/daemon-runtime/R2-4/README.md#settled-retry-identity) against `d0aa0a12`. Awaiting review |
-| R2-4e3b | Measure first answer and busy admission | Packaged stacks | Compare five alternating launch pairs, warm answers and due jobs under concurrent requests. Separate measurement noise from migration effects. | [ ] Next |
-| R2-4e3c | Gate admission and journal ownership | Project runtime, runs and daemon | Require R2-4a–d and R2-4e comparisons, one project owner and previous-reader rollback. Keep live requests together until the replacement owns recovery and active subscriptions. | [ ] |
+| R2-4e3a | Compare settled retry identity in Rust | Isolated journal checkpoints | Match run selection and fingerprint for identical, changed and compact requests. Keep exact agent serialization. Never admit from a missing or stale record. | [~] Codex · [settled retry identity](benchmarks/daemon-runtime/R2-4/README.md#settled-retry-identity) against `d0aa0a12`. [#151](https://github.com/Midwayne/codeberg/pull/151) on develop, awaiting review |
+| R2-4e3b | Measure first answer and busy admission | Packaged stacks | Compare five alternating launch pairs, warm answers and due jobs under concurrent requests. Separate measurement noise from migration effects. | [~] Codex · [admission measurements](benchmarks/daemon-runtime/R2-4/timing/README.md) against `401f783d`. Awaiting review |
+| R2-4e3c | Gate admission and journal ownership | Project runtime, runs and daemon | Require R2-4a–d and R2-4e comparisons, one project owner and previous-reader rollback. Keep live requests together until the replacement owns recovery and active subscriptions. | [ ] Next |
 | R2-5 | Recover incomplete work before accepting conflicting writes | `web/runs/{manager,persistence,recovery}.ts`, `web/runtime/project.ts` | Reuse verified snapshots. Replay stale or absent markers. Compare transcripts and timestamps after crashes before and after snapshot publication. Measure first upgrade and repeat launches separately. | [ ] |
 
 ## R3 — idle work and remaining local operations
@@ -336,6 +336,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R2-4e1 [~] | Codex · parent `a9ce6b96` | Match settled cursor suffixes without mutating journals | [Rust comparison](benchmarks/daemon-runtime/R2-4/README.md#settled-cursor-comparison) | Fixed checkpoint truncation. Four cases and 14 harness tests passed. Rust 152 passed, one macOS skip | Comparison only. External tool corruption still undetected | Revert isolated reader. Next R2-4e2 |
 | R2-4e2 [~] | Codex · parent `4c517335` | Decline damaged references even before the cursor | [External output checks](benchmarks/daemon-runtime/R2-4/README.md#referenced-output-verification) | Three red tests fixed. Four packaged cases, Rust 155 passed, one macOS skip and 14 harness tests passed | Conservative byte budget, offline only | Revert comparison. Next R2-4e3a |
 | R2-4e3a [~] | Codex · parent `d0aa0a12` | Compare pre-expansion request bytes | [Retry comparison](benchmarks/daemon-runtime/R2-4/README.md#settled-retry-identity) | Fixed test lifetime. 20 decisions matched. Cursor regression, 14 harness and 157 Rust tests passed, one macOS skip | Agent serialization required | Revert comparison. Next R2-4e3b |
+| R2-4e3b [~] | Codex · parent `401f783d` | Measure first answer and job delay under contention | [Five pairs each](benchmarks/daemon-runtime/R2-4/timing/README.md) | Incomplete control rejected. 20 browser answers, 30 busy runs, 14 tests passed | Proxy +51.1 ms paired median first text, jobs still seconds late, noisy samples | No routing change. Next R2-4e3c |
 
 ### Per-change handoff
 
