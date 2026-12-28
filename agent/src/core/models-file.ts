@@ -17,6 +17,10 @@ export async function readModelsFile(path: string): Promise<ModelsFile> {
     return { missing: true };
   }
 
+  return parseModelsFile(raw);
+}
+
+export function parseModelsFile(raw: string): ModelsFile {
   // Parser messages can include a snippet of the user's configuration.
   const lineCounter = new LineCounter();
   const document = parseDocument(raw, { uniqueKeys: true, prettyErrors: false, lineCounter });
