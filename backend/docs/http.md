@@ -443,4 +443,11 @@ it answers setup before project selection. Model reads also require
 a known project and no active deletion. A missing snapshot, changed
 source, malformed saved JSON, symlink, nonregular file, input over 1 MiB,
 or uncertain project selection delegates to Node. A YAML change can
-therefore take effect without a restart. Node retains all writes.
+therefore take effect without a restart. Node validates all model updates.
+
+With matching local components, the launcher supplies the same ordered
+project, catalog and writer flags to the private agent and daemon. A
+missing or incompatible writer capability leaves the agent as the sole
+writer. The agent still validates the browser request before handing
+the prepared document to the [private writer](agent-worker.md#private-model-commits).
+A conflict or an uncertain response requires reloading the settings.
