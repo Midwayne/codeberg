@@ -1,7 +1,12 @@
+import subprocess
+import sys
 import unittest
 
-from scripts.perf.runtime_processes import summarize
+import psutil
+
 from scripts.perf.runtime_busy import overlap
+from scripts.perf.runtime_peak import monitor
+from scripts.perf.runtime_processes import summarize
 
 
 class ProcessTests(unittest.TestCase):
@@ -30,3 +35,27 @@ class ProcessTests(unittest.TestCase):
             overlap(records, 7)
         with self.assertRaises(ValueError):
             overlap(records[:2], 4)
+
+    def test_history_sampler_counts_live_descendants_before_process_exit(self):
+        code = """
+import sys
+
+data = bytearray(8 * 1024**2)
+print("ready")
+sys.stdin.read()
+"""
+        with subprocess.Popen(
+            [sys.executable, "-u", "-c", code],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+        ) as process:
+            self.assertEqual(process.stdout.readline(), b"ready\n")
+
+            result = {}
+            root = psutil.Process()
+            own = root.memory_info().rss
+
+            with monitor(root.pid, result):
+                pass
+
+            self.assertGreater(result["app_peak_rss"], own + 8 * 1024**2)

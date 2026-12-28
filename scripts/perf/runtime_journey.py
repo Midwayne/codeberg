@@ -6,6 +6,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
+from .runtime_peak import monitor
 from .runtime_fixture import PROJECT, TITLE, browser_url, fixture, launch
 
 
@@ -123,7 +124,7 @@ def measure(page, url, chat, chats, inputs, elapsed):
 
 
 @contextmanager
-def launched_page(browser, binary, root, home):
+def launched_page(browser, binary, root, home, memory=None):
     page = browser.new_page()
     page.add_init_script(path=Path(__file__).with_name("runtime_marks.js"))
     log = home / "launcher.log"
@@ -140,9 +141,10 @@ def launched_page(browser, binary, root, home):
         start = time.monotonic_ns()
         process = launch(binary, home, root=root, log=output)
         try:
-            url = browser_url(process, home, check_ready)
-            times["handoff"] = elapsed()
-            yield page, url, elapsed, times
+            with monitor(process.pid, memory):
+                url = browser_url(process, home, check_ready)
+                times["handoff"] = elapsed()
+                yield page, url, elapsed, times
         finally:
             process.terminate()
             status = process.wait(timeout=30)

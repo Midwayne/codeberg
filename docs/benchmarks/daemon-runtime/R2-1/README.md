@@ -48,3 +48,47 @@ launch and after shutdown. All five native worker tests passed. A
 separate SQL test checks prefix ties, missing databases and absence of
 message-table dependencies. SQLite may manage its normal WAL side files.
 This comparison does not route browser requests.
+
+## Unchanged launch noise
+
+Both sides use the same release stack at `6d181293` with the opt-in
+Rust listener and Node handling lists. Use the instrumented harness
+from R2-1d1 and a launcher wrapper exporting `CODEBERG_WEB_RUNTIME=rust`.
+Linux 6.18.64 x86-64, AMD EPYC 9V74, two CPUs of quota and 8 GiB,
+Go 1.27.4, Rust 1.101.0 (release, all features), Node 24.22.3,
+Chromium 156.0.8078.79 and Python 3.12.14. No cache eviction or
+browser throttling. Each side gets a fresh deterministic fixture
+of 90 chats × 51 inputs. Warm measures the second JSON launch after
+one open. SQLite conversion runs before timing.
+
+```sh
+B_ROOT="$RELEASE_ROOT"
+for storage in json sqlite warm; do
+  python -m scripts.perf.runtime_bench --journey history --peak-rss \
+    --a "$PROXY_LAUNCHER" "$RELEASE_ROOT" --b "$PROXY_LAUNCHER" "$B_ROOT" \
+    --scenario "$storage" --out "$OUT/$storage"
+done
+```
+
+The sampler sums RSS across the launcher and live descendants every
+20 ms through open. This includes Node, daemon and helpers, excludes
+the separately launched browser, can count shared pages twice and can
+miss short peaks. Each cell gives the median and maximum absolute
+paired difference in five alternating pairs.
+
+| Fixture | First row (ms) | Open (ms) | Peak RSS (bytes) |
+|---|---:|---:|---:|
+| [First JSON](noise/json/) | 119.26 / 224.23 | 144.60 / 308.98 | 761856 / 6701056 |
+| [SQLite](noise/sqlite/) | 25.66 / 295.04 | 49.89 / 457.74 | 1081344 / 1794048 |
+| [Repeat JSON](noise/warm/) | 54.83 / 167.57 | 71.73 / 225.37 | 1396736 / 9240576 |
+
+All 30 measured opens passed the project header, visible title, first id,
+row count, selected chat and message count assertions. No speed claim.
+
+For R2-1d2 test whether replacing the unfiltered list behind Node's
+existing admission checks reduces first-row latency. Compare with a TS
+variant that skips sidecar refresh on a miss. Require a median paired
+saving above the unchanged maximum for that fixture and no open or RSS
+regression beyond the corresponding median absolute difference. Treat
+smaller gains as inconclusive. No rollout without separate first-answer,
+search, idle, queue, recovery and project checks under the plan.
