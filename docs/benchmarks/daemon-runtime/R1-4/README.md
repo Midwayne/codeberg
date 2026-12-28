@@ -105,3 +105,18 @@ Most of the difference disappears when TypeScript skips project startup.
 The first request can defer that work to another route. Launch through
 the read varied by up to 363 ms within pairs. These samples establish
 neither a page-load nor a first-answer improvement. Keep Rust opt-in.
+
+## Model save contract
+
+```sh
+python -m scripts.perf.runtime_model_writes "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+At `11c6248a`, the direct and Rust-fronted launches both used the agent
+writer. In separate disposable homes the replay saved four optional
+roles concurrently while sampling the file for complete JSON and a
+private extension. It verified final selections, file permissions,
+preservation of nested fields and unchanged bytes after invalid effort
+and malformed-file failures. Manual repair, explicit reset and a direct
+Node restart preserved the same public and private results in both runs.
+Observation cannot prove crash durability. Test the commit path separately.
