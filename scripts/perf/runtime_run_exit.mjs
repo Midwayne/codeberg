@@ -7,7 +7,11 @@ import { dirname, join } from 'node:path';
 
 const home = process.env.CODEBERG_HOME ?? process.env.HOME;
 const point = readFileSync(join(home, 'exit-at'), 'utf8');
-const runs = join(home, 'projects', 'p-0000000000000001', 'web-sessions', '.runs', 'race');
+const store = join(home, 'projects', 'p-0000000000000001', 'web-sessions');
+const runs = join(store, '.runs', 'race');
+const snapshot = join(store, 'race.json');
+const marker = join(store, '.meta', 'race.json');
+let terminal = false;
 const { open, rename } = fs;
 
 function matches(path, name) {
@@ -52,8 +56,15 @@ fs.open = async (path, ...args) => {
 };
 
 fs.rename = async (from, to) => {
+  if (terminal && to === snapshot) exitAt('snapshot-before');
+
   await rename(from, to);
+
+  if (terminal && to === snapshot) exitAt('snapshot-after');
+  if (terminal && to === marker) exitAt('snapshot-marked');
+
   if (matches(to, 'run.json') && JSON.parse(readFileSync(to, 'utf8')).status === 'completed') {
+    terminal = true;
     exitAt('checkpoint');
   }
 };
