@@ -85,7 +85,7 @@ def replay(args, storage, home):
     with running(args.launcher.resolve(), args.root.resolve(), home) as url:
         verify_http(url, chat)
 
-    if args.reader and storage == "json":
+    if args.reader:
         verify_reader(args.reader.resolve(), storage, store, chat)
 
 
@@ -93,7 +93,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("launcher", type=Path)
     parser.add_argument("--root", type=Path, default=ROOT)
-    parser.add_argument("--reader", type=Path, help="compare stored JSON pages")
+    parser.add_argument(
+        "--reader", type=Path, help="compare stored pages for both stores"
+    )
     args = parser.parse_args()
 
     for storage in ("json", "sqlite"):

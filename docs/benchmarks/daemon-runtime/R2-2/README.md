@@ -57,3 +57,30 @@ skips nested data beyond the normal JSON value depth before and after
 the requested page, and fails when that same data is selected. This
 is a known limit on selected values. The full Rust check passed 141
 tests with the macOS-only CoreML check ignored.
+
+## Stored SQLite pages
+
+Parent `d3ed2ace`. Use the same page command as for JSON. The example
+now checks both formats. Rebuild the release worker and examples first.
+
+```sh
+cargo build --locked --release --all-features --bin codeberg-d \
+  --example page_compare --example sidebar_compare
+CODEBERG_AGENT_WORKER="$RELEASE_ROOT/target/release/codeberg-d" \
+  npm test --prefix agent -- src/web/sessions/native.test.ts
+```
+
+The worker and comparison share a parameterized query scoped to the
+chat, starting position and limit. A read transaction covers the header
+and payloads. The comparison strips the internal turn count, then
+decodes the selected strings after committing the transaction. The
+worker still sends strings to Node and supports its existing unlimited
+full load. The comparison opens an existing database read-only. SQLite
+can maintain WAL side files. No application route or schema change.
+
+The SQL test puts invalid payloads on both sides of a two-message
+window and in another chat. The selected page succeeds in position
+order. Selecting a damaged payload fails. Both packaged listeners and
+both direct readers matched the R2-2a pages, and the R2-1 sidebar
+capture still matched. The five native tests and 14 harness tests
+passed. Rust checks passed 142 tests with macOS CoreML ignored.
