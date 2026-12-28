@@ -1,0 +1,45 @@
+[
+  {
+    "id": "B",
+    "title": "Résumé B",
+    "updatedAt": 9,
+    "turns": 3,
+    "pinned": false,
+    "archived": false,
+    "unread": true
+  },
+  {
+    "id": "aa",
+    "title": "Résumé aa",
+    "updatedAt": 9,
+    "turns": 0,
+    "pinned": false,
+    "archived": true,
+    "parentId": "seed"
+  },
+  {
+    "id": "z",
+    "title": "Résumé z",
+    "updatedAt": 9,
+    "turns": 3,
+    "pinned": true,
+    "archived": false,
+    "unread": true
+  },
+  {
+    "id": "seed",
+    "title": "Résumé seed",
+    "updatedAt": 7,
+    "turns": 3,
+    "pinned": false,
+    "archived": false
+  },
+  {
+    "id": "chat-2",
+    "title": "Résumé chat-2",
+    "updatedAt": 6,
+    "turns": 3,
+    "pinned": false,
+    "archived": false
+  }
+]
