@@ -26,7 +26,11 @@ PAGES = (
 def saved_chat(home):
     path, _ = prepare(home, 1, 403)
     chat = json.loads(path.read_text())
-    chat.update(title="Résumé 🐾", pinnedMessageIds=["m400"], parentId="original")
+    chat.update(
+        title="Résumé 🐾",
+        pinnedMessageIds=[chat["messages"][400]["id"]],
+        parentId="original",
+    )
     chat["messages"][400]["parts"].append(
         {"type": "data-example", "data": {"payload": ["λ", 0, None, True]}}
     )
