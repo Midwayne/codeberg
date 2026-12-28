@@ -1,5 +1,5 @@
 //! Compare selected chat pages without writing metadata.
-use crate::session_files::{json_directory, regular, sqlite_database};
+use crate::session_files::{json_directory, regular, sqlite_database, valid_id};
 use crate::{message_payloads, session_blobs};
 use serde::de::{DeserializeSeed, Error, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::Deserializer;
@@ -16,10 +16,7 @@ struct Page {
 
 impl Page {
     fn new(id: &str, offset: u64, limit: usize) -> Result<Self, &'static str> {
-        let valid = id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'));
-        if !valid || !(1..=64).contains(&id.len()) || limit == 0 {
+        if !valid_id(id) || limit == 0 {
             return Err("invalid session id or page size");
         }
 
