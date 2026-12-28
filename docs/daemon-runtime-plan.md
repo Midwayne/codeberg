@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R2-2d1.** This is the working tracker for the migration.
+part of the baseline. **Next up is R2-2d2.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -126,9 +126,9 @@ Keep JSON and explicitly converted SQLite homes as independent fixtures.
 | R2-1d3 | Gate local list reads | Browser listener | Verify fresh and stale rows, project boundaries and startup recovery before selecting local reads. Retain Node if parity or cost gates fail. | [-] Codex · [recovery gate](benchmarks/daemon-runtime/R2-1/README.md#recovery-gate) against `91f03632`. Keep Node until R2-5 and sidecar parity. [#120](https://github.com/Midwayne/codeberg/pull/120) on develop, awaiting review |
 | R2-2a | Capture page behavior | Packaged replay | Compare full records and page slices including offsets, limits, metadata, missing ids and project selection across JSON and SQLite. | [~] Codex · [page contract](benchmarks/daemon-runtime/R2-2/README.md#browser-pages) against `97abb6cc`. [#121](https://github.com/Midwayne/codeberg/pull/121) on develop, awaiting review |
 | R2-2b | Compare JSON pages | Rust transcript reader | Stream past unrequested messages, preserve selected payloads and metadata, reject invalid ids and links. Keep blob reads separate. | [~] Codex · [stored JSON](benchmarks/daemon-runtime/R2-2/README.md#stored-json-pages) against `7466855c`. [#122](https://github.com/Midwayne/codeberg/pull/122) on develop, awaiting review |
-| R2-2c | Compare SQLite pages | Rust session query | Share worker selection and transaction semantics. Fetch only requested rows, preserve metadata and compare with R2-2a. | [~] Codex · [stored SQLite](benchmarks/daemon-runtime/R2-2/README.md#stored-sqlite-pages) against `d3ed2ace`. Awaiting review |
-| R2-2d1 | Capture paged attachment behavior | Packaged replay | Compare nested and repeated references, missing blobs and project and chat boundaries on JSON and offline SQLite copies. | [ ] Next |
-| R2-2d2 | Compare selected attachment reads | Rust session pages | Resolve only references in selected pages. Reject links and references outside the owning project and chat. Match R2-2d1. | [ ] |
+| R2-2c | Compare SQLite pages | Rust session query | Share worker selection and transaction semantics. Fetch only requested rows, preserve metadata and compare with R2-2a. | [~] Codex · [stored SQLite](benchmarks/daemon-runtime/R2-2/README.md#stored-sqlite-pages) against `d3ed2ace`. [#123](https://github.com/Midwayne/codeberg/pull/123) on develop, awaiting review |
+| R2-2d1 | Capture paged attachment behavior | Packaged replay | Compare nested and repeated references, missing blobs and project and chat boundaries on JSON and offline SQLite copies. | [~] Codex · [attachment replay](benchmarks/daemon-runtime/R2-2/README.md#attachment-pages) against `15a1799b`. Awaiting review |
+| R2-2d2 | Compare selected attachment reads | Rust session pages | Resolve only references in selected pages. Reject links and references outside the owning project and chat. Match R2-2d1. | [ ] Next |
 | R2-2e | Compare chat search | Session search | Match Unicode, hit positions, title and message results with limits. | [ ] |
 | R2-2f | Compare pinned results | Session search scopes | Match pinned messages and pinned chats, including empty queries. | [ ] |
 | R2-2g | Gate browser reads by operation | Browser listener | Preserve project selection and recovery. Verify parity, rejected reads, disk and IPC bytes, timing and rollback per operation. | [ ] |
@@ -285,6 +285,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R2-2a [~] | Codex · parent `97abb6cc` | Pin HTTP pages and limits | [Packaged replay](benchmarks/daemon-runtime/R2-2/README.md#browser-pages) | Four store/listener cases passed, incorrect cap detected, 14 harness tests passed | Win n/a, synthetic payloads only | Revert replay. Next R2-2b |
 | R2-2b [~] | Codex · parent `7466855c` | Skip unselected JSON values while preserving page metadata | [Comparison](benchmarks/daemon-runtime/R2-2/README.md#stored-json-pages) | Both listener replays, 14 harness tests and make check passed (141 passed, macOS CoreML ignored) | Win unknown, full scan and selected-value depth limit, no blob restoration | Revert comparison and shared file extraction. Next R2-2c |
 | R2-2c [~] | Codex · parent `d3ed2ace` | Share transactional SQLite selection | [Pages and worker](benchmarks/daemon-runtime/R2-2/README.md#stored-sqlite-pages) | Four packaged cases and sidebar matched, 5 native and 14 harness tests passed, make check 142 passed and macOS CoreML ignored | Win unknown, WAL side files possible | Revert SQL extraction and comparison. Next R2-2d1 |
+| R2-2d1 [~] | Codex · parent `15a1799b` | Capture attachment pages and missing content | [Packaged replay](benchmarks/daemon-runtime/R2-2/README.md#attachment-pages) | Four combinations passed, sibling text negative control failed as intended, 14 harness tests passed | Win n/a, SQLite migration requires complete sources | Revert replay. Next R2-2d2 |
 
 ### Per-change handoff
 

@@ -84,3 +84,25 @@ order. Selecting a damaged payload fails. Both packaged listeners and
 both direct readers matched the R2-2a pages, and the R2-1 sidebar
 capture still matched. The five native tests and 14 harness tests
 passed. Rust checks passed 142 tests with macOS CoreML ignored.
+
+## Attachment pages
+
+Parent `15a1799b`. Run the same packaged build with disposable stores.
+
+```sh
+python -m scripts.perf.runtime_attachments "$LAUNCHER" --root "$RELEASE_ROOT"
+python -m scripts.perf.runtime_attachments "$PROXY_LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+Each replay opens three separate one-message pages and an independent
+project with the same chat id. A 1 MiB data URL appears twice on the
+middle page, including a nested reference. An object carrying both
+the reference field and an extra field stays literal. In JSON the
+last page references a digest present only in a sibling chat and
+another project. Both listeners returned the missing-content notice.
+Expecting the sibling text failed on that page as intended.
+
+All four combinations passed. The SQLite conversion checks blob
+integrity and stores restored text inline, so its input uses only
+available blobs. This check does not cover hostile links or corrupted
+content. No live homes were read or migrated.
