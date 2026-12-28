@@ -93,8 +93,7 @@ def exercise(url):
     return record, other, read(url, "/api/sessions")
 
 
-def replay(stack, rollback, home, storage, first):
-    launcher, root = stack
+def prepare_store(root, home, storage):
     path, _ = prepare(home, 1, 1)
     chat = json.loads(path.read_text())
     chat.update(titleEdited=False, respondedAt=2)
@@ -102,6 +101,13 @@ def replay(stack, rollback, home, storage, first):
 
     if storage == "sqlite":
         sqlite_store(root, home, path.parent)
+
+    return path.parent
+
+
+def replay(stack, rollback, home, storage, first):
+    launcher, root = stack
+    prepare_store(root, home, storage)
 
     config = home / "config"
     config.write_text(f"CODEBERG_WEB_RUNTIME={first}\n")
