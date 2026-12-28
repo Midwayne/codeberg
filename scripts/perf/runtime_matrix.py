@@ -25,8 +25,12 @@ PAYLOAD = "data:text/plain;base64," + "YWFh" * 262144
 def sqlite_store(root, home, store):
     original = home / "original"
     store.rename(original)
+    convert_store(root, home, "sqlite", original, store)
+
+
+def convert_store(root, home, storage, source, destination):
     subprocess.run(
-        ["node", root / "agent/dist/migrate.js", "sqlite", original, store],
+        ["node", root / "agent/dist/migrate.js", storage, source, destination],
         env={
             "PATH": os.environ["PATH"],
             "HOME": str(home),
