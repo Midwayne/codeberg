@@ -1,5 +1,6 @@
 //! Compare stored chat pages without restoring blobs or writing metadata.
-use crate::session_files::{json_directory, regular};
+use crate::message_payloads;
+use crate::session_files::{json_directory, regular, sqlite_database};
 use serde::de::{DeserializeSeed, Error, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::Deserializer;
 use serde_json::{Map, Value};
@@ -116,4 +117,34 @@ impl<'de> Visitor<'de> for Page {
         while messages.next_element::<IgnoredAny>()?.is_some() {}
         Ok(Value::Array(selected))
     }
+}
+
+/// Match the worker's stored page, removing the internal sidebar turn count.
+pub fn sqlite_page(
+    dir: &Path,
+    id: &str,
+    offset: u64,
+    limit: usize,
+) -> Result<Value, Box<dyn std::error::Error>> {
+    let page = Page::new(id, offset, limit)?;
+    let mut db = sqlite_database(dir)?;
+    let tx = db.transaction()?;
+    let meta: String = tx.query_row("SELECT meta FROM chats WHERE id=?", [id], |row| row.get(0))?;
+
+    let mut record: Map<String, Value> = serde_json::from_str(&meta)?;
+    if record.get("id").and_then(Value::as_str) != Some(id) {
+        return Err("chat id does not match database row".into());
+    }
+    record.remove("turns");
+
+    let payloads = message_payloads(&tx, id, page.offset.try_into()?, page.limit.try_into()?)?;
+    tx.commit()?;
+
+    let messages = payloads
+        .into_iter()
+        .map(|raw| serde_json::from_str(&raw))
+        .collect::<serde_json::Result<Vec<Value>>>()?;
+    record.insert("messages".to_owned(), Value::Array(messages));
+
+    Ok(Value::Object(record))
 }

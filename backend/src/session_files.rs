@@ -1,6 +1,7 @@
-//! Relative opens for the read-only JSON session comparisons.
+//! Relative opens for the read-only session comparisons.
+use rusqlite::{Connection, OpenFlags};
 use rustix::fs::{openat, Mode, OFlags};
-use std::fs::File;
+use std::fs::{self, File};
 use std::io;
 use std::path::Path;
 
@@ -43,4 +44,22 @@ pub(crate) fn regular(dir: &File, name: &str) -> io::Result<File> {
     }
 
     Ok(file)
+}
+
+pub(crate) fn sqlite_database(dir: &Path) -> Result<Connection, Box<dyn std::error::Error>> {
+    if !dir.symlink_metadata()?.is_dir() {
+        return Err("expected a session directory".into());
+    }
+
+    for entry in fs::read_dir(dir)? {
+        if entry?.path().extension().is_some_and(|ext| ext == "json") {
+            return Err("mixed session stores".into());
+        }
+    }
+
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW;
+    Ok(Connection::open_with_flags(
+        dir.join("sessions.sqlite"),
+        flags,
+    )?)
 }

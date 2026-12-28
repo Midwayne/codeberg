@@ -1,5 +1,5 @@
-//! The private worker and the read-only sidebar use the same SQL ordering.
-use rusqlite::Connection;
+//! Shared ordered reads for the private worker and read-only comparisons.
+use rusqlite::{params, Connection, Transaction};
 use serde_json::Value;
 
 pub fn session_metadata(
@@ -27,4 +27,18 @@ pub fn session_metadata(
         out.push(serde_json::from_str::<Value>(&row?)?);
     }
     Ok(out)
+}
+
+/// Keep the page and its chat header in the same snapshot. The worker
+/// also uses SQLite's unlimited sentinel (-1) for a full transcript.
+pub fn message_payloads(
+    tx: &Transaction<'_>,
+    id: &str,
+    offset: i64,
+    limit: i64,
+) -> rusqlite::Result<Vec<String>> {
+    let mut statement =
+        tx.prepare("SELECT payload FROM messages WHERE chat=? AND pos>=? ORDER BY pos LIMIT ?")?;
+    let rows = statement.query_map(params![id, offset, limit], |row| row.get(0))?;
+    rows.collect()
 }

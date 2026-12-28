@@ -1,6 +1,6 @@
 //! Compare stored pages in a disposable chat directory, without a listener.
 #[cfg(unix)]
-use codeberg_d::session_page::json_page;
+use codeberg_d::session_page::{json_page, sqlite_page};
 #[cfg(unix)]
 use std::{env, io, path::PathBuf};
 
@@ -20,7 +20,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let record = match storage.to_str() {
         Some("json") => json_page(&dir, &id, offset, limit)?,
-        _ => return Err("expected json".into()),
+        Some("sqlite") => sqlite_page(&dir, &id, offset, limit)?,
+        _ => return Err("expected json or sqlite".into()),
     };
 
     serde_json::to_writer(io::stdout().lock(), &record)?;

@@ -7,9 +7,9 @@ mod model_catalog;
 mod projects;
 #[cfg(unix)]
 mod session_files;
-mod session_metadata;
 #[cfg(unix)]
 pub mod session_page;
+mod session_queries;
 mod settings;
 #[cfg(unix)]
 pub mod sidebar;
@@ -21,4 +21,4 @@ pub use embeddings::{onnx_available, shutdown_workers, WorkerConfig};
 pub use index::export_chunks;
 pub use model_catalog::ModelCatalog;
 pub use projects::{catalog, startup, startup_with_registry, ProjectRegistry};
-pub use session_metadata::session_metadata;
+pub use session_queries::{message_payloads, session_metadata};

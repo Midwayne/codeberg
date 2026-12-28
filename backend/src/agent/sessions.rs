@@ -1,6 +1,6 @@
 //! Keep UI payloads opaque. Only conversational text enters the trigram index.
 use crate::Result;
-use codeberg_d::session_metadata;
+use codeberg_d::{message_payloads, session_metadata};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -90,12 +90,8 @@ pub(super) fn handle(slot: &mut Option<Connection>, req: &Value) -> Result<Value
                 } else {
                     -1
                 };
-                out["messages"] = json!(tx
-                    .prepare(
-                        "SELECT payload FROM messages WHERE chat=? AND pos>=? ORDER BY pos LIMIT ?"
-                    )?
-                    .query_map(params![id, offset, limit], |r| r.get::<_, String>(0))?
-                    .collect::<rusqlite::Result<Vec<_>>>()?);
+
+                out["messages"] = json!(message_payloads(&tx, id, offset, limit)?);
             }
             out
         }
