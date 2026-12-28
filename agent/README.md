@@ -135,6 +135,10 @@ not built, the server falls back to a dependency-free single-file page, so
 | `GET` | `/api/settings/cleanup?olderThanDays=30` | preview eligible files and reclaimable bytes per category |
 | `POST` | `/api/settings/cleanup` | delete selected chats, training data, and/or knowledge documents |
 
+Project initialization can return 503 when recovery finds an invalid shared
+message reference or a checksum mismatch. Stop Codeberg and restore the
+affected project from a consistent backup before retrying.
+
 `<id>` must match `[A-Za-z0-9_-]{1,64}`; anything else is a 400. Any other
 `/api/*` path/method is a 404 rather than falling through to the SPA.
 
