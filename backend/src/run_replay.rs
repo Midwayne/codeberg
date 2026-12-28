@@ -1,7 +1,8 @@
 //! Offline comparison of completed journal snapshots. Never repair or append.
-use crate::session_files::{directory, regular, subdirectory, valid_id};
-use serde::Deserialize;
+use crate::session_files::{directory, regular, subdirectory, valid_digest, valid_id};
+use serde::{Deserialize, Deserializer};
 use serde_json::value::RawValue;
+use sha2::{Digest, Sha256};
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read};
 use std::path::Path;
@@ -21,15 +22,46 @@ struct Entry<'a> {
     kind: &'a str,
     #[serde(borrow)]
     chunk: Option<&'a RawValue>,
+    #[serde(borrow, rename = "outputRef", default, deserialize_with = "reference")]
+    output_ref: Option<&'a str>,
 }
 
-fn bounded_reader(folder: &File, name: &str) -> io::Result<BufReader<impl Read>> {
-    let file = regular(folder, name)?;
-    if file.metadata()?.len() > MAX_BYTES {
+// An absent reference means an inline result. An explicit null is malformed.
+fn reference<'de, D: Deserializer<'de>>(input: D) -> Result<Option<&'de str>, D::Error> {
+    <&str>::deserialize(input).map(Some)
+}
+
+fn verify_output(folder: &File, digest: &str, remaining: &mut u64) -> io::Result<()> {
+    if !valid_digest(digest) {
         return Err(io::ErrorKind::InvalidData.into());
     }
 
-    Ok(BufReader::new(file.take(MAX_BYTES + 1)))
+    let outputs = subdirectory(folder, ".outputs")?;
+    let mut reader = bounded_reader(&outputs, digest, remaining)?;
+
+    let mut bytes = Vec::new();
+    reader.read_to_end(&mut bytes)?;
+
+    if format!("{:x}", Sha256::digest(&bytes)) != digest {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+
+    serde_json::from_slice::<&RawValue>(&bytes)?;
+    Ok(())
+}
+
+fn bounded_reader(
+    folder: &File,
+    name: &str,
+    remaining: &mut u64,
+) -> io::Result<BufReader<impl Read>> {
+    let file = regular(folder, name)?;
+    let size = file.metadata()?.len();
+    *remaining = remaining
+        .checked_sub(size)
+        .ok_or(io::ErrorKind::InvalidData)?;
+
+    Ok(BufReader::new(file.take(size)))
 }
 
 fn open_run(root: &Path, chat: &str, run: &str) -> io::Result<File> {
@@ -39,7 +71,8 @@ fn open_run(root: &Path, chat: &str, run: &str) -> io::Result<File> {
 
     let runs = subdirectory(&directory(root)?, ".runs")?;
     let folder = subdirectory(&subdirectory(&runs, chat)?, run)?;
-    let checkpoint = bounded_reader(&folder, "run.json")?;
+    let mut limit = MAX_BYTES;
+    let checkpoint = bounded_reader(&folder, "run.json", &mut limit)?;
     let record: Checkpoint = serde_json::from_reader(checkpoint)?;
 
     if record.id != run || record.chat_id != chat {
@@ -61,7 +94,9 @@ pub fn settled_chunks(
     after: usize,
 ) -> io::Result<Vec<Box<RawValue>>> {
     let folder = open_run(root, chat, run)?;
-    let mut reader = bounded_reader(&folder, "events.jsonl")?;
+    // Count each expanded reference, even when several rows use the same file.
+    let mut remaining = MAX_BYTES;
+    let mut reader = bounded_reader(&folder, "events.jsonl", &mut remaining)?;
     let mut line = String::new();
     let mut chunks = Vec::new();
     let mut count = 0;
@@ -79,7 +114,11 @@ pub fn settled_chunks(
 
         let entry: Entry<'_> = serde_json::from_str(complete)?;
         match entry.kind {
-            "tool" => continue,
+            "tool" => {
+                if let Some(digest) = entry.output_ref {
+                    verify_output(&folder, digest, &mut remaining)?;
+                }
+            }
             "chunk" => {
                 let chunk = entry.chunk.ok_or(io::ErrorKind::InvalidData)?;
                 if !chunk.get().starts_with('{') {

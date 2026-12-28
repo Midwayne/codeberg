@@ -1,6 +1,7 @@
 #![cfg(unix)]
 
 use codeberg_d::run_replay::settled_chunks;
+use sha2::{Digest, Sha256};
 use std::fs;
 use std::os::unix::fs::symlink;
 use tempfile::TempDir;
@@ -77,6 +78,63 @@ fn rejects_a_checkpoint_with_invalid_bytes_beyond_the_read_limit() {
     checkpoint.resize(32 * 1024 * 1024, b' ');
     checkpoint.push(b'!');
     fs::write(path, checkpoint).unwrap();
+
+    assert!(settled_chunks(home.path(), "chat", "run", 0).is_err());
+}
+
+fn referenced_run(payload: &[u8]) -> (TempDir, std::path::PathBuf) {
+    let digest = format!("{:x}", Sha256::digest(payload));
+    let tool = format!(r#"{{"kind":"tool","state":"completed","outputRef":"{digest}"}}"#);
+    let chunk = r#"{"kind":"chunk","chunk":{"type":"finish"}}"#;
+    let home = journal("completed", &format!("{tool}\n{chunk}\n"));
+    let folder = home.path().join(".runs/chat/run/.outputs");
+    fs::create_dir(&folder).unwrap();
+
+    let path = folder.join(digest);
+    fs::write(&path, payload).unwrap();
+    (home, path)
+}
+
+#[test]
+fn checks_external_results_even_before_the_cursor() {
+    let original = br#"{"value":1}"#;
+    let (home, path) = referenced_run(original);
+    let replay = || settled_chunks(home.path(), "chat", "run", 1);
+
+    assert!(replay().unwrap().is_empty());
+
+    fs::write(&path, b"{}").unwrap();
+    assert!(replay().is_err());
+
+    let elsewhere = home.path().join("outside");
+    fs::write(&elsewhere, original).unwrap();
+    fs::remove_file(&path).unwrap();
+    assert!(replay().is_err());
+
+    symlink(elsewhere, path).unwrap();
+    assert!(replay().is_err());
+}
+
+#[test]
+fn rejects_invalid_references_and_malformed_content_even_with_a_matching_digest() {
+    let (home, _) = referenced_run(b"not json");
+    assert!(settled_chunks(home.path(), "chat", "run", 0).is_err());
+
+    for reference in ["null", "42", r#""short""#] {
+        let line = format!("{{\"kind\":\"tool\",\"outputRef\":{reference}}}\n");
+        let home = journal("completed", &line);
+        assert!(settled_chunks(home.path(), "chat", "run", 0).is_err());
+    }
+}
+
+#[test]
+fn charges_repeated_references_against_the_expanded_limit() {
+    let value = format!(r#""{}""#, "x".repeat(1024 * 1024));
+    let (home, _) = referenced_run(value.as_bytes());
+    let journal = home.path().join(".runs/chat/run/events.jsonl");
+    let lines = fs::read_to_string(&journal).unwrap();
+
+    fs::write(journal, lines.repeat(32)).unwrap();
 
     assert!(settled_chunks(home.path(), "chat", "run", 0).is_err());
 }

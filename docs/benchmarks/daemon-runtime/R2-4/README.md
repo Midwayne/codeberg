@@ -141,3 +141,26 @@ R2-4e2, which must verify the referenced content before any replay.
 All four store and listener cases passed. Rust formatting and Clippy
 passed, 152 tests passed and one macOS CoreML test was ignored.
 All 14 harness tests passed. No performance claim.
+
+## Referenced output verification
+
+Parent `4c517335`. Repeat the settled cursor commands above. The
+parent accepted a changed external result even with a cursor beyond
+the last tool observation. Three Rust tests failed before the fix.
+
+The offline reader now verifies each referenced file before returning
+any chunks. It rejects damaged bytes, invalid JSON, malformed or missing
+references and symlinks. The 32 MiB comparison budget counts the
+physical event log plus every referenced payload's size, including
+repeated references. This is stricter near the limit than Node's logical
+size calculation. Rejecting a comparison leaves ownership unchanged.
+
+The packaged probe also runs an actual demo search and compares the
+complete response, positions around tool output and the end cursor
+after stopping the application. It changes a result on the recovered
+fixture and requires refusal at both the beginning and end of the run.
+
+Both listeners and stores passed, including the original changed-output
+control. Rust formatting and Clippy passed. The suite passed 155 tests
+with one macOS CoreML skip and all 14 harness tests passed. No routing
+change or speed claim.

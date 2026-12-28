@@ -1,5 +1,5 @@
 //! Restore references after page selection, relative to the opened JSON store.
-use crate::session_files::{regular, subdirectory};
+use crate::session_files::{regular, subdirectory, valid_digest};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::fs::File;
@@ -39,10 +39,7 @@ fn reference(value: &Value) -> Option<&str> {
     }
 
     let digest = map.get("$codebergBlob")?.as_str()?;
-    let valid = digest
-        .bytes()
-        .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'));
-    (digest.len() == 64 && valid).then_some(digest)
+    valid_digest(digest).then_some(digest)
 }
 
 fn visit(
