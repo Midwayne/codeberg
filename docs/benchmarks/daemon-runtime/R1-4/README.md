@@ -38,3 +38,22 @@ An explicit model still required credentials. The shell and rollback
 checks passed, including the saved answer and resume cursor.
 Keep the default listener unchanged. Set `CODEBERG_WEB_RUNTIME=node`
 and restart to disable all local browser routes.
+
+## Configured model choices
+
+The direct Node listener at `4f0c152a` returned a provider-filtered catalog
+and three responses after external settings edits. Capture these cases
+without sending a prompt or using local credentials.
+
+```sh
+python -m scripts.perf.runtime_model_cases "$B" --root "$RELEASE_ROOT" > "$TEMP_CASES"
+diff -u backend/tests/fixtures/model-settings.json "$TEMP_CASES"
+cargo test --locked --release --all-features --test model_settings
+```
+
+The replay keeps the two unchanged arrays once and compares the entire
+reconstructed response in Rust. Two entries share a wire name and differ
+in effort support. Cases include legacy selections, disabled roles, a
+missing provider, decision defaults, explicit null and unknown saved
+fields. The first checkpoint exercises resolution only. The browser
+continues using the agent until file freshness and admission are verified.
