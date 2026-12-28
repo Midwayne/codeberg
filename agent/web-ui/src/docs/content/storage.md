@@ -63,6 +63,10 @@ Open **Settings → Free up resources**, choose what to remove, and check the ba
 
 Delete through the app while it runs so it can check for active work; cancel background jobs first. Rebuilding indexes may need another embedding pass. See [Projects](/docs/projects#delete-a-project).
 
+If deleting a JSON chat fails, check that Codeberg can write to the project
+data directory. Retry **Delete chat** from the sidebar after restoring
+access. Leave the chat and attachment files together.
+
 ## Optional SQLite chat storage
 
 The launcher automatically uses its local Rust worker for context scans,

@@ -72,6 +72,7 @@ are in the git history.
 
 ### Fixed
 
+- Failed JSON chat deletions now keep attachments and run history intact.
 - Model configuration errors no longer display source lines from malformed files.
 - Saving model choices preserves extra settings from newer versions.
 - Experimental Rust mode checks for conflicting model saves before replacing settings.
