@@ -152,3 +152,29 @@ Require two conflicts and unchanged persisted state. Reopen with Node
 and verify the complete acknowledged chat. Both stores passed behind
 both listeners (12 launches). The ordered worker replay and 14 harness
 tests passed. No production code, performance claim or routing change.
+
+## Interrupted deletion
+
+Parent `d6a36627`. A surviving journal must never recreate a deleted
+chat. Use the same release stack, with only temporary fixture homes.
+
+```sh
+python -m scripts.perf.runtime_delete_recovery "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+First recover the legacy interrupted journal and create a neighboring
+chat. The preload exits the disposable agent when removal of that
+specific journal directory begins, after deleting the primary record.
+The initial control without a hook failed the observation check. A
+simulated EINTR alone was swallowed by best-effort cleanup and returned
+204. With process exit, the connection closed on Node and the proxy
+returned 503 (the initial expectation of 502 was wrong). Require one
+observed interruption and the journal on disk. This simulates process
+loss, without testing power failure or directory sync.
+
+On Node restart, the deleted id stayed absent from list and load.
+Retry returned 204 and cleared the journal. A second restart verified
+the sibling and the same id in another project were unchanged. Both
+stores and listeners passed. The direct fault suite and 14 harness
+tests passed. No ownership change. Measure existing writers before
+considering JSON and SQLite independently.

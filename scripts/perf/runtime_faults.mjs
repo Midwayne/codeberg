@@ -6,7 +6,9 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const home = process.env.CODEBERG_HOME ?? process.env.HOME;
-const seed = join(home, 'projects', 'p-0000000000000001', 'web-sessions', 'seed.json');
+const store = join(home, 'projects', 'p-0000000000000001', 'web-sessions');
+const seed = join(store, 'seed.json');
+const journal = join(store, '.runs', 'seed');
 
 function active(name) {
   if (!existsSync(join(home, name))) return false;
@@ -15,7 +17,16 @@ function active(name) {
   return true;
 }
 
-const { open, readFile, unlink } = fs;
+const { open, readFile, rm, unlink } = fs;
+
+fs.rm = async (path, ...args) => {
+  if (path === journal && active('journal-left')) {
+    // Exit only this disposable agent, after the primary delete and before cleanup.
+    process.exit(0);
+  }
+
+  return rm(path, ...args);
+};
 
 fs.unlink = async (path) => {
   if (path === seed && active('delete-denied')) {
