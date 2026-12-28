@@ -71,6 +71,8 @@ async fn replaces_browser_generation_before_private_dispatch() {
         .unwrap();
 
     request.extensions_mut().insert(registry);
-    assert!(super::projects(&mut request).await.is_none());
+    assert!(super::projects::route(&mut request, &Default::default())
+        .await
+        .is_none());
     assert_eq!(request.headers()["x-codeberg-catalog-generation"], "0");
 }

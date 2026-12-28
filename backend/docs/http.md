@@ -384,3 +384,11 @@ The daemon replaces any incoming `x-codeberg-catalog-generation` header.
 The generation advances after saving a catalog, including a restored
 catalog following a failed deletion. It is scoped to this daemon process.
 The agent retains migration, scheduled work, admission and write ownership.
+
+With local projects enabled, `GET /api/project/status` resolves
+`X-Codeberg-Project` against the registry and defaults only when the
+header is absent. It uses the selected project's existing health route.
+An unknown project returns 404, an offline directory returns 503, and a
+15-second timeout returns 504. Browser errors remain plain text. During
+an active browser deletion, status requests go through Node's deletion
+checks. Project mutations and retries still go through the agent.
