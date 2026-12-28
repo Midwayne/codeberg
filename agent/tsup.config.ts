@@ -30,6 +30,6 @@ export default defineConfig({
     const bundle = await readFile('dist/web.js');
     const sha256 = createHash('sha256').update(bundle).digest('hex');
 
-    await writeFile('dist/web.protocol.json', JSON.stringify({ socket: 1, projects: 1, catalog: 1, sha256 }));
+    await writeFile('dist/web.protocol.json', JSON.stringify({ socket: 1, projects: 1, catalog: 1, writer: 1, sha256 }));
   },
 });

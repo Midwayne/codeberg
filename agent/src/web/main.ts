@@ -10,8 +10,9 @@ import { codebergHome } from '../core/paths.js';
 import { migrateProjectData, projectEnvironment, type ProjectCatalog } from '../core/projects.js';
 import { defaultProviders } from '../providers/index.js';
 import { ExtensionStore } from './extensions.js';
-import { HOST, listenWeb } from './listener.js';
+import { HOST, listenWeb, webProtocol } from './listener.js';
 import { launcherControls } from './launcher-controls.js';
+import { privateWriter } from './model-selection/writer.js';
 import { publishCatalog } from './model-selection/publish.js';
 import { ModelSettingsStore } from './model-selection/settings.js';
 import { ProjectRequestRouter } from './projects.js';
@@ -51,8 +52,10 @@ async function main(): Promise<void> {
   process.env.CODEBERG_LOG_DIR ??= join(codebergHome(), 'logs');
   const entry = webEntry();
 
+  const protocol = webProtocol(process.argv.slice(2));
   const providers = defaultProviders();
   const modelSettings = new ModelSettingsStore({
+    writer: protocol.writer ? privateWriter(protocol.socket) : undefined,
     // Effort and the learning model are chosen in Models; these are only the starting values.
     defaultChat: { key: entry.modelSpec, effort: 'provider-default' },
     defaultLearning: { key: entry.modelSpec, effort: 'provider-default' },
@@ -76,23 +79,27 @@ async function main(): Promise<void> {
     providers,
     owned,
     title: await startupTitle(modelSettings),
-  });
+  }, protocol.projects);
 
   writeModuleLog('agent', 'started');
 
-  startListener(server, modelSettings);
+  startListener(server, modelSettings, protocol);
   installShutdown(server, owned);
 }
 
-function startListener(server: Server, modelSettings: ModelSettingsStore): void {
+function startListener(
+  server: Server,
+  modelSettings: ModelSettingsStore,
+  protocol: ReturnType<typeof webProtocol>,
+): void {
+  const { socket, catalog } = protocol;
   const port = Number(process.env.CODEBERG_WEB_PORT ?? process.env.PORT ?? DEFAULT_PORT);
-  const socket = process.argv[2] === '--web-socket-v1' ? process.argv[3] ?? '' : undefined;
 
   server.once('listening', () => {
     const url = `http://${HOST}:${port}`;
     console.error(`codeberg-web listening on ${url}`);
 
-    if (socket && process.argv[4] === '--local-projects-v1' && process.argv[5] === '--model-catalog-v1') {
+    if (socket && catalog) {
       void publishCatalog(socket, modelSettings).catch(() => {
         writeModuleLog('agent', 'local_model_catalog_unavailable');
       });
@@ -117,12 +124,12 @@ async function loadProjectCatalog(daemonUrl: string): Promise<ProjectCatalog> {
   return catalog;
 }
 
-function createProjectServer(options: ProjectRuntimeOptions): Server {
+function createProjectServer(options: ProjectRuntimeOptions, localProjects: boolean): Server {
   const { catalog, entry, extensions } = options;
 
   const router = new ProjectRequestRouter({
     catalog,
-    localProjects: process.argv[2] === '--web-socket-v1' && process.argv[4] === '--local-projects-v1',
+    localProjects,
     title: options.title,
     staticRoot: process.env.CODEBERG_WEB_ROOT ?? defaultStaticRoot(),
     daemonUrl: entry.daemonUrl,

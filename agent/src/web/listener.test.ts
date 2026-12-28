@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { expect, it } from 'vitest';
 
 import { sameOrigin } from './http.js';
-import { listenWeb } from './listener.js';
+import { listenWeb, webProtocol } from './listener.js';
 
 it('serves a streaming request on the private socket with the original browser origin', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'cb-web-'));
@@ -62,4 +62,19 @@ it('rejects missing and oversized private paths before binding any listener', ()
     expect(() => listenWeb(server, 48088, path)).toThrow();
     expect(server.listening).toBe(false);
   }
+});
+
+it('rejects a misplaced writer flag instead of silently retaining the agent writer', () => {
+  const socket = ['--web-socket-v1', '/private/web.sock'];
+  const projects = [...socket, '--local-projects-v1'];
+  const writer = '--model-writer-v1';
+
+  expect(() => webProtocol([...socket, writer])).toThrow();
+  expect(() => webProtocol([...projects, writer])).toThrow();
+  expect(webProtocol([...projects, '--model-catalog-v1', writer])).toEqual({
+    socket: socket[1],
+    projects: true,
+    catalog: true,
+    writer: true,
+  });
 });

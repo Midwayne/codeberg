@@ -27,3 +27,23 @@ export function listenWeb(server: Server, port: number, socket?: string): void {
 
   server.listen(socket);
 }
+
+/** Both children must agree on ownership before accepting browser requests. */
+export function webProtocol(args: string[]) {
+  if (args[0] !== '--web-socket-v1') {
+    return { socket: undefined, projects: false, catalog: false, writer: false } as const;
+  }
+
+  const [, socket, projects, catalog, writer, ...unknown] = args;
+  if (
+    !socket ||
+    (projects !== undefined && projects !== '--local-projects-v1') ||
+    (catalog !== undefined && catalog !== '--model-catalog-v1') ||
+    (writer !== undefined && writer !== '--model-writer-v1') ||
+    unknown.length
+  ) {
+    throw new Error('Unsupported private web options. Update the launcher and agent together.');
+  }
+
+  return { socket, projects: Boolean(projects), catalog: Boolean(catalog), writer: Boolean(writer) };
+}

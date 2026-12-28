@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R1-4d3.** This is the working tracker for the migration.
+part of the baseline. **Next up is R1-4d4.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -107,9 +107,9 @@ Requires R0. Keep Node running during this phase so each route can move alone.
 | R1-4c3c | Read configured setup and model selections in Rust | Browser routes | Verify source freshness, project admission, deletion, unsupported configurations and fallback before launcher selection. | [~] Codex · [configured reads](../backend/docs/http.md#configured-browser-reads) against `0009488f`. [#109](https://github.com/Midwayne/codeberg/pull/109) on develop, awaiting review |
 | R1-4c3d | Negotiate configured reads | Launcher | Require compatible components. Compare to R1-4b and test rollback under edits before writes. | [~] Codex · [paired launches and edits](benchmarks/daemon-runtime/R1-4/README.md#configured-launcher-replay) against `0f383ca8`. [#110](https://github.com/Midwayne/codeberg/pull/110) on develop, awaiting review |
 | R1-4d1 | Capture model write behavior before transfer | Packaged replay | Compare concurrent partial saves, rejection, private fields, corruption, repair, atomic visibility and restart. | [~] Codex · [save contract](benchmarks/daemon-runtime/R1-4/README.md#model-save-contract) against `11c6248a`. [#111](https://github.com/Midwayne/codeberg/pull/111) on develop, awaiting review |
-| R1-4d2 | Commit validated settings at a fixed private destination | Rust daemon | Serialize commits, check the prior version, sync and replace atomically. Exercise rejection, I/O failure and shutdown. No public write route. | [~] Codex · [private model commits](../backend/docs/agent-worker.md#private-model-commits) against `67cf408b`. Awaiting review |
-| R1-4d3 | Delegate durable saves behind explicit negotiation | Agent settings | Keep validation and learning refresh. Never replay uncertain commits or fall back to a second writer. | [ ] Next |
-| R1-4d4 | Negotiate one writer and verify rollback | Launcher | Compare R1-4d1 outcomes and failure injection in isolated homes, then restart in direct mode. | [ ] |
+| R1-4d2 | Commit validated settings at a fixed private destination | Rust daemon | Serialize commits, check the prior version, sync and replace atomically. Exercise rejection, I/O failure and shutdown. No public write route. | [~] Codex · [private model commits](../backend/docs/agent-worker.md#private-model-commits) against `67cf408b`. [#112](https://github.com/Midwayne/codeberg/pull/112) on develop, awaiting review |
+| R1-4d3 | Delegate durable saves behind explicit negotiation | Agent settings | Keep validation and learning refresh. Never replay uncertain commits or fall back to a second writer. | [~] Codex · [uncertain commit regression](../agent/src/web/model-selection/writer.test.ts) against `a92bd67c`. Awaiting review |
+| R1-4d4 | Negotiate one writer and verify rollback | Launcher | Compare R1-4d1 outcomes and failure injection in isolated homes, then restart in direct mode. | [ ] Next |
 
 ## R2 — saved chats and durable runs
 
@@ -262,6 +262,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R1-4c3d [~] | Codex · parent `0f383ca8` | Negotiate aligned local model reads | [20 launches](benchmarks/daemon-runtime/R1-4/README.md#first-configured-model-read) | Parent lacked snapshot. Launcher check, paused reads, YAML edits, write, cleanup, rollback and projects passed | Small request win vs early TypeScript dispatch, overall unknown. Medium risk, opt-in | Restart in Node mode. Next R1-4d |
 | R1-4d1 [~] | Codex · parent `11c6248a` | Freeze the single-writer contract | [Packaged replay](../scripts/perf/runtime_model_writes.py) | Concurrent saves, read sampling, rejected writes, repair, reset and restart matched across both listeners | Win n/a, disposable data only | Revert replay. Next R1-4d2 |
 | R1-4d2 [~] | Codex · parent `67cf408b` | Publish one revision at a fixed path | [Writer tests](../backend/src/web/writer_test.rs) | Competing commits, corrupt predecessor, symlink, private-only smoke and clean shutdown passed. make check passed with 135 passed and 1 ignored | Win unknown, medium risk. External editors remain uncoordinated | Omit writer flag. Next R1-4d3 |
+| R1-4d3 [~] | Codex · parent `a92bd67c` | Send one validated revision to the selected writer | [Transport and startup](../agent/src/web/listener.test.ts) | Lost acknowledgement, conflict and misordered options covered. Agent tests passed with 2256 passed and 23 skipped | Win unknown, medium risk. Reload after uncertain outcomes | Omit the writer option on both processes. Next R1-4d4 |
 
 ### Per-change handoff
 

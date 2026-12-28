@@ -202,3 +202,11 @@ Reload before retrying and never automatically resubmit to either writer.
 A release smoke test used a disposable home and no agent. The search
 port returned 404 and the web port 503 without changing disk. The private
 socket returned 204, published the submitted bytes and shut down cleanly.
+
+The agent advertises `writer: 1` in its web manifest. With the writer
+option after the catalog option, the agent still serializes validation,
+merges disk-only extensions and refreshes learning evaluations after a
+confirmed save. It sends one document to the private writer. The previous
+revision comes from the original bytes used to resolve settings. A lost
+acknowledgement or timeout returns a request to reload. The agent never
+retries automatically or uses its own file writer in this mode.
