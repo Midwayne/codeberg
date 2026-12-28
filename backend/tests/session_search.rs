@@ -1,6 +1,6 @@
 use codeberg_d::session_search::Query;
 #[cfg(unix)]
-use codeberg_d::session_search::{json_search, sqlite_search};
+use codeberg_d::session_search::{json_search, sqlite_search, Scope};
 #[cfg(unix)]
 use rusqlite::Connection;
 use serde_json::json;
@@ -75,7 +75,7 @@ fn searches_spilled_text_without_opening_linked_tool_data() {
     });
     fs::write(dir.join("chat.json"), record.to_string()).unwrap();
 
-    let hits = json_search(dir, "synthetic").unwrap();
+    let hits = json_search(dir, "synthetic", Scope::All).unwrap();
     assert_eq!(hits.len(), 2);
     assert_eq!(hits[0]["role"], "title");
     assert_eq!(hits[1]["snippet"], text);
@@ -101,12 +101,23 @@ fn sqlite_skips_unmatched_payloads_and_reads_matching_chats_in_order() {
     )
     .unwrap();
 
-    let hits = sqlite_search(home.path(), "XY").unwrap();
+    let hits = sqlite_search(home.path(), "XY", Scope::All).unwrap();
     assert_eq!(hits.len(), 2);
     assert_eq!(hits[0]["role"], "title");
     assert_eq!(hits[0]["id"], "b");
     assert_eq!(hits[1]["snippet"], "Xy");
     assert_eq!(hits[1]["id"], "a");
 
-    assert!(sqlite_search(home.path(), "ot").is_err());
+    assert!(sqlite_search(home.path(), "ot", Scope::All).is_err());
+    let pins = sqlite_search(home.path(), "ot", Scope::PinnedChats).unwrap();
+    assert!(pins.is_empty());
+
+    db.execute(
+        "UPDATE chats SET meta=json_set(meta,'$.pinned',json('true')) WHERE id='c'",
+        [],
+    )
+    .unwrap();
+    let titles = sqlite_search(home.path(), "", Scope::PinnedChats).unwrap();
+    assert_eq!(titles.len(), 1);
+    assert_eq!(titles[0]["snippet"], "C");
 }
