@@ -1,6 +1,7 @@
 """Exit a synthetic agent during tool persistence or after its run checkpoint."""
 
 import json
+from functools import partial
 from http.client import IncompleteRead
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -10,10 +11,10 @@ from .runtime_api import events, read, request, running
 from .runtime_contract import run_id
 from .runtime_fixture import fixture
 from .runtime_matrix import sqlite_store
-from .runtime_session_cases import run_cases
+from .runtime_session_cases import run_matrix, stack_parser
 from .runtime_startup import check_ports
 
-POINTS = ("before-sync", "after-sync", "checkpoint")
+POINTS = ("before-result", "before-sync", "after-sync", "checkpoint")
 
 
 def interrupt(launcher, root, home, owner, point):
@@ -32,7 +33,8 @@ def interrupt(launcher, root, home, owner, point):
                 if str(error) != "event stream ended without terminal marker":
                     raise
 
-    if not prefix or (home / "exited").read_text() != point:
+    marker = home / "exited"
+    if not prefix or not marker.exists() or marker.read_text() != point:
         raise ValueError("missed the requested interruption")
     return identifier, prefix
 
@@ -59,14 +61,21 @@ def recover(launcher, root, home, identifier, prefix, point):
             if prefix + list(events(response)) != recorded:
                 raise ValueError("cursor replay changed after interruption")
 
-        if [entry["state"] for entry in info["tools"]] != ["started", "completed"]:
+        states = [entry["state"] for entry in info["tools"]]
+        if point == "before-result":
+            if states != ["started"] or any(
+                e["type"] == "tool-output-available" for e in recorded
+            ):
+                raise ValueError("recovery invented a tool outcome")
+        elif states != ["started", "completed"]:
             raise ValueError("unexpected tool observations")
 
     if (home / "demo-tools").read_text().splitlines() != ["grep"]:
         raise ValueError("tool ran more than once")
 
 
-def replay(launcher, root, home, storage, owner):
+def replay(launcher, root, home, storage, owner, *, rollback=None):
+    previous, checkout = rollback or (launcher, root)
     for point in POINTS:
         with TemporaryDirectory(dir=home) as tmp:
             case = Path(tmp)
@@ -83,9 +92,15 @@ def replay(launcher, root, home, storage, owner):
                 raise ValueError("observed stream includes an unpersisted event")
 
             (case / "config").write_text("CODEBERG_WEB_RUNTIME=node\n")
-            recover(launcher, root, case, identifier, prefix, point)
+            recover(previous, checkout, case, identifier, prefix, point)
             print(storage, owner, point, len(prefix), "acknowledged")
 
 
 if __name__ == "__main__":
-    run_cases(__doc__, replay)
+    parser = stack_parser(__doc__)
+    parser.add_argument("--rollback", type=Path, nargs=2, metavar=("LAUNCHER", "ROOT"))
+    args = parser.parse_args()
+    rollback = (
+        tuple(path.resolve() for path in args.rollback) if args.rollback else None
+    )
+    run_matrix(args, partial(replay, rollback=rollback))
