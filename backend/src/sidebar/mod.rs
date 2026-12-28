@@ -4,7 +4,7 @@ mod sqlite;
 mod turns;
 
 pub(crate) use json_store::json_candidates;
-pub use json_store::json_rows;
+pub use json_store::{json_recovery, json_rows};
 pub(crate) use sqlite::selected_rows;
 pub use sqlite::sqlite_rows;
 
@@ -18,6 +18,7 @@ struct Metadata {
     id: String,
     title: String,
     updated_at: i64,
+    server_run_id: Option<String>,
     turns: Option<usize>,
     pinned: Option<bool>,
     pinned_message_ids: Option<HashSet<String>>,
