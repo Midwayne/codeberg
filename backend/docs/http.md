@@ -392,3 +392,21 @@ An unknown project returns 404, an offline directory returns 503, and a
 15-second timeout returns 504. Browser errors remain plain text. During
 an active browser deletion, status requests go through Node's deletion
 checks. Project mutations and retries still go through the agent.
+
+## Browser model setup
+
+`GET /api/setup` reports readiness even before project selection. A setup
+failure returns HTTP 200 with `ready: false`, a reason, detail and provider
+requirements. Missing credentials list environment variable names only.
+Malformed YAML reports a parser code and location. Malformed saved JSON
+reports a repair instruction, even if a second provider lacks credentials.
+
+`GET /api/models` follows project admission. It returns available models and
+resolved selections, or HTTP 500 on configuration failure. Neither error
+should include parser excerpts. Unknown saved fields stay on disk.
+
+Run `python -m scripts.perf.runtime_setup "$LAUNCHER" --root "$RELEASE_ROOT"`
+on a built Unix stack. The replay compares direct and Rust-fronted responses
+for absent and malformed catalogs, missing credentials, malformed choices
+and repaired choices. It uses disposable homes, a synthetic marker and
+read requests only. No provider calls are needed.

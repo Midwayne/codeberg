@@ -296,3 +296,10 @@ Some provider SDKs fill in 0 when a response leaves out the cache-read count, so
 ## Embed the TypeScript agent
 
 `AgentOptions.model` accepts an AI SDK model instance or an SDK string such as `openai/gpt-4o`. Strings use the SDK's default provider, then its gateway, and keep Codeberg's context budgeting. They are separate from launcher `provider:model` settings.
+
+## Repair model configuration
+
+If setup reports a YAML error, check the indicated line and column in
+`models.yml`. For invalid `model-settings.json`, repair the JSON or restore
+a backup. Reload after saving. Keep provider keys in your environment or
+launcher configuration.

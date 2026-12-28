@@ -89,3 +89,29 @@ describe('setupStatus', () => {
     expect(status.ready === false && status.detail).toContain('invalid models.yml');
   });
 });
+
+it('reports the YAML error location without echoing the invalid line', async () => {
+  const settings = await store('providers:\n  openai: [synthetic-private-value', {});
+  const result = await setupStatus(settings, {});
+
+  expect(result).toMatchObject({ ready: false, reason: 'invalid-config' });
+  if (!result.ready) {
+    expect(result.detail).toMatch(/line 2, column \d+/);
+    expect(result.detail).not.toContain('synthetic-private-value');
+  }
+});
+
+it('keeps malformed saved choices out of setup errors and recovers after repair', async () => {
+  const env = { OPENAI_API_KEY: 'key' };
+  const settings = await store(TWO_PROVIDER_CATALOG, env);
+  const path = join(homes[homes.length - 1]!, 'model-settings.json');
+
+  await writeFile(path, 'privXYZ');
+  const result = await setupStatus(settings, env);
+
+  expect(result).toMatchObject({ ready: false, reason: 'invalid-config' });
+  expect(JSON.stringify(result)).not.toContain('privXYZ');
+
+  await writeFile(path, '{}');
+  expect(await setupStatus(settings, env)).toEqual({ ready: true });
+});
