@@ -1,0 +1,4 @@
+--- a/agent/src/web/sessions/meta.ts
++++ b/agent/src/web/sessions/meta.ts
+@@ -118 +117,0 @@
+-    await writeJsonAtomic(metaPath(state.dir, id), { version, meta } satisfies CachedMeta).catch(() => undefined);
