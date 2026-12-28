@@ -107,3 +107,37 @@ end and 400 for negative, fractional and out-of-range cursors.
 A second restart must leave the journal unchanged. All four listener
 and store cases passed, as did 14 harness tests. This fixture exercises
 existing behavior without moving a reader or writer.
+
+## Settled cursor comparison
+
+Parent `a9ce6b96`. The Rust comparison reads only isolated, settled
+snapshot directories. No listener dispatch, subscription, recovery or
+write path changes. Build the example under the same target root as
+the release daemon.
+
+```sh
+make check
+cargo build --locked --release --all-features --example run_compare
+python -m scripts.perf.runtime_cursor_compare "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+Open the fixture from its session directory with descriptor-relative,
+no-follow file opens. Check the run and chat identifiers and terminal
+status. Refuse missing journals, running records, unknown row kinds,
+incomplete lines and out-of-range cursors. Keep chunks as raw JSON to
+avoid rounding provider numbers. The first test run lacked the module.
+A follow-up negative case exposed a checkpoint that parsed successfully
+when truncated at the reader limit. Reject files above 32 MiB before
+parsing either file. This conservative comparison also declines a run
+with no events file, even if the live owner could supply an empty stream.
+
+On R2-4d copies compare the pending snapshot before recovery, then all
+six legal cursor positions and the first invalid one after shutdown.
+Check file contents before and after each phase. The example skips tool
+rows when counting chunks. A substituted output still passed that
+initial reader, including at the end cursor. Keep it offline pending
+R2-4e2, which must verify the referenced content before any replay.
+
+All four store and listener cases passed. Rust formatting and Clippy
+passed, 152 tests passed and one macOS CoreML test was ignored.
+All 14 harness tests passed. No performance claim.

@@ -10,12 +10,16 @@ const FLAGS: OFlags = OFlags::RDONLY
     .union(OFlags::NOFOLLOW)
     .union(OFlags::NONBLOCK);
 
-pub(crate) fn json_directory(dir: &Path) -> io::Result<File> {
-    let folder = File::from(rustix::fs::open(
+pub(crate) fn directory(dir: &Path) -> io::Result<File> {
+    Ok(File::from(rustix::fs::open(
         dir,
         FLAGS | OFlags::DIRECTORY,
         Mode::empty(),
-    )?);
+    )?))
+}
+
+pub(crate) fn json_directory(dir: &Path) -> io::Result<File> {
+    let folder = directory(dir)?;
 
     match rustix::fs::statat(
         &folder,

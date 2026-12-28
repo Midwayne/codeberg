@@ -6,6 +6,8 @@ mod index;
 mod model_catalog;
 mod projects;
 #[cfg(unix)]
+pub mod run_replay;
+#[cfg(unix)]
 mod session_blobs;
 #[cfg(unix)]
 mod session_files;
