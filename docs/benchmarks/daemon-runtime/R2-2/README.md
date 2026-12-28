@@ -156,3 +156,34 @@ Both stores returned `m-0` where the test expected `m0`. The replay
 now uses the fixture generator's ids. The earlier page fixture also
 had a dangling pin. It now points at the actual message, and the
 four page comparisons still pass. No runtime behavior changed.
+
+## Message matching
+
+Parent `22a8fe7c`. The standalone example reads synthetic messages
+from stdin. The replay compares the seed chat's message hits with the
+same expectations used for both packaged stores. Titles, store order
+and global limits are separate from the per-message comparison.
+
+```sh
+cargo build --release --locked --all-features --example search_compare
+python -m scripts.perf.runtime_chat_search "$PROXY_LAUNCHER" --root "$RELEASE_ROOT" \
+  --messages "${CARGO_TARGET_DIR:-target}/release/examples/search_compare"
+```
+
+Node 24.22.3 used en-US. The comparison uses Rust Unicode lowercase,
+JavaScript whitespace rules and UTF-16 offsets. Locale-specific mappings
+and Unicode version differences remain unverified. JavaScript slices can
+split a surrogate pair. A paw emoji followed by 54 ASCII letters and
+`match` produced a snippet starting with a lone low surrogate in Node.
+Rust declines the comparison instead of changing the snippet. Any future
+routing decision must preserve the Node path for unsupported cases.
+
+```sh
+node scripts/perf/runtime_message_windows.mjs "${CARGO_TARGET_DIR:-target}/release/examples/search_compare"
+```
+
+The direct TypeScript comparison matched 42 well-formed cases and
+declined all three split-surrogate cases. The packaged replay and
+synthetic seed messages matched across the seven queries. The two
+agent matcher tests, 14 harness tests and 145 Rust tests passed,
+with the macOS-only CoreML test ignored. No performance claim.

@@ -12,6 +12,7 @@ mod session_files;
 #[cfg(unix)]
 pub mod session_page;
 mod session_queries;
+pub mod session_search;
 mod settings;
 #[cfg(unix)]
 pub mod sidebar;
