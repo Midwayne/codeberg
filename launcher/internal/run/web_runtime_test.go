@@ -72,3 +72,46 @@ func TestWebRuntimeSelection(t *testing.T) {
 	write(artifacts.WebScript, "stale")
 	reject("rust")
 }
+
+func TestLocalProjectNegotiation(t *testing.T) {
+	dir := t.TempDir()
+	artifacts := config.Artifacts{
+		DaemonBin: filepath.Join(dir, "codeberg-d"),
+		WebScript: filepath.Join(dir, "web.js"),
+	}
+	if err := os.WriteFile(artifacts.WebScript, []byte("current"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		agent, daemon int
+		url           string
+		want          bool
+	}{
+		{1, 1, "http://127.0.0.1:48080", true},
+		{0, 1, "http://127.0.0.1:48080", false},
+		{1, 0, "http://127.0.0.1:48080", false},
+		{1, 1, "http://127.0.0.1:3000", false},
+	} {
+		manifest := fmt.Sprintf(`{"socket":1,"projects":%d,"sha256":"%x"}`, tc.agent, sha256.Sum256([]byte("current")))
+		if err := os.WriteFile(filepath.Join(dir, "web.protocol.json"), []byte(manifest), 0600); err != nil {
+			t.Fatal(err)
+		}
+
+		script := fmt.Sprintf("#!/bin/sh\necho '{\"web_socket\":1,\"web_projects\":%d}'", tc.daemon)
+		if err := os.WriteFile(artifacts.DaemonBin, []byte(script), 0700); err != nil {
+			t.Fatal(err)
+		}
+
+		runtime, err := prepareWeb("rust", artifacts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		runtime.close()
+
+		c := &config.Config{HTTPPort: "48080", DaemonURL: tc.url}
+		if got := runtime.localProjects(c); got != tc.want {
+			t.Fatalf("negotiation %+v got %v", tc, got)
+		}
+	}
+}

@@ -15,21 +15,40 @@ import (
 )
 
 const socketFlag = "--web-socket-v1"
+const projectsFlag = "--local-projects-v1"
 
 type webRuntime struct {
-	socket string
+	socket   string
+	projects bool
+}
+
+// Never answer project reads from the local registry if the agent has
+// been configured to use another project service.
+func (w webRuntime) localProjects(c *config.Config) bool {
+	return w.projects && c.DaemonURL == "http://127.0.0.1:"+c.HTTPPort
 }
 
 // Check both executables before either can take a port or open project data.
 // An older Node bundle would ignore the extra argument and bind the web port.
 func prepareWeb(mode string, artifacts config.Artifacts) (webRuntime, error) {
+	var projects bool
+
 	switch mode {
 	case "", "node":
 		return webRuntime{}, nil
 	case "rust":
-		if !supportsSocket(artifacts.WebScript) || !supportsProxy(artifacts.DaemonBin) {
+		agent, ok := agentCapabilities(artifacts.WebScript)
+		if !ok {
+			return webRuntime{}, fmt.Errorf("Rust web mode needs a matching agent. Update it or set %s=node", config.KeyWebRuntime)
+		}
+
+		daemon, ok := daemonCapabilities(artifacts.DaemonBin)
+		if !ok {
 			return webRuntime{}, fmt.Errorf("Rust web mode needs a matching daemon and agent. Update both or set %s=node", config.KeyWebRuntime)
 		}
+
+		projects = agent.Projects == 1 && daemon.Projects == 1
+
 	default:
 		return webRuntime{}, fmt.Errorf("set %s to node or rust", config.KeyWebRuntime)
 	}
@@ -45,29 +64,37 @@ func prepareWeb(mode string, artifacts config.Artifacts) (webRuntime, error) {
 		return webRuntime{}, fmt.Errorf("set TMPDIR to a shorter absolute path or set %s=node", config.KeyWebRuntime)
 	}
 
-	return webRuntime{socket: socket}, nil
+	return webRuntime{socket: socket, projects: projects}, nil
 }
 
-func supportsSocket(script string) bool {
+type agentManifest struct {
+	Socket   int
+	Projects int
+	SHA256   string
+}
+
+func agentCapabilities(script string) (agentManifest, bool) {
 	data, err := os.ReadFile(filepath.Join(filepath.Dir(script), "web.protocol.json"))
 	if err != nil {
-		return false
+		return agentManifest{}, false
 	}
 
-	var manifest struct {
-		Socket int
-		SHA256 string
-	}
+	var manifest agentManifest
 
 	if json.Unmarshal(data, &manifest) != nil || manifest.Socket != 1 {
-		return false
+		return agentManifest{}, false
 	}
 
 	bundle, err := os.ReadFile(script)
-	return err == nil && fmt.Sprintf("%x", sha256.Sum256(bundle)) == manifest.SHA256
+	return manifest, err == nil && fmt.Sprintf("%x", sha256.Sum256(bundle)) == manifest.SHA256
 }
 
-func supportsProxy(daemon string) bool {
+type daemonManifest struct {
+	Socket   int `json:"web_socket"`
+	Projects int `json:"web_projects"`
+}
+
+func daemonCapabilities(daemon string) (daemonManifest, bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
@@ -75,11 +102,12 @@ func supportsProxy(daemon string) bool {
 	probe.WaitDelay = time.Second
 	data, err := probe.Output()
 
-	var caps struct {
-		Socket int `json:"web_socket"`
+	var caps daemonManifest
+	if err != nil || json.Unmarshal(data, &caps) != nil {
+		return daemonManifest{}, false
 	}
 
-	return err == nil && json.Unmarshal(data, &caps) == nil && caps.Socket == 1
+	return caps, caps.Socket == 1
 }
 
 func (w webRuntime) close() {

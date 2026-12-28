@@ -102,6 +102,8 @@ CODEBERG_WEB_RUNTIME=rust codeberg
 
 The browser URL and chat storage stay the same. Rust serves the compiled UI
 and guide directly. It skips symbolic links inside the UI directory.
+With matching components and the default local daemon URL, Rust also serves
+the project list and status. Project changes still go through Node.
 Only set `CODEBERG_WEB_ROOT` to a directory containing public UI files.
 
 If startup reports a version mismatch, update all three components together.

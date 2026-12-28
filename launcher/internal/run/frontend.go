@@ -17,11 +17,12 @@ import (
 
 // frontEnd names the Node process that serves the browser UI.
 type frontEnd struct {
-	node   string
-	root   string
-	script string
-	worker string
-	web    webRuntime
+	node     string
+	root     string
+	script   string
+	worker   string
+	web      webRuntime
+	projects bool
 }
 
 // ErrRestart reports that the browser UI asked to restart into an update.
@@ -69,6 +70,7 @@ func frontEndEnv(c *config.Config, search *searxng.ControlServer, updates Update
 // open) and runs the browser UI until it exits or a restart is requested.
 func serveBrowser(c *config.Config, term *console.Terminal, fe frontEnd, search *searxng.ControlServer,
 	logs *sessionLogs, updates Updates, stops stopRequests) error {
+	fe.projects = fe.web.localProjects(c)
 	ready := func() { announceReady(term, c, !updates.Restarted) }
 	if fe.web.socket == "" {
 		ready()
@@ -89,6 +91,9 @@ func runFrontEnd(fe frontEnd, env map[string]string, logs *sessionLogs, restart 
 	cmd := exec.Command(fe.node, fe.script)
 	if fe.web.socket != "" {
 		cmd.Args = append(cmd.Args, socketFlag, fe.web.socket)
+		if fe.projects {
+			cmd.Args = append(cmd.Args, projectsFlag)
+		}
 	}
 
 	cmd.Dir = fe.root
