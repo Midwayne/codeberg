@@ -65,13 +65,17 @@ def verify_http(url, chat):
         pass
 
 
+def read_page(reader, storage, store, offset, limit):
+    args = [reader, storage, store, "seed", str(offset), str(limit)]
+    return json.loads(subprocess.check_output(args, timeout=30))
+
+
 def verify_reader(reader, storage, store, chat):
     for query, expected in pages(chat):
         params = parse_qs(query)
         offset = params["offset"][0]
         limit = params.get("limit", ["100"])[0]
-        args = [reader, storage, store, "seed", offset, limit]
-        record = json.loads(subprocess.check_output(args, timeout=30))
+        record = read_page(reader, storage, store, offset, limit)
 
         if record != expected:
             raise ValueError(f"{storage} reader disagrees for {query}")

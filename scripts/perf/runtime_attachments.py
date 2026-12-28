@@ -10,7 +10,7 @@ from .runtime_api import read, running
 from .runtime_browse import OTHER, prepare
 from .runtime_fixture import ROOT
 from .runtime_matrix import PAYLOAD, sqlite_store
-from .runtime_pages import ITEM
+from .runtime_pages import ITEM, read_page
 from .runtime_projects import selected
 
 MISSING = "[This content could not be found on disk.]"
@@ -52,21 +52,30 @@ def replay(args, storage, home):
     if storage == "sqlite":
         sqlite_store(args.root.resolve(), home, store)
 
+    pages = [chat | {"messages": [message]} for message in chat["messages"]]
     with running(args.launcher.resolve(), args.root.resolve(), home) as url:
         if read(url, ITEM + "?offset=0", headers=selected(OTHER))["messages"]:
             raise ValueError("wrong project loaded")
 
-        for index, message in enumerate(chat["messages"]):
-            expected = chat | {"messages": [message]}
+        for index, expected in enumerate(pages):
             page = read(url, f"{ITEM}?offset={index}&limit=1")
             if page != expected:
                 raise ValueError(f"unexpected attachment page {index}")
+
+    if args.reader:
+        for index, expected in enumerate(pages):
+            page = read_page(args.reader.resolve(), storage, store, index, 1)
+            if page != expected:
+                raise ValueError(
+                    f"{storage} reader disagrees on attachment page {index}"
+                )
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("launcher", type=Path)
     parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--reader", type=Path)
     args = parser.parse_args()
 
     for storage in ("json", "sqlite"):

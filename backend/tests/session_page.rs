@@ -103,3 +103,38 @@ fn sqlite_reads_only_the_selected_payloads_and_omits_internal_turns() {
     assert!(sqlite_page(dir, "wrong", 0, 1).is_err());
     assert!(sqlite_page(dir, "absent", 0, 1).is_err());
 }
+
+#[test]
+fn rejects_linked_blob_components_only_when_selected() {
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path();
+    let foreign = dir.join("other");
+    fs::create_dir_all(foreign.join("chat")).unwrap();
+    let digest = "a".repeat(64);
+    let name = format!("{digest}.txt");
+    let target = foreign.join("chat").join(&name);
+    fs::write(&target, "other project").unwrap();
+
+    let chat = json!({"id":"chat","messages":[
+        {"parts":[{"url":{"$codebergBlob":digest}}]},
+        {"parts":[{"text":"safe"}]}
+    ]});
+    fs::write(dir.join("chat.json"), chat.to_string()).unwrap();
+    let blobs = dir.join(".blobs");
+    symlink(&foreign, &blobs).unwrap();
+
+    let page = json_page(dir, "chat", 1, 1).unwrap();
+    assert_eq!(page["messages"], json!([chat["messages"][1]]));
+    assert!(json_page(dir, "chat", 0, 1).is_err());
+
+    fs::remove_file(&blobs).unwrap();
+    fs::create_dir(&blobs).unwrap();
+    let folder = blobs.join("chat");
+    symlink(foreign.join("chat"), &folder).unwrap();
+    assert!(json_page(dir, "chat", 0, 1).is_err());
+
+    fs::remove_file(&folder).unwrap();
+    fs::create_dir(&folder).unwrap();
+    symlink(target, folder.join(name)).unwrap();
+    assert!(json_page(dir, "chat", 0, 1).is_err());
+}
