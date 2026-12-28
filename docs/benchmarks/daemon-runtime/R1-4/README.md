@@ -120,3 +120,21 @@ preservation of nested fields and unchanged bytes after invalid effort
 and malformed-file failures. Manual repair, explicit reset and a direct
 Node restart preserved the same public and private results in both runs.
 Observation cannot prove crash durability. Test the commit path separately.
+
+## Negotiated settings writes
+
+Run the save contract again with the version-matched launcher, agent and
+daemon. Use a separate replay to interrupt a pending client's next save.
+
+```sh
+python -m scripts.perf.runtime_writer_failure "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+The launcher at `a92bd67c` could not supply a private writer. With both
+writer versions enabled, the new launcher sent the same option to each
+process. Initial save, concurrent edits and repair matched direct Node.
+Disconnecting the disposable writer returned HTTP 503 without changing
+the last commit. A Node restart read the committed selections and saved
+another change. The configured read, setup and rollback replays passed.
+No performance claim. Keep the listener opt-in. To roll back, stop the
+launcher and restart with `CODEBERG_WEB_RUNTIME=node`.

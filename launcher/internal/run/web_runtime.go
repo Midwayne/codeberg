@@ -17,6 +17,7 @@ import (
 const socketFlag = "--web-socket-v1"
 const projectsFlag = "--local-projects-v1"
 const catalogFlag = "--model-catalog-v1"
+const writerFlag = "--model-writer-v1"
 const emptySetupFlag = "--empty-setup-v1"
 
 type webRuntime struct {
@@ -24,6 +25,7 @@ type webRuntime struct {
 	projects bool
 	setup    bool
 	catalog  bool
+	writer   bool
 }
 
 // Never answer project reads from the local registry if the agent has
@@ -44,7 +46,7 @@ func (w webRuntime) localCatalog(c *config.Config) bool {
 // Check both executables before either can take a port or open project data.
 // An older Node bundle would ignore the extra argument and bind the web port.
 func prepareWeb(mode string, artifacts config.Artifacts) (webRuntime, error) {
-	var projects, setup, catalog bool
+	var runtime webRuntime
 
 	switch mode {
 	case "", "node":
@@ -60,9 +62,7 @@ func prepareWeb(mode string, artifacts config.Artifacts) (webRuntime, error) {
 			return webRuntime{}, fmt.Errorf("Rust web mode needs a matching daemon and agent. Update both or set %s=node", config.KeyWebRuntime)
 		}
 
-		projects = agent.Projects == 1 && daemon.Projects == 1
-		setup = daemon.EmptySetup == 1
-		catalog = agent.Catalog == 1 && daemon.Catalog == 1
+		runtime = negotiateWeb(agent, daemon)
 
 	default:
 		return webRuntime{}, fmt.Errorf("set %s to node or rust", config.KeyWebRuntime)
@@ -79,13 +79,44 @@ func prepareWeb(mode string, artifacts config.Artifacts) (webRuntime, error) {
 		return webRuntime{}, fmt.Errorf("set TMPDIR to a shorter absolute path or set %s=node", config.KeyWebRuntime)
 	}
 
-	return webRuntime{socket: socket, projects: projects, setup: setup, catalog: catalog}, nil
+	runtime.socket = socket
+	return runtime, nil
+}
+
+func negotiateWeb(agent agentManifest, daemon daemonManifest) webRuntime {
+	return webRuntime{
+		projects: agent.Projects == 1 && daemon.Projects == 1,
+		setup:    daemon.EmptySetup == 1,
+		catalog:  agent.Catalog == 1 && daemon.Catalog == 1,
+		writer:   agent.Writer == 1 && daemon.Writer == 1,
+	}
+}
+
+// Use the same ordered protocol flags for both children. Once negotiated,
+// neither child can independently revert to a different settings writer.
+func (w webRuntime) localFlags(c *config.Config) []string {
+	if !w.localProjects(c) {
+		return nil
+	}
+
+	flags := []string{projectsFlag}
+	if !w.localCatalog(c) {
+		return flags
+	}
+
+	flags = append(flags, catalogFlag)
+	if w.writer {
+		flags = append(flags, writerFlag)
+	}
+
+	return flags
 }
 
 type agentManifest struct {
 	Socket   int
 	Projects int
 	Catalog  int
+	Writer   int
 	SHA256   string
 }
 
@@ -110,6 +141,7 @@ type daemonManifest struct {
 	Projects   int `json:"web_projects"`
 	EmptySetup int `json:"web_empty_setup"`
 	Catalog    int `json:"web_catalog"`
+	Writer     int `json:"web_model_writer"`
 }
 
 func daemonCapabilities(daemon string) (daemonManifest, bool) {
@@ -133,6 +165,7 @@ func (w webRuntime) close() {
 		_ = os.Remove(w.socket)
 		dir := filepath.Dir(w.socket)
 		_ = os.Remove(filepath.Join(dir, "models-v1.json"))
+		_ = os.Remove(filepath.Join(dir, "m.sock"))
 		_ = os.Remove(dir)
 	}
 }

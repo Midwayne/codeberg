@@ -23,16 +23,10 @@ func startDaemon(bin, root string, c *config.Config, out io.Writer, web webRunti
 
 	if web.socket != "" {
 		cmd.Args = append(cmd.Args, socketFlag, web.socket, c.WebPort)
-		if web.localProjects(c) {
-			cmd.Args = append(cmd.Args, projectsFlag)
-		}
+		cmd.Args = append(cmd.Args, web.localFlags(c)...)
 
 		if web.emptySetup(c) {
 			cmd.Args = append(cmd.Args, emptySetupFlag)
-		}
-
-		if web.localCatalog(c) {
-			cmd.Args = append(cmd.Args, catalogFlag)
 		}
 
 		// An explicitly empty root requests the agent's embedded fallback.

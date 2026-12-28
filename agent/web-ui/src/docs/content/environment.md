@@ -104,6 +104,10 @@ The browser URL and chat storage stay the same. Rust serves the compiled UI
 and guide directly. It skips symbolic links inside the UI directory.
 With matching components and the default local daemon URL, Rust also serves
 the project list and status. Project changes still go through Node.
+With matching writer support, Rust also saves model choices. The experimental
+writer accepts a regular settings file up to 1 MiB. If saving fails, reload
+[Models](/docs/models#repair-model-configuration) before trying again.
+Restart in Node mode for larger settings files.
 Only set `CODEBERG_WEB_ROOT` to a directory containing public UI files.
 
 If startup reports a version mismatch, update all three components together.
