@@ -187,3 +187,33 @@ declined all three split-surrogate cases. The packaged replay and
 synthetic seed messages matched across the seven queries. The two
 agent matcher tests, 14 harness tests and 145 Rust tests passed,
 with the macOS-only CoreML test ignored. No performance claim.
+
+## JSON chat search
+
+Parent `4601e8fa`. The Unix comparison searches ordered sidebar rows
+and loads one conversation at a time. It restores spilled user and
+assistant text only. A test puts a linked tool payload next to a
+valid text reference. No file URL, reasoning or tool output needs
+to be opened. A large chat is still materialized, metadata misses
+can require another scan, and a concurrent write between listing and
+loading is not a consistent snapshot. Use offline copies only.
+
+```sh
+cargo build --release --locked --all-features --example search_compare
+reader="${CARGO_TARGET_DIR:-target}/release/examples/search_compare"
+python -m scripts.perf.runtime_chat_search "$PROXY_LAUNCHER" --root "$RELEASE_ROOT" \
+  --messages "$reader" --reader "$reader"
+```
+
+An eighth query checks a boundary discovered in both original stores.
+After 99 matching messages, a title in the next chat brings the count
+to 100. Its first matching message is still included because the agent
+checks the limit after a message hit or at a chat boundary. Both
+stores returned 101 results. Preserve that behavior for comparison.
+A change to the cap would need its own compatibility decision.
+
+An early run used the preceding stdin-only example while compilation
+was still in progress and ended at EOF. After the release build the
+direct JSON reader matched all eight results. Both packaged listener
+modes passed, as did the matcher cases, two agent tests, 14 harness
+tests and 146 Rust tests. macOS CoreML remains ignored.

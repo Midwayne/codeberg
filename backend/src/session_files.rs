@@ -63,3 +63,10 @@ pub(crate) fn sqlite_database(dir: &Path) -> Result<Connection, Box<dyn std::err
         flags,
     )?)
 }
+
+pub(crate) fn valid_id(id: &str) -> bool {
+    (1..=64).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+}

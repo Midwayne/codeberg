@@ -1,5 +1,11 @@
+#[cfg(unix)]
+use codeberg_d::session_search::json_search;
 use codeberg_d::session_search::Query;
 use serde_json::json;
+#[cfg(unix)]
+use sha2::{Digest, Sha256};
+#[cfg(unix)]
+use std::{fs, os::unix::fs::symlink};
 
 #[test]
 fn matches_only_conversation_text_and_preserves_the_original_message_index() {
@@ -40,4 +46,36 @@ fn uses_utf16_offsets_and_declines_a_window_bisecting_a_surrogate_pair() {
 
     message["parts"][0]["text"] = json!(format!("🐾{}match", "a".repeat(54)));
     assert!(query.message(&message, 0).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn searches_spilled_text_without_opening_linked_tool_data() {
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path();
+    let blobs = dir.join(".blobs/chat");
+    fs::create_dir_all(&blobs).unwrap();
+
+    let text = "synthetic conversational content";
+    let digest = format!("{:x}", Sha256::digest(text));
+    let tool = "a".repeat(64);
+    fs::write(blobs.join(format!("{digest}.txt")), text).unwrap();
+    symlink(dir, blobs.join(format!("{tool}.txt"))).unwrap();
+
+    let record = json!({
+        "id":"chat","title":"Synthetic title","updatedAt":4,
+        "messages":[
+            {"role":"user","id":"u","parts":[
+                {"type":"text","text":{"$codebergBlob":digest}},
+                {"type":"dynamic-tool","output":{"$codebergBlob":tool}}
+            ]}
+        ]
+    });
+    fs::write(dir.join("chat.json"), record.to_string()).unwrap();
+
+    let hits = json_search(dir, "synthetic").unwrap();
+    assert_eq!(hits.len(), 2);
+    assert_eq!(hits[0]["role"], "title");
+    assert_eq!(hits[1]["snippet"], text);
+    assert_eq!(hits[1]["messageId"], "u");
 }
