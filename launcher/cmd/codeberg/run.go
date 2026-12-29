@@ -27,6 +27,12 @@ func cmdRun(args []string) error {
 		return err
 	}
 
+	home, err := lockRuntimeHome(c.Home)
+	if err != nil {
+		return err
+	}
+	defer home.Close()
+
 	term := console.New(os.Stderr, console.Interactive(os.Stderr) && !c.Verbose)
 	fmt.Fprintf(term, "Codeberg %s\n\n", version)
 	writeStarterFiles(c)

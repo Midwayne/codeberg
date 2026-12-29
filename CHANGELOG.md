@@ -72,6 +72,7 @@ are in the git history.
 
 ### Fixed
 
+- The launcher blocks a second instance from running scheduled tools twice in the same home.
 - Resource usage drops future readings when the system clock moves backward.
 - Resource usage switches to local monitoring if reconnecting to a restarted daemon fails.
 - Restoring a chat run now detects damaged shared messages.

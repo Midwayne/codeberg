@@ -4,6 +4,11 @@ The Go launcher reads configuration, checks dependencies and starts the Rust
 backend and browser UI. The backend serves HTTP while indexing in the background.
 The launcher stops both children when the session ends.
 
+One launcher at a time can run against a home directory. The launcher holds
+an advisory directory lock until shutdown or update exec. Use local storage
+with flock support and separate homes and ports for independent instances.
+Direct component launches and older launchers do not participate.
+
 ## Install a prebuilt release
 
 ```sh

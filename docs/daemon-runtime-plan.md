@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R3-2c3.** This is the working tracker for the migration.
+part of the baseline. **Next up is R3-2d.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -181,9 +181,9 @@ R2 admission before transferring any job that can create a run.
 | R3-2a | Trace queue discovery before any browser request | Packaged project routing | Hold project probes, count concurrent checks, observe schedule and background recovery and verify later projects survive a failed probe. | [~] Codex · [startup discovery](benchmarks/daemon-runtime/R3-2/README.md#startup-discovery) against `c7f1bf52`. [#168](https://github.com/Midwayne/codeberg/pull/168) on develop, awaiting review |
 | R3-2b | Compare read-only queue discovery in Rust | Project catalog and session directory | Compare bounded probes on isolated homes, including missing, invalid and linked paths. Do not dispatch jobs. | [~] Codex · [offline discovery](benchmarks/daemon-runtime/R3-2/README.md#offline-queue-discovery) against `f93e8892`. [#169](https://github.com/Midwayne/codeberg/pull/169) on develop, awaiting review |
 | R3-2c1 | Check time changes without browser traffic | Existing scheduler | Exercise overdue, deleted and recurring chats through simulated sleep and backward time jumps. Record lateness and duplicate effects. | [~] Codex · [time jumps](benchmarks/daemon-runtime/R3-2/README.md#time-changes-without-browser-traffic) against `843ab002`. [#170](https://github.com/Midwayne/codeberg/pull/170) on develop, awaiting review |
-| R3-2c2 | Check exit during scheduled dispatch | Queue reservation and run journals | Reconcile stable occurrence identity after interruption before and after admission. | [~] Codex · [scheduled interruption](benchmarks/daemon-runtime/R3-2/README.md#scheduled-dispatch-interruption) against `0952a41b`. Awaiting review |
-| R3-2c3 | Check competing launches | Project runtime | Establish exclusion or document duplicate effects before moving admission. | [ ] Next |
-| R3-2d | Verify background recovery with the existing owner | Background job store | Check stopped and uncertain work, retries, cleanup and project boundaries across restart. | [ ] |
+| R3-2c2 | Check exit during scheduled dispatch | Queue reservation and run journals | Reconcile stable occurrence identity after interruption before and after admission. | [~] Codex · [scheduled interruption](benchmarks/daemon-runtime/R3-2/README.md#scheduled-dispatch-interruption) against `0952a41b`. [#171](https://github.com/Midwayne/codeberg/pull/171) on develop, awaiting review |
+| R3-2c3 | Check competing launches | Project runtime | Establish exclusion or document duplicate effects before moving admission. | [~] Codex · [competing launchers](benchmarks/daemon-runtime/R3-2/README.md#competing-launchers) against `452f3bc7`. Awaiting review |
+| R3-2d | Verify background recovery with the existing owner | Background job store | Check stopped and uncertain work, retries, cleanup and project boundaries across restart. | [ ] Next |
 | R3-2e | Gate job discovery and dispatch | Project runtime and daemon | Require bounded discovery, deletion exclusion, durable retries and R2 admission before transferring any job that can create a run. | [ ] |
 | R3-3 | Move deterministic discovery, source reads and local configuration | `web/extensions/`, `web/source-route.ts`, `core/context/`, `web/tools/` | Match root precedence, ignore rules, symlink boundaries, permissions and cancellation. Reuse watchers. Opening settings must not launch an external tool. | [ ] |
 | R3-4 | Separate local data from generation in canvas, themes, knowledge, learning and evaluation | `web/canvas/`, `web/themes/`, `web/learning/`, `core/learning/` | Compare saved state, review queues, exports and disabled capture. Count worker starts for viewing versus generating. Keep knowledge and training data separate. | [ ] |
@@ -372,6 +372,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R3-2b [~] | Codex · parent `f93e8892` | Compare bounded queue selection | [Offline discovery](benchmarks/daemon-runtime/R3-2/README.md#offline-queue-discovery) | Initial missing reader failed. Both listeners and 10,000 projects matched. 167 Rust tests, one macOS skip, 14 harness tests passed | Linked paths rejected, no dispatch | Revert comparison. Next R3-2c1 |
 | R3-2c1 [~] | Codex · parent `843ab002` | Coalesce missed hourly turns without browser traffic | [Clock replay](benchmarks/daemon-runtime/R3-2/README.md#time-changes-without-browser-traffic) | No-offset control timed out. Four cases and 14 harness tests passed. 980–1,011 ms to first admission | Synthetic time only | Revert replay. Next R3-2c2 |
 | R3-2c2 [~] | Codex · parent `0952a41b` | Preserve occurrence identity across exit | [Dispatch interruption](benchmarks/daemon-runtime/R3-2/README.md#scheduled-dispatch-interruption) | Missing-exit control failed. 12 interruptions and 14 harness tests passed | Single owner only, power loss untested | Revert replay. Next R3-2c3 |
+| R3-2c3 [~] | Codex · parent `452f3bc7` | Exclude a second launcher from the same home | [Reservation race](benchmarks/daemon-runtime/R3-2/README.md#competing-launchers) | Parent ran grep twice. Four races ran once. Launcher checks, 14 harness tests and guide passed | Advisory only. Older versions and orphan processes can bypass | Revert lock and serialize manually. Next R3-2d |
 
 ### Per-change handoff
 

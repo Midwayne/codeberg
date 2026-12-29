@@ -9,7 +9,7 @@ from .runtime_fixture import PROJECT
 from .runtime_processes import sample
 
 
-def schedule(sessions, due):
+def schedule(sessions, due, *, prompt="plain"):
     queue = sessions / ".schedules" / "queue.json"
     queue.parent.mkdir()
     job = {
@@ -23,7 +23,7 @@ def schedule(sessions, due):
             "contextWindow": 32000,
         },
         "status": "scheduled",
-        "prompt": "plain",
+        "prompt": prompt,
         "createdAt": int(time.time() * 1000),
         "dueAt": due,
         "occurrence": 0,
