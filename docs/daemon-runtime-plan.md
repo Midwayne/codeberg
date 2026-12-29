@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R3-5c.** This is the working tracker for the migration.
+part of the baseline. **Next up is R4-1a.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -200,8 +200,8 @@ R2 admission before transferring any job that can create a run.
 | R3-4c | Separate saved knowledge from generation | Project knowledge | Compare findings, disabled capture and worker starts for viewing versus generating. Keep knowledge separate from training data. | [~] Codex · [Preserve saved knowledge after a failed study](benchmarks/daemon-runtime/R3-4/README.md#preserve-saved-knowledge-after-a-failed-study) against `4e7daaaf`. [#187](https://github.com/Midwayne/codeberg/pull/187) on develop, awaiting review |
 | R3-4d | Verify local learning data and evaluation | Learning and evaluation | Compare review queues, exports, disabled capture and worker starts for viewing versus generating. | [~] Codex · [Verify learning review and evaluation exports](benchmarks/daemon-runtime/R3-4/README.md#verify-learning-review-and-evaluation-exports) against `84bbf047`. [#188](https://github.com/Midwayne/codeberg/pull/188) on develop, awaiting review |
 | R3-5a | Preserve native directory actions | `web/config-directory.ts`, `web/projects/catalog.ts`, `backend/src/projects/picker.rs` | Verify config opening, folder selection, missing desktop helpers, cancellation and origin checks on the private listener. | [~] Codex · [Check native directory actions](benchmarks/daemon-runtime/R3-5/README.md#check-native-directory-actions) against `4c406022`. [#189](https://github.com/Midwayne/codeberg/pull/189) on develop, awaiting review |
-| R3-5b | Move launcher control clients | `web/update/`, `web/launcher-controls.ts`, `web/tools/settings.ts` | Exercise update status, check, restart and search enable/disable. Keep tokens out of browser responses and descendant environments. | [!] Codex · [Check private update and search controls](benchmarks/daemon-runtime/R3-5/README.md#check-private-update-and-search-controls) against `fb5b27be`. Awaiting review |
-| R3-5c | Audit remaining browser operations | `web/server/routes.ts`, [inventory](daemon-runtime-inventory.md) | Replay commands, configuration and all remaining routes. Account for new handlers and verify fallback before removing the proxy. | [ ] Next |
+| R3-5b | Move launcher control clients | `web/update/`, `web/launcher-controls.ts`, `web/tools/settings.ts` | Exercise update status, check, restart and search enable/disable. Keep tokens out of browser responses and descendant environments. | [!] Codex · [Check private update and search controls](benchmarks/daemon-runtime/R3-5/README.md#check-private-update-and-search-controls) against `fb5b27be`. [#190](https://github.com/Midwayne/codeberg/pull/190) on develop, awaiting review |
+| R3-5c | Audit remaining browser operations | `web/server/routes.ts`, [inventory](daemon-runtime-inventory.md) | Replay commands, configuration and all remaining routes. Account for new handlers and verify fallback before removing the proxy. | [!] Codex · [Audit command fallback and private routes](benchmarks/daemon-runtime/R3-5/README.md#audit-command-fallback-and-private-routes) against `6e487c51`. Awaiting review |
 
 ## R4 — start the agent on demand
 
@@ -210,7 +210,9 @@ serve all local operations independently.
 
 | ID | Change | Where | Verify with | Status |
 |---|---|---|---|---|
-| R4-1 | Extract a Node execution entry point with no browser listener | `agent/src/web/runtime/`, `agent/src/web/runs/execution.ts`, `agent/tsup.config.ts` | Replay demo, provider errors, tool calls, subagents and cancellation through a versioned private channel. Bound message size and in-flight work. Preserve the standalone CLI. | [ ] |
+| R4-1a | Define and bound the private execution protocol | Agent runtime | Version messages, cap sizes and in-flight work, reject malformed input and test cancellation. Prototype only. | [ ] Next |
+| R4-1b | Exercise the demo entry without a web listener | Agent runtime and build | Replay text, tool calls and cancellation through a real child with disposable fixtures. Keep standalone CLI unchanged. | [ ] |
+| R4-1c | Extract a Node execution entry point with no browser listener | `agent/src/web/runtime/`, `agent/src/web/runs/execution.ts`, `agent/tsup.config.ts` | Replay demo, provider errors, tool calls, subagents and cancellation through a versioned private channel. Bound message size and in-flight work. Preserve the standalone CLI. | [ ] |
 | R4-2 | Supervise startup, failure and exit | Rust runtime, `launcher/internal/run/` | Concurrent first requests share startup within the chosen isolation boundary. Enforce startup timeout, bounded restarts and explicit cancellation. No orphan workers, leaked secrets or duplicated requests. | [ ] |
 | R4-3 | Route agent operations to the child and remove eager Node startup under opt-in | Launcher, daemon web routes, schedule dispatcher | Process traces show zero Node starts through browsing, settings and local search with no due work. A prompt or due job starts execution. Measure cold first token and warm follow-up. | [ ] |
 | R4-4 | Reclaim idle workers | Supervisor, active runs, tool and job lifecycles | Drain outstanding work before exit. Race shutdown with a new prompt, reconnect and scheduled wake. Compare memory reclaimed against next-token delay before choosing an idle timeout. | [ ] |
@@ -403,6 +405,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R3-4d [~] | Codex · parent `84bbf047` | Keep stale examples out of exports with capture disabled | [Verify learning review and evaluation exports](benchmarks/daemon-runtime/R3-4/README.md#verify-learning-review-and-evaluation-exports) | Missing fixtures failed. Both listeners passed review, export and evaluation detail. One worker at 64 rows | Intermittent pre-handoff exits during builds, retained-log retries passed | Revert the learning replay. Next R3-5a |
 | R3-5a [~] | Codex · parent `4c406022` | Keep origin checks and cancellation across both listeners | [Check native directory actions](benchmarks/daemon-runtime/R3-5/README.md#check-native-directory-actions) | Corrected no-display status to 501. Linux helper failures, cancellation, concurrent selection and retry passed | Simulated Linux desktop only | Revert replay. Next R3-5b |
 | R3-5b [!] | Codex · parent `fb5b27be` | Exercise simulated checks and restarts without exposing control variables | [Check private update and search controls](benchmarks/daemon-runtime/R3-5/README.md#check-private-update-and-search-controls) | Both listeners passed simulated dispatch, version refusal, malformed status and child isolation | Keep Node pending private handoff and rollback | Revert control replay. Next R3-5c |
+| R3-5c [!] | Codex · parent `6e487c51` | Compare catalog and command ownership before any proxy removal | [Audit command fallback and private routes](benchmarks/daemon-runtime/R3-5/README.md#audit-command-fallback-and-private-routes) | Added missing private writer. Corrected stale restart marker. Both listeners match metadata and command responses | Metadata returns 500 before setup. Keep proxy pending dynamic coverage | Revert inventory and harness changes. Next R4-1a |
 
 ### Per-change handoff
 

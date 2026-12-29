@@ -16,8 +16,15 @@ def registered_paths():
         if ".test." not in source.name:
             yield from re.findall(r"""['"](/api/[\w/-]+)['"]""", source.read_text())
 
-    for source in (ROOT / "backend/src/api").glob("*.rs"):
-        yield from re.findall(r'\.route\(\s*"([^"]+)"', source.read_text())
+    for directory in ("api", "web"):
+        for source in (ROOT / "backend/src" / directory).rglob("*.rs"):
+            if source.name.endswith("_test.rs"):
+                continue
+
+            contents = source.read_text()
+            yield from re.findall(r'\.route\(\s*"([^"]+)"', contents)
+            if directory == "web":
+                yield from re.findall(r'"(/api/[\w/-]+)"', contents)
 
 
 class RuntimeInventory(unittest.TestCase):
