@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R3-2a.** This is the working tracker for the migration.
+part of the baseline. **Next up is R3-2b.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -177,9 +177,9 @@ R2 admission before transferring any job that can create a run.
 | R3-1c1a | Reconcile daemon resource history after clock changes | Rust sampler | Drop future samples after a backward clock jump. Verify retained history and the sample bound. | [~] Codex · [clock recovery](benchmarks/daemon-runtime/R3-1/README.md#daemon-retention-after-clock-changes) against `01ac3d72`. [#164](https://github.com/Midwayne/codeberg/pull/164) on develop, awaiting review |
 | R3-1c1b | Align fallback history after clock changes | Agent resource monitor | Exercise the same window with a stale cursor and preserve the process list only on the current sample. | [~] Codex · [worker clock recovery](benchmarks/daemon-runtime/R3-1/README.md#fallback-retention-after-clock-changes) against `2ceecda4`. [#165](https://github.com/Midwayne/codeberg/pull/165) on develop, awaiting review |
 | R3-1c2 | Verify accounting ownership during writes and cleanup | Shared usage store and resources | Compare pending writes, failed appends, cleanup, export and restart with the existing owner. | [~] Codex · [pending writes](benchmarks/daemon-runtime/R3-1/README.md#shared-appends-and-cleanup) against `2743d1f8`. [#166](https://github.com/Midwayne/codeberg/pull/166) on develop, awaiting review |
-| R3-1c3 | Gate usage and retention ownership | Resource sampler and usage storage | Compare ten-minute CPU, wakeups and retained memory before dispatch. | [!] Codex · [resource gate](benchmarks/daemon-runtime/R3-1/idle/README.md) against `6b36eaa6`. Keep live usage in Node. Awaiting review |
-| R3-2a | Trace queue discovery before any browser request | Packaged project routing | Hold project probes, count concurrent checks, observe schedule and background recovery and verify later projects survive a failed probe. | [ ] Next |
-| R3-2b | Compare read-only queue discovery in Rust | Project catalog and session directory | Compare bounded probes on isolated homes, including missing, invalid and linked paths. Do not dispatch jobs. | [ ] |
+| R3-1c3 | Gate usage and retention ownership | Resource sampler and usage storage | Compare ten-minute CPU, wakeups and retained memory before dispatch. | [!] Codex · [resource gate](benchmarks/daemon-runtime/R3-1/idle/README.md) against `6b36eaa6`. Keep live usage in Node. [#167](https://github.com/Midwayne/codeberg/pull/167) on develop, awaiting review |
+| R3-2a | Trace queue discovery before any browser request | Packaged project routing | Hold project probes, count concurrent checks, observe schedule and background recovery and verify later projects survive a failed probe. | [~] Codex · [startup discovery](benchmarks/daemon-runtime/R3-2/README.md#startup-discovery) against `c7f1bf52`. Awaiting review |
+| R3-2b | Compare read-only queue discovery in Rust | Project catalog and session directory | Compare bounded probes on isolated homes, including missing, invalid and linked paths. Do not dispatch jobs. | [ ] Next |
 | R3-2c | Verify scheduled recovery with the existing owner | Schedules and runs | Test no tabs, sleep/wake, overdue jobs, clock changes, deletion, competing launches and a crash after dispatch. Record lateness and duplicate effects. | [ ] |
 | R3-2d | Verify background recovery with the existing owner | Background job store | Check stopped and uncertain work, retries, cleanup and project boundaries across restart. | [ ] |
 | R3-2e | Gate job discovery and dispatch | Project runtime and daemon | Require bounded discovery, deletion exclusion, durable retries and R2 admission before transferring any job that can create a run. | [ ] |
@@ -366,6 +366,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R3-1c1b [~] | Codex · parent `2ceecda4` | Align fallback after a backward jump | [Stale cursor](benchmarks/daemon-runtime/R3-1/README.md#fallback-retention-after-clock-changes) | Old worker returned future points. Six monitor tests passed with current process details and corrected history | No change to sampling | Revert worker filter. Next R3-1c2 |
 | R3-1c2 [~] | Codex · parent `2743d1f8` | Preserve serialized spend across projects | [Usage writes](benchmarks/daemon-runtime/R3-1/README.md#shared-appends-and-cleanup) | Missing-error control failed. Both listeners passed hold, failure, cleanup, CSV and restart. 14 harness tests passed | Process-local counters and pending writes block dispatch | Keep owner. Revert preload and replay. Next R3-1c3 |
 | R3-1c3 [!] | Codex · parent `6b36eaa6` | Bound idle resource reporting and preserve admission | [Six ten-minute phases](benchmarks/daemon-runtime/R3-1/idle/README.md) | 761 samples reconciled, one scheduled run per listener. Direct 4817 ms late, proxy 4856 ms late | CPU above historic baseline, no shared write barrier | Retain owners, revert evidence. Next R3-2a |
+| R3-2a [~] | Codex · parent `c7f1bf52` | Preserve bounded queue discovery | [Queue probes](benchmarks/daemon-runtime/R3-2/README.md#startup-discovery) | Missing trace control failed. Both listeners held 128 probes, restored three handlers and surfaced ENOTDIR. 14 harness tests passed | Instrumentation only | Revert replay. Next R3-2b |
 
 ### Per-change handoff
 
