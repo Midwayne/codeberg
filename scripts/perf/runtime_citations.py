@@ -72,21 +72,30 @@ def citation(url, path, line, project=PROJECT, status=200):
 
 def replay(launcher, root, home, storage, owner):
     inner = fixture(home)
+    observed = []
     with running(launcher, root, home) as url:
         check_ports(url, launcher, web_owner=owner)
         for path, line, result in cases(inner):
-            if (
-                citation(url, path, line, status=404 if result is None else 200)
-                != result
-            ):
+            actual = citation(url, path, line, status=404 if result is None else 200)
+            if actual != result:
                 raise ValueError(f"citation mismatch at {path} line {line}")
+            observed.append((PROJECT, path, line, actual))
 
-        if citation(url, "lib.rs", 1, OTHER) != expected("other", "lib.rs", "other", 1):
+        other = citation(url, "lib.rs", 1, OTHER)
+        if other != expected("other", "lib.rs", "other", 1):
             raise ValueError("citation crossed projects")
+        observed.append((OTHER, "lib.rs", 1, other))
+
         for query in ("path=", "path=lib.rs&line=0", "path=lib.rs&line=1.5"):
             with request(url, "/api/source?" + query, status=400):
                 pass
 
+    return observed
+
+
+def verify(launcher, root, home, storage, owner):
+    replay(launcher, root, home, storage, owner)
+
 
 if __name__ == "__main__":
-    run_cases(__doc__, replay, stores=("json",))
+    run_cases(__doc__, verify, stores=("json",))

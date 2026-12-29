@@ -31,3 +31,4 @@ pub use projects::{catalog, startup, startup_with_registry, ProjectRegistry};
 #[cfg(unix)]
 pub use projects::{discover_queues, QueueDiscovery};
 pub use session_queries::{message_payloads, session_metadata};
+pub use workspace::citations::read_citation;
