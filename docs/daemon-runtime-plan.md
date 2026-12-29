@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R3-1a.** This is the working tracker for the migration.
+part of the baseline. **Next up is R3-1b1.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -161,7 +161,7 @@ Keep JSON and explicitly converted SQLite homes as independent fixtures.
 | R2-5b | Compare JSON recovery selection in Rust | Read-only sidecar identity and journal references | Reuse verified snapshots. Require recovery when the recorded file identity or run no longer matches. Compare the selected runs with the actual owner. | [~] Codex · [JSON recovery selection](benchmarks/daemon-runtime/R2-5/README.md#json-recovery-selection) against `e7374900`. [#155](https://github.com/Midwayne/codeberg/pull/155) on develop, awaiting review |
 | R2-5c | Compare SQLite recovery selection in Rust | Worker session metadata | Require a journal check for linked runs without a trusted saved marker. Compare with the existing worker and handle missing records. | [~] Codex · [SQLite recovery selection](benchmarks/daemon-runtime/R2-5/README.md#sqlite-recovery-selection) against `0d7aa331`. [#157](https://github.com/Midwayne/codeberg/pull/157) on develop, awaiting review |
 | R2-5d | Measure legacy upgrade and warm restart separately | Release recovery harness | Measure first and subsequent launches on isolated legacy and current snapshots, with read counts and transcript comparisons. | [~] Codex · [restart measurements](benchmarks/daemon-runtime/R2-5/restarts/README.md) against `227589fe`. [#158](https://github.com/Midwayne/codeberg/pull/158) on develop, awaiting review |
-| R2-5e | Gate project recovery and revisit R2-3 and R2-4 writers | Session and run runtime | Require transcript and timestamp parity, active admission exclusion, verified rollback and measured benefit before changing ownership. | [!] Codex · [project recovery gate](benchmarks/daemon-runtime/R2-5/README.md#project-recovery-gate) against `cc51f2aa`. Retain Node for active runs. Awaiting review |
+| R2-5e | Gate project recovery and revisit R2-3 and R2-4 writers | Session and run runtime | Require transcript and timestamp parity, active admission exclusion, verified rollback and measured benefit before changing ownership. | [!] Codex · [project recovery gate](benchmarks/daemon-runtime/R2-5/README.md#project-recovery-gate) against `cc51f2aa`. Retain Node for active runs. [#159](https://github.com/Midwayne/codeberg/pull/159) on develop, awaiting review |
 
 ## R3 — idle work and remaining local operations
 
@@ -170,8 +170,9 @@ R2 admission before transferring any job that can create a run.
 
 | ID | Change | Where | Verify with | Status |
 |---|---|---|---|---|
-| R3-1a | Keep one resource collector during daemon replacement | Agent resource monitor | Exercise changed daemon PID, failed registration, worker fallback and successful retry. | [ ] Next |
-| R3-1b | Compare usage windows and totals | Usage ledger and private daemon | Exercise UTC boundaries, pages, missing prices, models and restarts against the packaged owner. | [ ] |
+| R3-1a | Keep one resource collector during daemon replacement | Agent resource monitor | Exercise changed daemon PID, failed registration, worker fallback and successful retry. | [~] Codex · [collector handoff](benchmarks/daemon-runtime/R3-1/README.md#collector-handoff) against `adb25126`. Awaiting review |
+| R3-1b1 | Freeze shared usage reports | Packaged usage ledger | Exercise UTC boundaries, pages, missing prices, models and restarts across projects. | [ ] Next |
+| R3-1b2 | Compare usage aggregation in Rust | Private usage reader | Reconcile totals and each breakdown against the packaged owner. Reject unsafe or incomplete reads. | [ ] |
 | R3-1c | Gate usage and retention ownership | Resource sampler and usage storage | Reconcile cleanup, pending writes, export and restart. Check ten-minute CPU, wakeups and retained memory before dispatch. | [ ] |
 | R3-2 | Move queue discovery, schedules, retries and background job state | `web/projects/scheduled.ts`, `web/schedules/`, `web/background/` | Keep probes bounded. Test no tabs, sleep/wake, overdue jobs, time changes, deletion, competing launches and a crash after dispatch. Record lateness and duplicate effects. | [ ] |
 | R3-3 | Move deterministic discovery, source reads and local configuration | `web/extensions/`, `web/source-route.ts`, `core/context/`, `web/tools/` | Match root precedence, ignore rules, symlink boundaries, permissions and cancellation. Reuse watchers. Opening settings must not launch an external tool. | [ ] |
@@ -349,6 +350,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R2-5c [~] | Codex · parent `0d7aa331` | Match SQLite worker journal checks | [SQLite snapshots](benchmarks/daemon-runtime/R2-5/README.md#sqlite-recovery-selection) | Read-only WAL created two files before fix. 18 selections matched, 161 Rust tests, one macOS skip, 14 harness tests passed | Offline snapshots only, speed unknown | Revert selector and example. Next R2-5d |
 | R2-5d [~] | Codex · parent `227589fe` | Separate upgrade and repeat reads | [Restart pairs](benchmarks/daemon-runtime/R2-5/restarts/README.md) | Legacy skip control failed. 40 launches preserved transcripts and timestamps across restart, 14 harness tests passed | No win established. Node recovers in both arms | Revert harness. Next R2-5e |
 | R2-5e [!] | Codex · parent `cc51f2aa` | Preserve previous-stack edits across recovery | [Round trip](benchmarks/daemon-runtime/R2-5/README.md#project-recovery-gate) | Missing edit control failed. Four round trips, four admission races and 14 harness tests passed | No replacement writer exclusion or measured win | Keep Node, revert replay independently. Next R3-1a |
+| R3-1a [~] | Codex · parent `adb25126` | Stop failed re-registration from mixing collectors | [Resource handoff](benchmarks/daemon-runtime/R3-1/README.md#collector-handoff) | Parent missed worker, stale failure returned empty history. Both packaged listeners passed 30-second retry | Restores fallback, no CPU claim | Revert client change. Next R3-1b1 |
 
 ### Per-change handoff
 

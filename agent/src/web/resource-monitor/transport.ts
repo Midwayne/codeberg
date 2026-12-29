@@ -1,4 +1,4 @@
-import { probe, request, scheduleProbe, startWorker } from './collector.js';
+import { probe, request, useFallback } from './collector.js';
 import { start } from './lifecycle.js';
 import type { ResourceMonitorClientState } from './state.js';
 import { DISK_MS, RETENTION_MS, SAMPLE_MS } from './types.js';
@@ -6,7 +6,10 @@ import { DISK_MS, RETENTION_MS, SAMPLE_MS } from './types.js';
 export async function read(state: ResourceMonitorClientState, after = 0): Promise<string> {
   if (!state.started) start(state);
 
-  if (state.daemonReady) {
+  // Retry once if the connection failed during a successful handoff.
+  for (let attempt = 0; attempt < 2 && state.registration; attempt++) {
+    const { registration } = state;
+
     try {
       const url = new URL('/resources', state.endpoint);
       if (after) url.searchParams.set('after', String(after));
@@ -14,15 +17,12 @@ export async function read(state: ResourceMonitorClientState, after = 0): Promis
       const response = await request(state, url);
       if (!response.ok) throw new Error(`resource daemon returned ${response.status}`);
 
-      if (response.headers.get('X-Codeberg-Pid') !== state.peerPid) void probe(state);
+      const pid = response.headers.get('X-Codeberg-Pid');
+      if (registration === state.registration && pid !== registration.pid) void probe(state);
 
       return await response.text(); // Relay bytes without parsing/re-encoding history.
     } catch {
-      state.daemonReady = false;
-      if (state.started) {
-        startWorker(state);
-        scheduleProbe(state);
-      }
+      if (registration === state.registration) useFallback(state);
     }
   }
 
@@ -43,7 +43,7 @@ export async function read(state: ResourceMonitorClientState, after = 0): Promis
 }
 
 export function invalidateDisk(state: ResourceMonitorClientState): void {
-  if (state.daemonReady) {
+  if (state.registration) {
     void request(state, new URL('/resources/refresh', state.endpoint), { method: 'POST' }).catch(
       () => undefined,
     );

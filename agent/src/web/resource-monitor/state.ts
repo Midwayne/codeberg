@@ -5,9 +5,8 @@ import type { ResourceWorkerData } from './types.js';
 export class ResourceMonitorClientState {
   started = false;
 
-  daemonReady = false;
-
-  peerPid?: string;
+  // Identity distinguishes registrations even when a daemon reuses its PID.
+  registration?: { pid: string | null };
 
   probing?: Promise<void>;
 

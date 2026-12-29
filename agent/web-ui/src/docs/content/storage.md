@@ -62,6 +62,10 @@ different backups can leave a run without its messages.
 
 Open **Settings → Free up resources**, choose what to remove, and check the bar for how much space it frees. **Settings → Resource usage** shows memory and disk.
 
+If the daemon restarts and the app cannot reconnect, a local worker collects
+samples while the app retries every 30 seconds. The chart may briefly show
+no history when the collector changes.
+
 | Action | Removes | Keeps |
 | --- | --- | --- |
 | **Delete indexed files only** | Catalog entry, search indexes | Chats, knowledge, config, source |
