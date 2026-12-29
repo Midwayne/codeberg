@@ -158,3 +158,30 @@ filter and guide together. Keep the daemon regression independent.
 
 Agent checks passed with 2,262 tests, 23 skips and existing Vite warnings.
 All 14 harness tests passed. Chromium verified the guide before setup.
+
+## Shared appends and cleanup
+
+Run the packaged demo with two disposable projects per listener. Hold the
+first usage append before opening the monthly file. Start a report for
+the other project. It should wait for the append and include the saved
+call. Simulate a full disk on the second append only. The next chat must
+still record usage. After removing an old chat, compare the entire report
+and the number of exported rows. Restart and check that only the failure
+counter resets.
+
+```sh
+python -m scripts.perf.runtime_usage_writes "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+Disabling the injected error broke the three-call assertion. Each run
+requires exactly three durable calls, one failed write and one old JSON
+chat removed. Only the agent process can see its pending promise and
+failure counter. Do not dispatch reads against a separate file reader
+until serialization and health accounting are shared. This check uses
+JSON chat cleanup. SQLite bulk cleanup remains outside the supported
+scope. No data migration or speed claim.
+
+Both listeners passed against `2743d1f8` with all 14 harness tests. The
+200 ms observation checks for an early response. The count after release
+also guards against returning stale data. The preload affects only the
+disposable agent and never writes to a configured home.
