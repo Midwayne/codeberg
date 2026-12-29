@@ -47,6 +47,15 @@ impl Worker {
             .ok_or_else(|| io::Error::other("missing child PID"))
     }
 
+    pub async fn replay(&mut self) -> io::Result<()> {
+        let stdin = self
+            .child
+            .stdin
+            .as_mut()
+            .ok_or_else(|| io::Error::other("missing input pipe"))?;
+        crate::turns::replay(&mut self.output, stdin).await
+    }
+
     pub async fn close(mut self) -> io::Result<()> {
         drop(self.child.stdin.take());
 

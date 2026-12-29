@@ -64,3 +64,31 @@ runtime and no latency or memory claim.
 The launch counts matched all three cases. Both modes passed against the
 Node 24 demo bundle. Four example tests passed. The repeated `make check`
 passed 169 tests with macOS CoreML registration ignored on Linux.
+
+## Cancel and reuse
+
+R4-2c · Parent `f13beef6` rejected the new turn replay before dispatch.
+Build the Rust example and Node entry as above, then run the following.
+
+```sh
+python -m scripts.perf.runtime_execution_turns \
+  "${CARGO_TARGET_DIR:-target}/release/examples/execution_probe" agent/dist/execution.js
+```
+
+The Rust parent sends a scripted request, cancels it on the first event
+and waits for a cancelled terminal frame. The same pipe must then produce
+text, finish and complete a second turn. The fixture deadlines are three
+and ten seconds. Each input and output line is limited to 64 KiB. Taking
+the ready worker consumes the startup supervisor, so there is no path to
+retry a dispatched prompt.
+
+The rebuilt demo and nine disposable fixtures passed. The control recorded
+one start, one cancel and one new start. Crash, wrong ID, oversized output,
+incorrect status, EOF, missing finish and ignored cancellation stopped at
+the expected command without restarting. The fixtures recorded no unreaped
+children. Four example tests and the startup replay passed. `make check`
+passed 169 tests with the macOS CoreML test ignored on Linux.
+
+Revert this replay and frame extraction to return to the startup probe.
+This checks transport only. It does not establish safe project admission,
+journal persistence or an idle policy. No live dispatch or speed claim.

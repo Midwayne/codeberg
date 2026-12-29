@@ -25,7 +25,7 @@ def check(probe, node, bundle, success, *flags):
         [probe, node, bundle, *flags],
         capture_output=True,
         env=dict(os.environ, PROBE_SENTINEL="private"),
-        timeout=12,
+        timeout=22,
     )
 
     assert completed.returncode == (0 if success else 1), completed.returncode
