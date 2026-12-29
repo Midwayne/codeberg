@@ -35,3 +35,25 @@ Revert the client, regression and guide together. No stored data changed.
 `make agent-check` passed with 2,261 tests, 23 skips and Vite bundle
 warnings. The tested web agent bundle matched the build byte for byte.
 The new storage guidance rendered in Chromium before project or model setup.
+
+## Shared usage reports
+
+Parent `3b6e01be`. Establish which rows a read-only usage implementation
+must include. Run against the release stack with a fresh synthetic home
+per listener.
+
+```sh
+python -m scripts.perf.runtime_usage "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+A control expecting an inclusive end date failed. The ledger spans leap
+day and a UTC month change, with 28 in-range calls, two excluded records,
+timestamp ties, missing prices and missing token counts. Each month ends
+without a final newline. Read through one project, restart and select
+another. Compare all report fields, check the ledger remains byte-identical
+and verify CSV includes all pages with escaped project names.
+
+Both listeners passed 28 combined report checks, four exports and twelve
+invalid requests. All 14 harness tests passed. No data owner, accounting
+rule or retention setting changed. The fixture does not exercise pending
+writes, locale-sensitive model ordering or per-process write failures.

@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R3-1b1.** This is the working tracker for the migration.
+part of the baseline. **Next up is R3-1b2.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -170,9 +170,9 @@ R2 admission before transferring any job that can create a run.
 
 | ID | Change | Where | Verify with | Status |
 |---|---|---|---|---|
-| R3-1a | Keep one resource collector during daemon replacement | Agent resource monitor | Exercise changed daemon PID, failed registration, worker fallback and successful retry. | [~] Codex · [collector handoff](benchmarks/daemon-runtime/R3-1/README.md#collector-handoff) against `adb25126`. Awaiting review |
-| R3-1b1 | Freeze shared usage reports | Packaged usage ledger | Exercise UTC boundaries, pages, missing prices, models and restarts across projects. | [ ] Next |
-| R3-1b2 | Compare usage aggregation in Rust | Private usage reader | Reconcile totals and each breakdown against the packaged owner. Reject unsafe or incomplete reads. | [ ] |
+| R3-1a | Keep one resource collector during daemon replacement | Agent resource monitor | Exercise changed daemon PID, failed registration, worker fallback and successful retry. | [~] Codex · [collector handoff](benchmarks/daemon-runtime/R3-1/README.md#collector-handoff) against `adb25126`. [#160](https://github.com/Midwayne/codeberg/pull/160) on develop, awaiting review |
+| R3-1b1 | Freeze shared usage reports | Packaged usage ledger | Exercise UTC boundaries, pages, missing prices, models and restarts across projects. | [~] Codex · [shared usage](benchmarks/daemon-runtime/R3-1/README.md#shared-usage-reports) against `3b6e01be`. Awaiting review |
+| R3-1b2 | Compare usage aggregation in Rust | Private usage reader | Reconcile totals and each breakdown against the packaged owner. Reject unsafe or incomplete reads. | [ ] Next |
 | R3-1c | Gate usage and retention ownership | Resource sampler and usage storage | Reconcile cleanup, pending writes, export and restart. Check ten-minute CPU, wakeups and retained memory before dispatch. | [ ] |
 | R3-2 | Move queue discovery, schedules, retries and background job state | `web/projects/scheduled.ts`, `web/schedules/`, `web/background/` | Keep probes bounded. Test no tabs, sleep/wake, overdue jobs, time changes, deletion, competing launches and a crash after dispatch. Record lateness and duplicate effects. | [ ] |
 | R3-3 | Move deterministic discovery, source reads and local configuration | `web/extensions/`, `web/source-route.ts`, `core/context/`, `web/tools/` | Match root precedence, ignore rules, symlink boundaries, permissions and cancellation. Reuse watchers. Opening settings must not launch an external tool. | [ ] |
@@ -351,6 +351,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R2-5d [~] | Codex · parent `227589fe` | Separate upgrade and repeat reads | [Restart pairs](benchmarks/daemon-runtime/R2-5/restarts/README.md) | Legacy skip control failed. 40 launches preserved transcripts and timestamps across restart, 14 harness tests passed | No win established. Node recovers in both arms | Revert harness. Next R2-5e |
 | R2-5e [!] | Codex · parent `cc51f2aa` | Preserve previous-stack edits across recovery | [Round trip](benchmarks/daemon-runtime/R2-5/README.md#project-recovery-gate) | Missing edit control failed. Four round trips, four admission races and 14 harness tests passed | No replacement writer exclusion or measured win | Keep Node, revert replay independently. Next R3-1a |
 | R3-1a [~] | Codex · parent `adb25126` | Stop failed re-registration from mixing collectors | [Resource handoff](benchmarks/daemon-runtime/R3-1/README.md#collector-handoff) | Parent missed worker, stale failure returned empty history. Both packaged listeners passed 30-second retry | Restores fallback, no CPU claim | Revert client change. Next R3-1b1 |
+| R3-1b1 [~] | Codex · parent `3b6e01be` | Reconcile shared ledger across restart | [Report checks](benchmarks/daemon-runtime/R3-1/README.md#shared-usage-reports) | Inclusive-end control failed. 28 reports, four exports, 12 invalid requests and 14 harness tests passed | No live changes. Concurrent writes untested | Revert replay. Next R3-1b2 |
 
 ### Per-change handoff
 
