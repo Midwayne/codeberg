@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { discoverSkills } from '../../core/context/skills.js';
 import { mcpConfigFromEnv } from '../../core/mcp/config.js';
@@ -8,7 +8,6 @@ import type { ExtensionStoreState } from './state.js';
 import { setEnabled } from './toggle.js';
 import { add } from './writing.js';
 import { errorMessage } from '../../core/errors.js';
-import { DBMCP_SERVER_NAME } from '../../core/mcp/builtin.js';
 
 export async function route(
   state: ExtensionStoreState,
@@ -82,14 +81,12 @@ async function listExtensions(state: ExtensionStoreState, env: NodeJS.ProcessEnv
 
   return {
     mcpEnabled: mcp.enabled,
-    mcps: await Promise.all(
-      [...mcp.servers, ...(mcp.disabledServers ?? [])].map(async ({ name, kind }) => ({
-        name,
-        kind,
-        enabled: !mcp.disabledServers?.some((server) => server.name === name),
-        scope: await mcpScope(name, mcp.files, state.home, env),
-      })),
-    ),
+    mcps: [...mcp.servers, ...(mcp.disabledServers ?? [])].map(({ name, kind }) => ({
+      name,
+      kind,
+      enabled: !mcp.disabledServers?.some((server) => server.name === name),
+      scope: mcpScope(mcp.sources.get(name), state.home, env.CODEBERG_PROJECT_HOME),
+    })),
     skills: skills.map(({ name, description, file, disabled }) => ({
       name,
       description,
@@ -100,34 +97,9 @@ async function listExtensions(state: ExtensionStoreState, env: NodeJS.ProcessEnv
   };
 }
 
-async function mcpScope(
-  name: string,
-  files: string[],
-  home: string,
-  env: NodeJS.ProcessEnv,
-): Promise<string> {
-  let scope = name === DBMCP_SERVER_NAME ? 'project' : 'global';
-  for (const file of files) {
-    let parsed: Record<string, unknown>;
-    try {
-      parsed = JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>;
-    } catch {
-      continue;
-    }
+function mcpScope(file: string | undefined, home: string, projectHome?: string) {
+  // Only the built-in database server has no source file.
+  if (!file || (projectHome && file === join(projectHome, 'mcp.json'))) return 'project';
 
-    if (!parsed || typeof parsed !== 'object') continue;
-
-    if (
-      Object.hasOwn((parsed.mcpServers ?? {}) as object, name) ||
-      Object.hasOwn((parsed.servers ?? {}) as object, name)
-    ) {
-      scope = file.startsWith(`${env.CODEBERG_PROJECT_HOME}/`)
-        ? 'project'
-        : file.startsWith(`${home}/`)
-          ? 'global'
-          : 'repository';
-    }
-  }
-
-  return scope;
+  return file === join(home, 'mcp.json') ? 'global' : 'repository';
 }

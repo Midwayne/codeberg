@@ -11,6 +11,8 @@ Codeberg reads servers from `mcp.json` files, in the same format as Cursor.
 3. Export any secrets it references before launching Codeberg.
 4. Open **Settings → MCP servers** and check that it is listed. It is available on the next chat turn.
 
+Settings shows the scope of the last valid definition. If a project entry is invalid, a global server with the same name can still run. Check the warning and turn off the server for this project if needed.
+
 ::: tabs
 == HTTP server
 ```json

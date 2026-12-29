@@ -1,13 +1,13 @@
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { disabledNamesFile, parseDisabledNames } from '../disabled-names.js';
 import { defaultExists, defaultReadFile } from './config/io.js';
-import { parseMcpJson } from './config/parse.js';
+import { loadMcpFile } from './config/load.js';
 import { expandHome, flag, splitList } from './config/values.js';
 
 import { findGitRoot, indexedRootsFromEnv } from '../paths.js';
 import { builtinDatabaseServer, DBMCP_SERVER_NAME } from './builtin.js';
-import type { McpConfig, McpConfigIo, McpInterpolateContext, McpServer } from './types.js';
+import type { McpConfig, McpConfigIo, McpServer } from './types.js';
 
 export { indexedRootsFromEnv };
 
@@ -43,15 +43,6 @@ export function discoverMcpConfigPaths(opts: {
   return candidates.filter((p) => exists(p));
 }
 
-function workspaceForConfig(configPath: string, fallback: string): string {
-  const dir = dirname(configPath);
-  const parent = dirname(dir);
-  const base = dir.split(/[/\\]/).pop();
-  if (base === '.cursor' || base === '.codeberg') return parent;
-
-  return fallback;
-}
-
 /**
  * Resolve MCP config from the environment and mcp.json files. Missing files
  * are not an error; invalid files become warnings. User servers are disabled
@@ -63,11 +54,13 @@ function workspaceForConfig(configPath: string, fallback: string): string {
 export function mcpConfigFromEnv(
   env: NodeJS.ProcessEnv = process.env,
   io: McpConfigIo = {},
-): McpConfig {
+): McpConfig & { sources: ReadonlyMap<string, string> } {
+  const sources = new Map<string, string>();
+
   const userEnabled = flag(env.CODEBERG_MCP_USE, true);
   const dbEnabled = flag(env.CODEBERG_DBMCP_USE, false);
   if (!userEnabled && !dbEnabled) {
-    return { enabled: false, servers: [], files: [], warnings: [] };
+    return { sources, enabled: false, servers: [], files: [], warnings: [] };
   }
 
   const home =
@@ -91,7 +84,7 @@ export function mcpConfigFromEnv(
     files.push(...discovered.files);
 
     for (const file of files) {
-      loadMcpFile(file, env, userHome, discovered.workspace, readFile, merged, warnings);
+      loadMcpFile(file, env, userHome, discovered.workspace, readFile, { merged, sources, warnings });
     }
   }
 
@@ -99,6 +92,7 @@ export function mcpConfigFromEnv(
     enabled: true,
     ...splitDisabled(Object.values(merged), disabled),
     files,
+    sources,
     warnings,
   };
 }
@@ -152,40 +146,6 @@ function userMcpFiles(
   if (projectFile && exists(projectFile)) files.push(projectFile);
 
   return { files, workspace: roots[0] ?? cwd };
-}
-
-function loadMcpFile(
-  file: string,
-  env: NodeJS.ProcessEnv,
-  userHome: string,
-  fallbackWorkspace: string,
-  readFile: (path: string) => string | null,
-  merged: Record<string, McpServer>,
-  warnings: string[],
-): void {
-  const text = readFile(file);
-  if (text == null) {
-    warnings.push(`${file}: not readable`);
-    return;
-  }
-
-  const ctx: McpInterpolateContext = {
-    env,
-    workspaceFolder: workspaceForConfig(file, fallbackWorkspace),
-    userHome,
-  };
-
-  const parsed = parseMcpJson(text, ctx, { configDir: dirname(file), readFile });
-  for (const w of parsed.warnings) {
-    warnings.push(`${file}: ${w}`);
-  }
-
-  for (const server of parsed.servers) {
-    merged[server.name] =
-      server.kind === 'stdio' && env.CODEBERG_PROJECT_HOME && !server.cwd
-        ? { ...server, cwd: fallbackWorkspace }
-        : server;
-  }
 }
 
 export { interpolateMcpString } from './config/values.js';

@@ -110,3 +110,35 @@ This is a point comparison. Path checks can race replacement, the example
 skips linked skill roots, and other locales, YAML edge cases, cancellation
 and concurrent edits are unresolved. No latency claim or route change.
 Revert the example, dependency, lockfile and optional replay flag together.
+
+## MCP settings scope
+
+Parent `a2008ea0` uses the same agent as `d0a97d17`. The packaged
+listing warned about an invalid project entry but labeled the surviving
+global stdio server as project-specific. Resolution had skipped the
+entry while a second pass assigned scope by key presence alone.
+
+```sh
+make agent-check
+python -m scripts.perf.runtime_mcp "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+Keep the source of each accepted server during merge. Derive the list
+from that snapshot, including disabled names. The built-in database
+server defaults to project scope until a file replaces it. The standard
+global and project files have their own labels. Other file sources
+use the repository label.
+
+On Linux both listeners returned the working global definition after
+invalid and disabled overrides, applied a valid project HTTP override
+and found a repository definition after removal. The second project
+stayed enabled. Neither launched the marker command. Across 20 more
+listings per listener, each process tree retained two inotify watches.
+This measures persistent watch counts only. No latency claim. Revert
+the loader and listing together. Writes and external tool ownership stay
+with the agent.
+
+The first watcher probe created the repository config directory during
+the measurement and once observed a changed count. Precreate the directory
+and wait for both registrations before comparing. Eight runs across this
+build and the cancellation candidate then held steady at two watches.
