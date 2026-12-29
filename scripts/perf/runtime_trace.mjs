@@ -1,5 +1,6 @@
 // Loaded only in the synthetic launcher environment. Never record request
 // payloads, headers, full URLs, command lines or environment values.
+import { ChildProcess } from 'node:child_process';
 import { subscribe } from 'node:diagnostics_channel';
 import { appendFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -27,10 +28,19 @@ subscribe('undici:request:create', ({ request }) => {
   record(`node → ${peer} ${request.method} ${path}`);
 });
 
-subscribe('child_process.spawn', ({ process: child }) => {
-  if (basename(child.spawnfile) !== 'codeberg-d') return;
+// Node 24 does not publish child_process.spawn on diagnostics_channel.
+// Observe successful starts only inside this synthetic preload.
+const spawn = ChildProcess.prototype.spawn;
 
-  for (const flag of ['--agent-worker', '--capabilities']) {
-    if (child.spawnargs.includes(flag)) record(`node → codeberg-d ${flag}`);
+ChildProcess.prototype.spawn = function (options) {
+  const result = spawn.call(this, options);
+
+  if (basename(this.spawnfile) === 'codeberg-d') {
+    const flag = this.spawnargs[1];
+    if (flag === '--agent-worker' || flag === '--capabilities') {
+      this.once('spawn', () => record(`node → codeberg-d ${flag}`));
+    }
   }
-});
+
+  return result;
+};
