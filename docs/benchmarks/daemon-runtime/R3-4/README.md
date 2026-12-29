@@ -99,3 +99,18 @@ a cross-origin generation request with 403. Explicit generation without
 a model returned 502 and left the saved theme intact. Neither phase
 started a Rust worker. This covers unavailable generation only. Successful
 model execution stays with the agent. No speed claim. Revert the replay.
+
+## Preserve saved knowledge after a failed study
+
+Parent `4e7daaaf`. Recover saved codebase findings after a failed study. A
+negative control selecting the first project twice failed isolation.
+
+```sh
+python -m scripts.perf.runtime_knowledge "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+Both listeners preserved the last notes and sources, redacted the marker
+in the error and returned idle for the other project. Disabled study
+returned 409 and left the file byte-identical. Neither view nor rejection
+started a Rust worker. No model call or training export. Keep generation
+with the agent. No latency claim. Revert the replay.
