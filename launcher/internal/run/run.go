@@ -72,6 +72,10 @@ func runStack(c *config.Config, term *console.Terminal, updates Updates, fe fron
 		return err
 	}
 
+	if fe.web.socket != "" {
+		fe.listenerExited = daemonExited
+	}
+
 	fe.worker, err = filepath.Abs(daemonBin)
 	if err != nil {
 		return err
