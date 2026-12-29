@@ -72,3 +72,24 @@ All four cases and 14 harness tests passed. First admission took 994 ms
 direct and 1,011 ms via the proxy for JSON, 980 ms direct and 982 ms via
 the proxy for SQLite. No occurrence was duplicated. Revert the replay
 and preload together.
+
+## Scheduled dispatch interruption
+
+Parent `0952a41b`. Use both listeners and both stores. Stop the disposable
+agent immediately after an actual atomic rename publishes the reservation,
+the running journal or the completed journal. Restart without opening the
+browser. Check that a reservation alone admits one run, a running journal
+becomes interrupted and fails the job, and a completed journal settles the
+job. Require a single journal, the original run identity when present and
+a matching queue reference.
+
+```sh
+python -m scripts.perf.runtime_schedule_exit "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+The missing-exit control timed out. This tests process interruption,
+not power loss. The launcher, scheduler and journal formats are unchanged.
+
+All 12 interruption cases and 14 harness tests passed. This establishes
+restart behavior for a single active owner. Revert the preload and replay
+independently of production code.
