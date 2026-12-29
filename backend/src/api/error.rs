@@ -47,7 +47,6 @@ impl Error {
         json!({"status":self.status,"code":self.code,"message":self.message})
     }
 
-    #[cfg(test)]
     pub(crate) fn status(&self) -> u16 {
         self.status
     }

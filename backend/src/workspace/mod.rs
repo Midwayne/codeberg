@@ -1,6 +1,7 @@
 //! Repository roots, safe file access, and tools that work before indexing.
 
 mod child;
+pub(crate) mod citations;
 mod directory;
 mod files;
 mod git;
