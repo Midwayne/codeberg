@@ -47,3 +47,26 @@ Keep the current client in Node. Moving it requires a private handoff
 from Go to Rust, a single search configuration owner and a rollback
 test with an older launcher. No live update, actual restart or speed
 claim. Revert the update fixture to remove.
+
+## Audit command fallback and private routes
+
+Parent `6e487c51`. Expand literal route discovery to the daemon web listener
+and its private writer. The test found the undocumented model settings
+commit endpoint. Dynamic suffixes still require manual review.
+
+```sh
+python -m unittest discover -s scripts/perf -p 'test_runtime*.py'
+python -m scripts.perf.runtime_commands "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+The first comparison assumed metadata was available before setup.
+Both listeners return 500 without configuration and 200 with the
+synthetic catalog. Keep this limitation visible. Command lists and
+metadata matched for both projects. A stale URL from a previous launch
+caused an early handoff in the harness. Clear the marker before restart.
+
+With only the disposable Node process paused, Rust still served the
+project catalog but command completion stalled. Resuming Node restored
+the response. Keep the proxy and eager Node startup pending route
+ownership and the remaining R2 and R3 gates. Revert the inventory and
+probe together. This audit does not claim exhaustive dynamic coverage.

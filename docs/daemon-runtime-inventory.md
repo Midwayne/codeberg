@@ -8,6 +8,26 @@ for a blank chat. Listing chats itself needs no model. The daemon has a
 separate initialization path. Go's health check can start the default index
 before the browser opens.
 
+## Opt-in listener audit
+
+The tables below retain the R0 baseline. In the opt-in Unix stack,
+[web dispatch](../backend/src/web/mod.rs) serves compiled assets and
+eligible setup, catalog, project status and model reads. Missing context
+or an active deletion can require Node fallback. The proxy preserves
+project selection and origin headers and never retries a sent mutation.
+
+The private [settings writer](../backend/src/web/writer.rs) accepts
+PUT `/model-settings` on a separate Unix socket only. Node validates
+the model choice. Rust checks the previous revision before committing
+to the fixed destination. This route is outside the browser API.
+
+Node still handles command completion, metadata, sessions, schedules,
+source citations, extension discovery, canvas edits, knowledge and
+learning. Startup restores managed search. Viewing Tools now checks its
+status without configuring it. Launcher controls remain private to Node.
+A public Rust listener alone does not permit removing the proxy or
+starting Node lazily.
+
 ## Launch through shutdown
 
 H is the configured Codeberg home, P its `projects/<id>` directory and S
