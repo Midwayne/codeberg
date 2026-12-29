@@ -1,5 +1,5 @@
 use super::{summaries, Candidate, Metadata};
-use crate::session_files::{json_directory, regular, subdirectory, valid_id};
+use crate::session_files::{json_directory, regular, subdirectory};
 use serde::Deserialize;
 use serde_json::Value;
 use std::fs::{self, File};
@@ -37,16 +37,8 @@ pub fn json_recovery(dir: &Path) -> io::Result<Vec<(String, String)>> {
     let mut pending = Vec::new();
 
     for row in snapshots(dir, Purpose::Recovery)? {
-        let Some(run) = row.meta.server_run_id else {
-            continue;
-        };
-
-        if !valid_id(&row.meta.id) || !valid_id(&run) {
-            return Err(io::ErrorKind::InvalidData.into());
-        }
-
-        if row.saved_run_id.as_ref() != Some(&run) {
-            pending.push((row.meta.id, run));
+        if let Some(run) = row.meta.pending_run(row.saved_run_id.as_deref())? {
+            pending.push(run);
         }
     }
 

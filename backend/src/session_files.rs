@@ -1,9 +1,11 @@
 //! Relative opens for the read-only session comparisons.
+use percent_encoding::{percent_encode, NON_ALPHANUMERIC};
 use rusqlite::{Connection, OpenFlags};
 use rustix::fs::{openat, Mode, OFlags};
 use std::fs::{self, File};
 use std::io;
-use std::path::Path;
+use std::os::unix::ffi::OsStrExt;
+use std::path::{Path, PathBuf};
 
 const FLAGS: OFlags = OFlags::RDONLY
     .union(OFlags::CLOEXEC)
@@ -50,7 +52,7 @@ pub(crate) fn regular(dir: &File, name: &str) -> io::Result<File> {
     Ok(file)
 }
 
-pub(crate) fn sqlite_database(dir: &Path) -> Result<Connection, Box<dyn std::error::Error>> {
+fn sqlite_path(dir: &Path) -> Result<PathBuf, Box<dyn std::error::Error>> {
     if !dir.symlink_metadata()?.is_dir() {
         return Err("expected a session directory".into());
     }
@@ -61,10 +63,38 @@ pub(crate) fn sqlite_database(dir: &Path) -> Result<Connection, Box<dyn std::err
         }
     }
 
-    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW;
+    Ok(dir.join("sessions.sqlite"))
+}
+
+const READ_ONLY: OpenFlags =
+    OpenFlags::SQLITE_OPEN_READ_ONLY.union(OpenFlags::SQLITE_OPEN_NOFOLLOW);
+
+pub(crate) fn sqlite_database(dir: &Path) -> Result<Connection, Box<dyn std::error::Error>> {
+    Ok(Connection::open_with_flags(sqlite_path(dir)?, READ_ONLY)?)
+}
+
+/// Only for isolated, quiescent snapshots. Immutable mode would ignore
+/// transactions in a WAL, so never open a copy with pending journal files.
+pub(crate) fn sqlite_snapshot(dir: &Path) -> Result<Connection, Box<dyn std::error::Error>> {
+    let path = sqlite_path(dir)?;
+    for name in [
+        "sessions.sqlite-wal",
+        "sessions.sqlite-shm",
+        "sessions.sqlite-journal",
+    ] {
+        match dir.join(name).symlink_metadata() {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+            Ok(_) => return Err("expected an offline SQLite snapshot without sidecars".into()),
+        }
+    }
+
+    const SAFE: percent_encoding::AsciiSet = NON_ALPHANUMERIC.remove(b'/').remove(b'.');
+    let encoded = percent_encode(path.as_os_str().as_bytes(), &SAFE);
+    let uri = format!("file:{encoded}?immutable=1");
     Ok(Connection::open_with_flags(
-        dir.join("sessions.sqlite"),
-        flags,
+        uri,
+        READ_ONLY | OpenFlags::SQLITE_OPEN_URI,
     )?)
 }
 

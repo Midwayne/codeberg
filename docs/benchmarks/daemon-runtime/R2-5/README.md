@@ -57,3 +57,25 @@ directory and does not establish concurrent writer exclusion.
 All 12 selections matched. Rust formatting, Clippy, 159 Rust tests
 and 14 harness tests passed. One macOS CoreML test was skipped.
 No timing claim or ownership change.
+
+## SQLite recovery selection
+
+Against `0d7aa331`, check that Rust selects every linked SQLite run
+that the existing worker checks, including a missing journal. Use the
+JSON commands above. The comparison now exercises both stores. Both
+listeners recovered the interrupted record, rechecked the current run
+and tried reading the missing checkpoint after its removal in a stopped
+fixture. The saved record including timestamps remained identical across
+the latter two restarts. All six SQLite and twelve JSON selections matched.
+
+The initial selector test failed to compile without the new entry point.
+A read-only SQLite connection then created two files on a WAL-mode
+snapshot. The recovery reader now uses immutable mode only on isolated
+offline snapshots. Reject existing WAL, shared memory or rollback journal
+files since immutable reads could miss transactions. This does not detect
+a concurrent writer. Never point this example at a live store. Older
+comparison tools still require disposable copies.
+
+Formatting, Clippy, 161 Rust tests and 14 harness tests passed with one
+macOS skip. No live dispatch or speed claim. Revert the example and
+selector together to return to JSON-only comparison.

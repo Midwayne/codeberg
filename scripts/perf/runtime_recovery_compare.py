@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 from .runtime_api import read, running
+from .runtime_matrix import sqlite_store
 from .runtime_pages import ITEM
 from .runtime_row_recovery import first_list, interrupted
 from .runtime_session_cases import run_cases
@@ -26,16 +27,31 @@ def observe(launcher, root, home, owner):
     return [row.split() for row in trace.read_text().splitlines()], record
 
 
-def compare(reader, store, expected):
+def compare(reader, store, expected, storage="json"):
     before = contents(store)
-    result = subprocess.check_output([reader, store], timeout=10)
+    result = subprocess.check_output([reader, store, storage], timeout=10)
     if json.loads(result) != expected or contents(store) != before:
         raise ValueError("selection mismatch or store changed during inspection")
 
 
-def replay(launcher, root, home, _storage, owner):
+def replay(launcher, root, home, storage, owner):
     store = interrupted(home)
     reader = root / "target/release/examples/recovery_compare"
+    if storage == "sqlite":
+        sqlite_store(root, home, store)
+        original = None
+        for case in ("interrupted", "current", "missing"):
+            if case == "missing":
+                journal = store / ".runs" / "seed" / "run" / "run.json"
+                journal.rename(home / "missing-checkpoint")
+
+            compare(reader, store, PENDING, storage)
+            observed, record = observe(launcher, root, home, owner)
+            if observed != PENDING or (original is not None and original != record):
+                raise ValueError("SQLite recovery changed run selection or saved data")
+            original = record
+        return
+
     marker = store / ".meta" / "seed.json"
     path = store / "seed.json"
     original = None
@@ -63,4 +79,4 @@ def replay(launcher, root, home, _storage, owner):
 
 
 if __name__ == "__main__":
-    run_cases(__doc__, replay, stores=("json",))
+    run_cases(__doc__, replay)

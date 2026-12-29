@@ -6,11 +6,13 @@ mod turns;
 pub(crate) use json_store::json_candidates;
 pub use json_store::{json_recovery, json_rows};
 pub(crate) use sqlite::selected_rows;
-pub use sqlite::sqlite_rows;
+pub use sqlite::{sqlite_recovery, sqlite_rows};
 
+use crate::session_files::valid_id;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashSet;
+use std::io;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -40,6 +42,17 @@ fn summaries(rows: Vec<Candidate>) -> Value {
 }
 
 impl Metadata {
+    fn pending_run(self, saved_run_id: Option<&str>) -> io::Result<Option<(String, String)>> {
+        let Some(run) = self.server_run_id else {
+            return Ok(None);
+        };
+        if !valid_id(&self.id) || !valid_id(&run) {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+
+        Ok((saved_run_id != Some(run.as_str())).then_some((self.id, run)))
+    }
+
     fn candidate(self) -> Option<Candidate> {
         let mut row = json!({
             "id": self.id,

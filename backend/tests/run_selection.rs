@@ -1,6 +1,7 @@
 #![cfg(unix)]
 
-use codeberg_d::sidebar::json_recovery;
+use codeberg_d::sidebar::{json_recovery, sqlite_recovery};
+use rusqlite::{params, Connection};
 use serde_json::json;
 use std::fs;
 use std::os::unix::fs::MetadataExt;
@@ -55,4 +56,54 @@ fn refuses_invalid_run_paths_instead_of_treating_them_as_recovered() {
         json!({"id":"chat","title":"x","updatedAt":1,"messages":[],"serverRunId":"bad/id"});
     fs::write(home.path().join("chat.json"), record.to_string()).unwrap();
     assert!(json_recovery(home.path()).is_err());
+}
+
+#[test]
+fn sqlite_checks_linked_runs_without_trusting_json_saved_markers() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path();
+    let db = Connection::open(root.join("sessions.sqlite")).unwrap();
+    db.execute_batch(
+        "CREATE TABLE chats(id TEXT PRIMARY KEY, meta TEXT NOT NULL, updated INTEGER NOT NULL)",
+    )
+    .unwrap();
+
+    for id in ["b", "a", "unlinked"] {
+        let mut meta = json!({"id":id,"title":id,"updatedAt":1,"turns":0});
+        if id != "unlinked" {
+            meta["serverRunId"] = json!("job");
+            meta["savedRunId"] = json!("job");
+        }
+        db.execute(
+            "INSERT INTO chats VALUES (?,?,1)",
+            params![id, meta.to_string()],
+        )
+        .unwrap();
+    }
+    drop(db);
+
+    let expected = vec![
+        ("a".to_owned(), "job".to_owned()),
+        ("b".to_owned(), "job".to_owned()),
+    ];
+    assert_eq!(sqlite_recovery(root).unwrap(), expected);
+
+    fs::write(root.join("extra.json"), "{}").unwrap();
+    assert!(sqlite_recovery(root).is_err());
+}
+
+#[test]
+fn offline_wal_snapshot_remains_untouched_and_pending_sidecars_block_selection() {
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path().join("snapshot ?#% λ");
+    fs::create_dir(&dir).unwrap();
+    let db = Connection::open(dir.join("sessions.sqlite")).unwrap();
+    db.execute_batch("PRAGMA journal_mode=WAL; CREATE TABLE chats(id TEXT PRIMARY KEY, meta TEXT, updated INTEGER)").unwrap();
+    drop(db);
+
+    assert!(sqlite_recovery(&dir).unwrap().is_empty());
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+
+    fs::write(dir.join("sessions.sqlite-wal"), b"pending").unwrap();
+    assert!(sqlite_recovery(&dir).is_err());
 }
