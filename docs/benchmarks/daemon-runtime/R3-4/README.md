@@ -82,3 +82,20 @@ The times are noisy, lack a first-token breakdown and do not establish a
 rollout benefit. Retain the existing route and remeasure with interleaved
 trials, matched load and first-token instrumentation before reconsidering.
 Reverting this report changes no behavior.
+
+## Verify saved themes without generation
+
+Parent `51731a30`. Use Chromium without a configured chat model. Check the default
+theme, save a synthetic custom theme in browser storage, reload and
+observe the applied theme. An intentionally different saved selection
+failed to apply the expected theme.
+
+```sh
+python -m scripts.perf.runtime_themes "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+Neither listener issued a generation request on reload. Both rejected
+a cross-origin generation request with 403. Explicit generation without
+a model returned 502 and left the saved theme intact. Neither phase
+started a Rust worker. This covers unavailable generation only. Successful
+model execution stays with the agent. No speed claim. Revert the replay.
