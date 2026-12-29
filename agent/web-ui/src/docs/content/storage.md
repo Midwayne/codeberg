@@ -1,5 +1,18 @@
 Your source stays where it is. Codeberg keeps settings and derived data in `CODEBERG_HOME`, normally `~/.codeberg`. Treat it as private: chats, context, and logs can contain source and attachments.
 
+## Run one instance per home
+
+The launcher locks the home directory while Codeberg runs. Starting another
+instance against the same home can otherwise run a scheduled tool twice.
+If the launcher reports that Codeberg is already running, use the existing
+window or stop that instance before starting again. Closing a tab leaves
+the launcher running.
+
+For a separate instance, choose a different local directory with
+`--home` and unused ports. The filesystem must support directory locks.
+Older launchers and manually started components may bypass this check.
+Stop them before opening the same data. No lock file needs to be deleted.
+
 ## Local storage
 
 ```text

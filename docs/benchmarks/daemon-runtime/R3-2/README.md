@@ -93,3 +93,37 @@ not power loss. The launcher, scheduler and journal formats are unchanged.
 All 12 interruption cases and 14 harness tests passed. This establishes
 restart behavior for a single active owner. Revert the preload and replay
 independently of production code.
+
+## Competing launchers
+
+Parent `452f3bc7`. Hold the first demo agent after publishing a running
+reservation. Start a second launcher on different ports with the same
+synthetic home. Release the hold when the second launcher refuses or the
+second agent reaches the same boundary. Count actual demo grep calls.
+A single journal is insufficient evidence because both owners derive the
+same filename from the request.
+
+```sh
+make launcher-check
+(cd launcher && go build -o "$LAUNCHER" ./cmd/codeberg)
+python -m scripts.perf.runtime_schedule_race "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+The parent completed one journal but ran grep twice and recorded four
+usage calls in a JSON fixture. The new launcher holds a nonblocking flock
+on the home directory before writing starter files or starting services.
+It closes the descriptor on return or exec. A competing launcher exits
+before opening a second queue. A different directory can be used
+independently. No stale lock file cleanup is needed.
+
+All four Linux combinations refused the competitor, ran grep once and
+reopened the same completed occurrence. Launcher size checks, vet and
+tests including alias exclusion, release and independent homes passed.
+All 14 harness tests passed. The UI built with existing chunk warnings.
+Chromium opened the updated storage guide before project or model setup.
+
+This is cooperative launcher exclusion. Older versions, manually started
+components and orphaned children can bypass it. Directory flock support
+is required. macOS behavior remains unmeasured. Do not transfer admission
+or dispatch based on this test alone. Revert the launcher change to restore
+prior startup and keep one owner manually. No persistent format change.
