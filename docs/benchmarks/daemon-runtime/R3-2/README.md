@@ -145,3 +145,27 @@ further stopping. No demo grep ran. Existing terminal bytes were unchanged,
 restart preserved the recovered summaries, and deleting the chat left
 only the other project's job. The 14 harness tests passed. No ownership
 or performance change. Revert the synthetic replay independently.
+
+## Queue ownership gate
+
+Parent `7ebb1a39`. Run the scheduled exit matrix with the updated launcher,
+then use the earlier application from the
+[admission rollback](../R2-4/README.md#admission-ownership-and-rollback)
+to reopen the interrupted queue. Only one stack runs at a time.
+
+```sh
+python -m scripts.perf.runtime_schedule_exit "$LAUNCHER" --root "$RELEASE_ROOT"
+python -m scripts.perf.runtime_schedule_exit "$LAUNCHER" --root "$RELEASE_ROOT" \
+  --previous "$PREVIOUS_LAUNCHER" "$PREVIOUS_ROOT"
+```
+
+The previous reader supports both stores. The tagged JSON-only release
+still requires offline export for SQLite. The launcher lock cannot exclude
+older or direct writers, and selecting offline queues cannot reserve an
+occurrence under the project deletion gate. Active admission, subscriptions,
+recovery and job dispatch must stay together under Node. Keep the Rust
+comparison offline. Revert only the rollback option to remove this check.
+
+Both current and previous stacks passed all 12 cases each, with one
+journal per reservation and stable identity after admission. All 14
+harness tests passed. No timing claim or dispatch change.
