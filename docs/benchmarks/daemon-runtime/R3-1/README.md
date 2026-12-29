@@ -114,3 +114,26 @@ All 14 reports and eight sequence checks matched, including Swedish
 ordering of Å after the other labels. Rust formatting, Clippy, 164 tests
 and 14 harness tests passed. One macOS-only test skipped. No performance
 claim. Revert this change to restore the prior byte-order comparison.
+
+## Daemon retention after clock changes
+
+Parent `01ac3d72`. Feed timestamps of 10, 30, 40 and 20 seconds into the
+real history without changing the system clock. The parent returned all
+four readings after the backward jump. The retained history should contain
+only 10 and 20 seconds. Otherwise a cursor reset can reintroduce readings
+ahead of the current point.
+
+```sh
+cargo test --locked --release --all-features --lib api::resources::tests
+make check
+```
+
+Keep the one-hour cutoff, 360-point bound and process sampling interval.
+The existing rapid-refresh test and the new regression live in the resource
+test module. No persistence or scheduling changes. Revert the retention
+predicate to restore the prior behavior.
+
+The failing test showed all four points before the fix. Formatting, Clippy
+and 165 Rust tests passed with one macOS-only skip. The web build passed
+with existing chunk warnings. Chromium rendered the updated storage guide
+before project or model setup. No latency or memory claim.

@@ -72,6 +72,7 @@ are in the git history.
 
 ### Fixed
 
+- Resource usage drops future readings when the system clock moves backward.
 - Resource usage switches to local monitoring if reconnecting to a restarted daemon fails.
 - Restoring a chat run now detects damaged shared messages.
 - Failed JSON chat deletions now keep attachments and run history intact.
