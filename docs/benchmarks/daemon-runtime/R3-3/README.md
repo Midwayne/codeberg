@@ -142,3 +142,25 @@ The first watcher probe created the repository config directory during
 the measurement and once observed a changed count. Precreate the directory
 and wait for both registrations before comparing. Eight runs across this
 build and the cancellation candidate then held steady at two watches.
+
+## Skill cancellation
+
+Parent `95ff2990`. Closing the client should cancel a pending skill file
+read within three seconds. A different project must remain readable and
+deletion must refuse the active project until work has settled.
+
+```sh
+python -m scripts.perf.runtime_skill_cancel "$LAUNCHER" --root "$RELEASE_ROOT"
+python -m scripts.perf.runtime_source_cancel "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+A preload holds one synthetic document read before disk access. The
+parent returned 409 for concurrent deletion but missed cancellation.
+Both listeners now signal the held read, serve a fresh list, accept index
+removal and reject the old selection with 404. Other projects remained
+isolated. The shared response signal also preserves the citation timeout.
+
+This is cooperative cancellation. Synchronous MCP parsing and an in-flight
+directory listing can still finish. Keep discovery on Node pending Rust
+lifetime, cancellation, YAML parity and performance evidence. Revert the
+signal propagation, helper extraction and replay together. No speed claim.

@@ -23,7 +23,7 @@ To add it, either:
 - Save it as `SKILL.md` in a folder named after the skill: `~/.codeberg/skills/review-api-change/SKILL.md` for all projects, or under `skills/` in the project's config directory (**Settings → Projects → Config files**) for one project.
 - Import the file from **Settings → Skills**, as described below.
 
-The skill is listed in **Settings → Skills** and available on the next chat turn.
+The skill is listed in **Settings → Skills** and available on the next chat turn. If you close the browser tab during discovery, Codeberg cancels the pending skill read. Reopen Settings to load the list again.
 
 ## Import Markdown
 
