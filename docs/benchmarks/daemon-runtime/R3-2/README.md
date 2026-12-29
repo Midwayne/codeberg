@@ -127,3 +127,21 @@ components and orphaned children can bypass it. Directory flock support
 is required. macOS behavior remains unmeasured. Do not transfer admission
 or dispatch based on this test alone. Revert the launcher change to restore
 prior startup and keep one owner manually. No persistent format change.
+
+## Background job recovery
+
+Parent `94a2e9ca`. Seed running, cancelling, completed, failed, cancelled
+and interrupted tools, with an identical chat and job ID in another
+project. Wait for both unfinished records to become interrupted before
+making the first request. A control expecting the original states failed.
+
+```sh
+python -m scripts.perf.runtime_background_recovery "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+All four listener and storage combinations passed. The public summaries
+reported uncertain jobs as failed, omitted private fields and rejected
+further stopping. No demo grep ran. Existing terminal bytes were unchanged,
+restart preserved the recovered summaries, and deleting the chat left
+only the other project's job. The 14 harness tests passed. No ownership
+or performance change. Revert the synthetic replay independently.
