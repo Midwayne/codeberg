@@ -23,6 +23,9 @@ type frontEnd struct {
 	worker string
 	web    webRuntime
 	flags  []string
+
+	// Closed if the daemon serving the public web port exits. Nil in Node mode.
+	listenerExited <-chan struct{}
 }
 
 // ErrRestart reports that the browser UI asked to restart into an update.
@@ -109,7 +112,7 @@ func runFrontEnd(fe frontEnd, env map[string]string, logs *sessionLogs, restart 
 		return err
 	}
 
-	return superviseFrontEnd(cmd, restart, stops)
+	return superviseFrontEnd(cmd, restart, stops, fe.listenerExited)
 }
 
 // stopOnTermination runs stop each time the launcher receives SIGTERM, or

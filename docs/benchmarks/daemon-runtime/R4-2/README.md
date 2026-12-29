@@ -92,3 +92,38 @@ passed 169 tests with the macOS CoreML test ignored on Linux.
 Revert this replay and frame extraction to return to the startup probe.
 This checks transport only. It does not establish safe project admission,
 journal persistence or an idle policy. No live dispatch or speed claim.
+
+## Listener lifetime
+
+R4-2d · Parent `f97f4187` observed the daemon exit only until health
+checks finished. When Rust owned the public port, losing the listener
+left Node serving an unreachable private socket. Require the launcher to
+stop the agent, release the home and report failure. The default Node
+listener must remain usable when its separate search daemon exits.
+
+Build the launcher with Go 1.27.4 and use a matching disposable release
+root with the daemon and agent built. Run on Linux with Python and psutil.
+
+```sh
+make launcher-check
+make agent-check
+python -m scripts.perf.runtime_execution_exit "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+The initial harness encountered an already exited browser opener. Filter
+children by executable and tolerate disappearance. The parent then timed
+out after 20 seconds. The candidate uses the existing graceful termination
+and forced-stop policy only when the failed daemon owned the browser port.
+Three repeated runs passed, including an immediate restart on the same
+home, removal of the private socket directory, a nonzero failure exit and
+an HTTP response in the default Node configuration. Go lint, vet and tests
+passed. No performance claim.
+
+Revert the listener exit channel and teardown case together to restore
+the previous behavior. This closes an existing lifecycle gap. The Rust
+execution example still has no authority to launch real project work.
+Live ownership is blocked on the R2 writer and R3 dispatcher gates.
+
+The full agent check passed 2,274 tests with 23 skipped and a Vite chunk
+size warning. Chromium opened the Environment guide before model or project
+setup and displayed the recovery instructions in the listener section.

@@ -92,13 +92,17 @@ func withTermination() (shutdown func(), requests stopRequests) {
 // superviseFrontEnd waits for the browser server to exit, a restart, or a
 // shutdown. The server closes its own browser sessions and MCP servers when
 // it stops.
-func superviseFrontEnd(cmd *exec.Cmd, restart <-chan struct{}, stops stopRequests) error {
+func superviseFrontEnd(cmd *exec.Cmd, restart <-chan struct{}, stops stopRequests, listenerExited <-chan struct{}) error {
 	exited := make(chan error, 1)
 	go func() { exited <- cmd.Wait() }()
 
 	select {
 	case err := <-exited:
 		return err
+	case <-listenerExited:
+		// The private agent is unreachable. Let it save before releasing the home lock.
+		_ = stopFrontEnd(cmd, exited, stops.force)
+		return errors.New("the Rust web listener stopped unexpectedly. Restart Codeberg or set CODEBERG_WEB_RUNTIME=node")
 	case <-restart:
 		err := stopFrontEnd(cmd, exited, stops.force)
 

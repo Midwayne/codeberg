@@ -110,6 +110,10 @@ writer accepts a regular settings file up to 1 MiB. If saving fails, reload
 Restart in Node mode for larger settings files.
 Only set `CODEBERG_WEB_ROOT` to a directory containing public UI files.
 
+If the Rust listener stops unexpectedly, Codeberg shuts down the private
+agent and exits. Restart Codeberg, reload the tab and review any interrupted
+answer before submitting another prompt.
+
 If startup reports a version mismatch, update all three components together.
 For a socket path error,
 use a shorter absolute temporary directory. To go back, stop Codeberg and
