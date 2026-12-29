@@ -103,7 +103,7 @@ def check_export(url, rows, project):
 
 
 def reports(url, rows, project):
-    results = []
+    results = {}
     pages = [("all", page) for page in range(1, 4)]
     pages.extend((kind, 1) for kind in KINDS)
     for kind, page in pages:
@@ -111,7 +111,7 @@ def reports(url, rows, project):
         report = read(url, f"{ROUTE}?{query}", headers=selected(project))
         expected = [r for r in rows if kind == "all" or r["kind"] == kind]
         check_report(report, expected, page)
-        results.append(report)
+        results[kind, page] = report
 
     check_export(url, rows, project)
     for invalid in ("start=2023-02-29", "page=0", "start=2023-01-01&end=2024-02-29"):
@@ -133,6 +133,8 @@ def replay(launcher, root, home, storage, owner):
 
     if contents(home / "usage") != before:
         raise ValueError("reading usage changed the ledger")
+
+    return original
 
 
 if __name__ == "__main__":
