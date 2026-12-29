@@ -48,3 +48,37 @@ All four combinations of JSON and SQLite with direct and proxied
 listeners passed. JSON launched no helpers. SQLite launched two during
 the first two project views and none during the subsequent scripted
 turn in the verification run. Idle worker expiry can vary that count.
+
+## Canvas worker deferral
+
+Parent `478973d4`. The proposal was to skip session initialization on canvas GETs.
+The selected handler would still hold the project request guard, delegate
+to the same canvas reader and leave all writes on their existing path.
+The parent failed a zero-worker assertion for SQLite. A disposable TypeScript
+candidate avoided two launches but deferred one to the next demo turn.
+
+```sh
+for trial in 1 2 3 4 5; do
+  python -m scripts.perf.runtime_canvas "$LAUNCHER" --root "$RELEASE_ROOT" --sqlite-only
+done
+```
+
+Use the same harness on each build. The candidate patch is intentionally
+excluded. To repeat the experiment, route canvas GETs inside the guarded
+project dispatch before building the session handler. Construct the
+canvas store from the selected project environment. Leave POST and PUT
+on the full handler. See [observations](canvas.tsv) for raw samples.
+
+| Listener | Median view ms, parent → candidate | Median demo turn ms, parent → candidate |
+| --- | --- | --- |
+| Node | 414.7 → 33.1 | 359.1 → 389.5 |
+| Rust proxy | 363.3 → 35.1 | 270.3 → 461.9 |
+
+These exploratory series ran in blocks on a shared Linux host during
+other tests. The baseline used the same canvas fix before the independent
+Tools cancellation edit. One candidate restart exited before browser
+handoff. A diagnostic retry and all ten measured candidate runs completed.
+The times are noisy, lack a first-token breakdown and do not establish a
+rollout benefit. Retain the existing route and remeasure with interleaved
+trials, matched load and first-token instrumentation before reconsidering.
+Reverting this report changes no behavior.
