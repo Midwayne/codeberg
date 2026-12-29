@@ -79,3 +79,30 @@ comparison tools still require disposable copies.
 Formatting, Clippy, 161 Rust tests and 14 harness tests passed with one
 macOS skip. No live dispatch or speed claim. Revert the example and
 selector together to return to JSON-only comparison.
+
+## Project recovery gate
+
+Parent `cc51f2aa`. Check recovery through a full round trip to the
+pre-migration application used for [admission rollback](../R2-4/README.md#admission-ownership-and-rollback).
+Use release builds and disposable stores.
+
+```sh
+python -m scripts.perf.runtime_recovery_rollback "$LAUNCHER" --root "$RELEASE_ROOT" \
+  --previous "$PREVIOUS_LAUNCHER" "$PREVIOUS_ROOT"
+python -m scripts.perf.runtime_admission "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+Omitting the pin write failed the return check. Four round trips passed
+with the edit, including the recovered transcript and unchanged timestamps.
+All four concurrent admission replays passed with one journal and one tool
+execution. These checks cover the existing owner. The older JSON-only
+release still needs [offline export for SQLite](../R2-3/README.md).
+
+Keep project recovery, active admission, subscriptions and session writes
+under Node, including the existing SQLite worker. The selectors only
+identify candidates in stopped stores. They cannot exclude active writes,
+commit a recovered snapshot or maintain subscriber cursors. The
+[restart comparison](restarts/README.md) demonstrates no replacement
+benefit. Keep R2-3d2, R2-3d3 and R2-4e3c blocked until one owner can
+perform those operations under the same gate and pass the timing and
+rollback checks. Do not move scheduled dispatch while this is unresolved.
