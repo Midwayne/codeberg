@@ -19,6 +19,8 @@ mod settings;
 #[cfg(unix)]
 pub mod sidebar;
 mod sync;
+#[cfg(unix)]
+pub mod usage;
 mod workspace;
 
 pub use api::{app, monitor, with_worker};

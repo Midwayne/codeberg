@@ -57,3 +57,35 @@ Both listeners passed 28 combined report checks, four exports and twelve
 invalid requests. All 14 harness tests passed. No data owner, accounting
 rule or retention setting changed. The fixture does not exercise pending
 writes, locale-sensitive model ordering or per-process write failures.
+
+## Offline usage aggregation
+
+Parent `68bf5430`. Compare the stopped ledger with the reports above,
+including every breakdown, stable equal-time ordering, empty pages and
+unreported versus unpriced counts. The process-local failed write count
+has no on-disk equivalent and stays with Node.
+
+```sh
+make check
+cargo build --release --locked --all-features --example usage_compare
+python -m scripts.perf.runtime_usage_compare "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+The example accepts a disposable usage directory, start and exclusive end
+dates, activity and page. Use the release target directory for the example.
+Each month is opened relative to a directory descriptor without following
+links. Stop at its observed length and fail on truncation or broken JSON.
+The first test failed without the reader. An end date in December 9999
+also exposed an overflow when advancing past the final month. Stop at the
+requested bound when no later date exists.
+
+Both listeners matched all seven fixture reports apiece with unchanged
+ledger contents. Formatting, Clippy, 164 Rust tests and 14 harness tests
+passed. One macOS-only test was skipped.
+
+Changing the second model from `beta` to `Beta` failed full equality.
+On this host Node returned `alpha, Beta` and the Rust ordered map returned
+`Beta, alpha`. The browser route remains on Node. Resolve locale ordering
+before moving any reports. Keep the existing write serialization and health
+counter. No timing claim. Revert the example, module and time dependency
+together to remove the comparison.
