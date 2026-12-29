@@ -24,7 +24,7 @@ def row(index, date):
     return {
         "id": str(index),
         "timestamp": int(timestamp.timestamp() * 1000),
-        "model": ("alpha", "beta")[index % 2],
+        "model": ("alpha", "Beta", "Å", "é", "e\u0301", "ß", "BETA")[index % 7],
         "key": "demo",
         "kind": KINDS[index % 4],
         "project": (PROJECT, OTHER)[index % 2],
