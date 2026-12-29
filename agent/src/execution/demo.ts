@@ -1,28 +1,21 @@
+import { jsonSchema, tool, ToolLoopAgent } from 'ai';
 import { demoModel } from '../providers/demo/model.js';
 
-export async function streamDemo(
-  prompt: string,
-  signal: AbortSignal,
-  emit: (data: unknown) => Promise<void>,
-): Promise<void> {
-  const { stream } = await demoModel('agent').doStream({
-    prompt: [{ role: 'user', content: [{ type: 'text', text: prompt }] }],
-    abortSignal: signal,
-    tools: [{ type: 'function', name: 'grep', inputSchema: { type: 'object' } }],
+const grep = tool({
+  inputSchema: jsonSchema<{ pattern: string }>({
+    type: 'object',
+    properties: { pattern: { type: 'string' } },
+    required: ['pattern'],
+  }),
+  execute: async ({ pattern }) => 'chunk'.includes(pattern) ? 'fixture.ts:1:chunk' : '',
+});
+
+export function demoAgent() {
+  return new ToolLoopAgent({
+    model: demoModel('agent'),
+    tools: { grep },
+
+    // The SDK otherwise writes raw provider errors to stderr.
+    onError: () => undefined,
   });
-
-  const reader = stream.getReader();
-
-  try {
-    while (!signal.aborted) {
-      const { value, done } = await reader.read();
-      if (done || signal.aborted) return;
-
-      if (value.type === 'error') throw new Error('demo_failure');
-
-      await emit(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
 }
