@@ -6,6 +6,7 @@ import { defineConfig } from 'tsup';
 export default defineConfig({
   entry: {
     index: 'src/index.ts',
+    execution: 'src/execution/main.ts',
     web: 'src/web/main.ts',
     migrate: 'src/web/sessions/migrate.ts',
     'resource-worker': 'src/web/resource-worker.ts',

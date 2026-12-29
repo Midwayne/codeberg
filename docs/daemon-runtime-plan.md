@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R4-1b.** This is the working tracker for the migration.
+part of the baseline. **Next up is R4-1c.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -210,9 +210,9 @@ serve all local operations independently.
 
 | ID | Change | Where | Verify with | Status |
 |---|---|---|---|---|
-| R4-1a | Define and bound the private execution protocol | Agent runtime | Version messages, cap sizes and in-flight work, reject malformed input and test cancellation. Prototype only. | [~] Codex · [execution frames](benchmarks/daemon-runtime/R4-1/README.md#execution-frames) against `e009f674`. Awaiting review |
-| R4-1b | Exercise the demo entry without a web listener | Agent runtime and build | Replay text, tool calls and cancellation through a real child with disposable fixtures. Keep standalone CLI unchanged. | [ ] Next |
-| R4-1c | Extract a Node execution entry point with no browser listener | `agent/src/web/runtime/`, `agent/src/web/runs/execution.ts`, `agent/tsup.config.ts` | Replay demo, provider errors, tool calls, subagents and cancellation through a versioned private channel. Bound message size and in-flight work. Preserve the standalone CLI. | [ ] |
+| R4-1a | Define and bound the private execution protocol | Agent runtime | Version messages, cap sizes and in-flight work, reject malformed input and test cancellation. Prototype only. | [~] Codex · [execution frames](benchmarks/daemon-runtime/R4-1/README.md#execution-frames) against `e009f674`. [#192](https://github.com/Midwayne/codeberg/pull/192) on develop, awaiting review |
+| R4-1b | Exercise the demo entry without a web listener | Agent runtime and build | Replay text, tool calls and cancellation through a real child with disposable fixtures. Keep standalone CLI unchanged. | [~] Codex · [demo child](benchmarks/daemon-runtime/R4-1/README.md#demo-child) against `385751a7`. Awaiting review |
+| R4-1c | Extract a Node execution entry point with no browser listener | `agent/src/web/runtime/`, `agent/src/web/runs/execution.ts`, `agent/tsup.config.ts` | Replay demo, provider errors, tool calls, subagents and cancellation through a versioned private channel. Bound message size and in-flight work. Preserve the standalone CLI. | [ ] Next |
 | R4-2 | Supervise startup, failure and exit | Rust runtime, `launcher/internal/run/` | Concurrent first requests share startup within the chosen isolation boundary. Enforce startup timeout, bounded restarts and explicit cancellation. No orphan workers, leaked secrets or duplicated requests. | [ ] |
 | R4-3 | Route agent operations to the child and remove eager Node startup under opt-in | Launcher, daemon web routes, schedule dispatcher | Process traces show zero Node starts through browsing, settings and local search with no due work. A prompt or due job starts execution. Measure cold first token and warm follow-up. | [ ] |
 | R4-4 | Reclaim idle workers | Supervisor, active runs, tool and job lifecycles | Drain outstanding work before exit. Race shutdown with a new prompt, reconnect and scheduled wake. Compare memory reclaimed against next-token delay before choosing an idle timeout. | [ ] |
@@ -407,6 +407,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R3-5b [!] | Codex · parent `fb5b27be` | Exercise simulated checks and restarts without exposing control variables | [Check private update and search controls](benchmarks/daemon-runtime/R3-5/README.md#check-private-update-and-search-controls) | Both listeners passed simulated dispatch, version refusal, malformed status and child isolation | Keep Node pending private handoff and rollback | Revert control replay. Next R3-5c |
 | R3-5c [!] | Codex · parent `6e487c51` | Compare catalog and command ownership before any proxy removal | [Audit command fallback and private routes](benchmarks/daemon-runtime/R3-5/README.md#audit-command-fallback-and-private-routes) | Added missing private writer. Corrected stale restart marker. Both listeners match metadata and command responses | Metadata returns 500 before setup. Keep proxy pending dynamic coverage | Revert inventory and harness changes. Next R4-1a |
 | R4-1a [~] | Codex · parent `e009f674` | Bound private frames and isolate aborts | [Execution frames](benchmarks/daemon-runtime/R4-1/README.md#execution-frames) | Missing modules then 11 tests passed. Fixed unsupported test API | Win unknown, process behavior untested | Revert codec and slot. Next R4-1b |
+| R4-1b [~] | Codex · parent `385751a7` | Exercise packaged demo without opening a listener | [Demo child](benchmarks/daemon-runtime/R4-1/README.md#demo-child) | Missing bundle then three isolated passes. Restored missing lint files in fixture | Win unknown, tool proposals only | Revert entry and replay. Next R4-1c |
 
 ### Per-change handoff
 
