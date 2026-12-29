@@ -164,3 +164,28 @@ This is cooperative cancellation. Synchronous MCP parsing and an in-flight
 directory listing can still finish. Keep discovery on Node pending Rust
 lifetime, cancellation, YAML parity and performance evidence. Revert the
 signal propagation, helper extraction and replay together. No speed claim.
+
+## Search controls
+
+Parent `496f7f1e`. Verify that opening Tools only reads status. Start the
+packaged app with no projects, a synthetic saved search preference and
+a preload that intercepts the private search control endpoint. The
+preload records only operation and boolean state. It never starts or
+installs a search service.
+
+```sh
+make agent-check
+python -m scripts.perf.runtime_tools "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+The parent sent six PUTs, including one per page read. The first GET
+candidate kept polling on disconnect until the five-second timeout.
+Both listeners now send a PUT at startup, four GETs including one
+cancelled on disconnect, a PUT to turn search off and one final GET.
+The cross-origin read was refused, the preference bytes stayed unchanged
+while viewing, and a later change succeeded after cancellation.
+
+No latency claim. The simulation does not test service installation.
+Startup, agent use and explicit changes retain configuration authority.
+Keep Node as owner pending launcher integration. Revert the control
+split and startup call together to restore the previous behavior.
