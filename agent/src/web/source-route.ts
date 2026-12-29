@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import { DaemonClient } from '../core/client.js';
+import { responseAbortSignal } from './response-abort.js';
 import { sendJson, sendText } from './http.js';
 import { readCitedSource } from './source-read.js';
 
@@ -24,7 +25,7 @@ export async function routeSource(req: IncomingMessage, res: ServerResponse, url
     return sendText(res, 400, 'A path and a positive line are required.');
   }
 
-  const signal = requestSignal(res);
+  const signal = AbortSignal.any([responseAbortSignal(res), AbortSignal.timeout(READ_TIMEOUT_MS)]);
 
   try {
     const source = await readCitedSource(new DaemonClient(daemonUrl), path, line, signal);
@@ -37,15 +38,4 @@ export async function routeSource(req: IncomingMessage, res: ServerResponse, url
     // A closed connection has no one to answer; a timeout still gets a reply.
     if (!res.destroyed) sendText(res, 504, 'Reading this file took too long.');
   }
-}
-
-/* Aborts when the browser drops the request (switching citations cancels it) or reads run too long. */
-function requestSignal(res: ServerResponse): AbortSignal {
-  const closed = new AbortController();
-
-  res.on('close', () => {
-    if (!res.writableEnded) closed.abort();
-  });
-
-  return AbortSignal.any([closed.signal, AbortSignal.timeout(READ_TIMEOUT_MS)]);
 }

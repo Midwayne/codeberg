@@ -72,6 +72,7 @@ are in the git history.
 
 ### Fixed
 
+- Closing a browser tab cancels pending skill reads in Settings.
 - MCP settings show the correct scope when a later server definition is invalid or disabled.
 - The launcher blocks a second instance from running scheduled tools twice in the same home.
 - Resource usage drops future readings when the system clock moves backward.

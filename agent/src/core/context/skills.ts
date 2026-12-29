@@ -27,6 +27,7 @@ interface DiscoverSkillsOptions {
   userRoots?: readonly string[];
   /** Also return skills the project turned off, marked `disabled`. Settings lists them. */
   includeDisabled?: boolean;
+  signal?: AbortSignal;
 }
 
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build']);
@@ -39,6 +40,7 @@ const MAX_DEPTH = 5;
  * Repository folders are not searched.
  */
 export async function discoverSkills(opts: DiscoverSkillsOptions = {}): Promise<SkillSummary[]> {
+  const { signal } = opts;
   const env = opts.env ?? process.env;
   const roots = [
     ...(opts.userRoots ?? defaultUserSkillRoots(env)),
@@ -47,12 +49,15 @@ export async function discoverSkills(opts: DiscoverSkillsOptions = {}): Promise<
 
   const byName = new Map<string, SkillSummary>();
   for (const root of roots) {
-    const files = await findSkillFiles(root);
+    const files = await findSkillFiles(root, signal);
     for (const file of files) {
+      signal?.throwIfAborted();
+
       let text: string;
       try {
-        text = await readFile(file, 'utf8');
+        text = await readFile(file, { encoding: 'utf8', signal });
       } catch {
+        signal?.throwIfAborted();
         continue;
       }
 
@@ -68,7 +73,7 @@ export async function discoverSkills(opts: DiscoverSkillsOptions = {}): Promise<
     }
   }
 
-  const disabled = await disabledSkills(env);
+  const disabled = await disabledSkills(env, signal);
   const skills = [...byName.values()]
     .map((skill) => (disabled.has(skill.name) ? { ...skill, disabled: true } : skill))
     .filter((skill) => opts.includeDisabled || !skill.disabled);
@@ -77,10 +82,12 @@ export async function discoverSkills(opts: DiscoverSkillsOptions = {}): Promise<
 }
 
 /** Skills the selected project turned off; a missing or invalid list turns none off. */
-async function disabledSkills(env: NodeJS.ProcessEnv): Promise<Set<string>> {
+async function disabledSkills(env: NodeJS.ProcessEnv, signal?: AbortSignal): Promise<Set<string>> {
   if (!env.CODEBERG_PROJECT_HOME) return new Set();
 
-  const text = await readFile(disabledNamesFile(env.CODEBERG_PROJECT_HOME, 'skills'), 'utf8').catch(() => null);
+  const file = disabledNamesFile(env.CODEBERG_PROJECT_HOME, 'skills');
+  const text = await readFile(file, { encoding: 'utf8', signal }).catch(() => null);
+  signal?.throwIfAborted();
 
   return new Set(parseDisabledNames(text));
 }
@@ -114,14 +121,15 @@ function defaultUserSkillRoots(env: NodeJS.ProcessEnv): string[] {
   return [join(homedir(), '.agents', 'skills'), join(codebergHome(env), 'skills')];
 }
 
-async function findSkillFiles(root: string): Promise<string[]> {
+async function findSkillFiles(root: string, signal?: AbortSignal): Promise<string[]> {
   const out: string[] = [];
-  await walk(root, 0, out);
+  await walk(root, 0, out, signal);
 
   return out;
 }
 
-async function walk(dir: string, depth: number, out: string[]): Promise<void> {
+async function walk(dir: string, depth: number, out: string[], signal?: AbortSignal): Promise<void> {
+  signal?.throwIfAborted();
   if (depth > MAX_DEPTH) return;
 
   let entries;
@@ -136,7 +144,7 @@ async function walk(dir: string, depth: number, out: string[]): Promise<void> {
 
     const path = join(dir, entry.name);
     if (entry.isDirectory()) {
-      await walk(path, depth + 1, out);
+      await walk(path, depth + 1, out, signal);
     } else if (entry.isFile() && entry.name === 'SKILL.md') {
       out.push(path);
     }

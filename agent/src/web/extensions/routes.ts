@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { discoverSkills } from '../../core/context/skills.js';
 import { mcpConfigFromEnv } from '../../core/mcp/config.js';
 import { readJson, sendJson, sendText } from '../http.js';
+import { responseAbortSignal } from '../response-abort.js';
 import { previewSkillFiles } from './preview.js';
 import type { ExtensionStoreState } from './state.js';
 import { setEnabled } from './toggle.js';
@@ -33,7 +34,15 @@ export async function route(
   }
 
   if (req.method === 'GET') {
-    return sendJson(res, 200, await listExtensions(state, env));
+    const signal = responseAbortSignal(res);
+    try {
+      const listing = await listExtensions(state, env, signal);
+      if (!signal.aborted) sendJson(res, 200, listing);
+    } catch (error) {
+      if (!signal.aborted) throw error;
+    }
+
+    return;
   }
 
   if (req.method !== 'POST' && req.method !== 'PATCH') return sendText(res, 405, 'method not allowed');
@@ -75,9 +84,11 @@ async function toggle(
   }
 }
 
-async function listExtensions(state: ExtensionStoreState, env: NodeJS.ProcessEnv) {
+async function listExtensions(state: ExtensionStoreState, env: NodeJS.ProcessEnv, signal: AbortSignal) {
+  signal.throwIfAborted();
+
   const mcp = mcpConfigFromEnv(env);
-  const skills = await discoverSkills({ env, includeDisabled: true });
+  const skills = await discoverSkills({ env, signal, includeDisabled: true });
 
   return {
     mcpEnabled: mcp.enabled,

@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R3-3b4.** This is the working tracker for the migration.
+part of the baseline. **Next up is R3-3c.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -190,9 +190,9 @@ R2 admission before transferring any job that can create a run.
 | R3-3a3 | Gate source routing | Private web listener and project registry | Require cancellation, project lifetime, errors and measured benefit before switching a route. | [!] Codex · [citation cancellation](benchmarks/daemon-runtime/R3-3/README.md#citation-cancellation) against `1e6b52fc`. Retain Node for cancellation. [#177](https://github.com/Midwayne/codeberg/pull/177) on develop, awaiting review |
 | R3-3b1 | Trace skill discovery | Agent extensions | Check precedence, depth, ignores, links, permissions and edits across projects. | [~] Codex · [skill discovery](benchmarks/daemon-runtime/R3-3/README.md#skill-discovery) against `58c77f4f`. [#178](https://github.com/Midwayne/codeberg/pull/178) on develop, awaiting review |
 | R3-3b2 | Compare skill discovery offline | Daemon | Compare Rust summaries and disabled state against the packaged handler. | [~] Codex · [offline skills](benchmarks/daemon-runtime/R3-3/README.md#offline-skills) against `d0a97d17`. [#179](https://github.com/Midwayne/codeberg/pull/179) on develop, awaiting review |
-| R3-3b3 | Trace MCP configuration | Agent extensions | Check configuration precedence, watcher reuse and external process starts. | [~] Codex · [MCP settings scope](benchmarks/daemon-runtime/R3-3/README.md#mcp-settings-scope) against `a2008ea0`. Awaiting review |
-| R3-3b4 | Gate extension discovery | Private web listener | Require cancellation, project lifetime and measured benefit before routing. | [ ] Next |
-| R3-3c | Verify local configuration and tools | Context and web settings | Ensure opening settings starts no external tool. Preserve precedence and cancellation. | [ ] |
+| R3-3b3 | Trace MCP configuration | Agent extensions | Check configuration precedence, watcher reuse and external process starts. | [~] Codex · [MCP settings scope](benchmarks/daemon-runtime/R3-3/README.md#mcp-settings-scope) against `a2008ea0`. [#180](https://github.com/Midwayne/codeberg/pull/180) on develop, awaiting review |
+| R3-3b4 | Gate extension discovery | Private web listener | Require cancellation, project lifetime and measured benefit before routing. | [!] Codex · [skill cancellation](benchmarks/daemon-runtime/R3-3/README.md#skill-cancellation) against `95ff2990`. Keep discovery on Node. Awaiting review |
+| R3-3c | Verify local configuration and tools | Context and web settings | Ensure opening settings starts no external tool. Preserve precedence and cancellation. | [ ] Next |
 | R3-4 | Separate local data from generation in canvas, themes, knowledge, learning and evaluation | `web/canvas/`, `web/themes/`, `web/learning/`, `core/learning/` | Compare saved state, review queues, exports and disabled capture. Count worker starts for viewing versus generating. Keep knowledge and training data separate. | [ ] |
 | R3-5a | Preserve native directory actions | `web/config-directory.ts`, `web/projects/catalog.ts`, `backend/src/projects/picker.rs` | Verify config opening, folder selection, missing desktop helpers, cancellation and origin checks on the private listener. | [ ] |
 | R3-5b | Move launcher control clients | `web/update/`, `web/launcher-controls.ts`, `web/tools/settings.ts` | Exercise update status, check, restart and search enable/disable. Keep tokens out of browser responses and descendant environments. | [ ] |
@@ -388,6 +388,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R3-3b1 [~] | Codex · parent `58c77f4f` | Match ordered project overrides and fresh reads | [Skill replay](benchmarks/daemon-runtime/R3-3/README.md#skill-discovery) | Empty fixture failed, eight listings passed | No win claimed, concurrent mutations untested | Revert replay. Next R3-3b2 |
 | R3-3b2 [~] | Codex · parent `d0a97d17` | Compare scoped Rust skill summaries | [Offline skills](benchmarks/daemon-runtime/R3-3/README.md#offline-skills) | Absent example failed, eight lists matched, Clippy and 169 Rust tests passed, one macOS skip | No speed claim, trusted fixtures only | Revert example, dependency and replay flag. Next R3-3b3 |
 | R3-3b3 [~] | Codex · parent `a2008ea0` | Report the winning server definition without starting tools | [MCP replay](benchmarks/daemon-runtime/R3-3/README.md#mcp-settings-scope) | Invalid entry mislabeled the global server. Eight runs passed after controlling watcher setup | No speed claim, Linux counts only | Revert loader and listing. Next R3-3b4 |
+| R3-3b4 [!] | Codex · parent `95ff2990` | Cancel pending skill reads and protect active projects | [Skill cancellation](benchmarks/daemon-runtime/R3-3/README.md#skill-cancellation) | Missed disconnect fixed, both listeners passed, 56 focused tests passed | Rust lifetime and YAML parity unresolved, no measured win | Revert signal propagation and probes. Next R3-3c |
 
 ### Per-change handoff
 

@@ -1,7 +1,7 @@
 import type { ServerResponse } from 'node:http';
 
-/** Stop model generation and cooperative tools when the browser closes its stream. */
-export function chatAbortSignal(response: ServerResponse): AbortSignal {
+/** Stop cooperative work when the client disconnects before the response ends. */
+export function responseAbortSignal(response: ServerResponse): AbortSignal {
   const controller = new AbortController();
   const close = () => {
     if (!response.writableEnded) controller.abort();
