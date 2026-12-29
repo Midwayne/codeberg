@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R4-2c.** This is the working tracker for the migration.
+part of the baseline. **Next up is R4-2d.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -214,9 +214,9 @@ serve all local operations independently.
 | R4-1b | Exercise the demo entry without a web listener | Agent runtime and build | Replay text, tool calls and cancellation through a real child with disposable fixtures. Keep standalone CLI unchanged. | [~] Codex · [demo child](benchmarks/daemon-runtime/R4-1/README.md#demo-child) against `385751a7`. [#193](https://github.com/Midwayne/codeberg/pull/193) on develop, awaiting review |
 | R4-1c | Extract a Node execution entry point with no browser listener | `agent/src/web/runtime/`, `agent/src/web/runs/execution.ts`, `agent/tsup.config.ts` | Replay demo, provider errors, tool calls, subagents and cancellation through a versioned private channel. Bound message size and in-flight work. Preserve the standalone CLI. | [~] Codex · [SDK turn replay](benchmarks/daemon-runtime/R4-1/README.md#sdk-turn-replay) against `d4d9bbb8`. Project wiring remains gated. [#194](https://github.com/Midwayne/codeberg/pull/194) on develop, awaiting review |
 | R4-2a | Probe a bounded startup and shutdown handshake | Rust execution example | Enforce the version, frame limit, startup deadline, environment isolation and child cleanup. Prototype only. | [~] Codex · [startup probe](benchmarks/daemon-runtime/R4-2/README.md#startup-probe) against `10b08df8`. [#195](https://github.com/Midwayne/codeberg/pull/195) on develop, awaiting review |
-| R4-2b | Share one startup result per isolation boundary | Rust execution example | Race first callers, cap retries after failed readiness and reap every child. | [~] Codex · [shared readiness](benchmarks/daemon-runtime/R4-2/README.md#shared-readiness) against `af463d2d`. Awaiting review |
-| R4-2c | Cancel an active turn and handle child failure | Rust execution example | Bound replies, verify warm reuse, and never replay an admitted request after failure. | [ ] Next |
-| R4-2d | Supervise startup, failure and exit | Rust runtime, `launcher/internal/run/` | Concurrent first requests share startup within the chosen isolation boundary. Enforce startup timeout, bounded restarts and explicit cancellation. No orphan workers, leaked secrets or duplicated requests. | [ ] |
+| R4-2b | Share one startup result per isolation boundary | Rust execution example | Race first callers, cap retries after failed readiness and reap every child. | [~] Codex · [shared readiness](benchmarks/daemon-runtime/R4-2/README.md#shared-readiness) against `af463d2d`. [#196](https://github.com/Midwayne/codeberg/pull/196) on develop, awaiting review |
+| R4-2c | Cancel an active turn and handle child failure | Rust execution example | Bound replies, verify warm reuse, and never replay an admitted request after failure. | [~] Codex · [cancel and reuse](benchmarks/daemon-runtime/R4-2/README.md#cancel-and-reuse) against `f13beef6`. Awaiting review |
+| R4-2d | Supervise startup, failure and exit | Rust runtime, `launcher/internal/run/` | Concurrent first requests share startup within the chosen isolation boundary. Enforce startup timeout, bounded restarts and explicit cancellation. No orphan workers, leaked secrets or duplicated requests. | [ ] Next |
 | R4-3 | Route agent operations to the child and remove eager Node startup under opt-in | Launcher, daemon web routes, schedule dispatcher | Process traces show zero Node starts through browsing, settings and local search with no due work. A prompt or due job starts execution. Measure cold first token and warm follow-up. | [ ] |
 | R4-4 | Reclaim idle workers | Supervisor, active runs, tool and job lifecycles | Drain outstanding work before exit. Race shutdown with a new prompt, reconnect and scheduled wake. Compare memory reclaimed against next-token delay before choosing an idle timeout. | [ ] |
 
@@ -414,6 +414,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R4-1c [~] | Codex · parent `d4d9bbb8` | Exercise SDK tools and explorer cancellation on private pipes | [SDK turn replay](benchmarks/daemon-runtime/R4-1/README.md#sdk-turn-replay) | Fixed raw stderr, tool typing and missing abort on output failure | Win unknown, synthetic providers only | Revert to scripted events. Next R4-2a |
 | R4-2a [~] | Codex · parent `10b08df8` | Require bounded demo readiness, exit and reaping | [Startup probe](benchmarks/daemon-runtime/R4-2/README.md#startup-probe) | Restored missing fixture config, missing module then three tests and process replay passed | Win unknown, single child only | Remove standalone example and replay. Next R4-2b |
 | R4-2b [~] | Codex · parent `af463d2d` | Share one startup across first callers | [Shared readiness](benchmarks/daemon-runtime/R4-2/README.md#shared-readiness) | Fixed duplicate launch after waiter loss and large enum warning | Win unknown, one explicit retry before dispatch | Revert to single waiter. Next R4-2c |
+| R4-2c [~] | Codex · parent `f13beef6` | Exercise cancellation and reject duplicate dispatch | [Cancel and reuse](benchmarks/daemon-runtime/R4-2/README.md#cancel-and-reuse) | Parent rejected mode. Demo, nine fixtures and Rust checks passed | Win unknown, synthetic work only | Revert turn replay. Next R4-2d |
 
 ### Per-change handoff
 

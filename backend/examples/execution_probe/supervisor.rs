@@ -74,11 +74,11 @@ impl Supervisor {
         true
     }
 
-    pub async fn close(self) -> io::Result<()> {
+    pub async fn into_worker(self) -> io::Result<Worker> {
         match self.state.into_inner() {
-            State::Ready(worker) => worker.close().await,
-            State::Starting(task) => task.await.map_err(io::Error::other)??.close().await,
-            State::Cold | State::Failed(_) => Ok(()),
+            State::Ready(worker) => Ok(*worker),
+            State::Starting(task) => task.await.map_err(io::Error::other)?,
+            State::Cold | State::Failed(_) => Err(io::Error::other("execution unavailable")),
         }
     }
 }

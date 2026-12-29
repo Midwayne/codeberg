@@ -78,7 +78,13 @@ read -r line || exit 0
 
     fs::write(home.path().join("allow"), "").unwrap();
     supervisor.start().await.unwrap();
-    supervisor.close().await.unwrap();
+    supervisor
+        .into_worker()
+        .await
+        .unwrap()
+        .close()
+        .await
+        .unwrap();
 
     assert_eq!(fs::read_to_string(log).unwrap().lines().count(), 1);
 }
