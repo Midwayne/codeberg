@@ -28,4 +28,6 @@ pub use embeddings::{onnx_available, shutdown_workers, WorkerConfig};
 pub use index::export_chunks;
 pub use model_catalog::ModelCatalog;
 pub use projects::{catalog, startup, startup_with_registry, ProjectRegistry};
+#[cfg(unix)]
+pub use projects::{discover_queues, QueueDiscovery};
 pub use session_queries::{message_payloads, session_metadata};

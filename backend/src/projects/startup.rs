@@ -94,7 +94,7 @@ impl Catalog {
         }
     }
 
-    fn validate(&self) -> io::Result<()> {
+    pub(super) fn validate(&self) -> io::Result<()> {
         if self.version != 1 || (!self.legacy_id.is_empty() && !valid_id(&self.legacy_id)) {
             return Err(io::ErrorKind::InvalidData.into());
         }

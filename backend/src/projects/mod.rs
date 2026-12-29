@@ -5,6 +5,8 @@ mod deletion;
 mod discovery;
 mod mutations;
 mod picker;
+#[cfg(unix)]
+mod queues;
 mod routes;
 mod startup;
 
@@ -15,6 +17,8 @@ use crate::{
 };
 use axum::Router;
 pub use browser::ProjectRegistry;
+#[cfg(unix)]
+pub use queues::{discover_queues, QueueDiscovery};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 pub use startup::{catalog, startup, startup_with_registry};
