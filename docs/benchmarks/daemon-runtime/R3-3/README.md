@@ -43,3 +43,25 @@ together. No latency claim.
 All 28 offline comparisons matched live responses. The six invalid-query
 checks remain at the HTTP boundary. Formatting, Clippy, 169 Rust tests and
 14 harness tests passed. One macOS-only test skipped.
+
+## Citation cancellation
+
+Parent `1e6b52fc`. Require both listeners to abort a pending tool request
+within three seconds of closing the browser connection and to return 504
+at the 15 second deadline on an open connection.
+
+```sh
+python -m scripts.perf.runtime_source_cancel "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+The Node preload holds only the fixture's read_file fetch before dispatch.
+Removing signal propagation caused the disconnect check to time out.
+Both listeners observed cancellation on disconnect and deadline, then
+served a real follow-up read. Direct Node returned 504 after 15.03 s
+and the Rust proxy after 15.02 s. This measures the existing timeout,
+not filesystem interruption once the daemon has started reading.
+
+Retain Node ownership. Before switching, pin the selected project through
+deletion races, propagate cancellation through the Rust reader and rerun
+the HTTP corpus with a measured benefit. No performance win claimed.
+Revert the replay and shared polling helper extraction together.

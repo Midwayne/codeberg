@@ -6,8 +6,8 @@ from .runtime_api import running
 from .runtime_busy import schedule
 from .runtime_fixture import fixture, launch
 from .runtime_matrix import sqlite_store
-from .runtime_schedule_clock import journals, now, until
-from .runtime_session_cases import run_cases
+from .runtime_schedule_clock import journals, now
+from .runtime_session_cases import run_cases, until
 from .runtime_startup import check_ports
 
 
