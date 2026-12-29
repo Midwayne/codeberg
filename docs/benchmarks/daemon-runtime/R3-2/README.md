@@ -44,3 +44,31 @@ Both 100-project listener traces agreed with Rust on the three selected
 projects and the invalid directory. A separate 10,000-project scan also
 matched, with unchanged file contents. No handler starts in the reader.
 No speed claim. Revert the reader and comparison together.
+
+## Time changes without browser traffic
+
+Parent `843ab002`. Use the release stack with a demo agent. Never change
+the system clock. The preload offsets only the disposable Node process's
+`Date.now()`. The scheduler ticks on real timers. This simulates missed
+wall-clock intervals rather than suspending the host.
+
+```sh
+python -m scripts.perf.runtime_schedule_clock "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+A control without clock offsets timed out waiting for the first future
+occurrence. Start with an overdue job for a deleted chat and a future
+hourly job. Require cancellation without a journal. Jump ahead by three
+and a half hours, require a single completed occurrence and check the
+next deadline stays on its original cadence. Move the clock back, wait
+for two queue reads and verify the journal is unchanged. Finally advance
+past the next deadline and require exactly two completed request IDs.
+
+The fixture uses synchronous clock reads and a single trial per case.
+Delay measures first journal creation relative to the simulated wake.
+No speed claim or ownership change.
+
+All four cases and 14 harness tests passed. First admission took 994 ms
+direct and 1,011 ms via the proxy for JSON, 980 ms direct and 982 ms via
+the proxy for SQLite. No occurrence was duplicated. Revert the replay
+and preload together.
