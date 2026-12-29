@@ -22,3 +22,25 @@ All 14 harness tests passed.
 The trace writes synchronously. Never use this setup for timing.
 No jobs or application owners changed. Revert the two replay files and
 tracker independently. R2 admission still gates any transfer of dispatch.
+
+## Offline queue discovery
+
+Parent `f93e8892`. Compare a serial, read-only Rust scan with the
+handler trace above. Reuse validated catalog IDs and descriptor-relative
+opens. Missing paths are normal. Report a project with an unreadable
+or linked path separately and continue scanning. The agent's access
+checks can follow links, so this stricter comparison cannot replace them
+without resolving the policy for live stores.
+
+```sh
+make check
+cargo build --locked --release --all-features --example queue_compare
+python -m scripts.perf.runtime_queue_compare "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+The first Rust test failed without the discovery entry point. Formatting,
+Clippy, 167 Rust tests and 14 harness tests passed with one macOS skip.
+Both 100-project listener traces agreed with Rust on the three selected
+projects and the invalid directory. A separate 10,000-project scan also
+matched, with unchanged file contents. No handler starts in the reader.
+No speed claim. Revert the reader and comparison together.

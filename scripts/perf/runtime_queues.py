@@ -77,8 +77,7 @@ def verify(lines, ids, expected):
         raise ValueError(f"unexpected restored handlers: {restored}")
 
 
-def replay(launcher, root, home, storage, owner):
-    ids, expected = queues(root, home, 100)
+def observe(launcher, root, home, owner, ids, expected):
     gate = home / "hold-probes"
     gate.touch()
     with running(
@@ -96,6 +95,11 @@ def replay(launcher, root, home, storage, owner):
         wait_for(home, "restore", len(expected))
 
     verify(trace(home), ids, expected)
+
+
+def replay(launcher, root, home, storage, owner):
+    ids, expected = queues(root, home, 100)
+    observe(launcher, root, home, owner, ids, expected)
 
 
 if __name__ == "__main__":
