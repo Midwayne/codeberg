@@ -1,10 +1,15 @@
 """Compare skill summaries across project switches and filesystem edits."""
 
+import json
+import subprocess
+from functools import partial
+from pathlib import Path
+
 from .runtime_api import read, running
 from .runtime_browse import OTHER, prepare
 from .runtime_fixture import PROJECT
 from .runtime_projects import selected
-from .runtime_session_cases import run_cases
+from .runtime_session_cases import run_matrix, stack_parser
 from .runtime_startup import check_ports
 
 
@@ -84,7 +89,15 @@ def scenarios(home):
     yield PROJECT, listing(summary("shared", "User"))
 
 
-def replay(launcher, root, home, storage, owner):
+def compare(reader, home, project, expected):
+    result = subprocess.check_output(
+        [reader, home, home / "projects" / project, "en-US"], timeout=10
+    )
+    if json.loads(result) != expected:
+        raise ValueError(f"{project}: Rust returned {result!r} instead of {expected!r}")
+
+
+def replay(launcher, root, home, storage, owner, *, reader=None):
     prepare(home, 1, 1)
     seed(home)
 
@@ -95,6 +108,12 @@ def replay(launcher, root, home, storage, owner):
             if actual != expected:
                 raise ValueError(f"{project}: {actual!r} != {expected!r}")
 
+            if reader:
+                compare(reader, home, project, actual)
+
 
 if __name__ == "__main__":
-    run_cases(__doc__, replay, stores=("json",))
+    parser = stack_parser(__doc__)
+    parser.add_argument("--reader", type=Path)
+    args = parser.parse_args()
+    run_matrix(args, partial(replay, reader=args.reader), stores=("json",))

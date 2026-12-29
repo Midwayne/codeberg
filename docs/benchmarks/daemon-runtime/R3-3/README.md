@@ -87,3 +87,26 @@ depth five versus six, ignored names, symlink entries, an unreadable file
 and a repository outside the skill roots. Root substitution during reads,
 concurrent deletion and cancellation remain untested. Both listeners still
 use the agent. No performance claim. Revert the fixture to remove the probe.
+
+## Offline skills
+
+Parent `d0a97d17`. Compare each ordered listing with a separate Rust
+process before advancing the synthetic fixture to its next state.
+
+```sh
+make check
+cargo build --locked --release --all-features --example skills_compare
+python -m scripts.perf.runtime_skills "$LAUNCHER" --root "$RELEASE_ROOT" \
+    --reader "$RELEASE_ROOT/target/release/examples/skills_compare"
+```
+
+The replay failed without the reader. With the example built, all eight
+responses matched including scopes, flags and descriptions. Use an
+unprivileged account and trusted, disposable trees only. The example
+assumes HOME and CODEBERG_HOME coincide and uses en-US collation for
+this fixture. YAML is a dev dependency with alias expansion disabled.
+
+This is a point comparison. Path checks can race replacement, the example
+skips linked skill roots, and other locales, YAML edge cases, cancellation
+and concurrent edits are unresolved. No latency claim or route change.
+Revert the example, dependency, lockfile and optional replay flag together.
