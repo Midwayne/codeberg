@@ -137,3 +137,24 @@ The failing test showed all four points before the fix. Formatting, Clippy
 and 165 Rust tests passed with one macOS-only skip. The web build passed
 with existing chunk warnings. Chromium rendered the updated storage guide
 before project or model setup. No latency or memory claim.
+
+## Fallback retention after clock changes
+
+Parent `2ceecda4`. Emit 10, 30, 40 and 20 second samples from a test
+worker, then request history after the previous 40 second cursor. On the
+parent, the client correctly reset the cursor but returned readings from
+the future. Retain only older samples inside the window, then append the
+current one. Equal-time disk refreshes still replace the previous point.
+Keep process details on the current sample and remove them from history.
+
+```sh
+npm test --prefix agent -- src/web/resource-monitor.test.ts
+make agent-check
+```
+
+The fallback test failed on the old filter and all six transport tests
+passed after the fix. No sampler, storage or interval change. Revert the
+filter and guide together. Keep the daemon regression independent.
+
+Agent checks passed with 2,262 tests, 23 skips and existing Vite warnings.
+All 14 harness tests passed. Chromium verified the guide before setup.
