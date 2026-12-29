@@ -1,0 +1,92 @@
+"""Check file citation selection and line windows through both listeners."""
+
+import json
+from urllib.parse import urlencode
+
+from .runtime_api import request, running
+from .runtime_browse import OTHER, prepare
+from .runtime_fixture import PROJECT
+from .runtime_projects import selected
+from .runtime_session_cases import run_cases
+from .runtime_startup import check_ports
+
+INNER = "one\ntwo\nthree"
+OUTER = "pub fn chunk() -> usize { 1 }\n"
+
+
+def fixture(home):
+    prepare(home, 1, 1)
+    outer = home / "sample"
+    inner = outer / "nested"
+    inner.mkdir()
+    (inner / "lib.rs").write_text(INNER)
+    (home / "other" / "lib.rs").write_text("other")
+    (outer / "outside").symlink_to(home / "other" / "lib.rs")
+    (outer / "inside").symlink_to("lib.rs")
+    (inner / "long.txt").write_text("x" * 70_000 + "\n" + "z\n" * 300 + "last")
+    (outer / "wide.txt").write_text("a" * 70_000 + "\ntarget")
+
+    # Explicit nested roots keep catalog order on rediscovery.
+    path = home / "projects.json"
+    catalog = json.loads(path.read_text())
+    project = catalog["projects"][0]
+    project.pop("directory")
+    project["roots"].append({"key": "inner", "root": str(inner)})
+    path.write_text(json.dumps(catalog))
+    return inner
+
+
+def expected(repo, path, content, total, start=1, **extra):
+    return dict(
+        repo=repo,
+        path=path,
+        content=content,
+        totalLines=total,
+        startLine=start,
+        **extra,
+    )
+
+
+def cases(inner):
+    outer = expected("sample", "lib.rs", OUTER, 2)
+    nested = expected("inner", "lib.rs", INNER, 3)
+    yield "lib.rs", 1, dict(outer, alsoIn=["inner"])
+    yield "./lib.rs", 3, dict(nested, alsoIn=["sample"])
+    yield "lib.rs", 100, dict(outer, alsoIn=["inner"])
+    yield "sample/lib.rs", 3, outer
+    yield str(inner / "lib.rs"), 2, nested
+    yield "inner/lib.rs", 1, nested
+    yield "inside", 1, dict(outer, path="inside")
+    yield "wide.txt", 2, expected("sample", "wide.txt", "target", 2, 2)
+    yield "wide.txt", 1, expected("sample", "wide.txt", "a" * 65536, 2, truncated=True)
+    yield "long.txt", 302, expected("inner", "long.txt", "z\n" * 200 + "last", 302, 102)
+    for path in ("outside", "missing.rs", "../other/lib.rs"):
+        yield path, 1, None
+
+
+def citation(url, path, line, project=PROJECT, status=200):
+    route = "/api/source?" + urlencode({"path": path, "line": line})
+    with request(url, route, headers=selected(project), status=status) as response:
+        return json.load(response) if response.status == 200 else None
+
+
+def replay(launcher, root, home, storage, owner):
+    inner = fixture(home)
+    with running(launcher, root, home) as url:
+        check_ports(url, launcher, web_owner=owner)
+        for path, line, result in cases(inner):
+            if (
+                citation(url, path, line, status=404 if result is None else 200)
+                != result
+            ):
+                raise ValueError(f"citation mismatch at {path} line {line}")
+
+        if citation(url, "lib.rs", 1, OTHER) != expected("other", "lib.rs", "other", 1):
+            raise ValueError("citation crossed projects")
+        for query in ("path=", "path=lib.rs&line=0", "path=lib.rs&line=1.5"):
+            with request(url, "/api/source?" + query, status=400):
+                pass
+
+
+if __name__ == "__main__":
+    run_cases(__doc__, replay, stores=("json",))
