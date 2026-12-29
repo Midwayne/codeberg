@@ -3,6 +3,7 @@
 import json
 import subprocess
 from pathlib import Path
+from time import perf_counter
 
 from .runtime_api import read, running
 from .runtime_matrix import sqlite_store
@@ -18,13 +19,16 @@ PENDING = [["seed", "run"]]
 def observe(launcher, root, home, owner):
     trace = home / "opened"
     trace.write_text("")
+    started = perf_counter()
     with running(
         launcher, root, home, preload=Path(__file__).with_suffix(".mjs")
     ) as url:
-        check_ports(url, launcher, web_owner=owner)
         first_list(url)
         record = read(url, ITEM)
-    return [row.split() for row in trace.read_text().splitlines()], record
+        elapsed = round((perf_counter() - started) * 1000, 2)
+        check_ports(url, launcher, web_owner=owner)
+
+    return [row.split() for row in trace.read_text().splitlines()], record, elapsed
 
 
 def compare(reader, store, expected, storage="json"):
@@ -46,7 +50,7 @@ def replay(launcher, root, home, storage, owner):
                 journal.rename(home / "missing-checkpoint")
 
             compare(reader, store, PENDING, storage)
-            observed, record = observe(launcher, root, home, owner)
+            observed, record, _ = observe(launcher, root, home, owner)
             if observed != PENDING or (original is not None and original != record):
                 raise ValueError("SQLite recovery changed run selection or saved data")
             original = record
@@ -69,7 +73,7 @@ def replay(launcher, root, home, storage, owner):
 
         expected = [] if case in ("current", "verified") else PENDING
         compare(reader, store, expected)
-        observed, record = observe(launcher, root, home, owner)
+        observed, record, _ = observe(launcher, root, home, owner)
         if observed != expected:
             raise ValueError(f"{case} owner opened {observed} instead of {expected}")
         if original is None:
