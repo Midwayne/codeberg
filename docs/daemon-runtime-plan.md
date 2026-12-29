@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R2-5d.** This is the working tracker for the migration.
+part of the baseline. **Next up is R2-5e.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -159,9 +159,9 @@ Keep JSON and explicitly converted SQLite homes as independent fixtures.
 | R2-4e3c | Gate admission and journal ownership | Project runtime, runs and daemon | Require R2-4a–d and R2-4e comparisons, one project owner and previous-reader rollback. Keep live requests together until the replacement owns recovery and active subscriptions. | [!] Codex · [admission ownership](benchmarks/daemon-runtime/R2-4/README.md#admission-ownership-and-rollback) against `55590eed`. Retain Node until recovery and active subscription ownership move together. [#153](https://github.com/Midwayne/codeberg/pull/153) on develop, awaiting review |
 | R2-5a | Probe recovery around snapshot publication | Project initialization and run snapshots | Stop before and after terminal publication. Verify missing and stale markers, timestamp stability and first conflicting edit after restart. | [~] Codex · [terminal JSON snapshots](benchmarks/daemon-runtime/R2-5/README.md#terminal-json-snapshots) against `d1a3bf8d`. [#154](https://github.com/Midwayne/codeberg/pull/154) on develop, awaiting review |
 | R2-5b | Compare JSON recovery selection in Rust | Read-only sidecar identity and journal references | Reuse verified snapshots. Require recovery when the recorded file identity or run no longer matches. Compare the selected runs with the actual owner. | [~] Codex · [JSON recovery selection](benchmarks/daemon-runtime/R2-5/README.md#json-recovery-selection) against `e7374900`. [#155](https://github.com/Midwayne/codeberg/pull/155) on develop, awaiting review |
-| R2-5c | Compare SQLite recovery selection in Rust | Worker session metadata | Require a journal check for linked runs without a trusted saved marker. Compare with the existing worker and handle missing records. | [~] Codex · [SQLite recovery selection](benchmarks/daemon-runtime/R2-5/README.md#sqlite-recovery-selection) against `0d7aa331`. Awaiting review |
-| R2-5d | Measure legacy upgrade and warm restart separately | Release recovery harness | Measure first and subsequent launches on isolated legacy and current snapshots, with read counts and transcript comparisons. | [ ] Next |
-| R2-5e | Gate project recovery and revisit R2-3 and R2-4 writers | Session and run runtime | Require transcript and timestamp parity, active admission exclusion, verified rollback and measured benefit before changing ownership. | [ ] |
+| R2-5c | Compare SQLite recovery selection in Rust | Worker session metadata | Require a journal check for linked runs without a trusted saved marker. Compare with the existing worker and handle missing records. | [~] Codex · [SQLite recovery selection](benchmarks/daemon-runtime/R2-5/README.md#sqlite-recovery-selection) against `0d7aa331`. [#157](https://github.com/Midwayne/codeberg/pull/157) on develop, awaiting review |
+| R2-5d | Measure legacy upgrade and warm restart separately | Release recovery harness | Measure first and subsequent launches on isolated legacy and current snapshots, with read counts and transcript comparisons. | [~] Codex · [restart measurements](benchmarks/daemon-runtime/R2-5/restarts/README.md) against `227589fe`. Awaiting review |
+| R2-5e | Gate project recovery and revisit R2-3 and R2-4 writers | Session and run runtime | Require transcript and timestamp parity, active admission exclusion, verified rollback and measured benefit before changing ownership. | [ ] Next |
 
 ## R3 — idle work and remaining local operations
 
@@ -345,6 +345,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R2-5a [~] | Codex · parent `d1a3bf8d` | Preserve terminal snapshots across conflicting edits and restart | [Snapshot exits](benchmarks/daemon-runtime/R2-5/README.md#terminal-json-snapshots) | Control missed exit. Six JSON cases and 14 tests passed | Process exit only | Revert replay. Next R2-5b |
 | R2-5b [~] | Codex · parent `e7374900` | Select the same runs as the JSON recovery owner | [Marker comparison](benchmarks/daemon-runtime/R2-5/README.md#json-recovery-selection) | Skipped recovery control failed. 12 selections matched, 159 Rust tests, one macOS skip, 14 harness tests passed | Isolated snapshots only | Revert reader. Next R2-5c |
 | R2-5c [~] | Codex · parent `0d7aa331` | Match SQLite worker journal checks | [SQLite snapshots](benchmarks/daemon-runtime/R2-5/README.md#sqlite-recovery-selection) | Read-only WAL created two files before fix. 18 selections matched, 161 Rust tests, one macOS skip, 14 harness tests passed | Offline snapshots only, speed unknown | Revert selector and example. Next R2-5d |
+| R2-5d [~] | Codex · parent `227589fe` | Separate upgrade and repeat reads | [Restart pairs](benchmarks/daemon-runtime/R2-5/restarts/README.md) | Legacy skip control failed. 40 launches preserved transcripts and timestamps across restart, 14 harness tests passed | No win established. Node recovers in both arms | Revert harness. Next R2-5e |
 
 ### Per-change handoff
 
