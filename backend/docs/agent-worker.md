@@ -210,3 +210,10 @@ confirmed save. It sends one document to the private writer. The previous
 revision comes from the original bytes used to resolve settings. A lost
 acknowledgement or timeout returns a request to reload. The agent never
 retries automatically or uses its own file writer in this mode.
+
+## Execution protocol prototype
+
+R4 explores a separate pipe in the opposite direction. A future supervisor
+would start Node to execute a turn. The existing Rust worker, launcher and
+HTTP routes do not use these messages. See the
+[execution frames and replay](../../docs/benchmarks/daemon-runtime/R4-1/README.md#execution-frames).
