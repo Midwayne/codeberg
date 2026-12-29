@@ -8,8 +8,7 @@ from .runtime_browse import OTHER, prepare
 from .runtime_matrix import sqlite_store
 from .runtime_pages import ITEM
 from .runtime_projects import selected
-from .runtime_schedule_clock import until
-from .runtime_session_cases import run_cases
+from .runtime_session_cases import run_cases, until
 from .runtime_session_rollback import contents
 from .runtime_startup import check_ports
 

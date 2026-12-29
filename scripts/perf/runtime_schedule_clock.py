@@ -8,7 +8,7 @@ from .runtime_api import running
 from .runtime_busy import schedule
 from .runtime_fixture import fixture
 from .runtime_matrix import sqlite_store
-from .runtime_session_cases import run_cases
+from .runtime_session_cases import run_cases, until
 from .runtime_startup import check_ports
 
 HOUR = 3_600_000
@@ -22,15 +22,6 @@ def set_offset(home, milliseconds):
     temp = home / "offset.tmp"
     temp.write_text(str(milliseconds))
     temp.replace(home / "offset")
-
-
-def until(condition, seconds=12):
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        if condition():
-            return
-        time.sleep(0.05)
-    raise TimeoutError("scheduled state did not advance")
 
 
 def journals(store):

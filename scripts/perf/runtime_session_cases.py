@@ -1,10 +1,20 @@
 """Launch a session replay once per store and listener in isolated homes."""
 
 import argparse
+import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .runtime_fixture import ROOT
+
+
+def until(condition, seconds=12):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if condition():
+            return
+        time.sleep(0.05)
+    raise TimeoutError("timed out waiting for fixture state")
 
 
 def stack_parser(description):

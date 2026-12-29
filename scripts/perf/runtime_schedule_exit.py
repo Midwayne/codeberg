@@ -9,8 +9,8 @@ from .runtime_api import running
 from .runtime_busy import schedule
 from .runtime_fixture import fixture
 from .runtime_matrix import sqlite_store
-from .runtime_schedule_clock import journals, now, until
-from .runtime_session_cases import run_matrix, stack_parser
+from .runtime_schedule_clock import journals, now
+from .runtime_session_cases import run_matrix, stack_parser, until
 from .runtime_startup import check_ports
 
 POINTS = ("reserved", "running", "completed")
