@@ -69,7 +69,7 @@ async function main(): Promise<void> {
   const extensions = new ExtensionStore(codebergHome());
   const owned: OwnedRuntime[] = [];
   const tools = new ToolSettingsStore();
-  void tools.current().catch((error: unknown) => writeModuleLog('agent', 'web_search_start_failed', { error: String(error) }));
+  void tools.restore().catch((error: unknown) => writeModuleLog('agent', 'web_search_start_failed', { error: String(error) }));
   const server = createProjectServer({
     tools,
     catalog,
