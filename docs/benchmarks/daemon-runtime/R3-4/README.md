@@ -114,3 +114,22 @@ in the error and returned idle for the other project. Disabled study
 returned 409 and left the file byte-identical. Neither view nor rejection
 started a Rust worker. No model call or training export. Keep generation
 with the agent. No latency claim. Revert the replay.
+
+## Verify learning review and evaluation exports
+
+Parent `84bbf047`. Check disabled capture and reviewed examples separately from
+saved knowledge. Synthetic controls failed on a missing candidate,
+missing approved export and missing evaluation detail.
+
+```sh
+python -m scripts.perf.runtime_learning "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+Both listeners excluded stale examples, ignored incomplete JSON,
+isolated project queues and returned only the eligible evaluation row.
+List and detail marked a saved report as self-graded. At 63 rows the
+review started no worker. At 64 rows it started one Rust helper. The
+demo turn completed without persisting training events. Launches during
+concurrent builds sometimes exited before browser handoff. Retained-log
+reruns with the built stack passed on both listeners. The exact cause
+remains unknown. No live evaluation or latency claim. Revert the replay.
