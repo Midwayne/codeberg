@@ -70,3 +70,50 @@ entry, demo adapter and replay to return to the protocol-only build.
 The repository build passed `make agent-check` with 2,273 tests passing,
 23 skipped and a Vite chunk size warning. The rebuilt child passed the
 same replay and all four existing JavaScript checksums matched again.
+
+## SDK turn replay
+
+R4-1c · Parent `d4d9bbb8` could propose a scripted search but produced no
+UI tool result or subagent progress. The child now drives the AI SDK
+`ToolLoopAgent` through `createAgentUIStream`, the same SDK operation used
+for project turns. Event data now contains UI chunks. Version 1 remains
+private to the prototype. No released supervisor consumes these events.
+
+The acceptance test requires a tool input and matching output, a finish
+chunk, recovery after a failed model stream, and cancellation during an
+explorer task. Any raw provider error on stderr or saved transcript from
+the cancelled explorer fails the check. In addition to the demo commands,
+run the isolated subagent fixture from the repository root.
+
+```sh
+python -m scripts.perf.runtime_execution_subagents agent
+```
+
+The fixture bundles a scripted coordinator separately in a temporary
+directory under the agent package for Node dependency resolution. The
+coordinator uses the existing subagent tool, explorer loop and context
+store with an empty tool set and a scripted provider. The driver supplies
+a disposable working directory and checks that only the first transcript
+exists. Neither the fixture nor its mock coordinator is an application
+entry. The packaged child searches one synthetic line in memory.
+
+Both new checks failed on the previous behavior. The SDK initially logged
+a stack trace even with the UI error handler set. Handling errors on the
+agent as well kept stderr empty. Typechecking also caught a lost tool type
+in the first factory extraction. Preserving the generic tool set fixed it.
+Three consecutive subagent runs passed. No resource improvement claimed.
+
+Revert this checkpoint to restore raw scripted model events. The demo gate
+remains mandatory. Project history, model choices, credentials, durable
+writes and background work stay in the current web process. No live
+provider or project tools were called.
+
+The failing sink test reproduced a provider still running after output
+failed. Cancelling the reader alone left the SDK signal active. A linked
+controller now aborts the generation before releasing the reader, while
+the caller can still distinguish an output failure from an explicit stop.
+
+Node 24.22.3 passed both repository replays and all 12 execution tests.
+`make agent-check` passed with 2,274 tests passing and 23 skipped. Vite
+reported large chunks. The original four JS bundles still matched the
+protocol-only build byte for byte.

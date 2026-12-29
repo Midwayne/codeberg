@@ -85,9 +85,14 @@ def replay(pipe):
     pipe.send(2, "chunk")
     pipe.send(1)
     events = pipe.finish(2, "completed")
-    (call,) = [event for event in events if event["type"] == "tool-call"]
+    (call,) = [event for event in events if event["type"] == "tool-input-available"]
     assert call["toolName"] == "grep"
-    assert json.loads(call["input"])["pattern"] == "chunk"
+    assert call["input"]["pattern"] == "chunk"
+
+    (result,) = [event for event in events if event["type"] == "tool-output-available"]
+    assert result["toolCallId"] == call["toolCallId"]
+    assert result["output"] == "fixture.ts:1:chunk"
+    assert events[-1]["type"] == "finish"
 
     pipe.send(3, "fail")
     assert all(e["type"] != "error" for e in pipe.finish(3, "failed"))
