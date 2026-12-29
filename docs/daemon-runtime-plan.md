@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R3-1c1b.** This is the working tracker for the migration.
+part of the baseline. **Next up is R3-1c2.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -174,9 +174,9 @@ R2 admission before transferring any job that can create a run.
 | R3-1b1 | Freeze shared usage reports | Packaged usage ledger | Exercise UTC boundaries, pages, missing prices, models and restarts across projects. | [~] Codex · [shared usage](benchmarks/daemon-runtime/R3-1/README.md#shared-usage-reports) against `3b6e01be`. [#161](https://github.com/Midwayne/codeberg/pull/161) on develop, awaiting review |
 | R3-1b2 | Compare usage aggregation in Rust | Private usage reader | Reconcile totals and each breakdown against the packaged owner. Reject unsafe or incomplete reads. | [~] Codex · [offline aggregation](benchmarks/daemon-runtime/R3-1/README.md#offline-usage-aggregation) against `68bf5430`. Mixed-case order differs. [#162](https://github.com/Midwayne/codeberg/pull/162) on develop, awaiting review |
 | R3-1b3 | Preserve model ordering while comparing usage | Usage response assembly | Check mixed case and non-ASCII labels with the active locale. Keep the browser route on Node. | [~] Codex · [model collation](benchmarks/daemon-runtime/R3-1/README.md#model-collation) against `f0a82329`. [#163](https://github.com/Midwayne/codeberg/pull/163) on develop, awaiting review |
-| R3-1c1a | Reconcile daemon resource history after clock changes | Rust sampler | Drop future samples after a backward clock jump. Verify retained history and the sample bound. | [~] Codex · [clock recovery](benchmarks/daemon-runtime/R3-1/README.md#daemon-retention-after-clock-changes) against `01ac3d72`. Awaiting review |
-| R3-1c1b | Align fallback history after clock changes | Agent resource monitor | Exercise the same window with a stale cursor and preserve the process list only on the current sample. | [ ] Next |
-| R3-1c2 | Verify accounting ownership during writes and cleanup | Shared usage store and resources | Compare pending writes, failed appends, cleanup, export and restart with the existing owner. | [ ] |
+| R3-1c1a | Reconcile daemon resource history after clock changes | Rust sampler | Drop future samples after a backward clock jump. Verify retained history and the sample bound. | [~] Codex · [clock recovery](benchmarks/daemon-runtime/R3-1/README.md#daemon-retention-after-clock-changes) against `01ac3d72`. [#164](https://github.com/Midwayne/codeberg/pull/164) on develop, awaiting review |
+| R3-1c1b | Align fallback history after clock changes | Agent resource monitor | Exercise the same window with a stale cursor and preserve the process list only on the current sample. | [~] Codex · [worker clock recovery](benchmarks/daemon-runtime/R3-1/README.md#fallback-retention-after-clock-changes) against `2ceecda4`. Awaiting review |
+| R3-1c2 | Verify accounting ownership during writes and cleanup | Shared usage store and resources | Compare pending writes, failed appends, cleanup, export and restart with the existing owner. | [ ] Next |
 | R3-1c3 | Gate usage and retention ownership | Resource sampler and usage storage | Compare ten-minute CPU, wakeups and retained memory before dispatch. | [ ] |
 | R3-2 | Move queue discovery, schedules, retries and background job state | `web/projects/scheduled.ts`, `web/schedules/`, `web/background/` | Keep probes bounded. Test no tabs, sleep/wake, overdue jobs, time changes, deletion, competing launches and a crash after dispatch. Record lateness and duplicate effects. | [ ] |
 | R3-3 | Move deterministic discovery, source reads and local configuration | `web/extensions/`, `web/source-route.ts`, `core/context/`, `web/tools/` | Match root precedence, ignore rules, symlink boundaries, permissions and cancellation. Reuse watchers. Opening settings must not launch an external tool. | [ ] |
@@ -359,6 +359,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R3-1b2 [~] | Codex · parent `68bf5430` | Compare ledger totals and pages | [Usage comparison](benchmarks/daemon-runtime/R3-1/README.md#offline-usage-aggregation) | Fixed final month overflow. 14 reports matched, mixed case failed. 164 Rust tests, one macOS skip, 14 harness tests passed | Offline only, model collation differs | Revert comparison and time dependency. Next R3-1b3 |
 | R3-1b3 [~] | Codex · parent `f0a82329` | Match locale order and preserve ties | [Model ordering](benchmarks/daemon-runtime/R3-1/README.md#model-collation) | First page failed before fix. 14 reports, eight locale sequences, 164 Rust tests and 14 harness tests passed, one macOS skip | Example only, other ICU data unverified | Revert comparison. Next R3-1c1a |
 | R3-1c1a [~] | Codex · parent `01ac3d72` | Drop future daemon samples after clock reversal | [History window](benchmarks/daemon-runtime/R3-1/README.md#daemon-retention-after-clock-changes) | Four points before fix, two after. 165 Rust tests, one macOS skip, web build and guide passed | No timing claim, fallback still needs alignment | Revert window check. Next R3-1c1b |
+| R3-1c1b [~] | Codex · parent `2ceecda4` | Align fallback after a backward jump | [Stale cursor](benchmarks/daemon-runtime/R3-1/README.md#fallback-retention-after-clock-changes) | Old worker returned future points. Six monitor tests passed with current process details and corrected history | No change to sampling | Revert worker filter. Next R3-1c2 |
 
 ### Per-change handoff
 

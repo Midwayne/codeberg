@@ -35,7 +35,7 @@ export function startWorker(state: ResourceMonitorClientState): void {
     state.history = [
       ...state.history.filter(
         (row) =>
-          row.timestamp > sample.timestamp - RETENTION_MS && row.timestamp !== sample.timestamp,
+          row.timestamp > sample.timestamp - RETENTION_MS && row.timestamp < sample.timestamp,
       ),
       sample,
     ].slice(-360);

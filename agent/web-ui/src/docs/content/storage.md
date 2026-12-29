@@ -66,7 +66,7 @@ If the daemon restarts and the app cannot reconnect, a local worker collects
 samples while the app retries every 30 seconds. The chart may briefly show
 no history when the collector changes.
 
-The daemon keeps up to 360 samples from the past hour. If you set the
+The resource monitor keeps up to 360 samples from the past hour. If you set the
 clock back, the next sample clears readings dated in the future.
 
 | Action | Removes | Keeps |

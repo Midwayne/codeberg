@@ -159,4 +159,29 @@ describe('resource monitor transport', () => {
     expect(JSON.parse(await client.read()).collector).toBe('daemon');
     expect(createWorker).toHaveBeenCalledOnce();
   });
+
+  it('resets a future cursor and removes later worker samples when the clock moves back', async () => {
+    const worker = new FakeWorker();
+    const client = new ResourceMonitorClient({
+      home: '/test',
+      sessionsDir: '/test/chats',
+      learningRoot: '/test/learning',
+      createWorker: () => worker as unknown as Worker,
+    });
+
+    clients.push(client);
+    client.start();
+
+    for (const timestamp of [10_000, 30_000, 40_000, 20_000]) {
+      const sample = { timestamp, processes: [{ pid: timestamp }] };
+      worker.emit('message', { kind: 'sample', sample });
+    }
+
+    const usage = JSON.parse(await client.read(40_000));
+    expect(usage.current).toEqual({ timestamp: 20_000, processes: [{ pid: 20_000 }] });
+    expect(usage.history).toEqual([
+      { timestamp: 10_000, processes: [] },
+      { timestamp: 20_000, processes: [] },
+    ]);
+  });
 });
