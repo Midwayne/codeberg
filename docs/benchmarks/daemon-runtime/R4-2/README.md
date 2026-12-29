@@ -37,3 +37,30 @@ Rust example tests passed. The packaged entry and nine fault or control
 fixtures returned their expected exit codes with no unreaped fixture PID.
 Startup and exit each have a three-second deadline. `make check` passed
 169 tests and skipped the macOS-only CoreML registration test on Linux.
+
+## Shared readiness
+
+R4-2b · Parent `af463d2d` supported only a single waiter. Run the startup
+probe commands above. The replay now also uses `--race` to require two
+concurrent callers to observe the same ready PID or failure. The owner
+can retry a failed handshake once after both callers return. This is a
+fixture budget. Neither waiter can trigger its own retry or send a prompt.
+
+The new race replay first failed because the parent did not support the
+mode. An initial shared cell passed concurrent startup but launched two
+children when the first waiter left during readiness. The regression test
+holds the worker before readiness and drops the first waiter after the
+child records its launch. Retaining the startup task in the supervisor
+reduced the count to one. Clippy flagged a large enum variant, so the ready
+state now holds a boxed worker.
+
+Expected launches per two-waiter replay are one on success and two after
+a failed first attempt, including persistent failure. Each fixture checks
+every recorded PID after shutdown. Revert the supervisor and race cases
+to restore the single-waiter example. Active turns and cancellation after
+dispatch still need a Rust replay. No change to the launcher or default
+runtime and no latency or memory claim.
+
+The launch counts matched all three cases. Both modes passed against the
+Node 24 demo bundle. Four example tests passed. The repeated `make check`
+passed 169 tests with macOS CoreML registration ignored on Linux.

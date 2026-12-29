@@ -1,7 +1,13 @@
 use super::handshake::ready;
+#[cfg(unix)]
+use crate::supervisor::Supervisor;
 use std::io::ErrorKind;
+#[cfg(unix)]
+use std::{fs, path::Path};
 use tokio::io::{duplex, AsyncWriteExt, BufReader};
 use tokio::time::Duration;
+#[cfg(unix)]
+use tokio::time::{sleep, timeout};
 
 const LIMIT: Duration = Duration::from_secs(1);
 
@@ -40,4 +46,39 @@ async fn stalled_startup_has_a_deadline() {
         .unwrap_err();
 
     assert_eq!(error.kind(), ErrorKind::TimedOut);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn dropping_the_first_waiter_does_not_replace_the_starting_child() {
+    let home = tempfile::tempdir().unwrap();
+    let script = home.path().join("fixture.sh");
+    let log = home.path().join("starts");
+
+    fs::write(
+        &script,
+        r#"echo $$ >> starts
+while [ ! -f allow ]; do /bin/sleep 0.01; done
+echo '{"version":1,"type":"ready"}'
+read -r line || exit 0
+"#,
+    )
+    .unwrap();
+
+    let supervisor = Supervisor::new(Path::new("/bin/sh"), &script, home.path());
+
+    tokio::select! {
+        _ = supervisor.start() => panic!("startup should wait for permission"),
+        observed = timeout(LIMIT, async {
+            while !log.exists() {
+                sleep(Duration::from_millis(5)).await;
+            }
+        }) => observed.unwrap(),
+    }
+
+    fs::write(home.path().join("allow"), "").unwrap();
+    supervisor.start().await.unwrap();
+    supervisor.close().await.unwrap();
+
+    assert_eq!(fs::read_to_string(log).unwrap().lines().count(), 1);
 }
