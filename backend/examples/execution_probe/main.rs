@@ -1,22 +1,22 @@
 //! Run only with the matching demo bundle or a trusted local fault fixture.
 mod handshake;
+mod supervisor;
+mod worker;
 
 #[cfg(test)]
 mod tests;
 
-use std::env;
-use std::io;
-use std::path::Path;
-use std::process::Stdio;
-use tokio::io::{AsyncReadExt, BufReader};
-use tokio::process::{Child, Command};
-use tokio::time::{timeout, Duration};
-
-const DEADLINE: Duration = Duration::from_secs(3);
+use std::{env, io};
+use supervisor::Supervisor;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> io::Result<()> {
-    let args: Vec<_> = env::args_os().skip(1).collect();
+    let mut args: Vec<_> = env::args_os().skip(1).collect();
+    let race = args.last().is_some_and(|arg| arg == "--race");
+    if race {
+        args.pop();
+    }
+
     let [node, bundle] = args.as_slice() else {
         return Err(io::Error::other(
             "expected paths to Node and the demo bundle",
@@ -24,51 +24,28 @@ async fn main() -> io::Result<()> {
     };
 
     let home = tempfile::tempdir()?;
-    let mut child = spawn(node.as_ref(), bundle.as_ref(), home.path())?;
-    let result = probe(&mut child).await;
+    let mut supervisor = Supervisor::new(node.as_ref(), bundle.as_ref(), home.path());
 
-    if result.is_err() {
-        child.kill().await?;
+    if race {
+        race_start(&mut supervisor).await?;
+    } else {
+        supervisor.start().await?;
     }
 
-    result
+    supervisor.close().await
 }
 
-fn spawn(node: &Path, bundle: &Path, home: &Path) -> io::Result<Child> {
-    Command::new(node.canonicalize()?)
-        .arg(bundle.canonicalize()?)
-        .env_clear()
-        .env("HOME", home)
-        .env("CODEBERG_DEMO_AGENT", "1")
-        .current_dir(home)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true)
-        .spawn()
-}
-
-async fn probe(child: &mut Child) -> io::Result<()> {
-    let stdout = child
-        .stdout
-        .take()
-        .ok_or_else(|| io::Error::other("missing output pipe"))?;
-    let mut output = BufReader::new(stdout);
-    handshake::ready(&mut output, DEADLINE).await?;
-
-    drop(child.stdin.take());
-
-    timeout(DEADLINE, async {
-        if output.read(&mut [0]).await? != 0 {
-            return Err(io::Error::other("unexpected execution output"));
+async fn race_start(supervisor: &mut Supervisor) -> io::Result<()> {
+    loop {
+        let (first, second) = tokio::join!(supervisor.start(), supervisor.start());
+        match (first, second) {
+            (Ok(a), Ok(b)) if a == b => return Ok(()),
+            (Err(a), Err(b)) if a.kind() == b.kind() => {
+                if !supervisor.retry_failed_start() {
+                    return Err(a);
+                }
+            }
+            _ => return Err(io::Error::other("inconsistent startup result")),
         }
-
-        if !child.wait().await?.success() {
-            return Err(io::Error::other("execution child failed"));
-        }
-
-        Ok(())
-    })
-    .await
-    .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "execution shutdown timed out"))?
+    }
 }

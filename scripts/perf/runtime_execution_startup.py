@@ -10,9 +10,9 @@ from pathlib import Path
 import psutil
 
 PRELUDE = """
-import { writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 
-writeFileSync(new URL('./pid', import.meta.url), String(process.pid));
+appendFileSync(new URL('./pid', import.meta.url), String(process.pid) + "\\n");
 console.error('private fixture diagnostic');
 if (process.env.PROBE_SENTINEL || process.env.HOME !== process.cwd()) process.exit(2);
 """
@@ -20,9 +20,9 @@ READY = 'console.log(JSON.stringify({version: 1, type: "ready"}));'
 HANG = "setInterval(() => {}, 1000);"
 
 
-def check(probe, node, bundle, success):
+def check(probe, node, bundle, success, *flags):
     completed = subprocess.run(
-        [probe, node, bundle],
+        [probe, node, bundle, *flags],
         capture_output=True,
         env=dict(os.environ, PROBE_SENTINEL="private"),
         timeout=12,
@@ -34,6 +34,7 @@ def check(probe, node, bundle, success):
 
 def replay(probe, node, bundle):
     check(probe, node, bundle, True)
+    check(probe, node, bundle, True, "--race")
 
     for script, expected in [
         (READY + "process.stdin.resume();", True),
@@ -51,8 +52,28 @@ def replay(probe, node, bundle):
             fixture.write_text(PRELUDE + script)
 
             check(probe, node, fixture, expected)
-            pid = int((fixture.parent / "pid").read_text())
-            assert not psutil.pid_exists(pid), "unreaped child"
+            check_starts(fixture, 1)
+
+    for fail_first, expected in [
+        ("", True),
+        (
+            "if (readFileSync(new URL('./pid', import.meta.url), 'utf8').trim().split('\\n').length === 1) process.exit(1);",
+            True,
+        ),
+        ("process.exit(1);", False),
+    ]:
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = Path(directory) / "worker.mjs"
+            fixture.write_text(PRELUDE + fail_first + READY + "process.stdin.resume();")
+
+            check(probe, node, fixture, expected, "--race")
+            check_starts(fixture, 2 if fail_first else 1)
+
+
+def check_starts(fixture, count):
+    pids = (fixture.parent / "pid").read_text().splitlines()
+    assert len(pids) == count, "incorrect number of child launches"
+    assert not any(psutil.pid_exists(int(pid)) for pid in pids), "unreaped child"
 
 
 if __name__ == "__main__":
