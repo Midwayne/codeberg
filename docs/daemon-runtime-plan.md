@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R3-4a3.** This is the working tracker for the migration.
+part of the baseline. **Next up is R3-4b.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -194,9 +194,9 @@ R2 admission before transferring any job that can create a run.
 | R3-3b4 | Gate extension discovery | Private web listener | Require cancellation, project lifetime and measured benefit before routing. | [!] Codex · [skill cancellation](benchmarks/daemon-runtime/R3-3/README.md#skill-cancellation) against `95ff2990`. Keep discovery on Node. [#181](https://github.com/Midwayne/codeberg/pull/181) on develop, awaiting review |
 | R3-3c | Verify local configuration and tools | Context and web settings | Ensure opening settings starts no external tool. Preserve precedence and cancellation. | [~] Codex · [search controls](benchmarks/daemon-runtime/R3-3/README.md#search-controls) against `496f7f1e`. [#182](https://github.com/Midwayne/codeberg/pull/182) on develop, awaiting review |
 | R3-4a1 | Check worker accounting | Synthetic launch trace | Verify a known worker start is counted once without logging arguments. | [~] Codex · [Worker tracing](benchmarks/daemon-runtime/R3-4/README.md#worker-tracing) against `07e8c65b`. [#183](https://github.com/Midwayne/codeberg/pull/183) on develop, awaiting review |
-| R3-4a2 | Compare saved canvas scenes | Canvas HTTP handler | Isolate project polls and revisions, check stale writes and restart, count workers for views and a demo turn. | [~] Codex · [Canvas validators](benchmarks/daemon-runtime/R3-4/README.md#canvas-validators) against `2a3277f9`. Awaiting review |
-| R3-4a3 | Evaluate canvas reads before session startup | Project router | Measure worker starts and time for views and the next turn. Keep project guards and write ownership. | [ ] Next |
-| R3-4b | Separate saved themes from generation | Browser storage and theme service | Verify saved state, disabled generation and worker starts on both listeners. | [ ] |
+| R3-4a2 | Compare saved canvas scenes | Canvas HTTP handler | Isolate project polls and revisions, check stale writes and restart, count workers for views and a demo turn. | [~] Codex · [Canvas validators](benchmarks/daemon-runtime/R3-4/README.md#canvas-validators) against `2a3277f9`. [#184](https://github.com/Midwayne/codeberg/pull/184) on develop, awaiting review |
+| R3-4a3 | Evaluate canvas reads before session startup | Project router | Measure worker starts and time for views and the next turn. Keep project guards and write ownership. | [!] Codex · [Canvas worker deferral](benchmarks/daemon-runtime/R3-4/README.md#canvas-worker-deferral) against `478973d4`. Awaiting review |
+| R3-4b | Separate saved themes from generation | Browser storage and theme service | Verify saved state, disabled generation and worker starts on both listeners. | [ ] Next |
 | R3-4c | Separate saved knowledge from generation | Project knowledge | Compare findings, disabled capture and worker starts for viewing versus generating. Keep knowledge separate from training data. | [ ] |
 | R3-4d | Verify local learning data and evaluation | Learning and evaluation | Compare review queues, exports, disabled capture and worker starts for viewing versus generating. | [ ] |
 | R3-5a | Preserve native directory actions | `web/config-directory.ts`, `web/projects/catalog.ts`, `backend/src/projects/picker.rs` | Verify config opening, folder selection, missing desktop helpers, cancellation and origin checks on the private listener. | [ ] |
@@ -397,6 +397,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R3-3c [~] | Codex · parent `496f7f1e` | Inspect search without configuring it | [Control replay](benchmarks/daemon-runtime/R3-3/README.md#search-controls) | Repeated PUT and missed abort fixed, both listeners and 40 focused tests passed | Simulated control only, no speed claim | Revert control split and restore call. Next R3-4a1 |
 | R3-4a1 [~] | Codex · parent `07e8c65b` | Count successful Rust starts | [Worker tracing](benchmarks/daemon-runtime/R3-4/README.md#worker-tracing) | Diagnostics channel failed a positive control. Known child and argument omission passed | Synthetic only, no latency claim | Revert preload and test. Next R3-4a2 |
 | R3-4a2 [~] | Codex · parent `2a3277f9` | Isolate conditional polls across projects | [Canvas validators](benchmarks/daemon-runtime/R3-4/README.md#canvas-validators) | Parent returned 304 for a different scene. Both stores and listeners passed after the fix | No speed claim. Demo only | Revert tag and replay. Next R3-4a3 |
+| R3-4a3 [!] | Codex · parent `478973d4` | Evaluate skipping session startup on reads | [Canvas worker deferral](benchmarks/daemon-runtime/R3-4/README.md#canvas-worker-deferral) | Five trials per listener and build. Faster views shifted work to the next demo turn. One early restart failed | Block rollout due to first-turn cost and shared-host noise | Retain existing code. Revert report only. Next R3-4b |
 
 ### Per-change handoff
 
