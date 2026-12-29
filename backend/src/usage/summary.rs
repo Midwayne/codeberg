@@ -1,6 +1,8 @@
 use super::{Result, KINDS};
+use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use time::OffsetDateTime;
 
@@ -68,7 +70,7 @@ impl Totals {
     }
 }
 
-fn buckets(groups: BTreeMap<String, Totals>, field: &str) -> Result<Vec<Value>> {
+fn buckets(groups: impl IntoIterator<Item = (String, Totals)>, field: &str) -> Result<Vec<Value>> {
     groups
         .into_iter()
         .map(|(key, totals)| {
@@ -79,11 +81,14 @@ fn buckets(groups: BTreeMap<String, Totals>, field: &str) -> Result<Vec<Value>> 
         .collect()
 }
 
-pub(super) fn summarize(rows: &[Value]) -> Result<Value> {
+pub(super) fn summarize(
+    rows: &[Value],
+    compare_models: impl Fn(&str, &str) -> Ordering,
+) -> Result<Value> {
     let mut totals = Totals::default();
     let mut kinds = BTreeMap::from(KINDS.map(|kind| (kind, Totals::default())));
     let mut daily = BTreeMap::<String, Totals>::new();
-    let mut models = BTreeMap::<String, Totals>::new();
+    let mut models = IndexMap::<String, Totals>::new();
 
     for row in rows {
         let call = Call::deserialize(row)?;
@@ -99,6 +104,9 @@ pub(super) fn summarize(rows: &[Value]) -> Result<Value> {
             .or_default()
             .add(&call)?;
     }
+
+    // Stable sorting keeps distinct but collation-equivalent labels in first-seen order.
+    models.sort_by(|left, _, right, _| compare_models(left, right));
 
     let mut report = Value::Object(Default::default());
     report["kinds"] = serde_json::to_value(kinds)?;

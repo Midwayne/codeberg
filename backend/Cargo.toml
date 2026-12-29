@@ -49,6 +49,7 @@ usearch = { version = "=2.25.3", default-features = false }
 xxhash-rust = { version = "0.8", features = ["xxh3"] }
 rusqlite = { version = "0.37", features = ["bundled"] }
 time = { version = "0.3", features = ["parsing"] }
+indexmap = "2"
 
 [features]
 onnx = ["dep:ort", "dep:tokenizers"]
@@ -58,3 +59,7 @@ rustix = { version = "1", features = ["fs", "process", "thread"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"
+
+[dev-dependencies]
+icu_collator = "2.4"
+icu_locale_core = "2.4"

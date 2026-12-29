@@ -89,3 +89,28 @@ On this host Node returned `alpha, Beta` and the Rust ordered map returned
 before moving any reports. Keep the existing write serialization and health
 counter. No timing claim. Revert the example, module and time dependency
 together to remove the comparison.
+
+## Model collation
+
+Parent `f0a82329`. The seven-label fixture includes case differences,
+accents and two spellings of the same accented letter. The original
+comparison failed on page one. A stable sort must preserve the first
+appearance of equivalent labels while keeping their totals separate.
+
+Use the offline commands above. The example now takes a final locale
+argument. The harness queries the Node default in the same isolated
+environment and compares complete reports. It also compares the model
+sequence with Node's Intl.Collator in English (US), Swedish, German and
+Turkish. A preliminary build started before adding the insertion-ordered
+map dependency failed to resolve it.
+
+Inject the comparison function at report assembly. Only the example
+uses ICU4X collation. Confirm with
+`cargo tree --locked -p codeberg-d --edges normal -i icu_collator`.
+This check does not establish parity for every locale or ICU version.
+The live route still uses Node and is unchanged by this checkpoint.
+
+All 14 reports and eight sequence checks matched, including Swedish
+ordering of Å after the other labels. Rust formatting, Clippy, 164 tests
+and 14 harness tests passed. One macOS-only test skipped. No performance
+claim. Revert this change to restore the prior byte-order comparison.
