@@ -65,3 +65,25 @@ Retain Node ownership. Before switching, pin the selected project through
 deletion races, propagate cancellation through the Rust reader and rerun
 the HTTP corpus with a measured benefit. No performance win claimed.
 Revert the replay and shared polling helper extraction together.
+
+## Skill discovery
+
+Parent `58c77f4f`. Run as an unprivileged user so a mode-zero file
+really denies reads.
+
+```sh
+python -m scripts.perf.runtime_skills "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+The empty fixture failed the expected listing. With the fixture in place
+both packaged listeners returned all four expected ordered lists, five
+entries apiece. The selected project overrides a global definition and
+disables it locally. A second project still sees the global skill enabled.
+Removing the project and global files in turn exposed the next definition
+without a restart. A malformed disabled list restored the default.
+
+The corpus includes folded YAML, rejected aliases, paragraph fallback,
+depth five versus six, ignored names, symlink entries, an unreadable file
+and a repository outside the skill roots. Root substitution during reads,
+concurrent deletion and cancellation remain untested. Both listeners still
+use the agent. No performance claim. Revert the fixture to remove the probe.
