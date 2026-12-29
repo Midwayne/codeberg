@@ -72,6 +72,7 @@ are in the git history.
 
 ### Fixed
 
+- Canvas previews refresh when switching between projects with matching chat IDs and revisions.
 - Opening Tools checks web search status without starting or stopping the search service.
 - Closing a browser tab cancels pending skill reads in Settings.
 - MCP settings show the correct scope when a later server definition is invalid or disabled.

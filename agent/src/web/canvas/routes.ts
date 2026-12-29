@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { CanvasStore } from '../../core/canvas/store.js';
 import { CanvasError, type Scene } from '../../core/canvas/types.js';
@@ -37,7 +38,7 @@ async function canvasRequest(req: IncomingMessage, res: ServerResponse, store: C
   if (path !== '/api/canvas/scene') return sendText(res, 404, 'not found');
 
   store = store.forChat(url.searchParams.get('chat') ?? '');
-  if (req.method === 'GET') return sendScene(req, res, await store.current());
+  if (req.method === 'GET') return sendScene(req, res, store.root, await store.current());
 
   if (!requireJsonMutation(req, res, 'POST', 'canvas changes')) return;
 
@@ -47,8 +48,11 @@ async function canvasRequest(req: IncomingMessage, res: ServerResponse, store: C
 }
 
 /** Browser previews poll; unchanged scenes cost an empty 304, not a held connection. */
-function sendScene(req: IncomingMessage, res: ServerResponse, scene: Scene): void {
-  const tag = `"${scene.name}:${scene.revision}"`;
+function sendScene(req: IncomingMessage, res: ServerResponse, root: string, scene: Scene): void {
+  // Chat names and revisions repeat across projects. Keep local paths out of headers.
+  const identity = JSON.stringify([root, scene.name, scene.revision, scene.updatedAt]);
+  const tag = `"${createHash('sha256').update(identity).digest('base64url')}"`;
+
   res.setHeader('ETag', tag);
 
   if (req.headers['if-none-match'] === tag) {

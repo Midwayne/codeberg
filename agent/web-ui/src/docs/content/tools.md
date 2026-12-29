@@ -253,6 +253,8 @@ Codeberg restores your search setting at startup. Opening Tools only checks the 
 
 Turn on **Settings → Canvas**, then select **Diagram** (beside the attach button) for each message that should draw. The agent draws alongside its answer and the chat shows a **Canvas** card; **Open canvas** opens it in a new tab, where agent edits appear within a second.
 
+A canvas belongs to one chat in one project. Switching projects loads that project’s drawing even if the chat names match.
+
 Without **Diagram**, the agent cannot see or change the canvas, and the message costs fewer tokens. It never draws unasked.
 
 ::: details Shape styles the agent uses
