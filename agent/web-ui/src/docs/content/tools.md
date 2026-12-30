@@ -212,7 +212,9 @@ Ask for a concrete investigation, then check what came back:
 Trace this endpoint to the storage layer. Check callers and cite each step.
 ```
 
-Hover a citation for its path and lines; click it to open the cited file beside the chat with those lines highlighted. Search can miss things and models can misread results, so narrow broad answers with a file, function, or error string. While files are being scanned, index-only tools report `NOT_READY`, which does not mean a symbol is absent. While chunks embed, semantic search can miss results that symbol and text search find.
+Hover a citation for its path and lines; click it to open the cited file beside the chat with those lines highlighted. If a preview times out, open the citation again to retry. Closing the tab stops a pending read after the current file operation returns.
+
+Search can miss things and models can misread results, so narrow broad answers with a file, function, or error string. While files are being scanned, index-only tools report `NOT_READY`, which does not mean a symbol is absent. While chunks embed, semantic search can miss results that symbol and text search find.
 
 ## Large tool results
 

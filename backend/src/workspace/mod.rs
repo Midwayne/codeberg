@@ -20,6 +20,7 @@ pub(crate) use scan::PathFilter;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::path::PathBuf;
+use tokio_util::sync::CancellationToken;
 
 #[derive(Serialize, Clone, serde::Deserialize)]
 pub(crate) struct Repo {
@@ -90,7 +91,12 @@ pub(crate) fn search_roots<'a>(repos: &'a [Repo], key: &str) -> Result<Vec<&'a R
         .collect())
 }
 
-pub fn run(repos: &[Repo], name: &str, args: &Value) -> Result<Value> {
+pub fn run(
+    repos: &[Repo],
+    name: &str,
+    args: &Value,
+    cancel: Option<&CancellationToken>,
+) -> Result<Value> {
     if name == "grep" {
         return grep::run(repos, args);
     }
@@ -103,7 +109,7 @@ pub fn run(repos: &[Repo], name: &str, args: &Value) -> Result<Value> {
         "pipe" => pipeline::run(repo, args),
         "sed" => pipeline::sed(&files::read_text(&path()?, label)?, args),
         "glob" => scan::run(repos, repo, args),
-        "read_file" => read_file::read(&path()?, label, args),
+        "read_file" => read_file::read(&path()?, label, args, cancel),
         "list_dir" => directory::list(&path()?, label),
         "tree" => directory::Tree::new(&repo.root, repos, number(args, "max_depth", 3))
             .list(&path()?, label),

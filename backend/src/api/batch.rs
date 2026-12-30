@@ -27,7 +27,7 @@ pub(super) async fn batch(
             }
 
             let result = if LOOKUPS.contains(&string(call, "name")) {
-                backend.run(call, Some(&snapshot))
+                backend.run(call, Some(&snapshot), None)
             } else {
                 Err(INVALID.with("use /tools/call for tools outside the batch catalogue"))
             };
