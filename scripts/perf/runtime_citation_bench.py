@@ -26,14 +26,14 @@ def workload(inner):
     yield OTHER, "lib.rs", 1, expected("other", "lib.rs", "other", 1)
 
 
-def replay(url, queries, build):
+def replay(url, queries, owner):
     size = 0
     for project, path, line, result in queries:
         route = "/api/source?" + urlencode({"path": path, "line": line})
         headers = selected(project) | {"X-Citation-Trial": "fixture"}
         with request(url, route, headers=headers) as response:
             marker = response.headers.get("x-citation-probe")
-            if marker != ("registry" if build == "B" else None):
+            if marker != owner:
                 raise ValueError("unexpected citation owner")
             body = response.read()
 
@@ -59,8 +59,7 @@ def usage(children):
     return result
 
 
-def sample(launcher, root, home, build, pair, control):
-    owner = "A" if control else build
+def sample(launcher, root, home, build, pair, owner, rounds):
     (home / "config").write_text("CODEBERG_WEB_RUNTIME=rust\n")
     queries = list(workload(fixture(home)))
     with running(launcher, root, home) as url:
@@ -70,7 +69,7 @@ def sample(launcher, root, home, build, pair, control):
         before = usage(children)
 
         start = perf_counter_ns()
-        size = sum(replay(url, queries, owner) for _ in range(5))
+        size = sum(replay(url, queries, owner) for _ in range(rounds))
         elapsed = (perf_counter_ns() - start) / 1e6
 
         after = usage(children)
@@ -85,7 +84,7 @@ def sample(launcher, root, home, build, pair, control):
         pair=pair,
         build=build,
         ms={"batch": round(elapsed, 2)},
-        requests=len(queries) * 5,
+        requests=len(queries) * rounds,
         response_bytes=size,
         processes=costs,
     )
@@ -98,7 +97,16 @@ def main():
     target = parser.add_mutually_exclusive_group(required=True)
     target.add_argument("--b", type=Path)
     target.add_argument("--control", action="store_true")
+    parser.add_argument(
+        "--simple", action="store_true", help="require the TypeScript probe on A"
+    )
+    parser.add_argument("--rounds", type=int, default=5)
     args = parser.parse_args()
+    if args.rounds < 1:
+        parser.error("provide at least one round")
+
+    baseline = "typescript" if args.simple else None
+    owners = {"A": baseline, "B": baseline if args.control else "registry"}
     roots = {"A": args.a.resolve(), "B": (args.b or args.a).resolve()}
 
     rows = []
@@ -112,13 +120,20 @@ def main():
                         Path(directory),
                         build,
                         pair,
-                        args.control,
+                        owners[build],
+                        args.rounds,
                     )
                 )
 
     print(
         json.dumps(
-            dict(control=args.control, samples=rows, summary=summarize(rows)), indent=2
+            dict(
+                control=args.control,
+                owners=owners,
+                samples=rows,
+                summary=summarize(rows),
+            ),
+            indent=2,
         )
     )
 

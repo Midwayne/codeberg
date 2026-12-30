@@ -1,0 +1,17 @@
+--- a/agent/src/web/projects/routing.ts
++++ b/agent/src/web/projects/routing.ts
+@@ -9,2 +9,3 @@
+ import { routeUpdate, UPDATE_PATHS } from '../update/routes.js';
++import { routeSource, SOURCE_PATH } from '../source-route.js';
+ import { servePage } from '../server/routes.js';
+@@ -134,2 +135,10 @@
+ ): Promise<void> {
++  // Trial only. Keep project selection, deletion checks and request tracking.
++  if (url.pathname === SOURCE_PATH && req.headers['x-citation-trial'] === 'fixture') {
++    const base = state.options.daemonUrl.replace(/\/$/, '');
++    res.setHeader('X-Citation-Probe', 'typescript');
++
++    return routeSource(req, res, url, `${base}/projects/${project.id}`);
++  }
++
+   if (
