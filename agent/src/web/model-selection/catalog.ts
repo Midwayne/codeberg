@@ -14,6 +14,12 @@ import { parsePricing } from '../usage/pricing.js';
 import { record as object } from '../../core/record.js';
 import { readModelsFile, type ModelsFile } from '../../core/models-file.js';
 
+export class NoAvailableProviders extends Error {
+  constructor() {
+    super('models.yml contains no providers available with the current credentials');
+  }
+}
+
 export interface ModelCatalogOptions {
   catalogPath: string;
   defaultChat: ModelSelection;
@@ -53,9 +59,7 @@ function fallbackCatalog(options: ModelCatalogOptions): CatalogModel[] {
     };
   });
 
-  return fallback.filter(
-    (model) => !options.availableProvider || options.availableProvider(model.provider),
-  );
+  return availableModels(fallback, options.availableProvider);
 }
 
 /** Read and validate the catalog independently of a user's saved selections. */
@@ -77,14 +81,21 @@ export async function loadModelCatalog(options: ModelCatalogOptions, file?: Mode
     if (!entries) throw new Error(`models.yml provider ${provider} must define models`);
 
     for (const [id, definition] of Object.entries(entries)) {
-      const model = parseCatalogModel(provider, id, definition, dirname(options.catalogPath));
-      if (!options.availableProvider || options.availableProvider(provider)) models.push(model);
+      models.push(parseCatalogModel(provider, id, definition, dirname(options.catalogPath)));
     }
   }
 
   if (!models.length) throw new Error('models.yml must define at least one model');
 
-  return models;
+  return availableModels(models, options.availableProvider);
+}
+
+function availableModels(models: CatalogModel[], accepts: ModelCatalogOptions['availableProvider']): CatalogModel[] {
+  const available = accepts ? models.filter((model) => accepts(model.provider)) : models;
+
+  if (!available.length) throw new NoAvailableProviders();
+
+  return available;
 }
 
 function parseCatalogModel(provider: string, id: string, definition: unknown, dir: string): CatalogModel {

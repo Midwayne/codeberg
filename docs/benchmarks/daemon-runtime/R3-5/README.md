@@ -70,3 +70,31 @@ project catalog but command completion stalled. Resuming Node restored
 the response. Keep the proxy and eager Node startup pending route
 ownership and the remaining R2 and R3 gates. Revert the inventory and
 probe together. This audit does not claim exhaustive dynamic coverage.
+
+## Metadata during setup
+
+R3-5d · Parent `b69bdd15` returned 500 for workspace metadata when
+no model was available. Require a title and a boolean Learning capability
+before setup. The handler should preserve invalid settings errors and
+continue using the configured default when one is available.
+
+```sh
+make agent-check
+python -m scripts.perf.runtime_commands "$LAUNCHER" --root "$RELEASE_ROOT"
+python -m scripts.perf.runtime_setup "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+The first fix handled an absent catalog. The second fixture reproduced
+the error with a valid catalog and no credentials. Classifying unavailable
+providers during catalog filtering covers both inputs. An empty or invalid
+catalog still fails validation. The isolated build needed a blank-line
+lint correction and the full source markers for launcher discovery.
+Direct and proxied metadata matched in all three configurations, malformed
+saved choices still failed, and five setup states matched across listeners.
+
+No routes moved. Revert the catalog error type, metadata fallback and
+updated command replay together to restore the previous 500. No speed claim.
+
+The full agent check passed 2,274 tests with 23 skipped and the Vite
+chunk size warning. Both packaged replays passed again after resuming.
+Chromium opened Troubleshooting before any project or model setup.
