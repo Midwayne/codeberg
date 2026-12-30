@@ -1,14 +1,17 @@
 //! Read-only access to the same manager used by the search API.
 use super::{routes::route, Manager, PROJECT_NOT_FOUND};
+use crate::workspace::citations;
 use axum::body::Body;
 use axum::extract::{Request, State};
 use axum::response::{IntoResponse, Response};
 use axum::Router;
 use serde_json::{json, Value};
+use std::io;
 use std::sync::{
     atomic::{AtomicU64, Ordering},
     Arc, Mutex,
 };
+use tokio_util::sync::CancellationToken;
 
 #[derive(Clone)]
 pub struct ProjectRegistry {
@@ -69,6 +72,38 @@ impl ProjectRegistry {
 
     pub fn contains_project(&self, selected: Option<&str>) -> bool {
         self.selected_id(selected).flatten().is_some()
+    }
+
+    /// Compare cited source against a disposable catalog without starting its index.
+    pub async fn citation(
+        &self,
+        selected: Option<&str>,
+        path: &str,
+        line: usize,
+    ) -> io::Result<Option<Value>> {
+        let (roots, lease) = {
+            let mut manager = self
+                .manager
+                .try_lock()
+                .map_err(|_| io::ErrorKind::WouldBlock)?;
+            let key = selected.unwrap_or(&manager.data.default_id);
+            let project = manager.project(key).map_err(|_| io::ErrorKind::NotFound)?;
+            let roots = project.roots.clone();
+            let id = project.id.clone();
+
+            (roots, manager.active.entry(id).or_default().lease())
+        };
+
+        let path = path.to_owned();
+        let cancel = CancellationToken::new();
+        let _guard = cancel.clone().drop_guard();
+
+        tokio::task::spawn_blocking(move || {
+            let _lease = lease;
+            citations::from_repos(&roots, &path, line, &cancel)
+        })
+        .await
+        .map_err(io::Error::other)?
     }
 
     /// Use the registry's validated identity to construct the internal route.

@@ -264,3 +264,31 @@ passed. The Rust suite passed 169 tests with one platform skip. Launcher
 checks and the agent build passed with 2,274 tests, 23 skips and a Vite
 size warning. Chromium opened the Projects guide before setup. A stalled
 filesystem can still delay deletion until the operation returns.
+
+## Registry citation comparison
+
+R3-3a6 · Parent `527305a7`. Require both the keyed-root reader and the
+registry to match each complete packaged citation or miss, while leaving
+the two stopped project trees and catalog byte-identical. Use the
+[offline citation commands](#offline-citation-reader) with the release
+example built from the candidate. No provider, model or real home is used.
+
+The initial tests lacked a registry reader and cancellation entry point.
+The first test catalog omitted the required legacyId field. Correcting
+the fixture allowed the default, selected and missing project assertions
+to run. The original example rejected the new project arguments. The
+updated replay compares 14 responses per reader on each listener, including
+the project with a different copy. A separate test checks that reading
+does not create project data directories.
+
+Take the project lease and clone its roots under the catalog lock.
+Release the lock before starting file work. Dropping the caller cancels
+the worker between reads. A filesystem operation can still block. Unlike
+the packaged tool, this offline reader skips nonregular files. Catalog
+aliases, error responses, deadlines and measured benefit still need
+review before any dispatch change. Keep the Node handler. Revert the
+registry method, shared lookup and example changes together.
+
+Both packaged listeners passed all 56 comparisons combined, with no
+catalog or source byte changes. Formatting and Clippy passed, as did
+171 Rust tests with one macOS-only skip. No latency claim.

@@ -28,6 +28,10 @@ impl Runtime {
         }
     }
 
+    pub(super) fn lease(&self) -> ProjectLease {
+        self.lease.clone()
+    }
+
     pub(super) fn busy(&self) -> bool {
         Arc::strong_count(&self.lease.0) > 1
     }
@@ -79,7 +83,7 @@ impl Target {
             .runtime
             .router
             .get_or_try_init(|| async {
-                let lease = self.runtime.lease.clone();
+                let lease = self.runtime.lease();
                 tokio::task::spawn_blocking(move || {
                     let _lease = lease;
                     let config = self
@@ -97,7 +101,7 @@ impl Target {
             })
             .await?;
 
-        request.extensions_mut().insert(self.runtime.lease.clone());
+        request.extensions_mut().insert(self.runtime.lease());
 
         Ok(router.clone().oneshot(request).await.unwrap())
     }

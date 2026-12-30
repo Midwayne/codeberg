@@ -8,6 +8,14 @@ from .runtime_session_cases import run_cases
 from .runtime_session_rollback import contents
 
 
+def snapshot(home):
+    return (
+        (home / "projects.json").read_bytes(),
+        contents(home / "sample"),
+        contents(home / "other"),
+    )
+
+
 def compare(launcher, root, home, storage, owner):
     observed = replay(launcher, root, home, storage, owner)
     catalog = json.loads((home / "projects.json").read_text())
@@ -18,18 +26,21 @@ def compare(launcher, root, home, storage, owner):
         for project in catalog["projects"]
     }
     reader = root / "target/release/examples/citation_compare"
-    before = contents(home / "sample")
+    before = snapshot(home)
 
     for project, path, line, response in observed:
-        actual = subprocess.check_output(
-            [reader, path, str(line)],
-            env={"CODEBERG_ROOTS": roots[project]},
-            timeout=15,
-        )
-        if json.loads(actual) != response:
-            raise ValueError(f"Rust citation mismatch at {path} line {line}")
+        for args, env in (
+            ([], {"CODEBERG_ROOTS": roots[project]}),
+            (["--project", home, project], {}),
+        ):
+            actual = subprocess.check_output(
+                [reader, *args, path, str(line)], env=env, timeout=15
+            )
+            if json.loads(actual) != response:
+                mode = "registry" if args else "keyed roots"
+                raise ValueError(f"{mode} mismatch at {path} line {line}")
 
-    if contents(home / "sample") != before:
+    if before != snapshot(home):
         raise ValueError("source comparison changed fixture files")
 
 

@@ -1,4 +1,4 @@
-use codeberg_d::read_citation;
+use codeberg_d::{read_citation, startup_with_registry};
 use serde_json::json;
 use std::fs;
 
@@ -31,4 +31,40 @@ fn falls_back_to_literal_path_when_explicit_key_has_no_match() {
     let result = read_citation(&roots, "./x/file", 1).unwrap().unwrap();
     assert_eq!(result["path"], "x/file");
     assert_eq!(result["content"], "literal");
+}
+
+#[tokio::test]
+async fn registry_reads_only_the_selected_project_without_creating_project_data_directories() {
+    let home = tempfile::tempdir().unwrap();
+    let first = "p-0000000000000001";
+    let second = "p-0000000000000002";
+    let mut projects = Vec::new();
+
+    for id in [first, second] {
+        let root = home.path().join(id);
+        fs::create_dir(&root).unwrap();
+        fs::write(root.join("source"), id).unwrap();
+
+        projects.push(json!({"id":id,"name":id,"roots":[{"key":"sample","root":root}]}));
+    }
+
+    let catalog = json!({"version":1,"legacyId":"","defaultId":first,"projects":projects});
+    fs::write(home.path().join("projects.json"), catalog.to_string()).unwrap();
+    let (_, registry) = startup_with_registry(home.path(), "", None).unwrap();
+
+    for (selection, expected) in [(None, first), (Some(second), second)] {
+        let source = registry
+            .citation(selection, "source", 1)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(source["content"], expected);
+    }
+
+    let unknown = registry
+        .citation(Some("p-0000000000000003"), "source", 1)
+        .await
+        .unwrap_err();
+    assert_eq!(unknown.kind(), std::io::ErrorKind::NotFound);
+    assert!(!home.path().join("projects").exists());
 }

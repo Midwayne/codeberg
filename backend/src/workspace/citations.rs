@@ -4,6 +4,7 @@ use crate::api::Result;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::io;
+use tokio_util::sync::CancellationToken;
 
 const LEAD_LINES: usize = 200;
 
@@ -37,14 +38,19 @@ impl Window {
     }
 }
 
-fn around(repo: &Repo, path: &str, line: usize) -> Result<Option<Window>> {
+fn around(
+    repo: &Repo,
+    path: &str,
+    line: usize,
+    cancel: &CancellationToken,
+) -> Result<Option<Window>> {
     let file = paths::existing(&repo.root, path)?;
     if !file.is_file() {
         return Ok(None);
     }
 
     let read = |start| -> Result<Window> {
-        let value = read_file::read(&file, path, &json!({"start_line":start}), None)?;
+        let value = read_file::read(&file, path, &json!({"start_line":start}), Some(cancel))?;
         serde_json::from_value(value).map_err(|error| io::Error::other(error).into())
     };
 
@@ -87,18 +93,28 @@ fn choose<'a>(
     candidates: impl Iterator<Item = (&'a Repo, &'a str)>,
     line: usize,
     first_only: bool,
-) -> Result<Option<Value>> {
+    cancel: &CancellationToken,
+) -> io::Result<Option<Value>> {
     let mut failure = None;
     let mut matches = Vec::new();
 
     for (repo, path) in candidates {
-        match around(repo, path, line) {
+        if cancel.is_cancelled() {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
+
+        let candidate = around(repo, path, line, cancel);
+        if cancel.is_cancelled() {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
+
+        match candidate {
             Ok(Some(window)) if first_only => return Ok(Some(window.response(repo, path))),
             Ok(Some(window)) => matches.push((repo, path, window)),
             Ok(None) => {}
             Err(error) if error.status() < 500 => {}
             Err(error) => {
-                failure.get_or_insert(error);
+                failure.get_or_insert_with(|| io::Error::other(error.to_string()));
             }
         }
     }
@@ -125,17 +141,43 @@ fn choose<'a>(
 
 /// Accept the same keyed roots as the daemon. For isolated fixtures only.
 pub fn read_citation(config: &str, path: &str, line: usize) -> io::Result<Option<Value>> {
+    from_repos(&parse_roots(config)?, path, line, &CancellationToken::new())
+}
+
+pub(crate) fn from_repos(
+    repos: &[Repo],
+    path: &str,
+    line: usize,
+    cancel: &CancellationToken,
+) -> io::Result<Option<Value>> {
     if line == 0 || path.trim().is_empty() {
         return Err(io::ErrorKind::InvalidInput.into());
     }
-    let repos = parse_roots(config)?;
+
     let path = path.trim();
     let clean = path.strip_prefix("./").unwrap_or(path);
-    let error = |e: crate::api::Error| io::Error::other(e.to_string());
 
-    if let Some(source) = choose(explicit(&repos, clean).into_iter(), line, true).map_err(error)? {
+    if let Some(source) = choose(explicit(repos, clean).into_iter(), line, true, cancel)? {
         return Ok(Some(source));
     }
 
-    choose(repos.iter().map(|repo| (repo, clean)), line, false).map_err(error)
+    choose(repos.iter().map(|repo| (repo, clean)), line, false, cancel)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cancelled_lookup_cannot_fall_through_to_a_different_copy() {
+        let home = tempfile::tempdir().unwrap();
+        std::fs::write(home.path().join("file"), "another copy").unwrap();
+        let roots = parse_roots(&format!("sample\t{}", home.path().display())).unwrap();
+
+        let cancel = CancellationToken::new();
+        cancel.cancel();
+        let error = from_repos(&roots, "file", 1, &cancel).unwrap_err();
+
+        assert_eq!(error.kind(), io::ErrorKind::Interrupted);
+    }
 }
