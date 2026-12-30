@@ -1,6 +1,7 @@
 """Measure one citation and the first saved demo answer after URL handoff."""
 
 import json
+import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter_ns
@@ -49,7 +50,19 @@ def first_source(url, owner):
         return json.load(response)
 
 
-def trial(launcher, root, home, owner):
+def setup_times(path):
+    phases = json.loads(path.read_text())
+    if set(phases) != {"construct", "runs", "learning"}:
+        raise ValueError("missing or unexpected setup phase")
+    if not all(
+        type(ms) in (float, int) and math.isfinite(ms) and ms >= 0
+        for ms in phases.values()
+    ):
+        raise ValueError("invalid setup duration")
+    return {name: round(ms, 2) for name, ms in phases.items()}
+
+
+def trial(launcher, root, home, owner, trace=False):
     fixture(home)
     (home / "config").write_text("CODEBERG_WEB_RUNTIME=rust\n")
     observer = Path(__file__).with_name("runtime_citation_bench.mjs")
@@ -67,6 +80,10 @@ def trial(launcher, root, home, owner):
         if (home / "citation-fallback").exists() == (owner == "private"):
             raise ValueError("unexpected first citation owner")
 
+        profile = home / "project-timing.jsonl"
+        if trace and profile.exists() != (owner == "proxy"):
+            raise ValueError("project setup occurred in the wrong request")
+
         submitted, first, saved = answer(url, home)
         check_ports(url, launcher, web_owner="codeberg-d")
 
@@ -77,23 +94,32 @@ def trial(launcher, root, home, owner):
         launch_text=first - launch,
         submit_saved=saved - submitted,
     )
-    return {name: round(ns / 1e6, 2) for name, ns in timings.items()}
+    result = {name: round(ns / 1e6, 2) for name, ns in timings.items()}
+    if trace:
+        result.update(setup_times(profile))
+
+    return result
 
 
-def compare(launcher, root, candidate, variant):
+def compare(launcher, root, candidate, variant, trace):
     rows = []
     for pair in range(5):
         for build in ("AB" if pair % 2 == 0 else "BA"):
             owner = variant if build == "B" else "proxy"
             with TemporaryDirectory() as tmp:
                 ms = trial(
-                    launcher, candidate if build == "B" else root, Path(tmp), owner
+                    launcher,
+                    candidate if build == "B" else root,
+                    Path(tmp),
+                    owner,
+                    trace,
                 )
             rows.append(dict(build=build, pair=pair, ms=ms))
 
     return dict(
         control=variant == "proxy",
         variant=variant,
+        trace=trace,
         samples=rows,
         summary=summarize(rows),
     )
@@ -104,6 +130,9 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--control", action="store_true")
     mode.add_argument("--simple-root", type=Path)
+    parser.add_argument(
+        "--trace", action="store_true", help="require an instrumented agent"
+    )
     args = parser.parse_args()
 
     with TemporaryDirectory() as package:
@@ -116,5 +145,5 @@ if __name__ == "__main__":
             candidate, variant = Path(package), "private"
             opt_in(root, candidate)
 
-        result = compare(args.launcher.resolve(), root, candidate, variant)
+        result = compare(args.launcher.resolve(), root, candidate, variant, args.trace)
         print(json.dumps(result, indent=2))
