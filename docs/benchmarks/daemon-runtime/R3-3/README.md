@@ -189,3 +189,46 @@ No latency claim. The simulation does not test service installation.
 Startup, agent use and explicit changes retain configuration authority.
 Keep Node as owner pending launcher integration. Revert the control
 split and startup call together to restore the previous behavior.
+
+## In-flight citation reads
+
+R3-3a4 · Parent `d0ff5438`. A disconnect already aborted the private
+fetch. Verify that it also releases a file being read inside the daemon.
+No source route changes. Use a disposable Linux home with a named pipe,
+the release daemon, matching agent and launcher, Python and psutil.
+
+```sh
+make check
+make launcher-check
+make agent-check
+python -m scripts.perf.runtime_source_stream "$LAUNCHER" --root "$RELEASE_ROOT"
+python -m scripts.perf.runtime_source_cancel "$LAUNCHER" --root "$RELEASE_ROOT"
+python -m scripts.perf.runtime_citations "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+The control writes two chunks and closes the fixture normally. Require
+the exact content in the response. For the cancellation case, wait for
+the reader to open the pipe, write one chunk, close the HTTP connection
+and keep offering small chunks. The writer must observe a broken pipe
+within three seconds. A subsequent regular citation must succeed.
+
+The parent returned the expected control bytes but continued reading for
+the entire observation window after disconnect. This check is about
+lifetime, with no speed or memory claim. It cannot interrupt a system
+call blocked in the kernel. Project deletion exclusion and direct Rust
+routing remain separate gates. Revert the request guard and read checks
+together to restore the previous behavior.
+
+Three runs per listener passed the interrupted stream and follow-up
+checks. The existing deadline replay returned 504 after 15.00 seconds
+on Node and 15.01 seconds through Rust. Both passed the citation corpus.
+The API reference now distinguishes the 64 KiB output cap from full-file
+line counting. Go checks and 169 Rust tests passed, with macOS CoreML
+registration ignored on Linux.
+
+A separate deletion replay found that a blocked read could outlive its
+project request. R3-3a5 tracks the project lifetime fix. Keep source
+routing on Node until the remaining gates pass.
+
+The full agent check passed 2,274 tests with 23 skipped and a Vite size
+warning. Chromium displayed the updated Tools guide before setup.

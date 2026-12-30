@@ -38,7 +38,7 @@ impl Index {
             "end_line": line + 4,
         });
 
-        workspace::run(repos, "read_file", &args)
+        workspace::run(repos, "read_file", &args, None)
     }
 }
 

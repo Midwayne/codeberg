@@ -44,7 +44,7 @@ fn around(repo: &Repo, path: &str, line: usize) -> Result<Option<Window>> {
     }
 
     let read = |start| -> Result<Window> {
-        let value = read_file::read(&file, path, &json!({"start_line":start}))?;
+        let value = read_file::read(&file, path, &json!({"start_line":start}), None)?;
         serde_json::from_value(value).map_err(|error| io::Error::other(error).into())
     };
 

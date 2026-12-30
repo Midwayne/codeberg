@@ -314,7 +314,7 @@ directly with `Dir` set to the repo root. Therefore:
 |-------------|-------|
 | `grep` | 200 matches (default) |
 | `glob` | 500 files |
-| `read_file` | 64 KiB returned content (`truncated: true` when the cap cut it short); 4 MiB raw read cap |
+| `read_file` | 64 KiB returned content (`truncated: true` when the cap cut it short). The reader scans the file to count lines and checks for disconnects between 64 KiB reads. |
 | `git_log` | 20–200 entries |
 | `git_blame` | 128 KiB output |
 | `sed` | 64 KiB output |
