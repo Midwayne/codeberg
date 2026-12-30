@@ -409,3 +409,32 @@ Black, patch application and rustfmt passed after the workspace restart.
 
 This is a simulated delayed completion. Keep production routing on Node
 and use the ordinary release stack for rollback. No speed claim.
+
+## Registry root validation
+
+R3-3a13 · Parent `bca80fb0`. Validate the selected project's root list
+inside the blocking worker before reading any copy. Reuse the keyed
+parser's uniqueness rules without serializing catalog paths into lines.
+Check cancellation between roots. Missing directories are skipped.
+The offline registry declines aliases whose canonical path differs from
+the stored path. A changed link must not redirect a registry read.
+
+```sh
+cargo test --locked --release --all-features --test citations registry_skips
+make check
+cargo build --locked --release --all-features --example citation_compare
+python -m scripts.perf.runtime_citation_compare "$LAUNCHER" --root "$RELEASE_ROOT"
+python -m scripts.perf.runtime_projects "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+A second directory with a duplicate key started missing. Once it appeared,
+the parent silently returned the first copy. Require InvalidInput for that
+case, a repeated directory or an empty key. An alternate Unix link must
+return Unsupported even when a different root already contains the file.
+This is a snapshot check. It cannot prevent filesystem changes during
+a read. No timing claim or browser ownership change. Revert the shared
+root check and registry call together.
+
+All 56 citation comparisons matched. The packaged project selection,
+mutation, restart and migration lock checks passed. Formatting, Clippy and
+174 Rust tests passed with one macOS-only skip.

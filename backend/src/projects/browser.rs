@@ -1,6 +1,6 @@
 //! Read-only access to the same manager used by the search API.
 use super::{routes::route, Manager, PROJECT_NOT_FOUND};
-use crate::workspace::citations;
+use crate::workspace::{citation_roots, citations};
 use axum::body::Body;
 use axum::extract::{Request, State};
 use axum::response::{IntoResponse, Response};
@@ -100,6 +100,8 @@ impl ProjectRegistry {
 
         tokio::task::spawn_blocking(move || {
             let _lease = lease;
+            let roots = citation_roots(roots, &cancel)?;
+
             citations::from_repos(&roots, &path, line, &cancel)
         })
         .await
