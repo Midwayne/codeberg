@@ -381,3 +381,31 @@ Both stacks returned 504 on a named pipe (15.02 s proxy, 15.01 s trial).
 This exercises the delegated stream deadline. The direct registry timeout
 can still fall back and start another read. Keep routing on Node. Use the
 ordinary release build to roll back. No timing or resource win claimed.
+
+## Direct citation deadline
+
+R3-3a12 · Parent `fd85e4c1`. A caller that has waited 15 seconds for
+the registry must get one 504. A second dispatch to Node would restart
+the read and extend the deadline.
+
+On disposable B only, apply the [deadline patch](registry/deadline.patch)
+after the two [admission patches](#citation-admission). The delay header
+withholds a completed result for 30 seconds. Never ship this injection.
+
+```sh
+here=$PWD
+(cd "$B" && git apply "$here/docs/benchmarks/daemon-runtime/R3-3/registry/deadline.patch")
+(cd "$B" && cargo build --locked --release --all-features --target-dir target --bin codeberg-d)
+python -m scripts.perf.runtime_citation_deadline "$LAUNCHER" --root "$B"
+python -m scripts.perf.runtime_citation_admission "$LAUNCHER" --a "$A" --b "$B"
+```
+
+With only the delay injected the Node preload detected a second file
+read. Returning the timeout directly stopped the retry. The direct
+response at 15.01 s matched the delegated pipe timeout at 15.32 s in
+status, media type, cache policy and body. Follow-up and admission checks
+passed, including both 15.01 s stream deadlines. All 15 harness tests,
+Black, patch application and rustfmt passed after the workspace restart.
+
+This is a simulated delayed completion. Keep production routing on Node
+and use the ordinary release stack for rollback. No speed claim.
