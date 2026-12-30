@@ -482,3 +482,10 @@ The private flag avoided all Node file reads in five 550-read batches.
 Median paired reduction was 2180.13 ms against 1568.04 ms control noise.
 The 15 harness tests, standalone rollback, packaged replay and syntax
 checks passed. Keep the launcher gate closed for first-use measurements.
+
+## First citation tradeoff
+
+R3-3a16 · [First-use samples and commands](registry/first.md). The
+private reader improved the median paired citation time by 163.47 ms but
+added 214.04 ms to the next submit-to-text interval. Block launcher
+selection and isolate the deferred work.
