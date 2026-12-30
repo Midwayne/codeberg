@@ -41,7 +41,7 @@ async fn registry_reads_only_the_selected_project_without_creating_project_data_
     let mut projects = Vec::new();
 
     for id in [first, second] {
-        let root = home.path().join(id);
+        let root = home.path().canonicalize().unwrap().join(id);
         fs::create_dir(&root).unwrap();
         fs::write(root.join("source"), id).unwrap();
 
@@ -89,4 +89,55 @@ fn special_file_requires_delegation_instead_of_selecting_a_different_copy() {
 
     let selected = read_citation(&roots, "two/source", 1).unwrap().unwrap();
     assert_eq!(selected["content"], "other copy");
+}
+
+#[tokio::test]
+async fn registry_skips_missing_roots_but_rejects_ambiguous_live_roots() {
+    let home = tempfile::tempdir().unwrap();
+    let base = home.path().canonicalize().unwrap();
+    let first = base.join("first");
+    let second = base.join("second");
+    fs::create_dir(&first).unwrap();
+    fs::write(first.join("source"), "first").unwrap();
+
+    let registry_for = |key: &str, path: &std::path::Path| {
+        let id = "p-0000000000000001";
+        let catalog = json!({
+            "version": 1, "legacyId": "", "defaultId": id,
+            "projects": [{
+                "id": id, "name": "sample",
+                "roots": [
+                    {"key": "sample", "root": first},
+                    {"key": key, "root": path}
+                ]
+            }]
+        });
+
+        fs::write(base.join("projects.json"), catalog.to_string()).unwrap();
+        startup_with_registry(&base, "", None).unwrap().1
+    };
+
+    let registry = registry_for("sample", &second);
+    let source = registry.citation(None, "source", 1).await.unwrap().unwrap();
+    assert_eq!(source["content"], "first");
+
+    fs::create_dir(&second).unwrap();
+    for invalid in [
+        registry,
+        registry_for("other", &first),
+        registry_for("", &second),
+    ] {
+        let error = invalid.citation(None, "source", 1).await.unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+    }
+
+    #[cfg(unix)]
+    {
+        let alias = base.join("alias");
+        std::os::unix::fs::symlink(&second, &alias).unwrap();
+        let aliased = registry_for("other", &alias);
+
+        let error = aliased.citation(None, "source", 1).await.unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::Unsupported);
+    }
 }
