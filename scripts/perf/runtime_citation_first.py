@@ -50,9 +50,26 @@ def first_source(url, owner):
         return json.load(response)
 
 
-def setup_times(path):
+LEARNING_STEPS = {
+    "settings",
+    "layout",
+    "queue",
+    "jobs",
+    "refresh_scan",
+    "dreaming_schedule",
+    "portable_schedule",
+    "evaluation_refresh",
+    "outage_recovery",
+    "codebase_study",
+    "withdraw",
+    "worker",
+    "watcher",
+}
+
+
+def setup_times(path, required):
     phases = json.loads(path.read_text())
-    if set(phases) != {"construct", "runs", "learning"}:
+    if set(phases) != required:
         raise ValueError("missing or unexpected setup phase")
     if not all(
         type(ms) in (float, int) and math.isfinite(ms) and ms >= 0
@@ -96,7 +113,13 @@ def trial(launcher, root, home, owner, trace=False):
     )
     result = {name: round(ns / 1e6, 2) for name, ns in timings.items()}
     if trace:
-        result.update(setup_times(profile))
+        result.update(setup_times(profile, {"construct", "runs", "learning"}))
+
+    if trace == "learning":
+        steps = setup_times(home / "learning-timing.jsonl", LEARNING_STEPS)
+        if sum(steps.values()) > result["learning"] + 0.1:
+            raise ValueError("learning intervals exceed project measurement")
+        result.update(steps)
 
     return result
 
@@ -130,8 +153,12 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--control", action="store_true")
     mode.add_argument("--simple-root", type=Path)
-    parser.add_argument(
+    trace = parser.add_mutually_exclusive_group()
+    trace.add_argument(
         "--trace", action="store_true", help="require an instrumented agent"
+    )
+    trace.add_argument(
+        "--trace-learning", dest="trace", action="store_const", const="learning"
     )
     args = parser.parse_args()
 
