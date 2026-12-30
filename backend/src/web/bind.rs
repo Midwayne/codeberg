@@ -1,4 +1,4 @@
-use super::{models, router, setup, writer};
+use super::{models, router, setup, source::SourceReader, writer};
 use crate::{Browser, Result};
 use std::ffi::OsString;
 use std::os::unix::fs::MetadataExt;
@@ -22,10 +22,12 @@ pub async fn bind(mut args: impl Iterator<Item = OsString>, home: &Path) -> Resu
     let mut empty_setup = false;
     let mut catalog = false;
     let mut write = false;
+    let mut source = false;
     for flag in args {
         match flag.to_str() {
             Some("--empty-setup-v1") if local_projects && !empty_setup => empty_setup = true,
             Some("--model-catalog-v1") if local_projects && !catalog => catalog = true,
+            Some("--source-reader-v1") if local_projects && !source => source = true,
             Some("--model-writer-v1") if catalog && !write => write = true,
             _ => return Err("unexpected setup option".into()),
         }
@@ -62,6 +64,10 @@ pub async fn bind(mut args: impl Iterator<Item = OsString>, home: &Path) -> Resu
             home: home.to_owned(),
             snapshot,
         }));
+    }
+
+    if source {
+        router = router.layer(axum::Extension(SourceReader));
     }
 
     if empty_setup {

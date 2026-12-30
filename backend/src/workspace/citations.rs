@@ -1,4 +1,4 @@
-//! Offline comparison against the browser's citation reader.
+//! Select a cited file and its line window across project roots.
 use super::{parse_roots, paths, read_file, Repo};
 use crate::api::Result;
 use serde::Deserialize;

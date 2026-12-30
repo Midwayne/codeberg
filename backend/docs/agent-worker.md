@@ -217,3 +217,13 @@ R4 explores a separate pipe in the opposite direction. A future supervisor
 would start Node to execute a turn. The existing Rust worker, launcher and
 HTTP routes do not use these messages. See the
 [execution frames and replay](../../docs/benchmarks/daemon-runtime/R4-1/README.md#execution-frames).
+
+
+## Private citation checks
+
+For isolated tests, pass `--source-reader-v1` to a compatible Unix daemon
+after `--local-projects-v1`. The switch applies only to the daemon. Keep
+the agent running for delegated requests and deletion coordination.
+The launcher leaves the switch off. See the
+[HTTP contract](http.md#private-citation-reader) and the
+[standalone and packaged checks](../../docs/benchmarks/daemon-runtime/R3-3/README.md#private-citation-listener).
