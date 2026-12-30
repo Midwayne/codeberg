@@ -5,8 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .runtime_citation_admission import replay as admission
-from .runtime_citation_bench import workload
-from .runtime_citations import citation, fixture, replay
+from .runtime_citations import citation, fixture, workload, replay
 from .runtime_session_cases import stack_parser
 from .runtime_shell import application, paused_agent
 from .runtime_source_delete import replay as deletion

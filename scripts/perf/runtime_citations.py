@@ -64,6 +64,14 @@ def cases(inner):
         yield path, 1, None
 
 
+def workload(inner):
+    for path, line, result in cases(inner):
+        if result is not None:
+            yield PROJECT, path, line, result
+
+    yield OTHER, "lib.rs", 1, expected("other", "lib.rs", "other", 1)
+
+
 def citation(url, path, line, project=PROJECT, status=200):
     route = "/api/source?" + urlencode({"path": path, "line": line})
     with request(url, route, headers=selected(project), status=status) as response:

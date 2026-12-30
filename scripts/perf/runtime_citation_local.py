@@ -9,8 +9,7 @@ from tempfile import TemporaryDirectory
 
 from .runtime_api import request
 from .runtime_citation_admission import SOURCE, lookup
-from .runtime_citation_bench import workload
-from .runtime_citations import citation, fixture
+from .runtime_citations import citation, fixture, workload
 from .runtime_fixture import PROJECT, ROOT, ports
 from .runtime_session_cases import until
 
