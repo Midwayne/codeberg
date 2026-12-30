@@ -38,15 +38,22 @@ impl Window {
     }
 }
 
-fn around(
-    repo: &Repo,
-    path: &str,
-    line: usize,
-    cancel: &CancellationToken,
-) -> Result<Option<Window>> {
+enum Candidate {
+    Directory,
+    SpecialFile,
+    Source(Window),
+}
+
+fn around(repo: &Repo, path: &str, line: usize, cancel: &CancellationToken) -> Result<Candidate> {
     let file = paths::existing(&repo.root, path)?;
-    if !file.is_file() {
-        return Ok(None);
+    let kind = file.metadata()?.file_type();
+
+    if kind.is_dir() {
+        return Ok(Candidate::Directory);
+    }
+
+    if !kind.is_file() {
+        return Ok(Candidate::SpecialFile);
     }
 
     let read = |start| -> Result<Window> {
@@ -56,16 +63,16 @@ fn around(
 
     let whole = read(1)?;
     if !whole.truncated || whole.last_line() >= line {
-        return Ok(Some(whole));
+        return Ok(Candidate::Source(whole));
     }
 
     let target = line.min(whole.total_lines);
     let lead = read(target.saturating_sub(LEAD_LINES).max(1))?;
     if lead.last_line() >= target {
-        return Ok(Some(lead));
+        return Ok(Candidate::Source(lead));
     }
 
-    read(target).map(Some)
+    read(target).map(Candidate::Source)
 }
 
 fn explicit<'a>(repos: &'a [Repo], path: &'a str) -> Vec<(&'a Repo, &'a str)> {
@@ -109,9 +116,14 @@ fn choose<'a>(
         }
 
         match candidate {
-            Ok(Some(window)) if first_only => return Ok(Some(window.response(repo, path))),
-            Ok(Some(window)) => matches.push((repo, path, window)),
-            Ok(None) => {}
+            Ok(Candidate::Source(window)) if first_only => {
+                return Ok(Some(window.response(repo, path)))
+            }
+            Ok(Candidate::Source(window)) => matches.push((repo, path, window)),
+            Ok(Candidate::Directory) => {}
+            // The packaged tool can consume streams. A miss here could
+            // incorrectly select another copy before the caller delegates.
+            Ok(Candidate::SpecialFile) => return Err(io::ErrorKind::Unsupported.into()),
             Err(error) if error.status() < 500 => {}
             Err(error) => {
                 failure.get_or_insert_with(|| io::Error::other(error.to_string()));
