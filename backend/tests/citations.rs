@@ -68,3 +68,25 @@ async fn registry_reads_only_the_selected_project_without_creating_project_data_
     assert_eq!(unknown.kind(), std::io::ErrorKind::NotFound);
     assert!(!home.path().join("projects").exists());
 }
+
+#[cfg(unix)]
+#[test]
+fn special_file_requires_delegation_instead_of_selecting_a_different_copy() {
+    let home = tempfile::tempdir().unwrap();
+    let first = home.path().join("first");
+    let second = home.path().join("second");
+    fs::create_dir(&first).unwrap();
+    fs::create_dir(&second).unwrap();
+
+    let roots = format!("one\t{}\ntwo\t{}", first.display(), second.display());
+    let _socket = std::os::unix::net::UnixListener::bind(first.join("source")).unwrap();
+    fs::write(second.join("source"), "other copy").unwrap();
+
+    for path in ["source", "one/source"] {
+        let error = read_citation(&roots, path, 1).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::Unsupported);
+    }
+
+    let selected = read_citation(&roots, "two/source", 1).unwrap().unwrap();
+    assert_eq!(selected["content"], "other copy");
+}

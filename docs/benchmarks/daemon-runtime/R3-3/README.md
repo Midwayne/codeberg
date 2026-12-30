@@ -314,3 +314,30 @@ the test module to revert. The HTTP handler remains on Node.
 
 The focused test passed 20 consecutive runs with the worker lease.
 Formatting, Clippy and 172 Rust tests passed with one platform skip.
+
+## Special file selection
+
+R3-3a8 · Parent `61439480`. Distinguish an unsupported file type from a
+missing path before choosing a different copy. The isolated reader must
+leave the decision to its caller without opening a device or waiting on a
+stream. Directories remain misses. A regular file named by an explicit
+key still wins without probing unrelated roots.
+
+```sh
+cargo test --locked --release --all-features --test citations special_file
+make check
+cargo build --locked --release --all-features --example citation_compare
+python -m scripts.perf.runtime_citation_compare "$LAUNCHER" --root "$RELEASE_ROOT"
+python -m scripts.perf.runtime_source_stream "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+The parent returned the second root's ordinary file when the first root
+held a Unix socket with the same name. The isolated reader now reports
+Unsupported for both implicit and explicit special files. Production
+still uses Node. This check does not protect against a file being swapped
+between metadata lookup and open. Revert the candidate classification
+and its regression together. No timing claim.
+
+Formatting, Clippy and 173 Rust tests passed with one platform skip.
+The packaged stream control and cancellation replay passed on both
+listeners. All 56 regular-file and missing-path comparisons matched.
