@@ -495,3 +495,9 @@ selection and isolate the deferred work.
 R3-3a17 · [Three comparisons](registry/handler.md) reproduced the
 first-answer regression in TypeScript while retaining daemon file calls.
 Both candidates defer project handler initialization. Keep routing gated.
+
+## First-use project setup
+
+R3-3a18 · [Setup timing](registry/setup.md) showed that project setup
+moved to the first prompt. Learning service initialization took 117.12 ms
+at the private-reader median. Keep the launcher gate closed.
