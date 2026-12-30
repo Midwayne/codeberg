@@ -489,3 +489,9 @@ R3-3a16 · [First-use samples and commands](registry/first.md). The
 private reader improved the median paired citation time by 163.47 ms but
 added 214.04 ms to the next submit-to-text interval. Block launcher
 selection and isolate the deferred work.
+
+## Deferred project initialization
+
+R3-3a17 · [Three comparisons](registry/handler.md) reproduced the
+first-answer regression in TypeScript while retaining daemon file calls.
+Both candidates defer project handler initialization. Keep routing gated.

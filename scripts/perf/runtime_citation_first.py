@@ -8,7 +8,8 @@ from time import perf_counter_ns
 from .runtime_api import events, request, running, submission
 from .runtime_bench import summarize
 from .runtime_citation_stack import opt_in
-from .runtime_citations import OUTER, citation, expected, fixture
+from .runtime_citation_admission import SOURCE
+from .runtime_citations import OUTER, expected, fixture
 from .runtime_contract import run_id
 from .runtime_fixture import PROJECT
 from .runtime_journey import verify_reply
@@ -38,7 +39,17 @@ def answer(url, home):
     return submitted, first, perf_counter_ns()
 
 
-def trial(launcher, root, home, private):
+def first_source(url, owner):
+    headers = {"X-Citation-Trial": "fixture"}
+    with request(url, "/api/source?" + SOURCE, headers=headers) as response:
+        marker = response.getheader("X-Citation-Probe")
+        if marker != ("typescript" if owner == "simple" else None):
+            raise ValueError("unexpected TypeScript trial marker")
+
+        return json.load(response)
+
+
+def trial(launcher, root, home, owner):
     fixture(home)
     (home / "config").write_text("CODEBERG_WEB_RUNTIME=rust\n")
     observer = Path(__file__).with_name("runtime_citation_bench.mjs")
@@ -46,14 +57,14 @@ def trial(launcher, root, home, private):
     launch = perf_counter_ns()
     with running(launcher, root, home, preload=observer, delay_ms=0) as url:
         start = perf_counter_ns()
-        source = citation(url, "sample/lib.rs", 1)
+        source = first_source(url, owner)
         complete = perf_counter_ns()
 
         if source != expected("sample", "lib.rs", OUTER, 2):
             raise ValueError("first source body changed")
         if not (home / "citation-observer").exists():
             raise ValueError("agent observer did not start")
-        if (home / "citation-fallback").exists() == private:
+        if (home / "citation-fallback").exists() == (owner == "private"):
             raise ValueError("unexpected first citation owner")
 
         submitted, first, saved = answer(url, home)
@@ -69,26 +80,41 @@ def trial(launcher, root, home, private):
     return {name: round(ns / 1e6, 2) for name, ns in timings.items()}
 
 
-def compare(launcher, root, candidate):
+def compare(launcher, root, candidate, variant):
     rows = []
     for pair in range(5):
         for build in ("AB" if pair % 2 == 0 else "BA"):
-            private = build == "B" and candidate is not None
+            owner = variant if build == "B" else "proxy"
             with TemporaryDirectory() as tmp:
-                ms = trial(launcher, candidate if private else root, Path(tmp), private)
+                ms = trial(
+                    launcher, candidate if build == "B" else root, Path(tmp), owner
+                )
             rows.append(dict(build=build, pair=pair, ms=ms))
 
-    return dict(control=candidate is None, samples=rows, summary=summarize(rows))
+    return dict(
+        control=variant == "proxy",
+        variant=variant,
+        samples=rows,
+        summary=summarize(rows),
+    )
 
 
 if __name__ == "__main__":
     parser = stack_parser(__doc__)
-    parser.add_argument("--control", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--control", action="store_true")
+    mode.add_argument("--simple-root", type=Path)
     args = parser.parse_args()
 
     with TemporaryDirectory() as package:
         root = args.root.resolve()
-        candidate = None if args.control else Path(package)
-        if candidate is not None:
+        if args.control:
+            candidate, variant = root, "proxy"
+        elif args.simple_root:
+            candidate, variant = args.simple_root.resolve(), "simple"
+        else:
+            candidate, variant = Path(package), "private"
             opt_in(root, candidate)
-        print(json.dumps(compare(args.launcher.resolve(), root, candidate), indent=2))
+
+        result = compare(args.launcher.resolve(), root, candidate, variant)
+        print(json.dumps(result, indent=2))
