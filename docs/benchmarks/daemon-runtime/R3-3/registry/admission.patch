@@ -1,0 +1,12 @@
+--- a/backend/src/web/projects.rs
++++ b/backend/src/web/projects.rs
+@@ -155,3 +155,8 @@
+
+-    let id = headers.get("x-codeberg-project")?.to_str().ok()?;
++    // Preserve Node admission when the selection is ambiguous.
++    let mut selections = headers.get_all("x-codeberg-project").iter();
++    let id = selections.next()?.to_str().ok()?;
++    if selections.next().is_some() {
++        return None;
++    }
+     let query = axum::extract::Query::<Citation>::try_from_uri(uri).ok()?;
