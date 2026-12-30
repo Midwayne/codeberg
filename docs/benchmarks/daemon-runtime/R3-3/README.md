@@ -501,3 +501,9 @@ Both candidates defer project handler initialization. Keep routing gated.
 R3-3a18 · [Setup timing](registry/setup.md) showed that project setup
 moved to the first prompt. Learning service initialization took 117.12 ms
 at the private-reader median. Keep the launcher gate closed.
+
+## Learning service breakdown
+
+R3-3a19 · [Startup timings](registry/learning.md) identified Knowledge
+refresh, evaluation scheduling and watcher synchronization as the longest
+steps on the empty fixture. Measure repository lookups before changing them.
