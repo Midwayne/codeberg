@@ -353,3 +353,31 @@ response bodies. A 150.46 ms median paired reduction did not clear the
 R3-3a10 compared [550 reads per batch](registry/long.md) after warmup.
 The 1,234.36 ms paired reduction cleared the 594.56 ms noise threshold.
 Keep production routing unchanged pending admission and error checks.
+
+## Citation admission
+
+R3-3a11 · Parent `c41d9761`. Preserve project selection, cache policy,
+status, media type and response bodies for ambiguous and invalid reads.
+Compare the ordinary proxy with the [disposable registry trial](registry/README.md).
+Use fresh A and B builds, applying this additional patch on B after
+registry.patch and before compiling. Never install either patch.
+
+```sh
+here=$PWD
+(cd "$B" && git apply "$here/docs/benchmarks/daemon-runtime/R3-3/registry/admission.patch")
+(cd "$B" && cargo build --locked --release --all-features --target-dir target --bin codeberg-d)
+python -m scripts.perf.runtime_citation_admission "$LAUNCHER" --a "$A" --b "$B"
+```
+
+The first probe took the first of two project headers and returned its
+source with 200. The ordinary listener rejected that selection with 404.
+Requiring one explicit selection in the disposable probe restored
+delegation and matching behavior. The replay checks both headers, an
+unknown or omitted project, duplicate query fields, missing files,
+invalid inputs and a root replaced by a link to the other project.
+It requires the probe marker on the initial and follow-up successes only.
+
+Both stacks returned 504 on a named pipe (15.02 s proxy, 15.01 s trial).
+This exercises the delegated stream deadline. The direct registry timeout
+can still fall back and start another read. Keep routing on Node. Use the
+ordinary release build to roll back. No timing or resource win claimed.
