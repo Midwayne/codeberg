@@ -7,7 +7,6 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde_json::json;
 use std::path::Path;
-use std::sync::Arc;
 use std::{fs, io};
 
 enum Removal {
@@ -62,7 +61,7 @@ impl Manager {
         if self
             .active
             .get(&project.id)
-            .is_some_and(|runtime| Arc::strong_count(runtime) > 1)
+            .is_some_and(|runtime| runtime.busy())
         {
             return Err(Error::new(
                 409,

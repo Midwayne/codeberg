@@ -1,9 +1,8 @@
 //! Route catalog mutations and lazily initialize a router per project.
 
-use super::{picker, Manager, Project, Runtime, PROJECT_NOT_FOUND};
-use crate::api::{build_router, Error, Result, FORBIDDEN, INTERNAL, INVALID};
+use super::{picker, Manager, PROJECT_NOT_FOUND};
+use crate::api::{Error, Result, FORBIDDEN, INTERNAL, INVALID};
 use crate::sync::lock;
-use crate::WorkerConfig;
 use axum::{
     body::to_bytes,
     extract::{Request, State},
@@ -12,10 +11,7 @@ use axum::{
     Json,
 };
 use serde_json::{json, Value};
-use std::io;
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use tower::ServiceExt;
 
 type SharedManager = Arc<Mutex<Manager>>;
 
@@ -59,7 +55,7 @@ pub(super) async fn route(
         let missing = project.roots.iter().find(|repo| !repo.root.is_dir());
         if let Some(repo) = missing.filter(|_| endpoint == "health") {
             let response = unavailable(&repo.root);
-            manager.active.remove(&project.id);
+            manager.retire_router(&project.id);
             return Ok(response);
         }
 
@@ -144,66 +140,4 @@ async fn mutate(state: SharedManager, request: Request, path: String) -> Result<
     tokio::task::spawn_blocking(move || lock(&state).mutate(method, &path, body))
         .await
         .map_err(|_| INTERNAL)?
-}
-
-// Keep the runtime alive through the request so deletion can detect busy projects.
-struct Target {
-    runtime: Runtime,
-    project: Project,
-    worker: Option<WorkerConfig>,
-    parsed_path: PathBuf,
-}
-
-impl Manager {
-    fn project(&self, key: &str) -> Result<&Project> {
-        self.data
-            .projects
-            .iter()
-            .find(|project| project.id == key)
-            .ok_or(PROJECT_NOT_FOUND)
-    }
-
-    fn target(&mut self, project: Project) -> Target {
-        let runtime = self.active.entry(project.id.clone()).or_default().clone();
-        let mut worker = self.worker.clone();
-        let configured = self.startup_id.as_ref() == Some(&project.id);
-
-        // A launch-configured project keeps the cache it started with, so a
-        // retry does not move it and force every chunk to be embedded again.
-        if let Some(config) = worker.as_mut().filter(|_| !configured) {
-            config.cache = Some(self.project_dir(&project.id).join("rust-index"));
-        }
-
-        Target {
-            runtime,
-            worker,
-            parsed_path: self.parsed_path(&project.id),
-            project,
-        }
-    }
-}
-
-impl Target {
-    async fn forward(self, request: Request) -> Result<Response> {
-        let router = self
-            .runtime
-            .get_or_try_init(|| async move {
-                tokio::task::spawn_blocking(move || {
-                    let config = self
-                        .project
-                        .roots
-                        .iter()
-                        .map(|repo| format!("{}\t{}", repo.key, repo.root.display()))
-                        .collect::<Vec<_>>()
-                        .join("\n");
-
-                    build_router(&config, self.worker, Some(self.parsed_path))
-                })
-                .await
-                .map_err(io::Error::other)?
-            })
-            .await?;
-
-        Ok(router.clone().oneshot(request).await.unwrap())
-    }
 }
