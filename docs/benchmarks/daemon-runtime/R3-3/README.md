@@ -232,3 +232,35 @@ routing on Node until the remaining gates pass.
 
 The full agent check passed 2,274 tests with 23 skipped and a Vite size
 warning. Chromium displayed the updated Tools guide before setup.
+
+## Project lifetime during source reads
+
+R3-3a5 · Parent `4e6c4cd9`. Hold a read in a named pipe on an
+isolated project. Once the reader drains the first chunk, reject deletion
+both with the HTTP request open and after disconnect. Require the daemon
+to keep returning PROJECT_BUSY across an index retry and a temporarily
+missing root. Then close the writer, reopen a real source and require a
+successful removal followed by a 404 for the old project.
+
+Use the release stack from the in-flight read replay above.
+
+```sh
+python -m scripts.perf.runtime_source_delete "$LAUNCHER" --root "$RELEASE_ROOT"
+python -m scripts.perf.runtime_projects "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+The parent accepted deletion while the read was still blocked. Retaining
+the router during tool dispatch fixed the simple case but failed on index
+retry because the router was replaced. Track activity per project across
+router generations instead. The first compile also identified the
+preloaded startup router, which now uses the same lifetime mechanism.
+
+No dispatch change or speed claim. Revert the project activity tracking
+and tool extension together to restore the previous router lifetime.
+
+Three trials per listener returned 409 during the blocked read, then
+allowed deletion after release. The source stream and project replays
+passed. The Rust suite passed 169 tests with one platform skip. Launcher
+checks and the agent build passed with 2,274 tests, 23 skips and a Vite
+size warning. Chromium opened the Projects guide before setup. A stalled
+filesystem can still delay deletion until the operation returns.

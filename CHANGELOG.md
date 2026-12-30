@@ -72,6 +72,7 @@ are in the git history.
 
 ### Fixed
 
+- Codeberg blocks project deletion while file reads finish after a tab closes.
 - Closing a tab stops pending source reads between file chunks.
 - Workspace details load before you configure a chat model.
 - Codeberg now shuts down if the experimental Rust web listener exits unexpectedly.

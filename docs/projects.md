@@ -187,7 +187,10 @@ for an invalid name, or 404 for an unknown ID. Cross-origin changes are rejected
 project and returns the updated catalog. It stops the project indexer and removes
 local caches and the project's configured remote vector namespace. Invalid
 modes return 400; unknown IDs return 404. Failures return an error and keep the
-project registered so deletion can be retried. The legacy migration owner ID
+project registered so deletion can be retried. Active project requests return
+409 `PROJECT_BUSY` on deletion. A disconnected tool request can still hold
+the project while a blocking file operation finishes. Retrying the index or
+losing a root does not release that protection. The legacy migration owner ID
 remains stable even if that project is removed. With no registered projects,
 `defaultId` is empty and repository endpoints return 404 until a project is added.
 

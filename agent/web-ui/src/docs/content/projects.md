@@ -68,4 +68,6 @@ A project's ID follows its real path: symlinks share a project, renaming the lab
 | **Delete indexed files only** | Chats, knowledge, and config return; search is rebuilt. |
 | **Delete entire history, including knowledge** | Starts fresh; saved data is gone for good. |
 
-Both leave source files untouched. Deleting the current project selects another; deleting the last one returns to **Add project**. Wait for running chats and learning to finish, or retry after a busy error. See [Data and maintenance](/docs/storage).
+Both leave source files untouched. Deleting the current project selects another; deleting the last one returns to **Add project**.
+
+If the project is busy, wait for running chats, learning and file reads to finish, then retry. A file read can still be finishing after you close its tab. See [Data and maintenance](/docs/storage).

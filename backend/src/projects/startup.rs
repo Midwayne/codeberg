@@ -1,5 +1,5 @@
 use super::discovery::discover;
-use super::{project_id, Catalog, Manager, Project, ProjectRegistry};
+use super::{project_id, Catalog, Manager, Project, ProjectRegistry, Runtime};
 use crate::api::build_router;
 use crate::workspace::{parse_roots, Repo};
 use crate::WorkerConfig;
@@ -8,7 +8,6 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 use std::{fs, io};
-use tokio::sync::OnceCell;
 
 pub fn catalog(home: &Path, worker: Option<WorkerConfig>) -> io::Result<Router> {
     startup(home, "", worker)
@@ -142,8 +141,7 @@ impl Manager {
         self.startup_id = Some(id.clone());
 
         let router = build_router(config, self.worker.clone(), Some(self.parsed_path(&id)))?;
-        self.active
-            .insert(id, Arc::new(OnceCell::new_with(Some(router))));
+        self.active.insert(id, Runtime::initialized(router));
 
         self.save(data)
             .map_err(|_| io::Error::other("could not persist startup project"))

@@ -104,7 +104,7 @@ impl Manager {
 
         match (method, parts.next()) {
             (Method::POST, Some("retry")) => {
-                self.active.remove(id);
+                self.retire_router(id);
                 Ok(Json(json!({ "ok": true })).into_response())
             }
             (Method::PATCH, None) => {
