@@ -72,6 +72,7 @@ are in the git history.
 
 ### Fixed
 
+- Exited browser helpers no longer linger in the process list while Codeberg runs.
 - Codeberg blocks project deletion while file reads finish after a tab closes.
 - Closing a tab stops pending source reads between file chunks.
 - Workspace details load before you configure a chat model.

@@ -26,8 +26,8 @@ func openBrowserWhenReady(port string) {
 	}
 }
 
-// openBrowser launches the platform's default handler for url, detached, and
-// ignores the result — codeberg keeps running whether or not a browser opens.
+// The readiness goroutine waits for the opener so the OS can reclaim it.
+// Opening the browser is best effort and never blocks the launcher.
 func openBrowser(url string) {
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
@@ -38,5 +38,6 @@ func openBrowser(url string) {
 	default: // linux, *bsd
 		cmd = exec.Command("xdg-open", url)
 	}
-	_ = cmd.Start()
+
+	_ = cmd.Run()
 }

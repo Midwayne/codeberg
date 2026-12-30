@@ -127,3 +127,28 @@ Live ownership is blocked on the R2 writer and R3 dispatcher gates.
 The full agent check passed 2,274 tests with 23 skipped and a Vite chunk
 size warning. Chromium opened the Environment guide before model or project
 setup and displayed the recovery instructions in the listener section.
+
+## Browser opener lifetime
+
+R4-2e · Parent `de0a2f20`. An exited browser helper should disappear
+while the launcher continues to serve the app. The existing readiness
+goroutine now waits for the command to finish, even when it exits with
+an error. The launcher still starts that goroutine asynchronously.
+
+```sh
+(cd launcher && go test ./internal/run -run TestBrowserOpenerIsReapedAfterExit -count=20)
+make launcher-check
+python -m scripts.perf.runtime_execution_exit "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+On Linux, use the fixture opener in a temporary PATH. The parent left
+its failed opener in the process table beyond two seconds. The candidate
+passed all 20 repeats, size lint, vet, tests and listener failure cleanup.
+For each listener mode, launch a fresh runtime_fixture home, request
+sample.py and inspect the launcher's children with psutil 200 ms later.
+Both parent samples held one zombie xdg-open. Both candidate samples
+had only the daemon and Node beside the launcher.
+
+This addresses future exits while the launcher is alive. It does not
+reap children already inherited by init. No timing or memory claim.
+Revert the Go command wait and its test to restore the earlier behavior.
