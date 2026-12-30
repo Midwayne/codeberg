@@ -341,3 +341,9 @@ and its regression together. No timing claim.
 Formatting, Clippy and 173 Rust tests passed with one platform skip.
 The packaged stream control and cancellation replay passed on both
 listeners. All 56 regular-file and missing-path comparisons matched.
+
+## Warm registry comparison
+
+The [disposable comparison](registry/README.md) for R3-3a9 matched all
+response bodies. A 150.46 ms median paired reduction did not clear the
+223.03 ms maximum difference in the unchanged control. Keep Node routing.
