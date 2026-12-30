@@ -15,6 +15,7 @@ mod proxy;
 mod setup;
 #[cfg(test)]
 mod setup_test;
+mod source;
 #[cfg(test)]
 mod status_test;
 #[cfg(test)]

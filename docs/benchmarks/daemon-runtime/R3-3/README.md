@@ -438,3 +438,39 @@ root check and registry call together.
 All 56 citation comparisons matched. The packaged project selection,
 mutation, restart and migration lock checks passed. Formatting, Clippy and
 174 Rust tests passed with one macOS-only skip.
+
+## Private citation listener
+
+R3-3a14 · Parent `de082c8a`. Under an explicit daemon-only option,
+serve regular-file successes for an unambiguous project even when the
+private agent cannot respond. The [long replay](registry/long.md)
+motivated this limited trial. No timing claim for the integrated reader.
+The launcher does not select it. No probe headers or injected delays.
+
+```sh
+make check
+python -m scripts.perf.runtime_citation_local --root "$RELEASE_ROOT"
+python -m scripts.perf.runtime_citation_stack "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+The parent rejected the flag. The standalone check starts without it,
+enables it and then rolls back on the same synthetic home. Eleven
+successful cases must work without Node. Ambiguous requests and misses
+must reach the absent agent and return 503. The search API stays separate.
+
+The packaged replay adds the option in a temporary daemon wrapper.
+Suspend only the disposable agent for the 11 known successes. Resume
+it for the ordinary source, stream, deletion and admission replays.
+The deadline unit test first failed without the resolution helper. It
+requires a pending lookup to return 504 without proxy fallback.
+
+Keep default selection, error handling and special files on Node.
+The existing handler may repeat work on a delegated miss. Pending
+deletion uses its current gate. Keep the launcher switch off pending
+integrated measurement and review. Restart without the private flag
+to roll back. No changes to storage, startup ownership or chat.
+
+Formatting, Clippy and 175 Rust tests passed with one macOS-only skip.
+All 15 harness tests passed. Standalone, packaged and ordinary two-listener
+citation replays passed. The final packaged replay returned stream
+timeouts at 15.01 s without the option and 15.03 s with it.

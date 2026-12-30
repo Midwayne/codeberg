@@ -74,7 +74,7 @@ impl ProjectRegistry {
         self.selected_id(selected).flatten().is_some()
     }
 
-    /// Compare cited source against a disposable catalog without starting its index.
+    /// Read a cited source without starting the project index.
     pub async fn citation(
         &self,
         selected: Option<&str>,

@@ -393,6 +393,26 @@ An unknown project returns 404, an offline directory returns 503, and a
 an active browser deletion, status requests go through Node's deletion
 checks. Project mutations and retries still go through the agent.
 
+### Private citation reader
+
+On Unix, `web_source_reader: 1` advertises the optional daemon flag
+`--source-reader-v1` after `--local-projects-v1`. The launcher does
+not request this flag. Use it only for isolated integration checks with
+the matching agent.
+
+With the flag, the browser listener can answer `GET /api/source` for a
+single explicit `X-Codeberg-Project` and a nonempty `path`. The optional
+positive integer `line` defaults to 1. Successful reads return the same
+uncached JSON file window and alternate root names as the agent. They
+use the selected project's current roots without starting its index.
+A registry lookup that exceeds 15 seconds ends with 504.
+
+Node still handles default or ambiguous selection, active browser deletions,
+unsupported input, registry contention, missing files, special files and
+lookup errors. Keep the private agent available. A delegated lookup can
+perform additional file work. The search listener has no browser source
+route. Restart without the flag to return all source requests to Node.
+
 ## Browser model setup
 
 `GET /api/setup` reports readiness even before project selection. A setup

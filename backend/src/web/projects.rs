@@ -1,4 +1,4 @@
-use super::{models::CatalogFiles, JSON_HEADERS};
+use super::{models::CatalogFiles, source, JSON_HEADERS};
 use axum::body::to_bytes;
 use axum::extract::Request;
 use axum::http::{header, Method, StatusCode};
@@ -53,6 +53,10 @@ pub(super) async fn route(request: &mut Request, deletions: &Deletions) -> Optio
     request.headers_mut().insert(GENERATION, generation.into());
 
     match (request.method(), request.uri().path()) {
+        (&Method::GET, "/api/source") if !deletions.active() => {
+            request.extensions().get::<source::SourceReader>()?;
+            source::read(request.headers(), request.uri(), registry).await
+        }
         (&Method::GET, "/api/projects") => catalog(registry).await,
         (&Method::GET, "/api/setup") => {
             let files = request.extensions().get::<CatalogFiles>()?.clone();
@@ -124,7 +128,7 @@ async fn status(registry: ProjectRegistry, selected: Option<String>) -> Option<R
     Some(text(status, message))
 }
 
-fn text(status: StatusCode, message: &str) -> Response {
+pub(super) fn text(status: StatusCode, message: &str) -> Response {
     (
         status,
         [(header::CACHE_CONTROL, "no-store")],
