@@ -6,6 +6,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import type { CatalogModel, ModelInput, ModelSelection, ModelSettings } from '../core/model-types.js';
 import { readJson, sendText } from './http.js';
+import { NoAvailableProviders } from './model-selection/catalog.js';
 import type { ModelSettingsStore } from './model-selection/settings.js';
 import { formatWebTitle } from './title.js';
 import type { DecisionModel } from '../core/decisions/types.js';
@@ -101,8 +102,15 @@ export async function routeMeta(
   res: ServerResponse,
   options: { title: string; learningEnabled: boolean; modelSettings?: ModelSettingsStore },
 ): Promise<void> {
-  const settings = await options.modelSettings?.current();
+  // Metadata is available during setup. Invalid saved choices still need repair.
+  const settings = await options.modelSettings?.current().catch((error: unknown) => {
+    if (error instanceof NoAvailableProviders) return undefined;
+
+    throw error;
+  });
+
   const selected = settings?.models.find((entry) => entry.key === settings.chat.key);
+
   res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
   res.end(
     JSON.stringify({

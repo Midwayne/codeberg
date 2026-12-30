@@ -2,7 +2,7 @@ Start with the error the app shows, then the matching log. Run `codeberg doctor`
 
 ## Codeberg shows only the docs
 
-Chat needs a working model. Until then, the app shows these docs with a checklist of what is missing, such as `OPENAI_API_KEY`.
+A workspace title can load before a model is ready. If you see the setup checklist, add the missing settings, such as `OPENAI_API_KEY`, to start chatting.
 
 1. Run `codeberg config edit`, add the listed lines, and save.
 2. Stop Codeberg with **Ctrl+C**, start it again, and choose **Check again**.

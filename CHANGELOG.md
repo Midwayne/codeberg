@@ -72,6 +72,7 @@ are in the git history.
 
 ### Fixed
 
+- Workspace details load before you configure a chat model.
 - Codeberg now shuts down if the experimental Rust web listener exits unexpectedly.
 - Canvas previews refresh when switching between projects with matching chat IDs and revisions.
 - Opening Tools checks web search status without starting or stopping the search service.

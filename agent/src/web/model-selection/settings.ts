@@ -154,11 +154,8 @@ export class ModelSettingsStore {
       if (item) return { key: item.key, effort };
     }
 
-    const first = models.find(
-      (model) => !this.catalog.availableProvider || this.catalog.availableProvider(model.provider),
-    );
-    if (!first)
-      throw new Error('models.yml contains no providers available with the current credentials');
+    // Catalog loading guarantees at least one available model.
+    const [first] = models;
 
     return { key: first.key, effort: first.efforts[0] };
   }
