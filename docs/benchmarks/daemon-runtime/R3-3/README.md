@@ -292,3 +292,25 @@ registry method, shared lookup and example changes together.
 Both packaged listeners passed all 56 comparisons combined, with no
 catalog or source byte changes. Formatting and Clippy passed, as did
 171 Rust tests with one macOS-only skip. No latency claim.
+
+## Queued citation lifetime
+
+R3-3a7 · Parent `e19e489f`. A cancelled registry read queued on a
+saturated worker pool must keep the project busy through an index retry.
+After the worker returns, the same project must become available again.
+
+```sh
+cargo test --locked --release --all-features --lib cancelled_queued_citation
+make check
+```
+
+Use one blocking worker and a channel to control admission. Poll the
+citation once, then drop the caller while the job is queued. Retire the
+router and require deletion to return 409. Release the channel and wait
+for a job queued after the read to finish before checking availability.
+The negative control dropped the lease before queuing the job and failed
+the busy assertion. No timing assumptions or production changes. Remove
+the test module to revert. The HTTP handler remains on Node.
+
+The focused test passed 20 consecutive runs with the worker lease.
+Formatting, Clippy and 172 Rust tests passed with one platform skip.

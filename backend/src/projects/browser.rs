@@ -124,3 +124,6 @@ impl ProjectRegistry {
         )
     }
 }
+
+#[cfg(test)]
+mod tests;
