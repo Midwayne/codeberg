@@ -474,3 +474,11 @@ Formatting, Clippy and 175 Rust tests passed with one macOS-only skip.
 All 15 harness tests passed. Standalone, packaged and ordinary two-listener
 citation replays passed. The final packaged replay returned stream
 timeouts at 15.01 s without the option and 15.03 s with it.
+
+## Integrated citation measurement
+
+R3-3a15 · [Integrated comparison and raw measurements](registry/integrated.md).
+The private flag avoided all Node file reads in five 550-read batches.
+Median paired reduction was 2180.13 ms against 1568.04 ms control noise.
+The 15 harness tests, standalone rollback, packaged replay and syntax
+checks passed. Keep the launcher gate closed for first-use measurements.

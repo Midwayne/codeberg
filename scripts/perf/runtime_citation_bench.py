@@ -11,19 +11,10 @@ import psutil
 
 from .runtime_api import request, running
 from .runtime_bench import summarize
-from .runtime_browse import OTHER
-from .runtime_citations import cases, expected, fixture
-from .runtime_fixture import PROJECT
+from .runtime_citation_stack import opt_in
+from .runtime_citations import fixture, workload
 from .runtime_projects import selected
 from .runtime_startup import check_ports
-
-
-def workload(inner):
-    for path, line, result in cases(inner):
-        if result is not None:
-            yield PROJECT, path, line, result
-
-    yield OTHER, "lib.rs", 1, expected("other", "lib.rs", "other", 1)
 
 
 def replay(url, queries, owner):
@@ -62,19 +53,29 @@ def usage(children):
 def sample(launcher, root, home, build, pair, owner, rounds):
     (home / "config").write_text("CODEBERG_WEB_RUNTIME=rust\n")
     queries = list(workload(fixture(home)))
-    with running(launcher, root, home) as url:
+    private = owner == "private"
+    preload = Path(__file__).with_suffix(".mjs") if private else None
+    marker = None if private else owner
+
+    with running(launcher, root, home, preload=preload) as url:
         check_ports(url, launcher, web_owner="codeberg-d")
-        replay(url, queries, owner)
+        replay(url, queries, marker)
         children = processes(launcher)
         before = usage(children)
 
         start = perf_counter_ns()
-        size = sum(replay(url, queries, owner) for _ in range(rounds))
+        size = sum(replay(url, queries, marker) for _ in range(rounds))
         elapsed = (perf_counter_ns() - start) / 1e6
 
         after = usage(children)
         if set(children) != set(processes(launcher)):
             raise ValueError("process list changed during replay")
+
+    if private:
+        if not (home / "citation-observer").exists():
+            raise ValueError("missing private agent observer")
+        if (home / "citation-fallback").exists():
+            raise ValueError("Node performed a file read in the private trial")
 
     costs = [
         dict(name=name, cpu_ms=round((cpu - old[1]) * 1000), rss_bytes=rss)
@@ -100,15 +101,31 @@ def main():
     parser.add_argument(
         "--simple", action="store_true", help="require the TypeScript probe on A"
     )
+    parser.add_argument(
+        "--private", action="store_true", help="use the integrated private reader on B"
+    )
     parser.add_argument("--rounds", type=int, default=5)
     args = parser.parse_args()
     if args.rounds < 1:
         parser.error("provide at least one round")
 
+    if args.private and args.control:
+        parser.error("--private requires --b")
+
     baseline = "typescript" if args.simple else None
     owners = {"A": baseline, "B": baseline if args.control else "registry"}
     roots = {"A": args.a.resolve(), "B": (args.b or args.a).resolve()}
 
+    with TemporaryDirectory() as package:
+        if args.private:
+            owners["B"] = "private"
+            opt_in(roots["B"], Path(package))
+            roots["B"] = Path(package)
+
+        compare(args, roots, owners)
+
+
+def compare(args, roots, owners):
     rows = []
     for pair in range(5):
         for build in ("AB" if pair % 2 == 0 else "BA"):
