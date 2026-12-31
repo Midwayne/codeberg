@@ -1,0 +1,112 @@
+//! Serialize preference reads, commits and worker transitions under a single owner.
+//! Only disposable fixtures currently instantiate this type.
+use super::{propose, ChangeError, Preferences, Proposal};
+use crate::managed_search::PublicStatus;
+use crate::settings_file::{self, Destination};
+use serde_json::Value;
+use std::future::Future;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use tokio::sync::Mutex;
+use tokio::task::{spawn, spawn_blocking};
+
+pub enum Operation {
+    Inspect(bool),
+    Configure(bool),
+}
+
+pub trait Controls: Send + Sync + 'static {
+    fn cancel_browsers(&self) -> impl Future<Output = ()> + Send;
+    fn search(&self, operation: Operation) -> impl Future<Output = Option<PublicStatus>> + Send;
+}
+
+#[derive(Debug)]
+pub enum SettingsError {
+    Rejected(ChangeError),
+    Changed,
+    Storage,
+    Interrupted,
+}
+
+pub struct Owner<C> {
+    home: PathBuf,
+    controls: Arc<C>,
+    gate: Arc<Mutex<()>>,
+}
+
+impl<C: Controls> Owner<C> {
+    pub fn new(home: &Path, controls: Arc<C>) -> Self {
+        Self {
+            home: home.to_owned(),
+            controls,
+            gate: Arc::default(),
+        }
+    }
+
+    pub async fn current(&self) -> Result<Value, SettingsError> {
+        let _guard = self.gate.lock().await;
+        let home = self.home.clone();
+        let preferences = spawn_blocking(move || {
+            let stored = read(&home)?;
+            Preferences::resolve(stored.as_deref())
+                .map_err(ChangeError::InvalidFile)
+                .map_err(SettingsError::Rejected)
+        })
+        .await
+        .map_err(|_| SettingsError::Interrupted)??;
+
+        let inspect = Operation::Inspect(preferences.use_managed());
+        let worker = self.controls.search(inspect).await;
+        Ok(preferences.snapshot(worker))
+    }
+
+    pub async fn update(&self, change: Value) -> Result<Value, SettingsError> {
+        let guard = self.gate.clone().lock_owned().await;
+        let home = self.home.clone();
+        let controls = self.controls.clone();
+
+        // Once admitted, finish the transition even if the HTTP caller disappears.
+        spawn(async move {
+            let _guard = guard;
+            let proposal = spawn_blocking(move || commit(&home, &change))
+                .await
+                .map_err(|_| SettingsError::Interrupted)??;
+
+            if proposal.next["browserUse"] == false {
+                controls.cancel_browsers().await;
+            }
+
+            let operation = Operation::Configure(proposal.preferences.use_managed());
+            let worker = controls.search(operation).await;
+            Ok(proposal.preferences.snapshot(worker))
+        })
+        .await
+        .map_err(|_| SettingsError::Interrupted)?
+    }
+}
+
+fn read(home: &Path) -> Result<Option<String>, SettingsError> {
+    let bytes = settings_file::read(&home.join("tool-settings.json"))
+        .map_err(|_| SettingsError::Storage)?;
+    bytes
+        .map(String::from_utf8)
+        .transpose()
+        .map_err(|_| SettingsError::Storage)
+}
+
+fn commit(home: &Path, change: &Value) -> Result<Proposal, SettingsError> {
+    let previous = read(home)?;
+    let proposal = propose(previous.as_deref(), change).map_err(SettingsError::Rejected)?;
+    let text = proposal.document().map_err(|_| SettingsError::Storage)?;
+
+    let published = Destination::Tools
+        .publish_if(home, text.as_bytes(), |current| {
+            current == previous.as_deref().map(str::as_bytes)
+        })
+        .map_err(|_| SettingsError::Storage)?;
+    if !published {
+        return Err(SettingsError::Changed);
+    }
+
+    Ok(proposal)
+}

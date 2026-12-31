@@ -1,5 +1,10 @@
 //! Resolve Tools snapshots and proposed changes without writing or starting services.
 mod change;
+#[cfg(unix)]
+mod owner;
+
+#[cfg(unix)]
+pub use owner::{Controls, Operation, Owner, SettingsError};
 
 use crate::{managed_search::PublicStatus, settings};
 pub use change::{propose, ChangeError, Proposal};

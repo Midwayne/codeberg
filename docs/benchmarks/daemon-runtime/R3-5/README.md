@@ -710,3 +710,30 @@ the interruption, rebuilding and repeating the packaged checks confirmed
 concurrent model saves, conflict rejection, repair, disconnected writer
 refusal, Node restart and 136 Tools cases. Revert the shared publication
 helper and restore the model writer implementation together.
+
+## Serialized Tools owner
+
+Against `97e9d3ed`, the Unix test first lacked an owner. A negative
+control dropped the lock before publication and failed when inspection
+returned during the held disable. The owner now acquires one lock
+before admitting a save. The task holding it owns the commit, browser
+cancellation and worker configuration. Dropping the request after
+admission leaves that task running. Inspection waits for its completion.
+
+```sh
+cargo test --locked --release --all-features --test tools_order
+make check
+```
+
+Use a fresh directory, real settings publication and simulated browser
+and search controls. Abort the waiting caller after the file changes.
+The following inspection must still wait through the held disable.
+Release it and check the resulting disabled status and operation order.
+A separate directory at the file path must refuse the write before
+any effects and leave the queue available for a later valid save.
+
+This protects callers of the same owner within one process. It does not
+coordinate with a separate Node writer or survive process termination.
+Keep Node selected until all operations use one owner and recovery and
+real control integration pass. Revert the owner and its Unix tests
+without changing the browser route.

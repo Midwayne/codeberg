@@ -35,6 +35,7 @@ impl Serialize for Document<'_> {
     }
 }
 
+#[derive(Debug)]
 pub enum ChangeError {
     BadRequest(String),
     InvalidFile(&'static str),
