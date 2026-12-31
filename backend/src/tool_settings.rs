@@ -1,10 +1,14 @@
 //! Resolve Tools snapshots and proposed changes without writing or starting services.
 mod change;
+#[cfg(unix)]
+mod controls;
 mod environment;
 #[cfg(unix)]
 mod owner;
 
 pub use crate::managed_search::Operation;
+#[cfg(unix)]
+pub use controls::PrivateControls;
 #[cfg(unix)]
 pub use owner::{Controls, Owner, SettingsError};
 

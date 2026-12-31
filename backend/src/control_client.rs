@@ -8,6 +8,7 @@ use hyper_util::rt::TokioIo;
 use serde::Deserialize;
 use std::net::{Ipv4Addr, SocketAddrV4};
 use std::time::Duration;
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
 use tokio::time::timeout;
 
@@ -62,6 +63,14 @@ async fn exchange(
     headers.insert(AUTHORIZATION, format!("Bearer {token}").parse()?);
 
     let socket = TcpStream::connect(endpoint).await?;
+    request_once(socket, request).await
+}
+
+/// Drive one HTTP exchange inline so dropping the caller closes the socket.
+pub(crate) async fn request_once(
+    socket: impl AsyncRead + AsyncWrite + Unpin,
+    request: Request<Body>,
+) -> Result<Reply, Box<dyn std::error::Error + Send + Sync>> {
     let (mut sender, connection) = http1::handshake(TokioIo::new(socket)).await?;
 
     let read = async {

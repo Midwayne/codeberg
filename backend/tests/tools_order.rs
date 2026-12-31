@@ -17,8 +17,10 @@ struct Simulated {
 }
 
 impl Controls for Simulated {
-    async fn cancel_browsers(&self) {
+    async fn cancel_browsers(&self) -> Result<(), SettingsError> {
         self.calls.lock().unwrap().push("cancel");
+
+        Ok(())
     }
 
     async fn search(&self, operation: Operation) -> Option<PublicStatus> {
