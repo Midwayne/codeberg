@@ -131,7 +131,8 @@ export class ToolSettingsStore {
     const managed = Boolean(this.controls.CODEBERG_SEARCH_CONTROL_URL);
     const provider = config.searxngUrl ? 'external' : managed ? 'managed' : 'unavailable';
     const worker = managed
-      ? await searchStatus(this.controls, this.fetch, webSearch && provider === 'managed', operation).catch(searchControlError)
+      ? await searchStatus(this.controls, this.fetch, webSearch && provider === 'managed', operation)
+        .catch((error) => searchControlError(this.controls, error))
       : undefined;
     const controlFailed = worker?.status === 'error' && (!webSearch || provider === 'managed');
     const status = controlFailed ? 'error' : !webSearch ? 'disabled'

@@ -1,9 +1,7 @@
 import { HttpError } from '../../core/http-error.js';
 import { publicUpdateStatus, type UpdateStatus } from '../../core/update/types.js';
-import { readCapped } from '../../core/web/response.js';
-import { containsLauncherControl, launcherControls } from '../launcher-controls.js';
+import { containsLauncherControl, launcherControls, launcherReply } from '../launcher-controls.js';
 
-const MAX_RESPONSE_BYTES = 64 * 1024;
 const UNAVAILABLE = 'Update service unavailable. Restart Codeberg and retry.';
 
 /**
@@ -56,12 +54,12 @@ export class UpdateControl {
       throw new HttpError(503, UNAVAILABLE);
     }
 
-    const reply = await readCapped(response, MAX_RESPONSE_BYTES, { fatal: true }).catch(() => undefined);
-    if (!reply || reply.truncated) throw new HttpError(503, UNAVAILABLE);
+    const reply = await launcherReply(response);
+    if (reply === undefined) throw new HttpError(503, UNAVAILABLE);
 
-    if (response.status === 409) throw new HttpError(409, refusal(reply.body, this.env));
+    if (response.status === 409) throw new HttpError(409, refusal(reply, this.env));
 
-    const status = parseStatus(reply.body);
+    const status = parseStatus(reply);
     if (!status || Object.values(status).some((value) => containsLauncherControl(this.env, value))) {
       throw new HttpError(503, 'Invalid update service response. Restart Codeberg and retry.');
     }
