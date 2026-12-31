@@ -1,19 +1,17 @@
 //! A single, fixed-destination commit service on a private Unix socket.
 //! The agent validates the selection and supplies the exact bytes to publish.
-use super::{error, files};
+use super::error;
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::put;
 use axum::Router;
+use codeberg_d::settings_file::{Destination, LIMIT};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use std::fs::File;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use tempfile::NamedTempFile;
 use tokio::net::UnixListener;
 use tokio::sync::watch;
 
@@ -55,7 +53,7 @@ struct Store {
 pub(super) fn router(home: &Path) -> Router {
     Router::new()
         .route("/model-settings", put(save))
-        .layer(DefaultBodyLimit::max(files::LIMIT as usize))
+        .layer(DefaultBodyLimit::max(LIMIT as usize))
         .with_state(Store {
             home: home.to_owned(),
             gate: Arc::default(),
@@ -120,22 +118,16 @@ fn is_document(bytes: &[u8]) -> bool {
 }
 
 fn commit(home: &Path, prior: &[u8], body: &[u8]) -> Result<(), Failure> {
-    let path = home.join("model-settings.json");
-    let mut temp = NamedTempFile::new_in(home)?;
-    temp.write_all(body)?;
-    temp.as_file().sync_all()?;
-
-    let unchanged = match files::read(&path)? {
+    let published = Destination::Models.publish_if(home, body, |current| match current {
         Some(bytes) => {
-            is_document(&bytes) && format!("{:x}", Sha256::digest(bytes)).as_bytes() == prior
+            is_document(bytes) && format!("{:x}", Sha256::digest(bytes)).as_bytes() == prior
         }
         None => prior == b"missing",
-    };
-    if !unchanged {
+    })?;
+
+    if !published {
         return Err(Failure::Changed);
     }
 
-    temp.persist(path).map_err(|error| error.error)?;
-    File::open(home)?.sync_all()?;
     Ok(())
 }
