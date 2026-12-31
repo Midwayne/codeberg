@@ -73,7 +73,7 @@ are in the git history.
 
 ### Fixed
 
-- Update checks reject redirects and oversized replies, and keep private launcher details out of the browser.
+- Managed web search and update checks reject redirects and oversized replies, and keep private launcher details out of the browser.
 - Exited browser helpers no longer linger in the process list while Codeberg runs.
 - Codeberg blocks project deletion while file reads finish after a tab closes.
 - Closing a tab stops pending source reads between file chunks.

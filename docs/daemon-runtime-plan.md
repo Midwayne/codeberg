@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R3-5b10.** This is the working tracker for the migration.
+part of the baseline. **Next up is R3-5b11.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -230,8 +230,9 @@ R2 admission before transferring any job that can create a run.
 | R3-5b6 | Bound Node update responses | Agent update control | Use one request, reject redirects and cap response bytes before parsing or forwarding. | [~] Codex · [Bounded update responses](benchmarks/daemon-runtime/R3-5/README.md#bounded-update-responses) against `7adc3c3d`. [#227](https://github.com/Midwayne/codeberg/pull/227) on develop, awaiting review |
 | R3-5b7 | Serve explicitly selected update status | Unix private listener | Check handoff, origin, method, isolated GET and proxy rollback without changing launcher selection. | [~] Codex · [Private update status](benchmarks/daemon-runtime/R3-5/README.md#private-update-status) against `28c242d6`. [#228](https://github.com/Midwayne/codeberg/pull/228) on develop, awaiting review |
 | R3-5b8 | Compare packaged status ownership | Disposable launcher and development update bridge | Measure status, first answer and compatibility with older daemons before launcher selection. | [~] Codex · [Packaged update status](benchmarks/daemon-runtime/R3-5/README.md#packaged-update-status) against `5ffe93ac`. [#229](https://github.com/Midwayne/codeberg/pull/229) on develop, awaiting review |
-| R3-5b9 | Check disconnected status reads | Disposable private update listener | Verify abandoned and stalled GET cleanup, isolation and recovery. | [~] Codex · [Update disconnects](benchmarks/daemon-runtime/R3-5/README.md#update-disconnects) against `7ebf49b5`. Awaiting review |
-| R3-5b10 | Protect managed search replies | Agent tool settings and launcher controls | Keep launcher control values out of search messages and worker endpoints. Bound response reads and reject redirects. | [ ] Next |
+| R3-5b9 | Check disconnected status reads | Disposable private update listener | Verify abandoned and stalled GET cleanup, isolation and recovery. | [~] Codex · [Update disconnects](benchmarks/daemon-runtime/R3-5/README.md#update-disconnects) against `7ebf49b5`. [#230](https://github.com/Midwayne/codeberg/pull/230) on develop, awaiting review |
+| R3-5b10 | Protect managed search replies | Agent tool settings and launcher controls | Keep launcher control values out of search messages and worker endpoints. Bound response reads and reject redirects. | [~] Codex · [Managed search replies](benchmarks/daemon-runtime/R3-5/README.md#managed-search-replies) against `188b2dd1`. Awaiting review |
+| R3-5b11 | Compare managed search status offline | Rust example and synthetic Tools replies | Compare enabled and disabled responses without installing or starting search. | [ ] Next |
 | R3-5c | Audit remaining browser operations | `web/server/routes.ts`, [inventory](daemon-runtime-inventory.md) | Replay commands, configuration and all remaining routes. Account for new handlers and verify fallback before removing the proxy. | [!] Codex · [Audit command fallback and private routes](benchmarks/daemon-runtime/R3-5/README.md#audit-command-fallback-and-private-routes) against `6e487c51`. [#191](https://github.com/Midwayne/codeberg/pull/191) on develop, awaiting review |
 | R3-5d | Keep metadata available before model setup | Web metadata and model selection | Compare direct and proxied title and capabilities with no credentials, configured models and invalid choices. | [~] Codex · [metadata during setup](benchmarks/daemon-runtime/R3-5/README.md#metadata-during-setup) against `b69bdd15`. [#199](https://github.com/Midwayne/codeberg/pull/199) on develop, awaiting review |
 
@@ -481,6 +482,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R3-5b7 [~] | Codex · parent `28c242d6` | Handle explicit read-only status in Rust | [Private update status](benchmarks/daemon-runtime/R3-5/README.md#private-update-status) | 177 Rust tests, Go bridge, isolated listener and both packaged replays passed. One macOS skip | Launcher selection remains off | Remove the flag and stdin handoff together. Next R3-5b8 |
 | R3-5b8 [~] | Codex · parent `5ffe93ac` | Measure 100 status reads | [Packaged update status](benchmarks/daemon-runtime/R3-5/README.md#packaged-update-status) | Five pairs saved 136.29 ms over 102.83 ms control spread. First answer within bounds. Old daemon and paused Node passed | Development bridge only. Keep production selection gated | Discard temporary launcher. Next R3-5b9 |
 | R3-5b9 [~] | Codex · parent `7ebf49b5` | Check held private reads | [Update disconnects](benchmarks/daemon-runtime/R3-5/README.md#update-disconnects) | Three disconnects under 22 ms, five-second deadline and concurrent reads passed | GET only. Keep mutations proxied | Remove the fixture. Next R3-5b10 |
+| R3-5b10 [~] | Codex · parent `188b2dd1` | Reject unsafe search replies | [Managed search replies](benchmarks/daemon-runtime/R3-5/README.md#managed-search-replies) | Six new failures reproduced. 57 focused tests and both packaged listeners passed, including 35 update cases each | Exact private values and endpoint origins only. Keep Node ownership | Revert client changes with disclosure risk. Next R3-5b11 |
 
 ### Per-change handoff
 

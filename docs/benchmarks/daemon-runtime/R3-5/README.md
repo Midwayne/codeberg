@@ -426,3 +426,35 @@ after 5.0040, 5.0093 and 5.0056 seconds. The socket closed and another
 read succeeded. No extra connection arrived during the 200 ms retry
 check. Origin, rollback and 17 harness tests passed. These checks cover
 the explicit GET only. They do not establish cancellation of mutations.
+
+## Managed search replies
+
+Against `188b2dd1`, five new cases first failed for public diagnostics,
+a bridge used as a worker, invalid UTF-8, excess bytes and a redirect.
+A sixth showed that comparing just the spelling missed a loopback alias.
+The worker check now compares normalized origins with both controls.
+Search and update share a strict 64 KiB UTF-8 reader. Search keeps
+ordinary service errors, hides exact private values and rejects malformed
+JSON without forwarding parser diagnostics. A real local redirect test
+checks that a PUT reaches only the original listener.
+
+```sh
+make agent-check
+python -m scripts.perf.runtime_tools "$LAUNCHER" --root "$RELEASE_ROOT"
+python -m scripts.perf.runtime_updates "$LAUNCHER" --root "$RELEASE_ROOT"
+python -m scripts.perf.runtime_update_contract "$LAUNCHER" --root "$RELEASE_ROOT" \
+    --reader "$CODEBERG_TEST_UPDATE_READER"
+```
+
+Use the unchanged development launcher and built agent. Both listeners
+passed synthetic search restore, inspection, cancellation and disable,
+simulated update operations and 35 update comparisons each. The focused
+agent run passed 57 tests. Node still owns search. No real service was
+installed and no performance claim is made. Reverting the agent change
+restores the previous response handling and its disclosure risk.
+
+The first full run saw the alias regression during implementation.
+The fresh run passed 2,292 tests with 23 skipped, plus 12 lint tests,
+type checks and both builds. Vite warned about large chunks. Chromium
+opened Tools and its new recovery instructions before project or model
+setup through the standalone Rust listener.

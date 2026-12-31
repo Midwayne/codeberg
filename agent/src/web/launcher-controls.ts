@@ -1,3 +1,7 @@
+import { readCapped } from '../core/web/response.js';
+
+const MAX_RESPONSE_BYTES = 64 * 1024;
+
 const CONTROL_KEYS = [
   'CODEBERG_SEARCH_CONTROL_URL',
   'CODEBERG_SEARCH_CONTROL_TOKEN',
@@ -39,4 +43,11 @@ export function containsLauncherControl(env: NodeJS.ProcessEnv, value: unknown):
 
     return Boolean(setting && value.includes(setting));
   });
+}
+
+/** Both private controls return short UTF-8 responses, including update refusals. */
+export async function launcherReply(response: Response): Promise<string | undefined> {
+  const reply = await readCapped(response, MAX_RESPONSE_BYTES, { fatal: true }).catch(() => undefined);
+
+  return reply?.truncated ? undefined : reply?.body;
 }

@@ -243,7 +243,9 @@ Pages aim for 8,000 characters; long lines come in 2,000-character pieces with c
 | Managed SearXNG | Git, Python 3 with venv/pip, network; first setup takes minutes |
 | Your own SearXNG | `CODEBERG_SEARXNG_URL`, with JSON responses allowed |
 
-Codeberg restores your search setting at startup. Opening Tools only checks the current search status. On failure, toggle it off and on and read `logs/searxng.log`. URL fetching works without search.
+Codeberg restores your search setting at startup. Opening Tools only checks the current search status. URL fetching works without search.
+
+Tools reports an error if the managed service redirects a request, sends an invalid reply or exceeds the 64 KiB reply limit. Restart Codeberg and retry. If search still fails, toggle it off and on and read `logs/searxng.log`.
 
 > **Master switch:** `CODEBERG_WEB_USE=false` turns off search, URL fetching, and Browser Use until you change it and restart.
 
