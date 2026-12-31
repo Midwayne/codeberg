@@ -11,7 +11,7 @@ from .runtime_citation_answer import answer, follow_up
 from .runtime_bench import summarize
 from .runtime_citation_stack import opt_in
 from .runtime_citation_admission import SOURCE
-from .runtime_citations import OUTER, expected, fixture
+from .runtime_citations import OUTER, expected, fixture, seed_reference
 from .runtime_session_cases import stack_parser
 from .runtime_startup import check_ports
 
@@ -55,10 +55,30 @@ def setup_times(path, required):
     return {name: round(ms, 2) for name, ms in phases.items()}
 
 
-def trial(launcher, root, home, owner, trace=False, warm=False):
+def observe_finding(home):
+    directory = home / "sample" / "cited"
+    directory.mkdir()
+    (directory / "lib.rs").write_text(OUTER)
+    record = seed_reference(home, "cited/lib.rs")
+    original = record.read_bytes()
+
+    def verify():
+        marker = home / "citation-watch"
+        if not marker.exists() or marker.read_text().splitlines() != ["open"]:
+            raise ValueError("expected one live watch for the cited directory")
+        if record.read_bytes() != original:
+            raise ValueError("saved finding changed during replay")
+
+    return verify
+
+
+def trial(launcher, root, home, owner, *, trace=False, warm=False, populated=False):
     fixture(home)
     (home / "config").write_text("CODEBERG_WEB_RUNTIME=rust\n")
-    observer = Path(__file__).with_name("runtime_citation_bench.mjs")
+    verify = observe_finding(home) if populated else None
+    observer = Path(__file__).with_name(
+        "runtime_citation_watch.mjs" if populated else "runtime_citation_bench.mjs"
+    )
 
     launch = perf_counter_ns()
     with running(launcher, root, home, preload=observer, delay_ms=0) as url:
@@ -79,6 +99,9 @@ def trial(launcher, root, home, owner, trace=False, warm=False):
 
         submitted, first, saved = answer(url, home)
         repeat = follow_up(url, home) if warm else {}
+        if verify:
+            verify()
+
         check_ports(url, launcher, web_owner="codeberg-d")
 
     timings = dict(
@@ -102,7 +125,7 @@ def trial(launcher, root, home, owner, trace=False, warm=False):
     return result
 
 
-def compare(launcher, root, candidate, variant, trace, warm):
+def compare(launcher, root, candidate, variant, *, trace, warm, populated):
     rows = []
     for pair in range(5):
         for build in ("AB" if pair % 2 == 0 else "BA"):
@@ -113,14 +136,16 @@ def compare(launcher, root, candidate, variant, trace, warm):
                     candidate if build == "B" else root,
                     Path(tmp),
                     owner,
-                    trace,
-                    warm,
+                    trace=trace,
+                    warm=warm,
+                    populated=populated,
                 )
             rows.append(dict(build=build, pair=pair, ms=ms))
 
     return dict(
         control=variant == "proxy",
         variant=variant,
+        populated=populated,
         trace=trace,
         samples=rows,
         summary=summarize(rows),
@@ -142,6 +167,11 @@ if __name__ == "__main__":
     parser.add_argument(
         "--warm", action="store_true", help="verify a second turn in the same chat"
     )
+    parser.add_argument(
+        "--populated",
+        action="store_true",
+        help="require a live watch for a saved finding",
+    )
     args = parser.parse_args()
 
     with TemporaryDirectory() as package:
@@ -155,6 +185,12 @@ if __name__ == "__main__":
             opt_in(root, candidate)
 
         result = compare(
-            args.launcher.resolve(), root, candidate, variant, args.trace, args.warm
+            args.launcher.resolve(),
+            root,
+            candidate,
+            variant,
+            trace=args.trace,
+            warm=args.warm,
+            populated=args.populated,
         )
         print(json.dumps(result, indent=2))

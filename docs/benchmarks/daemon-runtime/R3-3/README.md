@@ -525,3 +525,9 @@ the same report. First-use routing still requires a separate comparison.
 R3-3a22 · [First and repeat answers](registry/recheck.md) stayed within
 the local limits on empty projects. The first-answer margin was narrow.
 Measure populated projects before considering launcher selection.
+
+## Citations with a saved finding
+
+R3-3a23 · [Populated replay](registry/popgate.md) added 108.56 ms to the
+first submit-to-text interval against 16.36 ms control variation. Keep
+routing gated and inspect version checks during watcher setup.
