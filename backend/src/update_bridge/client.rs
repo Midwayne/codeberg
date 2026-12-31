@@ -1,5 +1,6 @@
 //! A single read-only HTTP request, without redirects, proxy selection or retries.
-use super::{handoff::Handoff, project, BrowserStatus, Reply, MAX_BODY};
+use super::{project, BrowserStatus, Reply, MAX_BODY};
+use crate::control_input::Handoff;
 use axum::body::{to_bytes, Body};
 use hyper::client::conn::http1;
 use hyper::header::{AUTHORIZATION, HOST};

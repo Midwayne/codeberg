@@ -1,4 +1,5 @@
 //! Compare managed search control replies offline without starting a worker.
+use codeberg_d::check_control_pair;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::io;
@@ -22,6 +23,16 @@ struct PublicStatus {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    match std::env::args_os().nth(1) {
+        Some(flag) if flag == "--handoff" => {
+            check_control_pair(io::stdin().lock())?;
+            println!("accepted");
+            return Ok(());
+        }
+        Some(_) => return Err("unsupported comparison mode".into()),
+        None => {}
+    }
+
     let reply = serde_json::from_reader(io::stdin().lock())?;
     let status = project(reply).unwrap_or_else(|message| PublicStatus {
         status: "error".into(),

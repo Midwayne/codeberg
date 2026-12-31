@@ -514,3 +514,35 @@ the Go bridge. With a development launcher and fresh homes, both browser
 listeners returned unsupported development update status and disabled
 managed search for GET and an explicit disable PUT. No worker was enabled.
 Reverting this change would allow ambiguous requests again.
+
+## Separate control credentials
+
+Parent `d66b1a54` had only the update handoff. The new Go tests first
+lacked a paired encoder. With just the encoder, the old Rust reader
+refused the valid pair. The offline format now names search and update,
+each using the existing version 1 port and token fields. The entire
+pair must fit in 256 bytes. Only the comparison example accepts this
+pair. No startup command or environment variable changed.
+
+```sh
+cargo build --locked --release --all-features --example update_compare --example managed_search_compare
+export CODEBERG_TEST_UPDATE_READER="$CARGO_TARGET_DIR/release/examples/update_compare"
+export CODEBERG_TEST_SEARCH_READER="$CARGO_TARGET_DIR/release/examples/managed_search_compare"
+(cd launcher && go test -count=1 ./internal/control)
+make launcher-check
+make check
+python -m scripts.perf.runtime_search_contract "$LAUNCHER" --root "$RELEASE_ROOT" \
+    --reader "$CODEBERG_TEST_SEARCH_READER"
+python -m scripts.perf.runtime_update_contract "$LAUNCHER" --root "$RELEASE_ROOT" \
+    --reader "$CODEBERG_TEST_UPDATE_READER"
+```
+
+The child received only stdin with an empty environment. Go verified
+the two identities and rejected shared or malformed credentials in
+either position. Rust accepted the valid pair and returned a single
+generic refusal for ten invalid inputs including repeated fields,
+truncation, wrong version and shared ports or tokens. The update-only
+reader still accepted its original payload. Both packaged listeners
+matched 30 synthetic search and 35 update replies apiece. This proves
+input validation only. Revert the paired encoder, decoder and example
+mode together to keep the original update format.

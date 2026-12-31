@@ -1,3 +1,5 @@
+//! Versioned loopback credentials. Never include bytes from the pipe in errors.
+use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use std::io::Read;
 
@@ -5,34 +7,62 @@ const MAX_BYTES: u64 = 256;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Handoff {
+pub(crate) struct Handoff {
     version: u8,
-    pub(super) port: u16,
-    pub(super) token: String,
+    pub(crate) port: u16,
+    pub(crate) token: String,
 }
 
-fn decode(input: impl Read) -> Option<Handoff> {
+impl Handoff {
+    fn valid(&self) -> bool {
+        self.version == 1
+            && self.port != 0
+            && self.token.len() == 64
+            && self
+                .token
+                .bytes()
+                .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    }
+}
+
+fn bounded<T: DeserializeOwned>(input: impl Read) -> Option<T> {
     let mut bytes = Vec::new();
     input.take(MAX_BYTES + 1).read_to_end(&mut bytes).ok()?;
     if bytes.len() > MAX_BYTES as usize {
         return None;
     }
 
-    let value: Handoff = serde_json::from_slice(&bytes).ok()?;
-    if value.version != 1 || value.port == 0 || value.token.len() != 64 {
-        return None;
-    }
-
-    let valid = value
-        .token
-        .bytes()
-        .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
-    valid.then_some(value)
+    serde_json::from_slice(&bytes).ok()
 }
 
-/// Reject invalid input without including any bytes from the private pipe in errors.
-pub(super) fn read(input: impl Read) -> Result<Handoff, &'static str> {
+fn decode(input: impl Read) -> Option<Handoff> {
+    bounded(input).filter(Handoff::valid)
+}
+
+pub(crate) fn read(input: impl Read) -> Result<Handoff, &'static str> {
     decode(input).ok_or("invalid update handoff")
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ControlPair {
+    search: Handoff,
+    update: Handoff,
+}
+
+/// Validate both inputs offline without exposing a credential to the caller.
+pub fn check_pair(input: impl Read) -> Result<(), &'static str> {
+    let pair: ControlPair = bounded(input).ok_or("invalid control pair")?;
+
+    if !pair.search.valid()
+        || !pair.update.valid()
+        || pair.search.port == pair.update.port
+        || pair.search.token == pair.update.token
+    {
+        return Err("invalid control pair");
+    }
+
+    Ok(())
 }
 
 #[cfg(test)]
