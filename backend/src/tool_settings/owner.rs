@@ -12,7 +12,7 @@ use tokio::sync::Mutex;
 use tokio::task::{spawn, spawn_blocking};
 
 pub trait Controls: Send + Sync + 'static {
-    fn cancel_browsers(&self) -> impl Future<Output = ()> + Send;
+    fn cancel_browsers(&self) -> impl Future<Output = Result<(), SettingsError>> + Send;
     fn search(&self, operation: Operation) -> impl Future<Output = Option<PublicStatus>> + Send;
 }
 
@@ -22,6 +22,8 @@ pub enum SettingsError {
     Changed,
     Storage,
     Interrupted,
+    /// The off switch is durable but Node did not confirm worker cleanup.
+    CancellationUnconfirmed,
 }
 
 enum Transition {
@@ -105,7 +107,7 @@ impl<C: Controls> Owner<C> {
                         .map_err(|_| SettingsError::Interrupted)??;
 
                     if proposal.next["browserUse"] == false {
-                        controls.cancel_browsers().await;
+                        controls.cancel_browsers().await?;
                     }
 
                     proposal.preferences

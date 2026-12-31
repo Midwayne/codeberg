@@ -1,13 +1,9 @@
 // Compare the actual TypeScript store with Rust without printing private settings.
 import { spawnSync } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
-
-const require = createRequire(new URL('../../agent/package.json', import.meta.url));
-const { build } = require('esbuild');
+import { loadAgentFixture } from './runtime_agent_fixture.mjs';
 
 const reader = process.argv[2];
 if (!reader) throw new Error('Pass the managed_search_compare executable');
@@ -74,18 +70,7 @@ async function compare(Store, home, stored, env, worker) {
 
 const home = await mkdtemp(join(tmpdir(), 'tool-env-'));
 try {
-  const outfile = join(home, 'settings.mjs');
-  await build({
-    entryPoints: [require.resolve('./src/web/tools/settings.ts')],
-    banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
-    outfile,
-    platform: 'node',
-    bundle: true,
-    format: 'esm',
-    target: 'node24',
-  });
-
-  const { ToolSettingsStore } = await import(pathToFileURL(outfile));
+  const { ToolSettingsStore } = await loadAgentFixture(home, ['web/tools/settings']);
   for (const fixture of cases) await compare(ToolSettingsStore, home, ...fixture);
 
   console.log(cases.length, 'private environments matched');

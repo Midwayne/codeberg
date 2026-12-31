@@ -1,6 +1,6 @@
 //! Exercise a disposable owner against the Go test controller's held shutdown.
 use codeberg_d::managed_search::{PublicStatus, SearchBridge};
-use codeberg_d::tool_settings::{Controls, Operation, Owner};
+use codeberg_d::tool_settings::{Controls, Operation, Owner, SettingsError};
 use serde_json::json;
 use std::io::{self, Write};
 use std::sync::Arc;
@@ -15,7 +15,9 @@ struct TestControls {
 
 impl Controls for TestControls {
     // No browser tasks exist in the scratch home.
-    async fn cancel_browsers(&self) {}
+    async fn cancel_browsers(&self) -> Result<(), SettingsError> {
+        Ok(())
+    }
 
     async fn search(&self, operation: Operation) -> Option<PublicStatus> {
         if matches!(operation, Operation::Configure(false)) {

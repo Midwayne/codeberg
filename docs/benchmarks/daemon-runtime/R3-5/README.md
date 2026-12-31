@@ -936,3 +936,45 @@ for the held state and awaits the stopped task in cleanup even after
 an assertion fails. A clean run passed 2,295 tests with 23 skips and
 12 lint tests.
 Both builds passed with the existing Vite chunk-size warning.
+
+## Browser cancellation acknowledgement
+
+The TypeScript store persists a disable before awaiting local browser
+cleanup. The isolated Rust owner must keep its gate through the equivalent
+private round trip. Only a 204 confirms completion. A failed callback
+leaves the switch off and returns an unconfirmed result. As with a
+rejected local cleanup, the failed update skips the remaining search
+configuration. An explicit save can retry. The new client waits at most
+ten seconds, allowing for Node's five-second worker termination timer.
+
+The parent Rust tree at `a07a83cf` lacked both the private control
+adapter and the distinct error. The lost-connection test observes the
+file and a blocked read while holding the callback, then disconnects,
+reads the saved switch and retries. A separate test rejects 200, 307
+and 500 replies. No user path or control credential goes in the request.
+
+```sh
+make check
+cargo build --release --locked --all-features --example browser_cancel_compare --example managed_search_compare
+node scripts/perf/runtime_browser_cancel.mjs "$CARGO_TARGET_DIR/release/examples/browser_cancel_compare"
+node scripts/perf/runtime_tool_environment.mjs "$CARGO_TARGET_DIR/release/examples/managed_search_compare"
+```
+
+Five consecutive disposable Rust-to-Node runs closed a retained fake
+browser, emptied the registry before acknowledgement and prevented a
+new task using stale turn settings. The shared agent bundle helper
+still matched all 12 turn environments. No external service, model,
+production home or live launcher selection was used in the callback
+replay. Revert the adapter, fallible cancellation and fixtures together.
+
+Rust checks passed 184 tests with one macOS skip, plus 17 Python
+harness tests and five Go controller cycles. The shared HTTP transport
+passed private listener isolation, origin and rollback checks. The
+disconnect replay measured 0.2 ms to close and a 5.0022 s deadline.
+Both packaged listeners matched 30 search and 35 update responses each.
+The first preference replay timed out before browser handoff while the
+agent build was running. The cause was not established. Two diagnostic
+runs with failure-log capture then passed all 136 changes and 10
+startup cases each, without changing timeouts. Use the packaged
+runtime_search_contract, runtime_update_contract, runtime_tool_changes
+and runtime_tool_restore replays above with the rebuilt readers.
