@@ -28,6 +28,11 @@ pub enum SettingsError {
     Interrupted,
 }
 
+enum Transition {
+    Restore,
+    Update(Value),
+}
+
 pub struct Owner<C> {
     home: PathBuf,
     controls: Arc<C>,
@@ -46,14 +51,7 @@ impl<C: Controls> Owner<C> {
     pub async fn current(&self) -> Result<Value, SettingsError> {
         let _guard = self.gate.lock().await;
         let home = self.home.clone();
-        let preferences = spawn_blocking(move || {
-            let stored = read(&home)?;
-            Preferences::resolve(stored.as_deref())
-                .map_err(ChangeError::InvalidFile)
-                .map_err(SettingsError::Rejected)
-        })
-        .await
-        .map_err(|_| SettingsError::Interrupted)??;
+        let preferences = load(home).await?;
 
         let inspect = Operation::Inspect(preferences.use_managed());
         let worker = self.controls.search(inspect).await;
@@ -61,6 +59,14 @@ impl<C: Controls> Owner<C> {
     }
 
     pub async fn update(&self, change: Value) -> Result<Value, SettingsError> {
+        self.transition(Transition::Update(change)).await
+    }
+
+    pub async fn restore(&self) -> Result<Value, SettingsError> {
+        self.transition(Transition::Restore).await
+    }
+
+    async fn transition(&self, action: Transition) -> Result<Value, SettingsError> {
         let guard = self.gate.clone().lock_owned().await;
         let home = self.home.clone();
         let controls = self.controls.clone();
@@ -68,21 +74,39 @@ impl<C: Controls> Owner<C> {
         // Once admitted, finish the transition even if the HTTP caller disappears.
         spawn(async move {
             let _guard = guard;
-            let proposal = spawn_blocking(move || commit(&home, &change))
-                .await
-                .map_err(|_| SettingsError::Interrupted)??;
+            let preferences = match action {
+                Transition::Restore => load(home).await?,
+                Transition::Update(change) => {
+                    let proposal = spawn_blocking(move || commit(&home, &change))
+                        .await
+                        .map_err(|_| SettingsError::Interrupted)??;
 
-            if proposal.next["browserUse"] == false {
-                controls.cancel_browsers().await;
-            }
+                    if proposal.next["browserUse"] == false {
+                        controls.cancel_browsers().await;
+                    }
 
-            let operation = Operation::Configure(proposal.preferences.use_managed());
+                    proposal.preferences
+                }
+            };
+
+            let operation = Operation::Configure(preferences.use_managed());
             let worker = controls.search(operation).await;
-            Ok(proposal.preferences.snapshot(worker))
+            Ok(preferences.snapshot(worker))
         })
         .await
         .map_err(|_| SettingsError::Interrupted)?
     }
+}
+
+async fn load(home: PathBuf) -> Result<Preferences, SettingsError> {
+    spawn_blocking(move || {
+        let stored = read(&home)?;
+        Preferences::resolve(stored.as_deref())
+            .map_err(ChangeError::InvalidFile)
+            .map_err(SettingsError::Rejected)
+    })
+    .await
+    .map_err(|_| SettingsError::Interrupted)?
 }
 
 fn read(home: &Path) -> Result<Option<String>, SettingsError> {

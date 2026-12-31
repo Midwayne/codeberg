@@ -108,6 +108,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             serde_json::to_writer(io::stdout().lock(), &result)?;
             return Ok(());
         }
+        #[cfg(unix)]
+        Some(flag) if flag == "--restore" => {
+            let input = serde_json::from_reader(io::stdin().lock())?;
+            let result = owner::restore(input).await?;
+            serde_json::to_writer(io::stdout().lock(), &result)?;
+            return Ok(());
+        }
         Some(_) => return Err("unsupported comparison mode".into()),
         None => {
             let input: Fixture = serde_json::from_reader(io::stdin().lock())?;

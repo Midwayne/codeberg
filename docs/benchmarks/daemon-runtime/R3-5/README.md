@@ -762,3 +762,33 @@ Both listeners still matched 30 search responses each. The Go control
 suite, 17 harness tests and 180 Rust tests passed with one platform skip.
 This does not restart the worker. Keep Node selected until restoration
 and control integration pass. Revert the example and harness changes.
+
+## Tools startup restoration
+
+Parent `dc33b0d1` rejected `--restore`. The disposable Rust owner
+now serializes startup through the same gate as changes. Restore
+reads the saved preference and configures the worker once. It does
+not rewrite preferences or cancel browsers. The next inspection
+observes the result without configuring again.
+
+```sh
+make check
+cargo build --release --locked --all-features --example managed_search_compare
+python -m scripts.perf.runtime_tool_restore "$LAUNCHER" --root "$RELEASE_ROOT" \
+    --reader "$CARGO_TARGET_DIR/release/examples/managed_search_compare"
+python -m scripts.perf.runtime_tool_changes "$LAUNCHER" --root "$RELEASE_ROOT" \
+    --reader "$CARGO_TARGET_DIR/release/examples/managed_search_compare"
+```
+
+Compare missing, enabled, globally disabled, external provider and
+invalid saved settings on both listeners. Record the simulated PUT
+and GET sequence and compare the complete public status and JSON.
+Invalid settings trigger no control call. One launch exited before
+browser handoff after three cases. Its cause is unknown. A diagnostic
+rerun passed all ten cases. No active installation was used.
+
+Three further runs passed all 30 launch cases, followed by all 136
+change comparisons. Rust checks passed 180 tests with one platform
+skip. The 17 harness tests passed. This checks startup semantics with
+a simulated service. Real control delivery and browser cancellation
+remain gated. Revert the restore method, example mode and startup replay.

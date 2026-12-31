@@ -4,7 +4,9 @@ use codeberg_d::tool_settings::{Controls, Operation, Owner, SettingsError};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::fs;
+use std::path::Path;
 use std::sync::{Arc, Mutex};
+use tempfile::TempDir;
 
 #[derive(Deserialize)]
 pub(super) struct Fixture {
@@ -16,8 +18,8 @@ pub(super) struct Fixture {
 #[derive(Default)]
 struct Calls {
     cancelled: usize,
-    configure: Vec<bool>,
-    inspections: usize,
+    enabled: bool,
+    operations: Vec<(&'static str, bool)>,
 }
 
 struct Simulated {
@@ -38,16 +40,18 @@ impl Controls for Simulated {
         let mut calls = self.calls.lock().unwrap();
         let requested = match operation {
             Operation::Configure(enabled) => {
-                calls.configure.push(enabled);
+                calls.enabled = enabled;
+                calls.operations.push(("PUT", enabled));
                 enabled
             }
             Operation::Inspect(enabled) => {
-                calls.inspections += 1;
+                let current = calls.enabled;
+                calls.operations.push(("GET", current));
                 enabled
             }
         };
 
-        let body = if calls.configure.last() == Some(&true) {
+        let body = if calls.enabled {
             r#"{"status":"ready","url":"http://127.0.0.1:1"}"#
         } else {
             r#"{"status":"disabled"}"#
@@ -58,17 +62,29 @@ impl Controls for Simulated {
     }
 }
 
-pub(super) async fn run(input: Fixture) -> Result<Value, Box<dyn std::error::Error>> {
+fn setup(stored: Option<&str>, managed: bool) -> std::io::Result<(TempDir, Arc<Simulated>)> {
     let home = tempfile::tempdir()?;
-    let path = home.path().join("tool-settings.json");
-    if let Some(stored) = &input.stored {
-        fs::write(&path, stored)?;
+    if let Some(contents) = stored {
+        fs::write(home.path().join("tool-settings.json"), contents)?;
     }
 
     let controls = Arc::new(Simulated {
-        managed: input.managed,
+        managed,
         calls: Mutex::default(),
     });
+    Ok((home, controls))
+}
+
+fn unchanged(path: &Path, stored: Option<&str>) -> std::io::Result<bool> {
+    match stored {
+        Some(original) => Ok(fs::read_to_string(path)? == original),
+        None => Ok(!path.try_exists()?),
+    }
+}
+
+pub(super) async fn run(input: Fixture) -> Result<Value, Box<dyn std::error::Error>> {
+    let (home, controls) = setup(input.stored.as_deref(), input.managed)?;
+    let path = home.path().join("tool-settings.json");
     let owner = Owner::new(home.path(), controls.clone());
     let result = owner.update(input.change).await;
     drop(owner);
@@ -77,14 +93,11 @@ pub(super) async fn run(input: Fixture) -> Result<Value, Box<dyn std::error::Err
         Ok(body) => body,
         Err(SettingsError::Rejected(reason)) => {
             let calls = controls.calls.lock().unwrap();
-            if calls.cancelled != 0 || !calls.configure.is_empty() || calls.inspections != 0 {
+            if calls.cancelled != 0 || !calls.operations.is_empty() {
                 return Err("rejection triggered a control".into());
             }
-            let unchanged = match input.stored {
-                Some(stored) => fs::read_to_string(&path)? == stored,
-                None => !path.try_exists()?,
-            };
-            if !unchanged {
+
+            if !unchanged(&path, input.stored.as_deref())? {
                 return Err("rejection changed the file".into());
             }
             return Ok(super::rejected(reason));
@@ -102,17 +115,61 @@ pub(super) async fn run(input: Fixture) -> Result<Value, Box<dyn std::error::Err
 
     let calls = controls.calls.lock().unwrap();
     if calls.cancelled != usize::from(next["browserUse"] == false)
-        || calls.configure.len() != usize::from(input.managed)
-        || calls.inspections != usize::from(input.managed)
+        || calls.operations.len() != 2 * usize::from(input.managed)
     {
         return Err("unexpected control calls".into());
     }
 
     let mut result =
         json!({"status":200,"body":body,"next":next,"document":document,"reopened":reopened});
-    if let Some(enabled) = calls.configure.first() {
-        result["configure"] = json!(enabled);
+    match calls.operations.as_slice() {
+        [("PUT", enabled), ("GET", current)] if enabled == current => {
+            result["configure"] = json!(enabled)
+        }
+        [] => {}
+        _ => return Err("unexpected operation order".into()),
     }
 
+    Ok(result)
+}
+
+#[derive(Deserialize)]
+pub(super) struct Startup {
+    stored: Option<String>,
+}
+
+pub(super) async fn restore(input: Startup) -> Result<Value, Box<dyn std::error::Error>> {
+    let (home, controls) = setup(input.stored.as_deref(), true)?;
+    let owner = Owner::new(home.path(), controls.clone());
+
+    let mut result = match owner.restore().await {
+        Ok(restored) => {
+            let body = owner
+                .current()
+                .await
+                .map_err(|_| "inspection after restore failed")?;
+            if body != restored {
+                return Err("worker changed during restore".into());
+            }
+
+            json!({"status":200,"body":body})
+        }
+        Err(SettingsError::Rejected(error)) => super::rejected(error),
+        Err(_) => return Err("unexpected restore failure".into()),
+    };
+
+    if !unchanged(
+        &home.path().join("tool-settings.json"),
+        input.stored.as_deref(),
+    )? {
+        return Err("restore changed the settings file".into());
+    }
+
+    let calls = controls.calls.lock().unwrap();
+    if calls.cancelled != 0 {
+        return Err("restore cancelled browser tasks".into());
+    }
+
+    result["calls"] = json!(calls.operations);
     Ok(result)
 }
