@@ -678,3 +678,35 @@ Rust still writes no file and starts no worker. Keep the current
 writer until atomic publication, shared ordering and browser task
 cancellation are verified. Remove the serializer and expanded comparison
 to return to logical JSON checks.
+
+## Atomic Tools publication
+
+On parent `9f5d47b5`, the new Unix integration test could not import a
+shared destination. The model writer now uses the same fixed-destination
+publication code as the scratch Tools test. The caller still owns
+serialization and decides which predecessor is permitted. The model
+service retains its existing lock, document validation, size cap and
+revision check. No Tools HTTP route writes through Rust.
+
+```sh
+cargo test --release --locked --all-features --test tools_commit
+make check
+cargo build --release --locked --all-features --bin codeberg-d --example managed_search_compare
+python -m scripts.perf.runtime_model_writes "$LAUNCHER" --root "$RELEASE_ROOT"
+python -m scripts.perf.runtime_writer_failure "$LAUNCHER" --root "$RELEASE_ROOT"
+python -m scripts.perf.runtime_tool_changes "$LAUNCHER" --root "$RELEASE_ROOT" \
+    --reader "$CARGO_TARGET_DIR/release/examples/managed_search_compare"
+```
+
+A changed predecessor blocked publication without replacing the new
+contents. Repairing the observed invalid preference created a mode 0600
+file with the exact proposed bytes, no temporary residue and unchanged
+model choices. A directory sync error can follow a successful rename.
+Reconcile before retrying. This check cannot exclude an uncoordinated
+external writer between the final read and rename. Keep one owner.
+
+The release suite passed 178 Rust tests with one platform skip. After
+the interruption, rebuilding and repeating the packaged checks confirmed
+concurrent model saves, conflict rejection, repair, disconnected writer
+refusal, Node restart and 136 Tools cases. Revert the shared publication
+helper and restore the model writer implementation together.

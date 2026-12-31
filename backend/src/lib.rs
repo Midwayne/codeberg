@@ -20,6 +20,8 @@ mod session_queries;
 pub mod session_search;
 mod settings;
 #[cfg(unix)]
+pub mod settings_file;
+#[cfg(unix)]
 pub mod sidebar;
 mod sync;
 pub mod tool_settings;

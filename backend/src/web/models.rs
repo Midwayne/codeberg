@@ -1,8 +1,9 @@
 //! The agent publishes normalized defaults once per private socket directory.
 //! Only use those defaults while their exact source still matches.
-use super::{files::read, JSON_HEADERS};
+use super::JSON_HEADERS;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
+use codeberg_d::settings_file::read;
 use codeberg_d::ModelCatalog;
 use serde::Deserialize;
 use serde_json::{json, Value};
