@@ -1003,3 +1003,33 @@ Verification repeated after interruption passed 187 Rust tests (one
 macOS skip), 17 harness tests and the preceding cancellation and 12
 turn environment comparisons. This is an in-process protocol check.
 Revert the router, its export and its tests together.
+
+## Delegated Tools comparison
+
+The direct TypeScript store is the reference. Parent `bc28c7fc` had
+no agent client for the daemon's private protocol. The new client
+reserves the action for the caller, nests browser input under change,
+caps replies at 64 KiB and keeps the settings path fixed. A failed
+read for a turn disables optional tools. An unconfirmed save never
+falls back to another writer. Node still owns live Tools settings.
+
+```sh
+make agent-check
+make check
+cargo build --release --locked --all-features --example tool_owner_compare
+node scripts/perf/runtime_tool_owner.mjs "$CARGO_TARGET_DIR/release/examples/tool_owner_compare"
+```
+
+The initial agent lint caught a packed error handler. After splitting
+it, five independent pairs of disposable homes matched all four
+actions, including exact saved bytes after four partial changes per
+pair. Each replay also rejected invalid input and observed a committed
+disable after the callback was unavailable. The client tests cover
+dropped responses, malformed snapshots, oversized data, cancellation
+before dispatch and unsafe turn fields. No real worker or model ran.
+
+All 187 Rust tests passed with one macOS skip. The 17 harness tests,
+12 private environment comparisons and retained-browser replay passed.
+Revert the client, common disabled environment and comparison together.
+The full agent checks passed 2,299 tests with 23 skips and 12 lint
+tests. Both builds passed with the existing Vite chunk-size warning.

@@ -1,3 +1,4 @@
+import { disabledEnvironment } from './turn-environment.js';
 import { cancelBrowserTasks } from '../../core/browser/runner.js';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -61,9 +62,7 @@ export class ToolSettingsStore {
       return { CODEBERG_WEB_SEARCH_USE: String(settings.webSearch && settings.status === 'ready'), CODEBERG_SEARXNG_URL: url,
         CODEBERG_BROWSER_USE: String(settings.browserUse), CODEBERG_BROWSER_VISION: String(settings.browserVision),
         CODEBERG_BROWSER_SETTINGS_PATH: this.path, CODEBERG_PROACTIVE_USE: String(settings.proactive) };
-    }).catch(() => ({ CODEBERG_WEB_SEARCH_USE: 'false', CODEBERG_SEARXNG_URL: '',
-      CODEBERG_BROWSER_USE: 'false', CODEBERG_BROWSER_VISION: 'false', CODEBERG_BROWSER_SETTINGS_PATH: this.path,
-      CODEBERG_PROACTIVE_USE: 'false' }));
+    }).catch(() => disabledEnvironment(this.path));
   }
 
   update(input: unknown): Promise<ToolSettings> {
