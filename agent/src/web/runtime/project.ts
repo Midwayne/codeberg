@@ -27,7 +27,7 @@ import { sharedUsageStore } from '../usage/shared.js';
 import { projectUsageTracker } from '../usage/project.js';
 import { decisionUsageTracker } from '../usage/decisions.js';
 import { browserUsageTracker } from '../usage/browser.js';
-import type { ToolSettingsStore } from '../tools/settings.js';
+import type { ToolSettingsAccess } from '../tools/settings.js';
 import { projectEvaluationRuntime } from './evaluations.js';
 import { projectCodebaseStudy } from './codebase-study.js';
 
@@ -139,7 +139,7 @@ function projectGenerator(
   extensions: ExtensionStore,
   learning?: LearningService,
   canvas?: CanvasStore,
-  tools?: ToolSettingsStore,
+  tools?: ToolSettingsAccess,
 ): ChatGenerator {
   return async ({ messages, selection, signal }) => {
     if (!selection) throw new Error('Choose a chat model first.');

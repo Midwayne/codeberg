@@ -78,3 +78,17 @@ it('rejects a misplaced writer flag instead of silently retaining the agent writ
     writer: true,
   });
 });
+
+it('delegates Tools only after the private model writer and refuses ambiguous options', () => {
+  const socket = ['--web-socket-v1', '/private/web.sock'];
+  const catalog = [...socket, '--local-projects-v1', '--model-catalog-v1'];
+  const writer = [...catalog, '--model-writer-v1'];
+  const tools = '--tools-owner-v1';
+
+  expect(() => webProtocol([tools])).toThrow();
+  expect(() => webProtocol([...socket, tools])).toThrow();
+  expect(() => webProtocol([...catalog, tools])).toThrow();
+  expect(() => webProtocol([...writer, tools, tools])).toThrow();
+
+  expect(webProtocol([...writer, tools])).toMatchObject({ socket: socket[1], writer: true, tools: true });
+});

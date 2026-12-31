@@ -1,11 +1,11 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { responseAbortSignal } from '../response-abort.js';
 import { readBody, requireJsonMutation, sameOrigin, sendJson, sendText } from '../http.js';
-import { ToolSettingsError, type ToolSettingsStore } from './settings.js';
+import { ToolSettingsError, type ToolSettingsAccess } from './settings.js';
 import { HttpError } from '../../core/http-error.js';
 import { errorMessage } from '../../core/errors.js';
 
-export async function routeToolSettings(req: IncomingMessage, res: ServerResponse, store: ToolSettingsStore): Promise<void> {
+export async function routeToolSettings(req: IncomingMessage, res: ServerResponse, store: ToolSettingsAccess): Promise<void> {
   if (!sameOrigin(req)) return sendText(res, 403, 'Cross-origin tool settings are not allowed.');
 
   res.setHeader('Cache-Control', 'no-store');

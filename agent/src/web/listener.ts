@@ -31,19 +31,24 @@ export function listenWeb(server: Server, port: number, socket?: string): void {
 /** Both children must agree on ownership before accepting browser requests. */
 export function webProtocol(args: string[]) {
   if (args[0] !== '--web-socket-v1') {
+    if (args.includes('--tools-owner-v1')) throw new Error('Delegated Tools requires a private web socket.');
+
     return { socket: undefined, projects: false, catalog: false, writer: false } as const;
   }
 
-  const [, socket, projects, catalog, writer, ...unknown] = args;
+  const [, socket, projects, catalog, writer, tools, ...unknown] = args;
   if (
     !socket ||
     (projects !== undefined && projects !== '--local-projects-v1') ||
     (catalog !== undefined && catalog !== '--model-catalog-v1') ||
     (writer !== undefined && writer !== '--model-writer-v1') ||
+    (tools !== undefined && tools !== '--tools-owner-v1') ||
     unknown.length
   ) {
     throw new Error('Unsupported private web options. Update the launcher and agent together.');
   }
 
-  return { socket, projects: Boolean(projects), catalog: Boolean(catalog), writer: Boolean(writer) };
+  const protocol = { socket, projects: Boolean(projects), catalog: Boolean(catalog), writer: Boolean(writer) };
+
+  return tools ? { ...protocol, tools: true as const } : protocol;
 }

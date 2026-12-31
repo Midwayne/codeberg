@@ -415,13 +415,18 @@ route. Restart without the flag to return all source requests to Node.
 
 ## Private Tools owner
 
-The Unix daemon advertises `web_tools_owner: 1`. Only the
-[disposable listener replay](../../scripts/perf/runtime_tools_listener.py)
-selects this mode. The shipped launcher keeps the agent as the Tools
+The Unix daemon advertises `web_tools_owner: 1`. The
+[isolated daemon](../../scripts/perf/runtime_tools_listener.py) and
+[paired agent](../../scripts/perf/runtime_tools_stack.py) replays
+select this mode. The shipped launcher keeps the agent as the Tools
 owner. Do not run a local agent writer against a delegated home.
 
-Append `--tools-owner-v1` after the local projects, model catalog and
-model writer options. This mode consumes stdin, so it cannot be combined
+Append `--tools-owner-v1` to both children after the local projects,
+model catalog and model writer options. The agent binds the cancellation
+socket before restoring settings and waits for restoration before
+accepting requests. An unavailable owner never triggers a local write.
+Turn preparation disables optional tools when the owner cannot reply.
+This mode consumes stdin, so it cannot be combined
 with the separate `--update-status-v1` handoff. Send a JSON object with
 `search` and `update` entries, each with version 1, a distinct nonzero
 loopback port and a distinct 64-character lowercase hexadecimal token.

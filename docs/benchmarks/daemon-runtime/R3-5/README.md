@@ -1066,3 +1066,30 @@ together. Do not enable an independent reader against a local writer.
 The corrected build passed Clippy, 187 Rust tests with one macOS skip
 and 17 harness tests. Both listener replays passed. The update disconnect
 probe closed in 0.2 ms and the stalled request ended after 5.0030 s.
+
+## Matched Tools startup
+
+Both children must explicitly select delegation. The old Node build at
+`d3368fc9` exited before listening with the extra flag. A parser test
+also caught a misplaced option being ignored. The new mode prepares
+the callback socket, waits for restoration and shares one client across
+the settings routes and project turns. The existing local store still
+handles startup when the option is absent.
+
+```sh
+make agent-check
+cargo build --release --locked --all-features --bin codeberg-d
+python -m scripts.perf.runtime_tools_stack "$CARGO_TARGET_DIR/release/codeberg-d" agent/dist/web.js
+```
+
+Three paired runs passed in separate scratch homes without a configured
+model. Each verified authenticated restore and inspection, rejected
+foreign origin, both values of the browser switch, action isolation,
+callback cleanup and a 503 after removing the private owner socket.
+Losing the socket left the file unchanged. No production launcher
+selection or default changed. Stop both processes and omit the Tools
+option and paired credentials to return to the local store.
+
+All 58 focused tests and 17 harness tests passed. Agent checks passed
+2,300 tests with 23 skips and 12 lint tests. The builds retained the
+existing Vite chunk-size warning.
