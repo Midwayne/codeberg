@@ -634,3 +634,26 @@ captures the actual last simulated worker reply. Keep inspection,
 restore and mutations ordered by one owner. Do not hide real stop
 errors or add a timed retry. Removing this replay leaves the existing
 Node serialization intact.
+
+## Proposed Tools changes
+
+Parent `5e6693a0` lacked the offline `--change` mode. Compare each
+proposed document and HTTP result with the actual Node writer in a
+disposable home. The Rust example never opens the file. The preload
+removes managed search and supplies a synthetic update endpoint.
+
+```sh
+cargo build --locked --release --all-features --example managed_search_compare
+python -m scripts.perf.runtime_tool_changes "$LAUNCHER" --root "$RELEASE_ROOT" \
+    --reader "$CARGO_TARGET_DIR/release/examples/managed_search_compare"
+make check
+```
+
+Seventeen cases with web access on and off across both listeners matched
+68 status codes, JSON bodies and successful saved documents. Rejected
+requests left previous bytes untouched. Cases include partial updates,
+unknown fields, non-booleans, legacy proactive values, a deliberate
+override and repair by disabling a switch. No worker ran. The comparison
+uses parsed JSON and does not establish byte ordering, durability,
+cancellation or safe concurrent ownership. Keep Node as the only writer.
+Revert the proposal and example mode to remove this comparison.

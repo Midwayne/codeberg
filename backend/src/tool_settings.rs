@@ -1,9 +1,21 @@
-//! Resolve a read-only Tools snapshot without restoring services or changing preferences.
+//! Resolve Tools snapshots and proposed changes without writing or starting services.
+mod change;
+
 use crate::{managed_search::PublicStatus, settings};
+pub use change::{propose, ChangeError, Proposal};
 use serde_json::{json, Value};
 use std::env;
 
 const INVALID: &str = "Saved tool settings are invalid. Open the config directory, repair or remove tool-settings.json, and retry.";
+
+const WEB_DISABLED: &str = "Web access is disabled by CODEBERG_WEB_USE=false.";
+
+const WEB_KEYS: [&str; 3] = ["webSearch", "browserUse", "browserVision"];
+const PROACTIVE: &str = "proactive";
+
+fn keys() -> impl Iterator<Item = &'static str> {
+    WEB_KEYS.into_iter().chain([PROACTIVE])
+}
 
 pub struct Preferences {
     allowed: bool,
@@ -16,29 +28,28 @@ pub struct Preferences {
 
 impl Preferences {
     pub fn resolve(stored: Option<&str>) -> Result<Self, &'static str> {
-        let input = match stored {
-            Some(raw) => serde_json::from_str(raw).map_err(|_| INVALID)?,
-            None => json!({"webSearch":false}),
-        };
+        let input = stored_preferences(stored)?;
+        Ok(Self::from_valid(&input))
+    }
 
+    fn from_valid(input: &Value) -> Self {
         let allowed = settings::not_disabled("CODEBERG_WEB_USE");
         let external = env::var("CODEBERG_SEARXNG_URL")
             .is_ok_and(|url| !url.trim().trim_end_matches('/').is_empty());
 
-        let web_search = input["webSearch"].as_bool().ok_or(INVALID)?;
-        let browser_use = preference(&input, "browserUse")?.unwrap_or_default();
-        let proactive = preference(&input, "proactive")?
-            .filter(|_| input["proactiveChosen"] == true)
-            .unwrap_or_else(|| settings::enabled("CODEBERG_PROACTIVE_USE"));
+        let web_search = input["webSearch"] == true;
+        let browser_use = input["browserUse"] == true;
+        let proactive =
+            proactive_choice(input).unwrap_or_else(|| settings::enabled("CODEBERG_PROACTIVE_USE"));
 
-        Ok(Self {
+        Self {
             allowed,
             external,
             web_search: allowed && web_search,
             browser_use: allowed && browser_use,
-            browser_vision: preference(&input, "browserVision")?.unwrap_or_default(),
+            browser_vision: input["browserVision"] == true,
             proactive,
-        })
+        }
     }
 
     pub fn use_managed(&self) -> bool {
@@ -71,7 +82,7 @@ impl Preferences {
         });
 
         if !self.allowed {
-            body["message"] = json!("Web access is disabled by CODEBERG_WEB_USE=false.");
+            body["message"] = json!(WEB_DISABLED);
         } else if let Some(message) = worker.and_then(|result| result.message) {
             body["message"] = Value::String(message);
         }
@@ -80,11 +91,25 @@ impl Preferences {
     }
 }
 
-fn preference(input: &Value, key: &str) -> Result<Option<bool>, &'static str> {
-    input
-        .get(key)
-        .map(|value| value.as_bool().ok_or(INVALID))
-        .transpose()
+fn stored_preferences(stored: Option<&str>) -> Result<Value, &'static str> {
+    let Some(raw) = stored else {
+        return Ok(json!({"webSearch": false}));
+    };
+
+    let input: Value = serde_json::from_str(raw).map_err(|_| INVALID)?;
+    if !input["webSearch"].is_boolean()
+        || keys().any(|key| input.get(key).is_some_and(|value| !value.is_boolean()))
+    {
+        return Err(INVALID);
+    }
+
+    Ok(input)
+}
+
+fn proactive_choice(input: &Value) -> Option<bool> {
+    input["proactive"]
+        .as_bool()
+        .filter(|_| input["proactiveChosen"] == true)
 }
 
 // Match the agent's decimal parseInt, including an optional sign and ignored suffix.
