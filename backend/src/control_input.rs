@@ -45,13 +45,12 @@ pub(crate) fn read(input: impl Read) -> Result<Handoff, &'static str> {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct ControlPair {
-    search: Handoff,
-    update: Handoff,
+pub(crate) struct ControlPair {
+    pub(crate) search: Handoff,
+    pub(crate) update: Handoff,
 }
 
-/// Validate both inputs offline without exposing a credential to the caller.
-pub fn check_pair(input: impl Read) -> Result<(), &'static str> {
+pub(crate) fn read_pair(input: impl Read) -> Result<ControlPair, &'static str> {
     let pair: ControlPair = bounded(input).ok_or("invalid control pair")?;
 
     if !pair.search.valid()
@@ -62,7 +61,7 @@ pub fn check_pair(input: impl Read) -> Result<(), &'static str> {
         return Err("invalid control pair");
     }
 
-    Ok(())
+    Ok(pair)
 }
 
 #[cfg(test)]

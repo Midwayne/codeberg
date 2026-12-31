@@ -546,3 +546,34 @@ reader still accepted its original payload. Both packaged listeners
 matched 30 synthetic search and 35 update replies apiece. This proves
 input validation only. Revert the paired encoder, decoder and example
 mode together to keep the original update format.
+
+## Private search inspection
+
+The paired reader on `d1f68ccd` refused all four new transport cases.
+The comparison example now accepts `--status` with paired credentials
+on stdin. Only the disposable search control receives a GET. A second
+loopback HTTP server counts all requests before authentication so even
+a redirect without credentials fails the check. No worker is started.
+The URL parser is now a direct backend dependency at the locked version.
+
+```sh
+cargo build --release --locked --all-features --bin codeberg-d \
+    --example update_compare --example managed_search_compare
+export CODEBERG_TEST_UPDATE_READER="$CARGO_TARGET_DIR/release/examples/update_compare"
+export CODEBERG_TEST_SEARCH_READER="$CARGO_TARGET_DIR/release/examples/managed_search_compare"
+(cd launcher && go test -count=1 ./internal/control)
+make launcher-check
+make check
+python -m scripts.perf.runtime_update_listener "$CARGO_TARGET_DIR/release/codeberg-d"
+python -m scripts.perf.runtime_update_disconnect "$CARGO_TARGET_DIR/release/codeberg-d"
+```
+
+The authorized search read returned public ready status without the
+worker address. A message containing the other token, a worker at the
+other endpoint and a redirect all returned errors. Each case made one
+search GET and zero update requests. The shared client retained the
+update deadline (5.0084 s), disconnect cleanup (0.1 ms), origin and
+rollback behavior. Repeating the separate credentials replays matched
+30 search and 35 update replies on each listener. No browser route
+selects this search reader. Revert the shared transport and example
+together to restore the update-only implementation.

@@ -45,6 +45,7 @@ tree-sitter-ruby = "0.23"
 tree-sitter-rust = "0.24"
 tree-sitter-typescript = "0.23"
 ureq = { version = "2.12", features = ["json"] }
+url = "2"
 usearch = { version = "=2.25.3", default-features = false }
 xxhash-rust = { version = "0.8", features = ["xxh3"] }
 rusqlite = { version = "0.37", features = ["bundled"] }
@@ -64,4 +65,3 @@ libc = "0.2"
 icu_collator = "2.4"
 icu_locale_core = "2.4"
 serde-saphyr = { version = "3.2", default-features = false, features = ["deserialize"] }
-url = "2"
