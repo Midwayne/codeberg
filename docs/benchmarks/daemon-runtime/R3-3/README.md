@@ -519,3 +519,9 @@ First-answer timing varied across layouts. Keep routing gated.
 R3-3a21 · [Evaluation scheduling](registry/evaluations.md) avoided four
 more Git calls without active approved examples. Reordered roots reused
 the same report. First-use routing still requires a separate comparison.
+
+## Citation timing after empty scans
+
+R3-3a22 · [First and repeat answers](registry/recheck.md) stayed within
+the local limits on empty projects. The first-answer margin was narrow.
+Measure populated projects before considering launcher selection.

@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R3-3a22.** This is the working tracker for the migration.
+part of the baseline. **Next up is R3-3a23.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -205,8 +205,9 @@ R2 admission before transferring any job that can create a run.
 | R3-3a18 | Trace first-use project initialization | Disposable TypeScript runtime | Separate setup, durable run recovery and learning initialization without changing their order. | [~] Codex · [First-use project setup](benchmarks/daemon-runtime/R3-3/README.md#first-use-project-setup) against `9b990820`. [#215](https://github.com/Midwayne/codeberg/pull/215) on develop, awaiting review |
 | R3-3a19 | Profile the learning service startup steps | Disposable project initialization | Measure layout, queue recovery, background tasks and worker startup separately. | [~] Codex · [Learning service breakdown](benchmarks/daemon-runtime/R3-3/README.md#learning-service-breakdown) against `7ff0ac8d`. [#216](https://github.com/Midwayne/codeberg/pull/216) on develop, awaiting review |
 | R3-3a20 | Avoid version lookups on empty Knowledge scans | Knowledge refresh and watcher | Compare empty and populated inputs, watcher cleanup, Git subprocesses and first-answer timing. | [~] Codex · [Empty Knowledge scans](benchmarks/daemon-runtime/R3-3/README.md#empty-knowledge-scans) against `89bdcaa5`. [#217](https://github.com/Midwayne/codeberg/pull/217) on develop, awaiting review |
-| R3-3a21 | Skip unused evaluation repository lookups | Automatic evaluations | Preserve task identity and sort order for active examples. | [~] Codex · [Empty evaluation scans](benchmarks/daemon-runtime/R3-3/README.md#empty-evaluation-scans) against `1c8e1f66`. Awaiting review |
-| R3-3a22 | Recheck citation latency after empty scans | Packaged private reader and proxy | Verify first and repeat answers, unchanged owner checks and rollback. | [ ] Next |
+| R3-3a21 | Skip unused evaluation repository lookups | Automatic evaluations | Preserve task identity and sort order for active examples. | [~] Codex · [Empty evaluation scans](benchmarks/daemon-runtime/R3-3/README.md#empty-evaluation-scans) against `1c8e1f66`. [#218](https://github.com/Midwayne/codeberg/pull/218) on develop, awaiting review |
+| R3-3a22 | Recheck citation latency after empty scans | Packaged private reader and proxy | Verify first and repeat answers, unchanged owner checks and rollback. | [~] Codex · [Citation timing after empty scans](benchmarks/daemon-runtime/R3-3/README.md#citation-timing-after-empty-scans) against `9dd231cb`. Awaiting review |
+| R3-3a23 | Recheck citations with saved findings | Packaged private reader and proxy | Repeat two turns with cited Knowledge and check source watches, timing and saved chat. | [ ] Next |
 | R3-3b1 | Trace skill discovery | Agent extensions | Check precedence, depth, ignores, links, permissions and edits across projects. | [~] Codex · [skill discovery](benchmarks/daemon-runtime/R3-3/README.md#skill-discovery) against `58c77f4f`. [#178](https://github.com/Midwayne/codeberg/pull/178) on develop, awaiting review |
 | R3-3b2 | Compare skill discovery offline | Daemon | Compare Rust summaries and disabled state against the packaged handler. | [~] Codex · [offline skills](benchmarks/daemon-runtime/R3-3/README.md#offline-skills) against `d0a97d17`. [#179](https://github.com/Midwayne/codeberg/pull/179) on develop, awaiting review |
 | R3-3b3 | Trace MCP configuration | Agent extensions | Check configuration precedence, watcher reuse and external process starts. | [~] Codex · [MCP settings scope](benchmarks/daemon-runtime/R3-3/README.md#mcp-settings-scope) against `a2008ea0`. [#180](https://github.com/Midwayne/codeberg/pull/180) on develop, awaiting review |
@@ -457,6 +458,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R3-3a19 [~] | Codex · parent `7ff0ac8d` | Measure 13 learning startup intervals | [Learning service breakdown](benchmarks/daemon-runtime/R3-3/README.md#learning-service-breakdown) | All 20 launches matched. Knowledge refresh and evaluations dominated | Trace only. Keep gate closed | Remove isolated learning patch and option. Next R3-3a20 |
 | R3-3a20 [~] | Codex · parent `89bdcaa5` | Skip unused Git lookups | [Empty Knowledge scans](benchmarks/daemon-runtime/R3-3/README.md#empty-knowledge-scans) | 20 to 8 Git calls with no Knowledge. 70 launches and agent-check passed, 23 skips | Populated reads now sequential, timing inconclusive | Restore parallel reads. Next R3-3a21 |
 | R3-3a21 [~] | Codex · parent `1c8e1f66` | Defer version reads until active evaluation examples exist | [Empty evaluation scans](benchmarks/daemon-runtime/R3-3/README.md#empty-evaluation-scans) | 8 to 4 Git calls. 20 launches, 2277 tests passed and 23 skipped | Timing limited to empty fixtures | Restore eager version reads. Next R3-3a22 |
+| R3-3a22 [~] | Codex · parent `9dd231cb` | Recheck first and repeat answers | [Citation timing after empty scans](benchmarks/daemon-runtime/R3-3/README.md#citation-timing-after-empty-scans) | 40 launches, 60 saved turns, 16 tests and stack replay passed | First submission near limit on empty fixture | Remove warm replay. Next R3-3a23 |
 
 ### Per-change handoff
 

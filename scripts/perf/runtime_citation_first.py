@@ -6,38 +6,14 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter_ns
 
-from .runtime_api import events, request, running, submission
+from .runtime_api import request, running
+from .runtime_citation_answer import answer, follow_up
 from .runtime_bench import summarize
 from .runtime_citation_stack import opt_in
 from .runtime_citation_admission import SOURCE
 from .runtime_citations import OUTER, expected, fixture
-from .runtime_contract import run_id
-from .runtime_fixture import PROJECT
-from .runtime_journey import verify_reply
 from .runtime_session_cases import stack_parser
 from .runtime_startup import check_ports
-
-
-def answer(url, home):
-    first = None
-    deltas = []
-    submitted = perf_counter_ns()
-    with request(
-        url, "/api/chat", method="POST", body=submission("chat", "plain")
-    ) as response:
-        identifier = run_id(response)
-        for event in events(response):
-            if event["type"] == "text-delta" and event["delta"]:
-                if first is None:
-                    first = perf_counter_ns()
-                deltas.append(event["delta"])
-
-    chat = home / "projects" / PROJECT / "web-sessions" / "chat.json"
-    text = verify_reply(chat, identifier, 2)
-    if first is None or "".join(deltas) != text:
-        raise ValueError("stream and saved demo answer differ")
-
-    return submitted, first, perf_counter_ns()
 
 
 def first_source(url, owner):
@@ -79,7 +55,7 @@ def setup_times(path, required):
     return {name: round(ms, 2) for name, ms in phases.items()}
 
 
-def trial(launcher, root, home, owner, trace=False):
+def trial(launcher, root, home, owner, trace=False, warm=False):
     fixture(home)
     (home / "config").write_text("CODEBERG_WEB_RUNTIME=rust\n")
     observer = Path(__file__).with_name("runtime_citation_bench.mjs")
@@ -102,6 +78,7 @@ def trial(launcher, root, home, owner, trace=False):
             raise ValueError("project setup occurred in the wrong request")
 
         submitted, first, saved = answer(url, home)
+        repeat = follow_up(url, home) if warm else {}
         check_ports(url, launcher, web_owner="codeberg-d")
 
     timings = dict(
@@ -110,6 +87,7 @@ def trial(launcher, root, home, owner, trace=False):
         submit_text=first - submitted,
         launch_text=first - launch,
         submit_saved=saved - submitted,
+        **repeat,
     )
     result = {name: round(ns / 1e6, 2) for name, ns in timings.items()}
     if trace:
@@ -124,7 +102,7 @@ def trial(launcher, root, home, owner, trace=False):
     return result
 
 
-def compare(launcher, root, candidate, variant, trace):
+def compare(launcher, root, candidate, variant, trace, warm):
     rows = []
     for pair in range(5):
         for build in ("AB" if pair % 2 == 0 else "BA"):
@@ -136,6 +114,7 @@ def compare(launcher, root, candidate, variant, trace):
                     Path(tmp),
                     owner,
                     trace,
+                    warm,
                 )
             rows.append(dict(build=build, pair=pair, ms=ms))
 
@@ -160,6 +139,9 @@ if __name__ == "__main__":
     trace.add_argument(
         "--trace-learning", dest="trace", action="store_const", const="learning"
     )
+    parser.add_argument(
+        "--warm", action="store_true", help="verify a second turn in the same chat"
+    )
     args = parser.parse_args()
 
     with TemporaryDirectory() as package:
@@ -172,5 +154,7 @@ if __name__ == "__main__":
             candidate, variant = Path(package), "private"
             opt_in(root, candidate)
 
-        result = compare(args.launcher.resolve(), root, candidate, variant, args.trace)
+        result = compare(
+            args.launcher.resolve(), root, candidate, variant, args.trace, args.warm
+        )
         print(json.dumps(result, indent=2))
