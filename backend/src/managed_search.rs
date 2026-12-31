@@ -36,9 +36,9 @@ impl SearchReader {
 
 #[derive(Serialize)]
 pub struct PublicStatus {
-    status: String,
+    pub(crate) status: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    message: Option<String>,
+    pub(crate) message: Option<String>,
 }
 
 pub fn project(reply: Reply, enabled: bool, private: &[&str]) -> PublicStatus {

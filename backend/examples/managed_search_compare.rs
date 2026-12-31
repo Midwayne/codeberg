@@ -1,7 +1,9 @@
 //! Compare synthetic replies or read from a disposable managed search bridge.
 use codeberg_d::managed_search::{project, SearchReader};
+use codeberg_d::tool_settings::Preferences;
 use codeberg_d::ControlReply;
 use serde::Deserialize;
+use serde_json::{json, Value};
 use std::io;
 
 const PRIVATE: [&str; 4] = [
@@ -18,6 +20,26 @@ struct Fixture {
     reply: ControlReply,
 }
 
+#[derive(Deserialize)]
+struct ToolsFixture {
+    stored: Option<String>,
+    managed: bool,
+    reply: ControlReply,
+}
+
+fn tools(input: ToolsFixture) -> Value {
+    let prefs = match Preferences::resolve(input.stored.as_deref()) {
+        Ok(prefs) => prefs,
+        Err(message) => return json!({"status":503,"body":{"error":message}}),
+    };
+
+    let worker = input
+        .managed
+        .then(|| project(input.reply, prefs.use_managed(), &PRIVATE));
+
+    json!({"status":200,"body":prefs.snapshot(worker)})
+}
+
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let status = match std::env::args_os().nth(1) {
@@ -29,6 +51,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some(flag) if flag == "--status" => {
             let reader = SearchReader::read(io::stdin().lock())?;
             reader.status(true).await
+        }
+        Some(flag) if flag == "--tools" => {
+            let input = serde_json::from_reader(io::stdin().lock())?;
+            serde_json::to_writer(io::stdout().lock(), &tools(input))?;
+            return Ok(());
         }
         Some(_) => return Err("unsupported comparison mode".into()),
         None => {
