@@ -36,6 +36,30 @@ def fixture(home):
     return inner
 
 
+def seed_reference(home, path="lib.rs"):
+    directory = home / "projects" / PROJECT / "learning" / "knowledge" / "flows"
+    directory.mkdir(parents=True)
+    timestamp = "2025-01-01T00:00:00Z"
+    artifact = dict(
+        id="fixture",
+        title="Sample",
+        category="flows",
+        slug="sample",
+        created_at=timestamp,
+        updated_at=timestamp,
+        last_verified_at=timestamp,
+        repositories=["sample"],
+        source_refs=[dict(repo=str(home / "sample"), path=path)],
+        source_interactions=[],
+        source_commits={},
+        confidence="high",
+        status="active",
+    )
+    record = directory / "sample.md"
+    record.write_text(f"---\n{json.dumps(artifact)}\n---\n\nSample.\n")
+    return record
+
+
 def expected(repo, path, content, total, start=1, **extra):
     return dict(
         repo=repo,

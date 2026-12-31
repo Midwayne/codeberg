@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 from .runtime_bench import summarize
 from .runtime_citation_first import trial
 from .runtime_citation_stack import opt_in
-from .runtime_fixture import PROJECT
+from .runtime_citations import seed_reference
 
 
 def count_git(home):
@@ -26,30 +26,6 @@ fi
 exec {shlex.quote(real)} "$@"
 """)
     wrapper.chmod(0o700)
-
-
-def seed_reference(home):
-    directory = home / "projects" / PROJECT / "learning" / "knowledge" / "flows"
-    directory.mkdir(parents=True)
-    timestamp = "2025-01-01T00:00:00Z"
-    artifact = dict(
-        id="fixture",
-        title="Sample",
-        category="flows",
-        slug="sample",
-        created_at=timestamp,
-        updated_at=timestamp,
-        last_verified_at=timestamp,
-        repositories=["sample"],
-        source_refs=[dict(repo=str(home / "sample"), path="lib.rs")],
-        source_interactions=[],
-        source_commits={},
-        confidence="high",
-        status="active",
-    )
-    (directory / "sample.md").write_text(
-        f"---\n{json.dumps(artifact)}\n---\n\nSample.\n"
-    )
 
 
 def sample(launcher, root, build, pair, populated):
