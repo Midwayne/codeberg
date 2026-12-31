@@ -3,8 +3,9 @@ mod change;
 #[cfg(unix)]
 mod owner;
 
+pub use crate::managed_search::Operation;
 #[cfg(unix)]
-pub use owner::{Controls, Operation, Owner, SettingsError};
+pub use owner::{Controls, Owner, SettingsError};
 
 use crate::{managed_search::PublicStatus, settings};
 pub use change::{propose, ChangeError, Proposal};

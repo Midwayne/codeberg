@@ -2,7 +2,7 @@
 #[cfg(unix)]
 mod owner;
 
-use codeberg_d::managed_search::{project, SearchReader};
+use codeberg_d::managed_search::{project, Operation, SearchBridge};
 use codeberg_d::tool_settings::{propose, ChangeError, Preferences};
 use codeberg_d::ControlReply;
 use serde::Deserialize;
@@ -83,13 +83,19 @@ fn change(input: ChangeFixture) -> serde_json::Result<Value> {
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let status = match std::env::args_os().nth(1) {
         Some(flag) if flag == "--handoff" => {
-            SearchReader::read(io::stdin().lock())?;
+            SearchBridge::read(io::stdin().lock())?;
             println!("accepted");
             return Ok(());
         }
-        Some(flag) if flag == "--status" => {
-            let reader = SearchReader::read(io::stdin().lock())?;
-            reader.status(true).await
+        Some(flag) if flag == "--status" || flag == "--enable" || flag == "--disable" => {
+            let operation = if flag == "--status" {
+                Operation::Inspect(true)
+            } else {
+                Operation::Configure(flag == "--enable")
+            };
+            let bridge = SearchBridge::read(io::stdin().lock())?;
+
+            bridge.request(operation).await
         }
         Some(flag) if flag == "--tools" => {
             let input = serde_json::from_reader(io::stdin().lock())?;

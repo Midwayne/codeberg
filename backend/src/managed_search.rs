@@ -1,4 +1,4 @@
-//! Read managed status without configuring the worker or exposing its endpoint.
+//! Inspect or configure the paired managed worker without exposing its endpoint.
 use crate::control_client::{Reply, MAX_BODY};
 use crate::control_input::{self, ControlPair};
 use serde::Serialize;
@@ -8,16 +8,25 @@ use url::Url;
 
 const UNAVAILABLE: &str = "Web search service unavailable. Restart Codeberg and retry.";
 
-pub struct SearchReader(ControlPair);
+pub enum Operation {
+    Inspect(bool),
+    Configure(bool),
+}
 
-impl SearchReader {
+pub struct SearchBridge(ControlPair);
+
+impl SearchBridge {
     pub fn read(input: impl Read) -> Result<Self, &'static str> {
         control_input::read_pair(input).map(Self)
     }
 
-    pub async fn status(&self, enabled: bool) -> PublicStatus {
+    pub async fn request(&self, operation: Operation) -> PublicStatus {
         let ControlPair { search, update } = &self.0;
-        let Some(reply) = search.status().await else {
+        let (enabled, reply) = match operation {
+            Operation::Inspect(enabled) => (enabled, search.status().await),
+            Operation::Configure(enabled) => (enabled, self.0.configure_search(enabled).await),
+        };
+        let Some(reply) = reply else {
             return error(UNAVAILABLE);
         };
 
