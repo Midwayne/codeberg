@@ -604,3 +604,33 @@ This only establishes steady-state parity. A separate held-disable
 probe showed an independent read can observe a transitional error.
 Keep Node serialization pending an ordering gate. Revert the projection,
 example mode and replay together. No route or default changed.
+
+## Tools ordering gate
+
+Parent `13525df6`. Require an independent inspection to agree with
+the browser when a preference write overlaps a worker transition.
+Use disposable homes with search completely simulated.
+
+```sh
+reader="$CARGO_TARGET_DIR/release/examples/managed_search_compare"
+python -m scripts.perf.runtime_tool_order "$LAUNCHER" --root "$RELEASE_ROOT" --reader "$reader"
+python -m scripts.perf.runtime_tool_order "$LAUNCHER" --root "$RELEASE_ROOT" --reader "$reader" \
+    --require-independent-parity
+```
+
+**Blocked.** The second command fails on the first mismatch. The first
+reports both listeners and verifies the current queue. Node HTTP
+diagnostics confirmed the GET arrived while a simulated disable was
+paused after the preference file changed. For 200 ms neither request
+completed. The offline reader saw the disabled preference and the last
+ready worker response. It reported an error. After release, the queued
+GET and PUT both returned disabled. Independent snapshots matched the
+full response before and after the transition.
+
+All three trials per listener reproduced the mismatch. Each logged
+only startup restore, initial GET, disable and final GET, in that order.
+The initial probe used a fixed ready response. The committed replay
+captures the actual last simulated worker reply. Keep inspection,
+restore and mutations ordered by one owner. Do not hide real stop
+errors or add a timed retry. Removing this replay leaves the existing
+Node serialization intact.
