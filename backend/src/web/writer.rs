@@ -12,37 +12,6 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use tokio::net::UnixListener;
-use tokio::sync::watch;
-
-pub(crate) struct Writer {
-    listener: UnixListener,
-    app: Router,
-}
-
-impl Writer {
-    pub(super) fn bind(directory: &Path, home: &Path) -> std::io::Result<Self> {
-        Ok(Self {
-            listener: UnixListener::bind(directory.join("m.sock"))?,
-            app: router(home),
-        })
-    }
-}
-
-pub(crate) async fn serve(
-    writer: Option<Writer>,
-    mut stopped: watch::Receiver<()>,
-) -> std::io::Result<()> {
-    if let Some(writer) = writer {
-        axum::serve(writer.listener, writer.app)
-            .with_graceful_shutdown(async move {
-                let _ = stopped.changed().await;
-            })
-            .await?;
-    }
-
-    Ok(())
-}
 
 #[derive(Clone)]
 struct Store {

@@ -1,4 +1,4 @@
-use super::{models, router, setup, source::SourceReader, writer};
+use super::{models, private, router, setup, source::SourceReader};
 use crate::{Browser, Result};
 use std::ffi::OsString;
 use std::os::unix::fs::MetadataExt;
@@ -24,11 +24,13 @@ pub async fn bind(mut args: impl Iterator<Item = OsString>, home: &Path) -> Resu
     let mut write = false;
     let mut source = false;
     let mut updates = false;
+    let mut tools = false;
     for flag in args {
         match flag.to_str() {
             Some("--empty-setup-v1") if local_projects && !empty_setup => empty_setup = true,
             Some("--model-catalog-v1") if local_projects && !catalog => catalog = true,
-            Some("--update-status-v1") if local_projects && !updates => updates = true,
+            Some("--update-status-v1") if local_projects && !updates && !tools => updates = true,
+            Some("--tools-owner-v1") if write && !tools && !updates => tools = true,
             Some("--source-reader-v1") if local_projects && !source => source = true,
             Some("--model-writer-v1") if catalog && !write => write = true,
             _ => return Err("unexpected setup option".into()),
@@ -50,8 +52,20 @@ pub async fn bind(mut args: impl Iterator<Item = OsString>, home: &Path) -> Resu
         return Err("use a short absolute socket path in a private directory".into());
     }
 
+    if (write && path.ends_with("m.sock"))
+        || (tools && (path.ends_with("t.sock") || path.ends_with("c.sock")))
+    {
+        return Err("private web and settings sockets must be distinct".into());
+    }
+
+    let tools = if tools {
+        Some(private::Listener::tools(parent, home).await?)
+    } else {
+        None
+    };
+
     let status = if updates {
-        Some(super::update::StatusReader::receive().await?)
+        Some(private::updates().await?)
     } else {
         None
     };
@@ -63,7 +77,7 @@ pub async fn bind(mut args: impl Iterator<Item = OsString>, home: &Path) -> Resu
         .map(PathBuf::from);
 
     let writer = write
-        .then(|| writer::Writer::bind(parent, home))
+        .then(|| private::Listener::models(parent, home))
         .transpose()?;
     let snapshot = parent.join("models-v1.json");
     let mut router = router(path, port, root);
@@ -91,5 +105,6 @@ pub async fn bind(mut args: impl Iterator<Item = OsString>, home: &Path) -> Resu
         router,
         local_projects,
         writer,
+        tools,
     })
 }

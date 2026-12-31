@@ -4,27 +4,13 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use codeberg_d::update_bridge::UpdateBridge;
 use std::sync::Arc;
-use std::time::Duration;
-use tokio::sync::oneshot;
-use tokio::time::timeout;
 
 #[derive(Clone)]
 pub(super) struct StatusReader(Arc<UpdateBridge>);
 
 impl StatusReader {
-    /// A failed handoff aborts startup. Do not hold Tokio shutdown on an unfinished stdin read.
-    pub async fn receive() -> crate::Result<Self> {
-        let (sender, receiver) = oneshot::channel();
-        std::thread::Builder::new().spawn(move || {
-            let _ = sender.send(UpdateBridge::read(std::io::stdin().lock()));
-        })?;
-
-        let bridge = timeout(Duration::from_secs(5), receiver)
-            .await
-            .map_err(|_| "update handoff timed out")?
-            .map_err(|_| "update handoff interrupted")??;
-
-        Ok(Self(Arc::new(bridge)))
+    pub(super) fn new(bridge: UpdateBridge) -> Self {
+        Self(Arc::new(bridge))
     }
 
     pub async fn response(&self, method: &Method, headers: &HeaderMap, host: &str) -> Response {

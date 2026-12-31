@@ -39,8 +39,8 @@ class Fixture(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def bridge():
-    with HTTPServer(("127.0.0.1", 0), Fixture) as server:
+def bridge(handler=Fixture):
+    with HTTPServer(("127.0.0.1", 0), handler) as server:
         server.calls = []
         server.token = secrets.token_hex(32)
         thread = Thread(target=server.serve_forever, daemon=True)
@@ -105,14 +105,24 @@ def reject_handoff(binary, home, server, stalled):
 @contextmanager
 def listener(binary, home, server, selected):
     command, env, api, url = configuration(binary, home, selected)
+    data = (
+        dict(version=1, port=server.server_port, token=server.token)
+        if selected
+        else None
+    )
+    with daemon(command, env, home, api, data, (server.token,)):
+        yield url, api
+
+
+@contextmanager
+def daemon(command, env, home, api, data, tokens):
     log = home / "log"
     with log.open("wb") as output:
         process = subprocess.Popen(
             command, stdin=subprocess.PIPE, stdout=output, stderr=output, env=env
         )
         try:
-            if selected:
-                data = dict(version=1, port=server.server_port, token=server.token)
+            if data is not None:
                 process.stdin.write(json.dumps(data).encode())
             process.stdin.close()
 
@@ -127,11 +137,11 @@ def listener(binary, home, server, selected):
             else:
                 raise TimeoutError("listener did not become ready")
 
-            yield url, api
+            yield
         finally:
             process.terminate()
             process.wait(timeout=15)
-            if server.token.encode() in log.read_bytes():
+            if any(token.encode() in log.read_bytes() for token in tokens):
                 raise ValueError("control setting reached the log")
 
 

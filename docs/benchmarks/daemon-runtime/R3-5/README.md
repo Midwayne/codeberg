@@ -1033,3 +1033,36 @@ All 187 Rust tests passed with one macOS skip. The 17 harness tests,
 Revert the client, common disabled environment and comparison together.
 The full agent checks passed 2,299 tests with 23 skips and 12 lint
 tests. Both builds passed with the existing Vite chunk-size warning.
+
+## Private Tools listener
+
+Bind the Tools owner in the daemon without exposing its router on
+either TCP listener. The daemon at `c1696597` did not recognize the
+option and exited before readiness. The existing direct Node store
+requires no such listener. This opt-in step establishes a contract,
+with no timing improvement claimed. The launcher still omits the flag.
+
+```sh
+make check
+cargo build --release --locked --all-features --bin codeberg-d
+for replay in tools_listener update_listener update_disconnect; do
+  python -m scripts.perf.runtime_$replay "$CARGO_TARGET_DIR/release/codeberg-d"
+done
+```
+
+The isolated daemon replay rejects seven startup combinations including
+a missing handoff pair, conflicting flags and reserved socket names.
+It checks both public ports, the model writer, a saved preference,
+private turn preparation and a missing cleanup acknowledgement. The
+synthetic bridge records two authenticated search configurations and
+one inspection. The update service receives no requests. The first
+Clippy run flagged two redundant decoder closures. We passed the function
+items directly and repeated verification.
+
+Return to local ownership by stopping both processes and omitting the
+option and paired handoff. Revert the listener wiring and shared helper
+together. Do not enable an independent reader against a local writer.
+
+The corrected build passed Clippy, 187 Rust tests with one macOS skip
+and 17 harness tests. Both listener replays passed. The update disconnect
+probe closed in 0.2 ms and the stalled request ended after 5.0030 s.

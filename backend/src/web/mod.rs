@@ -9,6 +9,7 @@ mod catalog_test;
 mod models;
 #[cfg(test)]
 mod models_test;
+pub(crate) mod private;
 mod projects;
 mod proxy;
 mod setup;
@@ -20,7 +21,7 @@ mod status_test;
 #[cfg(test)]
 mod tests;
 mod update;
-pub(crate) mod writer;
+mod writer;
 #[cfg(test)]
 mod writer_test;
 
