@@ -1,6 +1,7 @@
 //! Codeberg's HTTP backend and indexer. See each module for its entry points.
 
 mod api;
+mod control_input;
 mod embeddings;
 mod index;
 mod model_catalog;
@@ -25,6 +26,7 @@ pub mod usage;
 mod workspace;
 
 pub use api::{app, monitor, with_worker};
+pub use control_input::check_pair as check_control_pair;
 pub use embeddings::{onnx_available, shutdown_workers, WorkerConfig};
 pub use index::export_chunks;
 pub use model_catalog::ModelCatalog;

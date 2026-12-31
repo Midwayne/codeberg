@@ -1,19 +1,19 @@
 //! Private read-only update control. The launcher supplies the port and token once.
 mod client;
-mod handoff;
 mod status;
 
+use crate::control_input;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::io::Read;
 
 const MAX_BODY: usize = 64 * 1024;
 
-pub struct UpdateBridge(handoff::Handoff);
+pub struct UpdateBridge(control_input::Handoff);
 
 impl UpdateBridge {
     pub fn read(input: impl Read) -> Result<Self, &'static str> {
-        handoff::read(input).map(Self)
+        control_input::read(input).map(Self)
     }
 
     pub async fn status(&self) -> BrowserStatus {
