@@ -33,6 +33,7 @@ async fn start() -> Result<()> {
                 "backend": "rust",
                 "agent_worker": 1,
                 "web_socket": u8::from(cfg!(unix)),
+                "web_tools_owner": u8::from(cfg!(unix)),
                 "web_update_status": u8::from(cfg!(unix)),
                 "web_source_reader": u8::from(cfg!(unix)),
                 "web_projects": u8::from(cfg!(unix)),
@@ -79,7 +80,9 @@ struct Browser {
     router: axum::Router,
     local_projects: bool,
     #[cfg(unix)]
-    writer: Option<web::writer::Writer>,
+    writer: Option<web::private::Listener>,
+    #[cfg(unix)]
+    tools: Option<web::private::Listener>,
 }
 
 fn codeberg_home() -> Result<PathBuf> {
@@ -112,7 +115,11 @@ async fn serve(browser: Option<Browser>, home: PathBuf) -> Result<()> {
 
                 let listener = run(browser.listener, router, stopped.clone());
                 #[cfg(unix)]
-                tokio::try_join!(listener, web::writer::serve(browser.writer, stopped))?;
+                tokio::try_join!(
+                    listener,
+                    web::private::serve(browser.writer, stopped.clone()),
+                    web::private::serve(browser.tools, stopped)
+                )?;
                 #[cfg(not(unix))]
                 listener.await?;
             }

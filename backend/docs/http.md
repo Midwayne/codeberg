@@ -413,6 +413,31 @@ lookup errors. Keep the private agent available. A delegated lookup can
 perform additional file work. The search listener has no browser source
 route. Restart without the flag to return all source requests to Node.
 
+## Private Tools owner
+
+The Unix daemon advertises `web_tools_owner: 1`. Only the
+[disposable listener replay](../../scripts/perf/runtime_tools_listener.py)
+selects this mode. The shipped launcher keeps the agent as the Tools
+owner. Do not run a local agent writer against a delegated home.
+
+Append `--tools-owner-v1` after the local projects, model catalog and
+model writer options. This mode consumes stdin, so it cannot be combined
+with the separate `--update-status-v1` handoff. Send a JSON object with
+`search` and `update` entries, each with version 1, a distinct nonzero
+loopback port and a distinct 64-character lowercase hexadecimal token.
+Close stdin within five seconds. The whole document must fit in 256 bytes.
+Both credentials are needed to exclude control values from search replies.
+The Tools owner only contacts the search bridge.
+
+The owner accepts `POST /tools` on `t.sock` in the private web directory.
+Use JSON with an `action` of `current`, `restore`, `update` or `environment`.
+Only updates take a nested `change` object. Only turn preparation
+(`environment`) returns private process values. There is no corresponding
+public route. The agent must handle empty `POST /cancel` requests on
+`c.sock` and return 204 after browser cleanup. An unconfirmed cleanup
+returns 503 with code `browser_cleanup_unconfirmed` and leaves the saved
+switch off. Stop both processes before returning to the local writer.
+
 ## Browser update status
 
 On Unix, `web_update_status: 1` in `--capabilities` permits a private
