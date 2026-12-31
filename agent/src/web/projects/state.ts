@@ -3,7 +3,7 @@ import { codebergHome } from '../../core/paths.js';
 import type { Project, ProjectCatalog } from '../../core/projects.js';
 import { projectDataHome } from '../../core/projects.js';
 import type { ProjectRouterOptions } from '../projects.js';
-import { ToolSettingsStore } from '../tools/settings.js';
+import { ToolSettingsStore, type ToolSettingsAccess } from '../tools/settings.js';
 import { CatalogGeneration } from './generation.js';
 import { UpdateControl } from '../update/control.js';
 
@@ -14,7 +14,7 @@ export class ProjectRequestRouterState {
 
   readonly home: string;
 
-  readonly tools: ToolSettingsStore;
+  readonly tools: ToolSettingsAccess;
 
   readonly updates: UpdateControl;
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { createServer, type Server } from 'node:http';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { buildProjectHandler, defaultStaticRoot } from './runtime/project.js';
 import { disposeProjectRuntime, installShutdown } from './runtime/shutdown.js';
 import type { OwnedRuntime, ProjectRuntimeOptions } from './runtime/types.js';
@@ -18,6 +18,8 @@ import { ModelSettingsStore } from './model-selection/settings.js';
 import { ProjectRequestRouter } from './projects.js';
 import { setupNotice, startupTitle, webEntry } from './startup.js';
 import { setupStatus } from './setup/status.js';
+import { listenBrowserCancellation } from './tools/browser-cancellation.js';
+import { PrivateToolSettings } from './tools/private-settings.js';
 import { ToolSettingsStore } from './tools/settings.js';
 import { requestProjectService } from './projects/request.js';
 import { trackChatContext } from './sessions/context-stats.js';
@@ -68,8 +70,8 @@ async function main(): Promise<void> {
   const catalog = await loadProjectCatalog(entry.daemonUrl);
   const extensions = new ExtensionStore(codebergHome());
   const owned: OwnedRuntime[] = [];
-  const tools = new ToolSettingsStore();
-  void tools.restore().catch((error: unknown) => writeModuleLog('agent', 'web_search_start_failed', { error: String(error) }));
+  const { tools, callback } = await prepareTools(protocol);
+
   const server = createProjectServer({
     tools,
     catalog,
@@ -83,8 +85,29 @@ async function main(): Promise<void> {
 
   writeModuleLog('agent', 'started');
 
+  if (callback) server.once('close', () => callback.close());
   startListener(server, modelSettings, protocol);
   installShutdown(server, owned);
+}
+
+async function prepareTools(protocol: ReturnType<typeof webProtocol>) {
+  const failed = (error: unknown) => writeModuleLog('agent', 'web_search_start_failed', { error: String(error) });
+
+  if (!('tools' in protocol)) {
+    const tools = new ToolSettingsStore();
+    void tools.restore().catch(failed);
+
+    return { tools };
+  }
+
+  const home = codebergHome();
+  const callback = await listenBrowserCancellation(join(dirname(protocol.socket), 'c.sock'), home);
+  const tools = new PrivateToolSettings(protocol.socket, home);
+
+  // Separate connections cannot rely on the local store's promise queue.
+  await tools.restore().catch(failed);
+
+  return { tools, callback };
 }
 
 function startListener(

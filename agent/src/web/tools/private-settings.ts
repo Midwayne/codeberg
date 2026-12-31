@@ -1,11 +1,10 @@
 import { request, type IncomingMessage } from 'node:http';
 import { dirname, join } from 'node:path';
 import { isToolSettings, type ToolSettings } from '../../core/web/types.js';
-import { ToolSettingsError, type ToolSettingsStore } from './settings.js';
+import { ToolSettingsError, type ToolSettingsAccess } from './settings.js';
 import { disabledEnvironment, turnEnvironment } from './turn-environment.js';
 
 type Action = 'current' | 'restore' | 'environment' | 'update';
-type Tools = Pick<ToolSettingsStore, 'current' | 'restore' | 'environment' | 'update'>;
 
 const publicFields: ReadonlySet<string> = new Set<keyof ToolSettings>([
   'browserUse', 'browserVision', 'proactive', 'webSearch', 'allowed', 'provider', 'status', 'message', 'proactiveTokens',
@@ -36,7 +35,7 @@ async function read(response: IncomingMessage): Promise<unknown> {
 }
 
 /** The caller chooses the action. Browser input is always nested inside change. */
-export class PrivateToolSettings implements Tools {
+export class PrivateToolSettings implements ToolSettingsAccess {
   private readonly socketPath: string;
   private readonly path: string;
 

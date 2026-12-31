@@ -28,8 +28,15 @@ export class ToolSettingsError extends HttpError {
   }
 }
 
+export interface ToolSettingsAccess {
+  current(signal?: AbortSignal): Promise<ToolSettings>;
+  restore(): Promise<ToolSettings>;
+  environment(): Promise<NodeJS.ProcessEnv>;
+  update(input: unknown): Promise<ToolSettings>;
+}
+
 /** One global preference; no model or selected project is required. */
-export class ToolSettingsStore {
+export class ToolSettingsStore implements ToolSettingsAccess {
   private readonly env: NodeJS.ProcessEnv;
   private readonly controls: NodeJS.ProcessEnv;
   private readonly path: string;
