@@ -1,9 +1,10 @@
 //! Serialize preference reads, commits and worker transitions under a single owner.
 //! Only disposable fixtures currently instantiate this type.
-use super::{propose, ChangeError, Preferences, Proposal};
+use super::{agent_environment, propose, ChangeError, Preferences, Proposal};
 use crate::managed_search::{Operation, PublicStatus};
 use crate::settings_file::{self, Destination};
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -26,6 +27,17 @@ pub enum SettingsError {
 enum Transition {
     Restore,
     Update(Value),
+}
+
+struct Configured {
+    preferences: Preferences,
+    worker: Option<PublicStatus>,
+}
+
+impl Configured {
+    fn snapshot(self) -> Value {
+        self.preferences.snapshot(self.worker)
+    }
 }
 
 pub struct Owner<C> {
@@ -54,14 +66,30 @@ impl<C: Controls> Owner<C> {
     }
 
     pub async fn update(&self, change: Value) -> Result<Value, SettingsError> {
-        self.transition(Transition::Update(change)).await
+        self.transition(Transition::Update(change))
+            .await
+            .map(Configured::snapshot)
     }
 
     pub async fn restore(&self) -> Result<Value, SettingsError> {
-        self.transition(Transition::Restore).await
+        self.transition(Transition::Restore)
+            .await
+            .map(Configured::snapshot)
     }
 
-    async fn transition(&self, action: Transition) -> Result<Value, SettingsError> {
+    /// Each turn refreshes the service. A read failure disables all optional tools.
+    pub async fn environment(&self) -> BTreeMap<&'static str, String> {
+        let path = self.home.join("tool-settings.json");
+        let Some(path) = path.to_str() else {
+            return agent_environment("", None, None);
+        };
+        match self.transition(Transition::Restore).await {
+            Ok(state) => agent_environment(path, Some(&state.preferences), state.worker.as_ref()),
+            Err(_) => agent_environment(path, None, None),
+        }
+    }
+
+    async fn transition(&self, action: Transition) -> Result<Configured, SettingsError> {
         let guard = self.gate.clone().lock_owned().await;
         let home = self.home.clone();
         let controls = self.controls.clone();
@@ -86,7 +114,10 @@ impl<C: Controls> Owner<C> {
 
             let operation = Operation::Configure(preferences.use_managed());
             let worker = controls.search(operation).await;
-            Ok(preferences.snapshot(worker))
+            Ok(Configured {
+                preferences,
+                worker,
+            })
         })
         .await
         .map_err(|_| SettingsError::Interrupted)?

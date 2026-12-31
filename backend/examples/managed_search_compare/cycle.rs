@@ -51,6 +51,13 @@ pub(super) async fn run() -> Result<(), Box<dyn std::error::Error>> {
         .map_err(|_| "enable failed")?;
     timeout(Duration::from_secs(2), ready(&owner)).await??;
 
+    let active = owner.environment().await;
+    if active["CODEBERG_WEB_SEARCH_USE"] != "true"
+        || active["CODEBERG_SEARXNG_URL"] != "http://127.0.0.1:1"
+    {
+        return Err("missing managed worker in active turn".into());
+    }
+
     let writer = owner.clone();
     let save = tokio::spawn(async move { writer.update(json!({"webSearch":false})).await });
     timeout(Duration::from_secs(2), controls.disabling.notified()).await?;
@@ -75,6 +82,12 @@ pub(super) async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let status = inspection.await.map_err(|_| "inspection failed")?;
     if status["status"] != "disabled" || status["webSearch"] != false {
         return Err("inconsistent final state".into());
+    }
+
+    let stopped = owner.environment().await;
+    if stopped["CODEBERG_WEB_SEARCH_USE"] != "false" || !stopped["CODEBERG_SEARXNG_URL"].is_empty()
+    {
+        return Err("stale worker after shutdown".into());
     }
 
     println!("disabled");

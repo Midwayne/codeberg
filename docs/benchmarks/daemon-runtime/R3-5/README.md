@@ -878,3 +878,28 @@ ten startup cases and 136 update cases total. Rust checks passed 180
 tests with one platform skip. Launcher checks and 17 harness tests
 passed. This comparison uses an isolated projection and does not yet
 put a chat turn in the same queue as settings changes.
+
+## Serialized turn preparation
+
+A turn queued behind an admitted save must use the committed switches
+and refresh search only after the previous transition completes. Parent
+`1a5340c5` had no owner operation for this test. The disposable Go
+controller cycle also checks the private address before shutdown and its
+absence afterwards, with no second start.
+
+```sh
+make check
+cargo build --release --locked --all-features --example managed_search_compare
+export CODEBERG_TEST_SEARCH_READER="$CARGO_TARGET_DIR/release/examples/managed_search_compare"
+node scripts/perf/runtime_tool_environment.mjs "$CODEBERG_TEST_SEARCH_READER"
+(cd launcher && go test -count=5 ./internal/searxng -run TestRustSettingsOwnerWaitsForSearchShutdown)
+make launcher-check
+python -m scripts.perf.runtime_tool_changes "$LAUNCHER" --root "$RELEASE_ROOT" --reader "$CODEBERG_TEST_SEARCH_READER"
+```
+
+Four ordering tests passed, including the malformed-file case with no
+control calls. All five controller cycles, 12 private comparisons and
+136 packaged update cases passed. The full checks passed 182 Rust tests
+(one macOS skip), the launcher suite and 17 Python harness tests.
+The owner remains isolated. Node still owns live settings and browser
+cancellation. Revert the turn adapter and associated tests together.
