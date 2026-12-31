@@ -21,6 +21,16 @@ globalThis.fetch = async (input, options) => {
   appendFileSync(join(home, 'control-log'), `${options.method} ${url.pathname}\n`);
   if (existsSync(join(home, 'invalid-status'))) return Response.json({ state: 'unknown' });
 
+  if (existsSync(join(home, 'extra-status'))) {
+    return Response.json({ ...current, state: 'idle', diagnostics: { marker } });
+  }
+
+  if (existsSync(join(home, 'private-message'))) {
+    if (url.pathname === '/restart') return new Response(`Refused: ${marker}`, { status: 409 });
+
+    return Response.json({ ...current, state: 'error', message: `Failed: ${marker}` });
+  }
+
   if (url.pathname === '/restart' && JSON.parse(options.body).version !== 'fixture-next') {
     return new Response('Version changed', { status: 409 });
   }

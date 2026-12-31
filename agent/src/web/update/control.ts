@@ -1,6 +1,6 @@
 import { HttpError } from '../../core/http-error.js';
-import { isUpdateStatus, type UpdateStatus } from '../../core/update/types.js';
-import { launcherControls } from '../launcher-controls.js';
+import { publicUpdateStatus, type UpdateStatus } from '../../core/update/types.js';
+import { containsLauncherControl, launcherControls } from '../launcher-controls.js';
 
 const UNAVAILABLE = 'Update service unavailable. Restart Codeberg and retry.';
 
@@ -47,21 +47,27 @@ export class UpdateControl {
       throw new HttpError(503, UNAVAILABLE);
     });
 
-    if (response.status === 409) throw new HttpError(409, await refusal(response));
+    if (response.status === 409) throw new HttpError(409, await refusal(response, this.env));
     if (!response.ok) throw new HttpError(503, UNAVAILABLE);
 
-    const status: unknown = await response.json().catch(() => undefined);
-    if (!isUpdateStatus(status)) throw new HttpError(503, 'Invalid update service response. Restart Codeberg and retry.');
+    const status = publicUpdateStatus(await response.json().catch(() => undefined));
+    if (!status || Object.values(status).some((value) => containsLauncherControl(this.env, value))) {
+      throw new HttpError(503, 'Invalid update service response. Restart Codeberg and retry.');
+    }
 
     return status;
   }
 }
 
 /** The launcher's own reason for refusing a restart, kept short. */
-async function refusal(response: Response): Promise<string> {
+async function refusal(response: Response, env: NodeJS.ProcessEnv): Promise<string> {
   const text = (await response.text().catch(() => '')).trim();
 
-  return text && text.length <= 200 ? text : 'No update is ready yet.';
+  if (!text || text.length > 200 || containsLauncherControl(env, text)) {
+    return 'No update is ready yet.';
+  }
+
+  return text;
 }
 
 function unmanaged(): UpdateStatus {

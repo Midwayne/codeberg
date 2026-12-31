@@ -56,3 +56,18 @@ export function isUpdateStatus(value: unknown): value is UpdateStatus {
 
   return OPTIONAL_STRINGS.every((key) => input[key] === undefined || typeof input[key] === 'string');
 }
+
+const PUBLIC_FIELDS = new Set<string>([
+  'state', 'current', 'automatic', 'progress', 'notesUrl', 'checking',
+  ...OPTIONAL_STRINGS,
+] satisfies (keyof UpdateStatus)[]);
+
+/** New launcher diagnostics remain private until the browser contract includes them. */
+export function publicUpdateStatus(value: unknown): UpdateStatus | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+
+  const fields = Object.entries(value).filter(([key]) => PUBLIC_FIELDS.has(key));
+  const status = Object.fromEntries(fields);
+
+  return isUpdateStatus(status) ? status : undefined;
+}
