@@ -903,3 +903,36 @@ control calls. All five controller cycles, 12 private comparisons and
 (one macOS skip), the launcher suite and 17 Python harness tests.
 The owner remains isolated. Node still owns live settings and browser
 cancellation. Revert the turn adapter and associated tests together.
+
+## Scoped browser cancellation
+
+A private cancellation must wait for active work and retained sessions
+in the configured home. A caller cannot select a different file. The
+direct Node store already waits for this cleanup. The new adapter adds a
+dedicated Unix listener for a future remote owner. No startup flag,
+browser route or launcher selection changed.
+
+Parent `a07a83cf` had no listener for the new socket test. A first
+experiment removing the await in a scratch copy sometimes passed because
+the fake worker could exit before the response arrived. The revised
+fixture holds the worker in its close operation. The same mutation then
+failed the acknowledgement assertion. The correct implementation passed
+three consecutive focused runs.
+
+```sh
+(cd agent && npx vitest run src/web/tools/browser-cancellation.test.ts)
+make agent-check
+```
+
+The replay uses real child processes with a fake browser. It checks that
+a second home remains open and that empty repeats are safe. Origins,
+payloads, chunked framing and alternate routes cannot trigger cleanup.
+The listener reuses the private web directory checks and refuses a
+missing socket. Revert the adapter, fixture hold and tests together.
+
+The initial full run overlapped the fixture edit and saw a closed
+worker instead of the intermediate closing state. The test now waits
+for the held state and awaits the stopped task in cleanup even after
+an assertion fails. A clean run passed 2,295 tests with 23 skips and
+12 lint tests.
+Both builds passed with the existing Vite chunk-size warning.
