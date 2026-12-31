@@ -1,24 +1,37 @@
 //! A single read-only HTTP request, without redirects, proxy selection or retries.
-use super::{project, BrowserStatus, Reply, MAX_BODY};
 use crate::control_input::Handoff;
 use axum::body::{to_bytes, Body};
 use hyper::client::conn::http1;
 use hyper::header::{AUTHORIZATION, HOST};
 use hyper::Request;
 use hyper_util::rt::TokioIo;
+use serde::Deserialize;
 use std::net::{Ipv4Addr, SocketAddrV4};
 use std::time::Duration;
 use tokio::net::TcpStream;
 use tokio::time::timeout;
 
-pub(super) async fn status(bridge: &Handoff) -> BrowserStatus {
-    let endpoint = SocketAddrV4::new(Ipv4Addr::LOCALHOST, bridge.port);
-    let base = format!("http://{endpoint}");
-    let request = get(endpoint, &bridge.token);
+pub(crate) const MAX_BODY: usize = 64 * 1024;
 
-    match timeout(Duration::from_secs(5), request).await {
-        Ok(Ok(reply)) => project(reply, &[&base, &bridge.token]),
-        _ => super::unavailable(),
+#[derive(Deserialize)]
+pub struct Reply {
+    pub(crate) code: u16,
+    pub(crate) body: String,
+}
+
+impl Handoff {
+    fn endpoint(&self) -> SocketAddrV4 {
+        SocketAddrV4::new(Ipv4Addr::LOCALHOST, self.port)
+    }
+
+    pub(crate) fn origin(&self) -> String {
+        format!("http://{}", self.endpoint())
+    }
+
+    pub(crate) async fn status(&self) -> Option<Reply> {
+        let request = get(self.endpoint(), &self.token);
+
+        timeout(Duration::from_secs(5), request).await.ok()?.ok()
     }
 }
 

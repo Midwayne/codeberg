@@ -1,13 +1,12 @@
 //! Private read-only update control. The launcher supplies the port and token once.
-mod client;
 mod status;
 
+pub use crate::control_client::Reply;
+use crate::control_client::MAX_BODY;
 use crate::control_input;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{json, Value};
 use std::io::Read;
-
-const MAX_BODY: usize = 64 * 1024;
 
 pub struct UpdateBridge(control_input::Handoff);
 
@@ -17,7 +16,10 @@ impl UpdateBridge {
     }
 
     pub async fn status(&self) -> BrowserStatus {
-        client::status(&self.0).await
+        match self.0.status().await {
+            Some(reply) => project(reply, &[&self.0.origin(), &self.0.token]),
+            None => unavailable(),
+        }
     }
 }
 
@@ -25,12 +27,6 @@ impl UpdateBridge {
 pub struct BrowserStatus {
     pub status: u16,
     pub body: Value,
-}
-
-#[derive(Deserialize)]
-pub struct Reply {
-    code: u16,
-    body: String,
 }
 
 pub fn project(reply: Reply, private: &[&str]) -> BrowserStatus {
