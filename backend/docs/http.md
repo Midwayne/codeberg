@@ -443,6 +443,21 @@ public route. The agent must handle empty `POST /cancel` requests on
 returns 503 with code `browser_cleanup_unconfirmed` and leaves the saved
 switch off. Stop both processes before returning to the local writer.
 
+### Optional browser Tools reads
+
+The daemon capability `web_tools_reader: 1` allows a separate
+`--tools-reader-v1` argument after `--tools-owner-v1` on the daemon
+only. The [isolated reader replay](../../scripts/perf/runtime_tools_reader.py)
+uses this option. The shipped launcher leaves both options off.
+
+With the reader enabled, `GET /api/settings/tools` can run without Node
+on the browser port. It waits for previously admitted changes on the
+same owner. The response is uncached and contains only public settings.
+Foreign origins receive 403. The browser error body keeps the existing
+`error` field. Other methods still require the agent. The search API
+does not expose this route. Remove the reader option to proxy reads
+through the agent while keeping delegated settings ownership.
+
 ## Browser update status
 
 On Unix, `web_update_status: 1` in `--capabilities` permits a private

@@ -10,6 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .runtime_api import request
+from .runtime_search_contract import TOOLS
 from .runtime_update_listener import Fixture, bridge, configuration, daemon
 
 FLAGS = ["--model-catalog-v1", "--model-writer-v1", "--tools-owner-v1"]
@@ -52,6 +53,10 @@ def call(home, action, **args):
 
 
 def verify(home, api, url):
+    # Delegating the writer alone still requires Node for public inspection.
+    with request(url, TOOLS, status=503):
+        pass
+
     for listener, status in [(api, 404), (url, 503)]:
         with request(
             listener,
@@ -113,6 +118,8 @@ def reject(binary, home, search, update):
         ("w.sock", FLAGS + ["--update-status-v1"], valid),
         ("w.sock", ["--tools-owner-v1"], valid),
         ("w.sock", FLAGS + ["--tools-owner-v1"], valid),
+        ("w.sock", FLAGS[:-1] + ["--tools-reader-v1"], valid),
+        ("w.sock", FLAGS + ["--tools-reader-v1"] * 2, valid),
         ("t.sock", FLAGS, valid),
         ("c.sock", FLAGS, valid),
         ("m.sock", FLAGS[:-1], {}),

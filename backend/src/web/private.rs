@@ -1,5 +1,5 @@
 //! Bind agent-only services separately from both TCP routers.
-use super::{update::StatusReader, writer};
+use super::{tools::Reader, update::StatusReader, writer};
 use axum::Router;
 use codeberg_d::managed_search::SearchBridge;
 use codeberg_d::tool_settings::{private_router, Owner, PrivateControls};
@@ -24,15 +24,17 @@ impl Listener {
         })
     }
 
-    pub(super) async fn tools(directory: &Path, home: &Path) -> crate::Result<Self> {
+    pub(super) async fn tools(directory: &Path, home: &Path) -> crate::Result<(Self, Reader)> {
         let search = receive(SearchBridge::read, "search").await?;
         let controls = Arc::new(PrivateControls::new(directory, Some(search)));
         let owner = Arc::new(Owner::new(home, controls));
 
-        Ok(Self {
+        let listener = Self {
             socket: UnixListener::bind(directory.join("t.sock"))?,
-            app: private_router(owner),
-        })
+            app: private_router(owner.clone()),
+        };
+
+        Ok((listener, Reader::new(owner)))
     }
 }
 

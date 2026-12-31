@@ -20,6 +20,7 @@ mod source;
 mod status_test;
 #[cfg(test)]
 mod tests;
+mod tools;
 mod update;
 mod writer;
 #[cfg(test)]
@@ -95,6 +96,12 @@ async fn forward(State(endpoint): State<Endpoint>, mut request: Request) -> Resp
         }
     }
 
+    if request.method() == Method::GET && path == "/api/settings/tools" {
+        if let (Some(reader), Some(host)) = (request.extensions().get::<tools::Reader>(), host) {
+            return reader.response(headers, host).await;
+        }
+    }
+
     if path == "/api/update" {
         if let (Some(reader), Some(host)) =
             (request.extensions().get::<update::StatusReader>(), host)
@@ -138,4 +145,16 @@ fn error(status: StatusCode, code: &str, message: &str) -> Response {
         Json(json!({ "code": code, "message": message })),
     )
         .into_response()
+}
+
+fn same_origin(headers: &HeaderMap, host: &str) -> bool {
+    let mut values = headers.get_all(header::ORIGIN).iter();
+    let Some(origin) = values.next() else {
+        return true;
+    };
+
+    values.next().is_none()
+        && (origin.is_empty()
+            || origin == format!("http://{host}").as_str()
+            || origin == format!("https://{host}").as_str())
 }

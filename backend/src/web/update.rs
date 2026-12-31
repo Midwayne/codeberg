@@ -1,4 +1,4 @@
-use super::JSON_HEADERS;
+use super::{same_origin, JSON_HEADERS};
 use axum::http::{header, HeaderMap, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
@@ -36,16 +36,4 @@ impl StatusReader {
             StatusCode::from_u16(response.status).unwrap_or(StatusCode::SERVICE_UNAVAILABLE);
         (status, JSON_HEADERS, Json(response.body)).into_response()
     }
-}
-
-fn same_origin(headers: &HeaderMap, host: &str) -> bool {
-    let mut values = headers.get_all(header::ORIGIN).iter();
-    let Some(origin) = values.next() else {
-        return true;
-    };
-
-    values.next().is_none()
-        && (origin.is_empty()
-            || origin == format!("http://{host}").as_str()
-            || origin == format!("https://{host}").as_str())
 }

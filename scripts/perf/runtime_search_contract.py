@@ -18,14 +18,14 @@ PRIVATE = (
 )
 
 
-def cases(enabled):
+def cases(enabled, private=PRIVATE):
     if not enabled:
         yield 200, json.dumps(dict(status="disabled")), "disabled"
         yield 200, json.dumps(
             dict(status="ready", url="http://127.0.0.1:42000")
         ), "error"
         yield 200, json.dumps(dict(status="starting")), "error"
-        yield 200, json.dumps(dict(status="disabled", message=PRIVATE[2])), "error"
+        yield 200, json.dumps(dict(status="disabled", message=private[2])), "error"
         return
 
     for status in ("disabled", "starting", "error"):
@@ -45,16 +45,16 @@ def cases(enabled):
         dict(status="ready", url="https://127.0.0.1"),
         dict(status="ready", url="http://user@127.0.0.1"),
         dict(status="ready", url="http://example.invalid"),
-        dict(status="ready", url="http://127.1:40001/search"),
-        dict(status="ready", url=PRIVATE[0]),
+        dict(status="ready", url=private[1].replace("127.0.0.1", "127.1") + "/search"),
+        dict(status="ready", url=private[0]),
     ):
         yield 200, json.dumps(invalid), "error"
 
-    for marker in PRIVATE:
+    for marker in private:
         yield 200, json.dumps(dict(status="starting", message=f"at {marker}")), "error"
 
     yield 200, "{", "error"
-    yield 500, PRIVATE[2], "error"
+    yield 500, private[2], "error"
 
     encoded = json.dumps(dict(status="starting", message="á"), ensure_ascii=False)
     padded = encoded + " " * (65536 - len(encoded.encode()))

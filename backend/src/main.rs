@@ -33,6 +33,7 @@ async fn start() -> Result<()> {
                 "backend": "rust",
                 "agent_worker": 1,
                 "web_socket": u8::from(cfg!(unix)),
+                "web_tools_reader": u8::from(cfg!(unix)),
                 "web_tools_owner": u8::from(cfg!(unix)),
                 "web_update_status": u8::from(cfg!(unix)),
                 "web_source_reader": u8::from(cfg!(unix)),
