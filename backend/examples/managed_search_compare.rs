@@ -44,18 +44,34 @@ fn tools(input: ToolsFixture) -> Value {
 struct ChangeFixture {
     stored: Option<String>,
     change: Value,
+    reply: Option<ControlReply>,
 }
 
-fn change(input: ChangeFixture) -> Value {
-    match propose(input.stored.as_deref(), &input.change) {
-        Ok(proposal) => json!({
-            "status": 200,
-            "body": proposal.preferences.snapshot(None),
-            "next": proposal.next,
-        }),
-        Err(ChangeError::BadRequest(error)) => json!({"status":400,"body":{"error":error}}),
-        Err(ChangeError::InvalidFile(error)) => json!({"status":503,"body":{"error":error}}),
-    }
+fn change(input: ChangeFixture) -> serde_json::Result<Value> {
+    let proposal = match propose(input.stored.as_deref(), &input.change) {
+        Ok(proposal) => proposal,
+        Err(ChangeError::BadRequest(error)) => {
+            return Ok(json!({"status":400,"body":{"error":error}}))
+        }
+        Err(ChangeError::InvalidFile(error)) => {
+            return Ok(json!({"status":503,"body":{"error":error}}))
+        }
+    };
+
+    let mut result = json!({
+        "status": 200,
+        "next": proposal.next,
+        "document": proposal.document()?,
+    });
+
+    let worker = input.reply.map(|reply| {
+        let enabled = proposal.preferences.use_managed();
+        result["configure"] = json!(enabled);
+        project(reply, enabled, &PRIVATE)
+    });
+
+    result["body"] = proposal.preferences.snapshot(worker);
+    Ok(result)
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -77,7 +93,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         Some(flag) if flag == "--change" => {
             let input = serde_json::from_reader(io::stdin().lock())?;
-            serde_json::to_writer(io::stdout().lock(), &change(input))?;
+            serde_json::to_writer(io::stdout().lock(), &change(input)?)?;
             return Ok(());
         }
         Some(_) => return Err("unsupported comparison mode".into()),

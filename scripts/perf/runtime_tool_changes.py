@@ -1,4 +1,4 @@
-"""Compare proposed Tools writes with Node in disposable homes without a worker."""
+"""Compare proposed Tools writes with Node in disposable homes with simulated or absent search."""
 
 import json
 import subprocess
@@ -34,7 +34,15 @@ def cases(allowed):
     yield "null", dict(browserVision=False, proactive=True), 200
 
 
-def compare(reader, url, home, env, stored, change, expected):
+def operations(home):
+    log = home / "search-operations"
+    if not log.exists():
+        return []
+    return [json.loads(line) for line in log.read_text().splitlines()]
+
+
+def compare(reader, url, home, env, managed, stored, change, expected):
+    before = operations(home)
     path = home / "tool-settings.json"
     if stored is None:
         path.unlink(missing_ok=True)
@@ -47,12 +55,28 @@ def compare(reader, url, home, env, stored, change, expected):
         public = json.load(response)
 
     observed = dict(status=expected, body=public)
+    payload = dict(stored=stored, change=change)
+    calls = operations(home)[len(before) :]
     if expected == 200:
-        observed["next"] = json.loads(path.read_text())
+        document = path.read_bytes().decode()
+        observed["next"] = json.loads(document)
+        observed["document"] = document
+        if managed:
+            if len(calls) != 1 or calls[0][0] != "PUT":
+                raise ValueError("expected one configure operation")
+            enabled = calls[0][1]
+            observed["configure"] = enabled
+            worker = (
+                dict(status="ready", url="http://127.0.0.1:1")
+                if enabled
+                else dict(status="disabled")
+            )
+            payload["reply"] = dict(code=200, body=json.dumps(worker))
     elif (path.read_text() if path.exists() else None) != stored:
         raise ValueError("rejected update changed settings")
 
-    payload = dict(stored=stored, change=change)
+    if calls and (expected != 200 or not managed):
+        raise ValueError("unexpected configure operation")
     result = subprocess.run(
         [reader, "--change"],
         input=json.dumps(payload),
@@ -66,14 +90,21 @@ def compare(reader, url, home, env, stored, change, expected):
         raise ValueError(f"proposed change differs for {stored!r}, {change!r}")
 
 
-def replay(launcher, root, home, storage, owner, *, reader, allowed):
+def replay(launcher, root, home, storage, owner, *, reader, allowed, managed):
     env = dict(CODEBERG_PROACTIVE_USE="on", CODEBERG_WEB_USE=str(allowed))
-    (home / "tool-fixture.json").write_text(json.dumps(dict(env=env, managed=False)))
-    preload = Path(__file__).with_name("runtime_tool_contract.mjs")
+    (home / "tool-fixture.json").write_text(json.dumps(dict(env=env, managed=managed)))
+    preload = Path(__file__).with_name(
+        "runtime_change_controls.mjs" if managed else "runtime_tool_contract.mjs"
+    )
     with running(launcher, root, home, preload=preload) as url:
         check_ports(url, launcher, web_owner=owner)
+        if managed:
+            with request(url, TOOLS):
+                pass
+            if operations(home) != [["PUT", False], ["GET", False]]:
+                raise ValueError("unexpected restore operations")
         for count, case in enumerate(cases(allowed), 1):
-            compare(reader, url, home, env, *case)
+            compare(reader, url, home, env, managed, *case)
 
     if (home / "dispatch").exists():
         raise ValueError("unexpected worker operation")
@@ -84,9 +115,16 @@ if __name__ == "__main__":
     parser = stack_parser(__doc__)
     parser.add_argument("--reader", required=True, type=Path)
     args = parser.parse_args()
-    for allowed in (True, False):
+    for allowed, managed in (
+        (True, True),
+        (False, True),
+        (True, False),
+        (False, False),
+    ):
         run_matrix(
             args,
-            partial(replay, reader=args.reader.resolve(), allowed=allowed),
+            partial(
+                replay, reader=args.reader.resolve(), allowed=allowed, managed=managed
+            ),
             ("json",),
         )
