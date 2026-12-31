@@ -507,3 +507,9 @@ at the private-reader median. Keep the launcher gate closed.
 R3-3a19 · [Startup timings](registry/learning.md) identified Knowledge
 refresh, evaluation scheduling and watcher synchronization as the longest
 steps on the empty fixture. Measure repository lookups before changing them.
+
+## Empty Knowledge scans
+
+R3-3a20 · [Empty and populated reads](registry/empty.md) showed 12 fewer
+Git invocations on every empty launch. Populated counts held steady.
+First-answer timing varied across layouts. Keep routing gated.

@@ -1,3 +1,4 @@
+import type { FSWatcher } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,6 +10,7 @@ import { DEFAULT_LEARNING_SETTINGS } from './preferences.js';
 import { memorySourceState, observeSources } from './memory-source.js';
 import { DurableJobQueue } from './queue.js';
 import { LearningService } from './service.js';
+import { KnowledgeSourceWatcher } from './source-watcher.js';
 import { stableId } from './store.js';
 import { KnowledgeWorker } from './worker.js';
 
@@ -333,4 +335,33 @@ describe('source-aware codebase memory', () => {
     expect(generate).toHaveBeenCalledTimes(2);
     service.stop();
   });
+});
+
+it('closes the last directory watch without reading Git when only commit evidence remains', async () => {
+  const { service } = await setup();
+  const watcher = new KnowledgeSourceWatcher(service.store, vi.fn());
+  const [artifact] = await service.store.knowledgeArtifacts();
+
+  try {
+    await watcher.sync();
+
+    const { directories } = watcher as unknown as {
+      directories: Map<string, { watcher: FSWatcher }>;
+    };
+    expect(directories.size).toBe(1);
+
+    const [directory] = directories.values();
+    const close = vi.spyOn(directory.watcher, 'close');
+    const versions = vi.spyOn(service.store, 'repositories');
+
+    vi.spyOn(service.store, 'knowledgeArtifacts')
+      .mockResolvedValue([{ ...artifact, source_refs: [] }]);
+
+    await watcher.sync();
+
+    expect(close).toHaveBeenCalledOnce();
+    expect(versions).not.toHaveBeenCalled();
+  } finally {
+    watcher.stop();
+  }
 });
