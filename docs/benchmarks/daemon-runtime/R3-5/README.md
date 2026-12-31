@@ -405,3 +405,24 @@ positional launcher passed one proxy trial without the flag, including
 100 reads and a saved answer. A with the new daemon is the rollback.
 Launcher checks passed. Keep the patch isolated pending disconnect and
 timeout coverage and the remaining rollout gates.
+
+## Update disconnects
+
+Run on the release daemon from `7ebf49b5` with temporary homes and a
+loopback fixture. No Node, real updater or search service is required.
+
+```sh
+python -m scripts.perf.runtime_update_disconnect "$CARGO_TARGET_DIR/release/codeberg-d"
+python -m scripts.perf.runtime_update_listener "$CARGO_TARGET_DIR/release/codeberg-d"
+python -m unittest discover -s scripts/perf -p 'test_runtime*.py'
+```
+
+The fixture sends headers and one byte of an unfinished response. Leaving
+the browser connected failed the two-second socket closure check as
+expected. With the browser closed, the upstream socket reached EOF in
+0.1, 0.1 and 21.5 ms. A concurrent read succeeded before cancellation.
+A separate stalled read returned an uncached 503 with a public error
+after 5.0040, 5.0093 and 5.0056 seconds. The socket closed and another
+read succeeded. No extra connection arrived during the 200 ms retry
+check. Origin, rollback and 17 harness tests passed. These checks cover
+the explicit GET only. They do not establish cancellation of mutations.
