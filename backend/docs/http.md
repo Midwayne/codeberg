@@ -413,6 +413,29 @@ lookup errors. Keep the private agent available. A delegated lookup can
 perform additional file work. The search listener has no browser source
 route. Restart without the flag to return all source requests to Node.
 
+## Browser update status
+
+On Unix, `web_update_status: 1` in `--capabilities` permits a private
+launcher to pass `--update-status-v1` after `--local-projects-v1`.
+The shipped launcher does not select this flag. Only use it with the
+[disposable bridge replay](../../scripts/perf/runtime_update_listener.py).
+
+The launcher sends one version 1 JSON object over stdin, with a nonzero
+loopback port and the update bridge token, then closes the pipe.
+The daemon rejects unknown fields, more than 256 bytes or a handoff that
+does not finish in five seconds. A failed handoff prevents startup.
+
+With this flag the browser listener owns `GET /api/update`. It accepts
+requests without an Origin or with the same HTTP or HTTPS host and port.
+It rejects other origins with 403 and other methods with 405. Each valid
+request sends one authenticated GET to the launcher's IPv4 loopback
+bridge. Responses are uncached. A timeout after five seconds, redirect,
+invalid response or body larger than 64 KiB returns 503. The search
+listener has no update route.
+
+Update checks and restarts still require the private agent. Restart
+without the flag and stdin payload to proxy status to Node again.
+
 ## Browser model setup
 
 `GET /api/setup` reports readiness even before project selection. A setup

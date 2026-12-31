@@ -1,17 +1,16 @@
 //! A single read-only HTTP request, without redirects, proxy selection or retries.
-use super::{handoff::Handoff, project, Reply, MAX_BODY};
+use super::{handoff::Handoff, project, BrowserStatus, Reply, MAX_BODY};
 use axum::body::{to_bytes, Body};
 use hyper::client::conn::http1;
 use hyper::header::{AUTHORIZATION, HOST};
 use hyper::Request;
 use hyper_util::rt::TokioIo;
-use serde_json::Value;
 use std::net::{Ipv4Addr, SocketAddrV4};
 use std::time::Duration;
 use tokio::net::TcpStream;
 use tokio::time::timeout;
 
-pub(super) async fn status(bridge: Handoff) -> Value {
+pub(super) async fn status(bridge: &Handoff) -> BrowserStatus {
     let endpoint = SocketAddrV4::new(Ipv4Addr::LOCALHOST, bridge.port);
     let base = format!("http://{endpoint}");
     let request = get(endpoint, &bridge.token);
@@ -22,7 +21,10 @@ pub(super) async fn status(bridge: Handoff) -> Value {
     }
 }
 
-async fn get(endpoint: SocketAddrV4, token: &str) -> Result<Reply, Box<dyn std::error::Error>> {
+async fn get(
+    endpoint: SocketAddrV4,
+    token: &str,
+) -> Result<Reply, Box<dyn std::error::Error + Send + Sync>> {
     let socket = TcpStream::connect(endpoint).await?;
     let (mut sender, connection) = http1::handshake(TokioIo::new(socket)).await?;
 

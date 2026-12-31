@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R3-5b7.** This is the working tracker for the migration.
+part of the baseline. **Next up is R3-5b8.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -227,8 +227,9 @@ R2 admission before transferring any job that can create a run.
 | R3-5b3 | Exclude stale control settings from launcher children | Go runtime environment | Check capability probe, daemon, opener and explicit current agent overrides. | [~] Codex · [Inherited launcher controls](benchmarks/daemon-runtime/R3-5/README.md#inherited-launcher-controls) against `c29a6717`. [#224](https://github.com/Midwayne/codeberg/pull/224) on develop, awaiting review |
 | R3-5b4 | Exercise a private update handoff offline | Go launcher and Rust example | Verify bounded versioned delivery without command arguments, environment secrets or real control requests. | [~] Codex · [Offline update handoff](benchmarks/daemon-runtime/R3-5/README.md#offline-update-handoff) against `f926ebec`. [#225](https://github.com/Midwayne/codeberg/pull/225) on develop, awaiting review |
 | R3-5b5 | Exercise read-only update status against a test bridge | Private Go fixture and Rust example | Validate one loopback GET, bounded body, no redirects or retries and a finite deadline. | [~] Codex · [Test bridge status reader](benchmarks/daemon-runtime/R3-5/README.md#test-bridge-status-reader) against `f6842a1b`. [#226](https://github.com/Midwayne/codeberg/pull/226) on develop, awaiting review |
-| R3-5b6 | Bound Node update responses | Agent update control | Use one request, reject redirects and cap response bytes before parsing or forwarding. | [~] Codex · [Bounded update responses](benchmarks/daemon-runtime/R3-5/README.md#bounded-update-responses) against `7adc3c3d`. Awaiting review |
-| R3-5b7 | Serve explicitly selected update status | Unix private listener | Check handoff, origin, method, isolated GET and proxy rollback without changing launcher selection. | [ ] Next |
+| R3-5b6 | Bound Node update responses | Agent update control | Use one request, reject redirects and cap response bytes before parsing or forwarding. | [~] Codex · [Bounded update responses](benchmarks/daemon-runtime/R3-5/README.md#bounded-update-responses) against `7adc3c3d`. [#227](https://github.com/Midwayne/codeberg/pull/227) on develop, awaiting review |
+| R3-5b7 | Serve explicitly selected update status | Unix private listener | Check handoff, origin, method, isolated GET and proxy rollback without changing launcher selection. | [~] Codex · [Private update status](benchmarks/daemon-runtime/R3-5/README.md#private-update-status) against `28c242d6`. Awaiting review |
+| R3-5b8 | Compare packaged status ownership | Disposable launcher and development update bridge | Measure status, first answer and compatibility with older daemons before launcher selection. | [ ] Next |
 | R3-5c | Audit remaining browser operations | `web/server/routes.ts`, [inventory](daemon-runtime-inventory.md) | Replay commands, configuration and all remaining routes. Account for new handlers and verify fallback before removing the proxy. | [!] Codex · [Audit command fallback and private routes](benchmarks/daemon-runtime/R3-5/README.md#audit-command-fallback-and-private-routes) against `6e487c51`. [#191](https://github.com/Midwayne/codeberg/pull/191) on develop, awaiting review |
 | R3-5d | Keep metadata available before model setup | Web metadata and model selection | Compare direct and proxied title and capabilities with no credentials, configured models and invalid choices. | [~] Codex · [metadata during setup](benchmarks/daemon-runtime/R3-5/README.md#metadata-during-setup) against `b69bdd15`. [#199](https://github.com/Midwayne/codeberg/pull/199) on develop, awaiting review |
 
@@ -475,6 +476,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R3-5b4 [~] | Codex · parent `f926ebec` | Check versioned stdin delivery | [Offline update handoff](benchmarks/daemon-runtime/R3-5/README.md#offline-update-handoff) | Ten repeats, two example tests, launcher checks and 175 Rust tests passed, one macOS skip | No production selection or transport | Remove the offline pipe mode. Next R3-5b5 |
 | R3-5b5 [~] | Codex · parent `f6842a1b` | Check one authenticated GET to a disposable Go bridge | [Test bridge status reader](benchmarks/daemon-runtime/R3-5/README.md#test-bridge-status-reader) | Five cases passed including stalled body. 175 Rust tests passed and one skipped | Example only, transport differences remain | Remove test client and bridge cases. Next R3-5b6 |
 | R3-5b6 [~] | Codex · parent `7adc3c3d` | Bound responses before parsing | [Bounded update responses](benchmarks/daemon-runtime/R3-5/README.md#bounded-update-responses) | 35 replies per listener, launcher checks, 175 Rust and 2286 agent tests passed | Node still serves status. No resource claim | Revert transport changes only on isolated fixtures. Next R3-5b7 |
+| R3-5b7 [~] | Codex · parent `28c242d6` | Handle explicit read-only status in Rust | [Private update status](benchmarks/daemon-runtime/R3-5/README.md#private-update-status) | 177 Rust tests, Go bridge, isolated listener and both packaged replays passed. One macOS skip | Launcher selection remains off | Remove the flag and stdin handoff together. Next R3-5b8 |
 
 ### Per-change handoff
 
