@@ -261,3 +261,19 @@ it('still requests a pack update after a settings change when the source refresh
 
   expect(sync).toHaveBeenCalled();
 });
+
+it('reconciles watches without resolving repository versions on an empty Knowledge scan', async () => {
+  const repositories = vi.fn(async () => []);
+  const { learning } = await service({
+    generator: { generate: async () => '' },
+    repositories,
+  });
+
+  const { sourceWatcher } = (learning as unknown as { state: LearningServiceState }).state;
+  const sync = vi.spyOn(sourceWatcher, 'sync');
+
+  await learning.refreshKnowledge();
+
+  expect(sync).toHaveBeenCalledOnce();
+  expect(repositories).not.toHaveBeenCalled();
+});

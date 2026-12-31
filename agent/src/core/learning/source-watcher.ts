@@ -26,14 +26,13 @@ export class KnowledgeSourceWatcher {
   async sync(): Promise<void> {
     if (this.stopped) return;
 
-    const [artifacts, repositories] = await Promise.all([
-      this.store.knowledgeArtifacts(),
-      this.store.repositories(),
-    ]);
+    const artifacts = await this.store.knowledgeArtifacts();
+    const refs = artifacts.flatMap((artifact) => artifact.source_refs ?? []);
+    const repositories = refs.length ? await this.store.repositories() : [];
 
     const desired = new Map<string, WatchedFiles>();
 
-    for (const ref of artifacts.flatMap((artifact) => artifact.source_refs ?? [])) {
+    for (const ref of refs) {
       const directory = await sourceDirectory(ref.repo, ref.path, repositories);
       if (!directory) continue;
 
