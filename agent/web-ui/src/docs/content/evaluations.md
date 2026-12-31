@@ -17,7 +17,7 @@ Results appear under **Evaluation results** in **Training**, for the project sel
 
 ::: details How runs behave
 - This is a read-only baseline: no past answers, knowledge, or history recall, and not the full interactive agent.
-- Examples whose commit does not match are skipped; repositories are not restored.
+- Automatic scans check project versions only when there are active approved examples. If the current commit differs from the reviewed one, Codeberg skips the example and leaves your files alone.
 - Model changes queue new comparisons; matching finished runs are reused.
 - One task at a time; each request is capped at 2,048 output tokens and two minutes. Errors retry up to five times.
 - Statuses: completed, retrying, failed, superseded, skipped. The API is `/api/learning/evaluations`.

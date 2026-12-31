@@ -19,6 +19,7 @@ are in the git history.
 
 ### Changed
 
+- Knowledge and evaluation scans skip Git checks when there are no findings or approved examples to check.
 - The chat list refreshes faster in projects with many saved conversations.
 - Large chat histories open faster by loading sidebar rows as you scroll.
 - Projects with long chat histories reopen faster after a restart.
