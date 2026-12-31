@@ -14,6 +14,8 @@ import (
 	"time"
 )
 
+const tokenBytes = 32
+
 // Server is one authenticated loopback bridge.
 type Server struct {
 	URL    string
@@ -23,7 +25,7 @@ type Server struct {
 
 // Listen serves handler on a random loopback port behind the token check.
 func Listen(handler http.Handler) (*Server, error) {
-	secret := make([]byte, 32)
+	secret := make([]byte, tokenBytes)
 	if _, err := rand.Read(secret); err != nil {
 		return nil, err
 	}

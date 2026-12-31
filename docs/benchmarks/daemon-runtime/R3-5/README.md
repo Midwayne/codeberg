@@ -202,3 +202,38 @@ passed update and search replays plus 31 status comparisons each. Synthetic
 controls only. No update, restart, performance or cross-platform claim.
 No handoff to Rust. An older launcher restores the previous inheritance
 behavior, so clear inherited controls before testing rollback.
+
+## Offline update handoff
+
+R3-5b4 · Parent `f926ebec`. A Go test passes a synthetic version, port
+and token to a Rust example through one child stdin pipe. No production
+process uses the handoff. The existing launcher still supplies its own
+controls to Node. The example only verifies the payload in this mode.
+
+```sh
+cargo build --locked --release --all-features --example update_compare
+cargo test --locked --release --all-features --example update_compare
+export CODEBERG_TEST_UPDATE_READER="$CARGO_TARGET_DIR/release/examples/update_compare"
+(cd launcher && go test -count=10 ./internal/control)
+make launcher-check
+make check
+```
+
+Use the same target directory as the [response comparison](#offline-update-response-comparison).
+The Go sender accepts the launcher's canonical IPv4 loopback URL and
+64 lowercase hex characters. Only a nonzero port crosses the pipe with
+the version and token. Rust accepts version 1, caps input at 256 bytes
+and rejects unknown fields, truncated or multiple documents and invalid
+port or token values. No diagnostic includes the payload.
+
+The sender test failed before implementation. The old reader then failed
+the pipe test. Ten repeats passed with an empty child environment, a
+single fixed mode argument, constant success output and a rejected
+malformed token-only input. The pipe test skips without the reader path.
+Both Rust example tests, launcher checks, formatting, Clippy, 175 Rust
+tests and 31 response cases on each listener passed. CoreML ignored on
+Linux. No latency or resource claim.
+
+Remove the unused encoder, reader mode and fixtures to revert. A production
+handoff still needs version negotiation, read deadlines, owner selection
+and old-launcher rollback. No control request was issued by the reader.

@@ -1,4 +1,5 @@
 //! Offline only. Read a synthetic bridge reply from stdin without contacting a launcher.
+mod handoff;
 mod status;
 
 use serde::Deserialize;
@@ -14,6 +15,12 @@ struct Reply {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--handoff")) {
+        handoff::verify(io::stdin().lock())?;
+        println!("accepted");
+        return Ok(());
+    }
+
     let reply: Reply = serde_json::from_reader(io::stdin().lock())?;
     let response = project(reply, &FIXTURE_VALUES);
     serde_json::to_writer(io::stdout().lock(), &response)?;
