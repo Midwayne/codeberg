@@ -1,5 +1,5 @@
 //! A single read-only HTTP request, without redirects, proxy selection or retries.
-use super::{handoff::Handoff, project, Reply};
+use super::{handoff::Handoff, project, Reply, MAX_BODY};
 use axum::body::{to_bytes, Body};
 use hyper::client::conn::http1;
 use hyper::header::{AUTHORIZATION, HOST};
@@ -10,8 +10,6 @@ use std::net::{Ipv4Addr, SocketAddrV4};
 use std::time::Duration;
 use tokio::net::TcpStream;
 use tokio::time::timeout;
-
-const MAX_BODY: usize = 64 * 1024;
 
 pub(super) async fn status(bridge: Handoff) -> Value {
     let endpoint = SocketAddrV4::new(Ipv4Addr::LOCALHOST, bridge.port);

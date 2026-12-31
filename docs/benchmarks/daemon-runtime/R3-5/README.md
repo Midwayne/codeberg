@@ -271,3 +271,41 @@ cross-language checks skip unless the example path is configured.
 No production owner or resource change. Remove the example client and
 test to revert. The existing Node client still needs matching response
 limits and redirect handling before comparing transport behavior.
+
+## Bounded update responses
+
+R3-5b6 · Parent `7adc3c3d`. The Node client now rejects redirects on
+status, check and restart calls. It reuses the streaming web response
+reader with strict UTF-8 and a 64 KiB limit before JSON parsing or refusal
+handling. Oversize or invalid transport data returns the same generic
+503 as an unavailable service. Ordinary refusals still return 409.
+
+Four focused tests initially failed on redirects, multibyte sizes,
+oversized refusals and malformed UTF-8. The extended comparison caught
+the old Node limit and then the offline Rust filter bypassing the size
+check. Both now accept exactly 64 KiB, reject one extra byte and handle
+a leading UTF-8 byte-order mark consistently. Shared reader tests cover
+split characters, cancellation, lock release and text-only byte budgets.
+
+```sh
+make agent-check
+make check
+cargo build --locked --release --all-features --example update_compare
+export CODEBERG_TEST_UPDATE_READER="$CARGO_TARGET_DIR/release/examples/update_compare"
+cargo test --locked --release --all-features --example update_compare
+make launcher-check
+python -m scripts.perf.runtime_updates "$LAUNCHER" --root "$RELEASE_ROOT"
+python -m scripts.perf.runtime_update_contract "$LAUNCHER" --root "$RELEASE_ROOT" \
+    --reader "$CODEBERG_TEST_UPDATE_READER"
+```
+
+Use the [offline comparison setup](#offline-update-response-comparison).
+Both packaged listeners matched 35 replies each and passed the separate
+dispatch replay. Launcher checks, both Rust example tests, 175 Rust tests,
+2,286 agent tests and 12 lint tests passed. CoreML ignored on Linux,
+23 agent tests skipped and the Vite chunk warning remains. Chromium
+verified the new Troubleshooting guidance before project or model setup.
+
+No routing, performance or resource claim. Revert the client, shared
+reader extraction and offline comparison changes together on a fixture
+to reproduce the original behavior. Keep the limits on routing rollback.

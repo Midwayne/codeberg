@@ -91,6 +91,7 @@ A failed download or checksum keeps the previous version.
 | --- | --- |
 | **Settings → Updates** says **Update failed** | Check your connection, then choose **Try again**. The current version keeps running. |
 | The page says Codeberg hasn’t come back | Check the terminal where you ran `codeberg`. If it stopped, run `codeberg` again, then choose **Reload page**. |
+| **Update service unavailable** | Restart Codeberg and retry. The browser server rejects redirected updates and responses over 64 KiB. |
 | **Invalid update service response** | Restart Codeberg and check **Settings → Updates** again. Codeberg hides responses that contain private launcher details. |
 | **Updates are off** | Development builds and servers started without the `codeberg` command do not update in the app. Update from the terminal. |
 | The error names a folder it cannot write to | The install or command directory is read-only. Stop Codeberg and re-run the installer. |

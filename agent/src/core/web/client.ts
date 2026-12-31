@@ -1,4 +1,5 @@
 import { htmlToText } from './html.js';
+import { readCapped } from './response.js';
 import { assertFetchableUrl } from './ssrf.js';
 import type { WebConfig, WebDeps, WebPage } from './types.js';
 
@@ -90,51 +91,6 @@ async function fetchNoOpenRedirect(
 
 function isRedirect(status: number): boolean {
   return status === 301 || status === 302 || status === 303 || status === 307 || status === 308;
-}
-
-/** Read a response body up to `maxBytes`, streaming when possible so an oversize
- *  page is cut off rather than fully buffered. Falls back to `text()` for fakes
- *  (tests) and responses without a readable stream. */
-async function readCapped(
-  res: {
-    body?: ReadableStream<Uint8Array> | null;
-    text(): Promise<string>;
-  },
-  maxBytes: number,
-): Promise<{ body: string; truncated: boolean }> {
-  const stream = res.body;
-  if (stream && typeof stream.getReader === 'function') {
-    const reader = stream.getReader();
-    const decoder = new TextDecoder();
-    let out = '';
-    let total = 0;
-    let truncated = false;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-
-      if (!value) continue;
-
-      if (total + value.byteLength > maxBytes) {
-        const remaining = Math.max(0, maxBytes - total);
-        out += decoder.decode(value.subarray(0, remaining));
-        truncated = true;
-        await reader.cancel().catch(() => {});
-        break;
-      }
-
-      total += value.byteLength;
-      out += decoder.decode(value, { stream: true });
-    }
-
-    return { body: out, truncated };
-  }
-
-  const text = await res.text();
-
-  return text.length > maxBytes
-    ? { body: text.slice(0, maxBytes), truncated: true }
-    : { body: text, truncated: false };
 }
 
 function capText(text: string, maxChars: number): { text: string; truncated: boolean } {
