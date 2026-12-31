@@ -48,6 +48,8 @@ pub struct PublicStatus {
     pub(crate) status: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) message: Option<String>,
+    #[serde(skip)]
+    pub(crate) worker_url: Option<String>,
 }
 
 pub fn project(reply: Reply, enabled: bool, private: &[&str]) -> PublicStatus {
@@ -58,6 +60,7 @@ fn error(message: &str) -> PublicStatus {
     PublicStatus {
         status: "error".into(),
         message: Some(message.into()),
+        worker_url: None,
     }
 }
 
@@ -91,6 +94,7 @@ fn validate(reply: Reply, enabled: bool, private: &[&str]) -> Result<PublicStatu
     Ok(PublicStatus {
         status: status.into(),
         message: message.map(str::to_owned),
+        worker_url: endpoint.filter(|_| status == "ready").map(str::to_owned),
     })
 }
 
