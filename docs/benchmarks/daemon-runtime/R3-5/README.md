@@ -822,3 +822,29 @@ The example modes are for disposable fixtures. No normal launcher or
 browser route selects them. Keep real mutations with Node until one
 owner coordinates preferences and browser cancellation. Revert the
 paired PUT support and example modes to return to read-only transport.
+
+## Search shutdown across the bridge
+
+Parent `8569d7cc` failed the new held shutdown sequence. Run only with
+the disposable Go fixture. It supplies both controls, a fake managed
+service and a counter for unexpected update requests. The comparison
+example creates its own temporary directory.
+
+```sh
+cargo build --locked --release --all-features --example managed_search_compare
+export CODEBERG_TEST_SEARCH_READER="$CARGO_TARGET_DIR/release/examples/managed_search_compare"
+(cd launcher && go test -count=5 ./internal/searxng -run TestRustSettingsOwnerWaitsForSearchShutdown)
+make launcher-check
+make check
+```
+
+The Rust owner enables the service, waits for ready status and begins
+a disable. After dispatch starts, the waiting caller disconnects. The
+Go controller holds Stop until the Rust inspection has waited 100 ms.
+Only after release may inspection return disabled. Five repetitions
+passed with one start per run and zero requests to the update server.
+The launcher suite, 180 Rust tests with one platform skip and 17 harness
+tests passed. This addresses ordering for a single disposable owner.
+The independent reader from R3-5b16 remains blocked. No browser tasks,
+real service or live settings were involved. Remove the example mode
+and Go test to roll back.

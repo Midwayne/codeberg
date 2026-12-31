@@ -1,5 +1,7 @@
 //! Compare synthetic replies or read from a disposable managed search bridge.
 #[cfg(unix)]
+mod cycle;
+#[cfg(unix)]
 mod owner;
 
 use codeberg_d::managed_search::{project, Operation, SearchBridge};
@@ -121,6 +123,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             serde_json::to_writer(io::stdout().lock(), &result)?;
             return Ok(());
         }
+        #[cfg(unix)]
+        Some(flag) if flag == "--cycle" => return cycle::run().await,
         Some(_) => return Err("unsupported comparison mode".into()),
         None => {
             let input: Fixture = serde_json::from_reader(io::stdin().lock())?;
