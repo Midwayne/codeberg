@@ -531,3 +531,9 @@ Measure populated projects before considering launcher selection.
 R3-3a23 · [Populated replay](registry/popgate.md) added 108.56 ms to the
 first submit-to-text interval against 16.36 ms control variation. Keep
 routing gated and inspect version checks during watcher setup.
+
+## Project roots for source watches
+
+R3-3a24 · [Path membership](registry/roots.md) saved eight Git calls on
+populated launches. First submission after a private citation still took
+216.05 ms longer than after a proxied citation. Keep the flag off.

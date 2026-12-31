@@ -11,11 +11,11 @@ import { DurableJobQueue } from '../queue.js';
 import { LearningSettingsStore } from '../settings.js';
 import { ProfileStore } from '../profile/store.js';
 import { PortableMemory } from '../portable/memory.js';
-import { KnowledgeSourceWatcher } from '../source-watcher.js';
+import type { KnowledgeSourceWatcher } from '../source-watcher.js';
 import { LearningStore, defaultLearningRoot } from '../store.js';
 import type { RepositoryVersion } from '../types.js';
 import { KnowledgeWorker } from '../worker.js';
-import { refreshKnowledge } from './refresh.js';
+import { createSourceWatcher } from './refresh.js';
 import { refreshEvaluations } from './evaluations.js';
 import { syncWatcher } from './background.js';
 import { notesChanged } from './portable.js';
@@ -27,6 +27,8 @@ export interface LearningServiceOptions {
   /** Runs opt-in codebase studies; only the web app provides one. */
   codebaseStudy?: CodebaseStudyRuntime;
   repositories?: () => Promise<RepositoryVersion[]>;
+  /** Current project paths when watch membership is available without reading Git. */
+  watchRoots?: () => string[];
   /**
    * Whether this service maintains the memory pack. Only the web app's does;
    * an agent created elsewhere through the library never publishes or withdraws it.
@@ -155,12 +157,9 @@ export class LearningServiceState {
           !this.stopping &&
           !this.maintenance,
       );
-    this.sourceWatcher = new KnowledgeSourceWatcher(this.store, (sources) => {
-      void refreshKnowledge(this, sources).catch((error: unknown) => {
-        console.error('knowledge source refresh failed:', error);
-        writeModuleLog('learning-agent', 'source_refresh_failed', { error: String(error) });
-      });
-    });
+
+    this.sourceWatcher = createSourceWatcher(this, options.watchRoots);
+
     this.worker = new KnowledgeWorker(
       this.store,
       this.queue,

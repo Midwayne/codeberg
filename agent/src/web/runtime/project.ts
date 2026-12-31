@@ -48,10 +48,13 @@ function projectLearning(
 ) {
   if (!learningEnabledFromEnv()) return undefined;
 
+  const roots = () => project.roots.map((root) => root.root);
+
   return new LearningService({
     root: join(home, 'learning'),
     packWriter: true,
-    repositories: () => repositoryVersions(project.roots.map((root) => root.root)),
+    repositories: () => repositoryVersions(roots()),
+    watchRoots: roots,
     evaluation: projectEvaluationRuntime(daemonUrl, modelSettings, (spec) => providers.resolve(spec), track),
     codebaseStudy: projectCodebaseStudy(daemonUrl, modelSettings, (spec) => providers.resolve(spec), track),
     generator: createLearningGenerator(modelSettings, (spec) => providers.resolve(spec),
