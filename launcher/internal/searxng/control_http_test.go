@@ -36,7 +36,10 @@ func TestControlRequiresPrivateTokenAndValidChanges(t *testing.T) {
 	for _, test := range cases {
 		req, _ := http.NewRequest(http.MethodPut, server.URL, strings.NewReader(test.body))
 		req.Header.Set("Authorization", "Bearer "+test.token)
-		req.Header.Set("Origin", test.origin)
+		if test.origin != "" {
+			req.Header.Set("Origin", test.origin)
+		}
+
 		req.Header.Set("Content-Type", "application/json")
 		response, err := http.DefaultClient.Do(req)
 		if err != nil {

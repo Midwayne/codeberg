@@ -491,3 +491,26 @@ That executable rejected the managed fixture. The separate
 `managed_search_compare` executable passed the full replay. Verified
 the unchanged session example on an empty message array. Formatting,
 Clippy and 177 Rust tests passed with one macOS-only test ignored.
+
+## Private control headers
+
+The shared Go listener used the first header value and treated a missing
+Bearer prefix as a raw credential. In a disposable loopback test, all four
+invalid requests reached the counting handler before the fix. Each had
+the correct secret. They used a bare token, duplicate credentials, an
+empty Origin or two Origin fields starting with an empty value.
+
+```sh
+export CODEBERG_TEST_UPDATE_READER="$CARGO_TARGET_DIR/release/examples/update_compare"
+(cd launcher && go test -count=1 ./internal/control ./internal/searxng)
+make launcher-check
+```
+
+Require exactly one Bearer credential and no Origin header, including
+empty values. Keep constant-time token comparison. The search test
+now omits Origin for valid server calls. All four invalid requests
+returned 401 with no dispatch. The Rust update reader passed against
+the Go bridge. With a development launcher and fresh homes, both browser
+listeners returned unsupported development update status and disabled
+managed search for GET and an explicit disable PUT. No worker was enabled.
+Reverting this change would allow ambiguous requests again.
