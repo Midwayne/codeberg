@@ -657,3 +657,24 @@ override and repair by disabling a switch. No worker ran. The comparison
 uses parsed JSON and does not establish byte ordering, durability,
 cancellation or safe concurrent ownership. Keep Node as the only writer.
 Revert the proposal and example mode to remove this comparison.
+
+## Tools document parity
+
+Parent `fa67adcd` did not supply document bytes or the configure choice.
+The expanded comparison first failed on enabling search in an empty
+home. Repeat the proposed Tools changes commands above. The preload
+now varies both web permission and managed worker availability. A
+stateful synthetic bridge intercepts the managed operations.
+
+All 136 cases matched across both browser listeners. The proposal uses
+the existing key order, two-space indentation and trailing newline.
+The comparison checks the raw UTF-8 file, parsed JSON, HTTP response,
+and exactly one simulated configure PUT with the expected boolean for
+each accepted managed change. Rejections preserved the previous file
+and issued no configure request. Rust checks passed 177 tests with
+one platform skip. All 17 harness tests passed.
+
+Rust still writes no file and starts no worker. Keep the current
+writer until atomic publication, shared ordering and browser task
+cancellation are verified. Remove the serializer and expanded comparison
+to return to logical JSON checks.

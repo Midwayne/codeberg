@@ -3,11 +3,36 @@ use super::{
     keys, proactive_choice, stored_preferences, Preferences, PROACTIVE, WEB_DISABLED, WEB_KEYS,
 };
 use crate::settings;
+use serde::ser::{Serialize, SerializeMap, Serializer};
 use serde_json::{json, Value};
 
 pub struct Proposal {
     pub next: Value,
     pub preferences: Preferences,
+}
+
+impl Proposal {
+    /// Match the existing pretty-printed settings file, including the final newline.
+    pub fn document(&self) -> serde_json::Result<String> {
+        let mut text = serde_json::to_string_pretty(&Document(&self.next))?;
+        text.push('\n');
+        Ok(text)
+    }
+}
+
+struct Document<'a>(&'a Value);
+
+impl Serialize for Document<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut output = serializer.serialize_map(None)?;
+        for key in keys().chain(["proactiveChosen"]) {
+            if let Some(value) = self.0.get(key) {
+                output.serialize_entry(key, value)?;
+            }
+        }
+
+        output.end()
+    }
 }
 
 pub enum ChangeError {
