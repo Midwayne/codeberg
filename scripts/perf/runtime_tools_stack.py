@@ -53,11 +53,14 @@ def verify(home, url, search):
         raise ValueError("local write after losing the private owner")
 
 
-def exercise(binary, script, home, search, update):
+def exercise(binary, script, home, search, update, check=verify, preload=None):
     command, env, api, url = configuration(binary, home, False)
     command.extend(FLAGS)
     env.update(CODEBERG_DAEMON_URL=api, CODEBERG_WEB_PORT=command[3])
-    args = ["node", script, *command[1:3], *command[4:]]
+    args = ["node"]
+    if preload:
+        args.extend(["--import", preload.as_uri()])
+    args.extend([script, *command[1:3], *command[4:]])
 
     with daemon(
         command, env, home, api, pair(search, update), (search.token, update.token)
@@ -76,7 +79,7 @@ def exercise(binary, script, home, search, update):
                 else:
                     raise TimeoutError("agent socket missing")
 
-                verify(home, url, search)
+                check(home, url, search)
             finally:
                 agent.terminate()
                 agent.wait(timeout=15)

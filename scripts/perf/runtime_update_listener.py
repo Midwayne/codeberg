@@ -7,7 +7,7 @@ import secrets
 import subprocess
 import time
 from contextlib import contextmanager
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
@@ -39,8 +39,9 @@ class Fixture(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def bridge(handler=Fixture):
-    with HTTPServer(("127.0.0.1", 0), handler) as server:
+def bridge(handler=Fixture, *, concurrent=False):
+    server_type = ThreadingHTTPServer if concurrent else HTTPServer
+    with server_type(("127.0.0.1", 0), handler) as server:
         server.calls = []
         server.token = secrets.token_hex(32)
         thread = Thread(target=server.serve_forever, daemon=True)
