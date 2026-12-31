@@ -24,6 +24,7 @@ class Probe:
     status: Callable
     verify_owner: Callable
     independent: bool
+    reads: int = READS
 
 
 def batch(launcher, url, selected, expected, probe):
@@ -31,7 +32,7 @@ def batch(launcher, url, selected, expected, probe):
     probe.verify_owner(children, selected)
     before = usage(children)
     start = perf_counter_ns()
-    for _ in range(READS):
+    for _ in range(probe.reads):
         if probe.status(url) != expected:
             raise ValueError("status changed during replay")
 
@@ -97,15 +98,18 @@ def compare(launcher, root, candidate, probe):
             rows.append(dict(build=build, pair=pair, **sample))
 
     return dict(
-        control=candidate is None, reads=READS, samples=rows, summary=summarize(rows)
+        control=candidate is None,
+        reads=probe.reads,
+        samples=rows,
+        summary=summarize(rows),
     )
 
 
-def benchmark(description, status, verify_owner, *, independent=False):
+def benchmark(description, status, verify_owner, *, independent=False, reads=READS):
     parser = stack_parser(description)
     parser.add_argument("--candidate", type=Path)
     args = parser.parse_args()
     other = args.candidate.resolve() if args.candidate else None
-    probe = Probe(status, verify_owner, independent)
+    probe = Probe(status, verify_owner, independent, reads)
     result = compare(args.launcher.resolve(), args.root.resolve(), other, probe)
     print(json.dumps(result, indent=2))

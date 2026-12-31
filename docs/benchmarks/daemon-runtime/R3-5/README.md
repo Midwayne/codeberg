@@ -1221,3 +1221,52 @@ Full verification passed 187 Rust tests with one macOS skip, Clippy,
 The paired startup and existing update paths passed, with update
 disconnect at 0.1 ms and stalled request deadline at 5.0356 seconds.
 The shipped launcher still omits both private Tools flags.
+
+## Direct Tools read cost
+
+On parent `3eb28e21`, serving a Tools snapshot directly from the shared
+owner should reduce time for 500 consecutive reads beyond the maximum
+same-build spread. This longer batch tests a different path from the
+100-read delegation experiment. It does not measure a typical user session.
+
+Repeat the [packaged setup](#packaged-tools-cost) with the current
+release daemon and bundle. The launcher sources are unchanged from
+that setup. Use its base binary, manually marked scratch manifest and
+candidate source with the first patch applied. The same Linux host,
+toolchains, warm caches, fresh homes, demo answers, browser port,
+uncached response and membership checks apply. Add the [reader
+patch](tools-reader/reader.patch) to the scratch candidate only.
+
+```sh
+python -m scripts.perf.runtime_tools_reader_bench "$scratch/base/codeberg" --root "$scratch/root"
+reader="$PWD/docs/benchmarks/daemon-runtime/R3-5/tools-reader/reader.patch"
+(cd "$scratch/candidate" && git apply --unidiff-zero "$reader" && make launcher-check)
+(cd "$scratch/candidate/launcher" && go build -o ../codeberg ./cmd/codeberg)
+python -m scripts.perf.runtime_tools_reader_bench "$scratch/base/codeberg" --root "$scratch/root" --candidate "$scratch/candidate/codeberg"
+```
+
+The previous candidate failed the reader check as intended. Its Go
+negotiation test lacked the reader field before the patch. All five
+paired launches then returned the same settings while Node was paused
+after a saved answer. A is the local store, B the paired owner and
+direct GET. Milliseconds from the [control](tools-reader/baseline.json)
+and [comparison](tools-reader/comparison.json) runs follow.
+
+| Metric | A median | B median | Paired B minus A | Largest absolute control delta |
+| --- | ---: | ---: | ---: | ---: |
+| Browser handoff | 638.83 | 546.90 | +28.38 | 167.09 |
+| First Tools read | 10.71 | 1.64 | -7.47 | 9.97 |
+| Submit to text | 200.29 | 246.44 | +37.77 | 365.56 |
+| Launch to text | 882.99 | 809.65 | +68.06 | 532.72 |
+| Submit to saved | 290.28 | 315.06 | +46.60 | 388.15 |
+| 500 reads | 1186.91 | 570.62 | -711.77 | 506.42 |
+
+All five batches improved. Only repeated reads exceeded the control
+spread. Median summed process CPU was 1,220/390 ms and median summed
+final RSS was 152.2/140.9 MiB. RSS can count shared pages multiple
+times. No claim about idle, startup, first answer, real search or
+writes. Keep the reader opt-in. Omit the daemon reader flag to roll
+back to proxy reads. The temporary launcher is outside the product.
+
+The shipped and patched launcher checks, all 17 harness tests and
+one 100-read verification of each earlier benchmark passed.
