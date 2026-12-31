@@ -1,8 +1,8 @@
-//! A single read-only HTTP request, without redirects, proxy selection or retries.
-use crate::control_input::Handoff;
+//! One loopback control request, without redirects, proxy selection or retries.
+use crate::control_input::{ControlPair, Handoff};
 use axum::body::{to_bytes, Body};
 use hyper::client::conn::http1;
-use hyper::header::{AUTHORIZATION, HOST};
+use hyper::header::{AUTHORIZATION, CONTENT_TYPE, HOST};
 use hyper::Request;
 use hyper_util::rt::TokioIo;
 use serde::Deserialize;
@@ -29,23 +29,40 @@ impl Handoff {
     }
 
     pub(crate) async fn status(&self) -> Option<Reply> {
-        let request = get(self.endpoint(), &self.token);
-
-        timeout(Duration::from_secs(5), request).await.ok()?.ok()
+        send(self, Request::get("/").body(Body::empty()).ok()?).await
     }
 }
 
-async fn get(
+impl ControlPair {
+    /// Only the search control accepts a configuration request.
+    pub(crate) async fn configure_search(&self, enabled: bool) -> Option<Reply> {
+        let body = serde_json::json!({"enabled": enabled}).to_string();
+        let request = Request::put("/")
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(body))
+            .ok()?;
+
+        send(&self.search, request).await
+    }
+}
+
+async fn send(bridge: &Handoff, request: Request<Body>) -> Option<Reply> {
+    let exchange = exchange(bridge.endpoint(), &bridge.token, request);
+
+    timeout(Duration::from_secs(5), exchange).await.ok()?.ok()
+}
+
+async fn exchange(
     endpoint: SocketAddrV4,
     token: &str,
+    mut request: Request<Body>,
 ) -> Result<Reply, Box<dyn std::error::Error + Send + Sync>> {
+    let headers = request.headers_mut();
+    headers.insert(HOST, endpoint.to_string().parse()?);
+    headers.insert(AUTHORIZATION, format!("Bearer {token}").parse()?);
+
     let socket = TcpStream::connect(endpoint).await?;
     let (mut sender, connection) = http1::handshake(TokioIo::new(socket)).await?;
-
-    let request = Request::get("/")
-        .header(HOST, endpoint.to_string())
-        .header(AUTHORIZATION, format!("Bearer {token}"))
-        .body(Body::empty())?;
 
     let read = async {
         let response = sender.send_request(request).await?;

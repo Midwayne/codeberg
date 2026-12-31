@@ -792,3 +792,33 @@ change comparisons. Rust checks passed 180 tests with one platform
 skip. The 17 harness tests passed. This checks startup semantics with
 a simulated service. Real control delivery and browser cancellation
 remain gated. Revert the restore method, example mode and startup replay.
+
+## Search configuration transport
+
+On `98ef4758`, three configuration cases failed because the Rust
+comparison client only supported inspection. The search operation now
+distinguishes inspection and configuration. Only the search credential
+in a validated pair can send a JSON PUT. Updates retain GET behavior.
+
+```sh
+cargo build --release --locked --all-features --bin codeberg-d \
+    --example managed_search_compare --example update_compare
+export CODEBERG_TEST_SEARCH_READER="$CARGO_TARGET_DIR/release/examples/managed_search_compare"
+export CODEBERG_TEST_UPDATE_READER="$CARGO_TARGET_DIR/release/examples/update_compare"
+(cd launcher && go test -count=1 ./internal/control)
+make launcher-check
+make check
+```
+
+Use only the test-created bridges. Enable and disable each issued one
+authenticated PUT to the root with exactly one boolean and a JSON
+content type. The redirect case produced an error, one request and zero
+contacts with the update server. No installation ran. The private update
+listener still enforced origin and rollback, released a disconnected
+read in 0.4 ms and timed out a stalled read in 5.0038 seconds. Both
+packaged listeners matched 30 search and 35 update cases each.
+
+The example modes are for disposable fixtures. No normal launcher or
+browser route selects them. Keep real mutations with Node until one
+owner coordinates preferences and browser cancellation. Revert the
+paired PUT support and example modes to return to read-only transport.

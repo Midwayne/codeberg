@@ -1,7 +1,7 @@
 //! Serialize preference reads, commits and worker transitions under a single owner.
 //! Only disposable fixtures currently instantiate this type.
 use super::{propose, ChangeError, Preferences, Proposal};
-use crate::managed_search::PublicStatus;
+use crate::managed_search::{Operation, PublicStatus};
 use crate::settings_file::{self, Destination};
 use serde_json::Value;
 use std::future::Future;
@@ -9,11 +9,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::sync::Mutex;
 use tokio::task::{spawn, spawn_blocking};
-
-pub enum Operation {
-    Inspect(bool),
-    Configure(bool),
-}
 
 pub trait Controls: Send + Sync + 'static {
     fn cancel_browsers(&self) -> impl Future<Output = ()> + Send;
