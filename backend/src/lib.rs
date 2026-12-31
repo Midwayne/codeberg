@@ -22,6 +22,7 @@ mod settings;
 #[cfg(unix)]
 pub mod sidebar;
 mod sync;
+pub mod tool_settings;
 pub mod update_bridge;
 #[cfg(unix)]
 pub mod usage;

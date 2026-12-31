@@ -577,3 +577,30 @@ rollback behavior. Repeating the separate credentials replays matched
 30 search and 35 update replies on each listener. No browser route
 selects this search reader. Revert the shared transport and example
 together to restore the update-only implementation.
+
+## Read only Tools snapshots
+
+Parent `14cfef47` rejected the new `--tools` comparison mode. The
+example accepts a synthetic preferences document and optional simulated
+worker result over stdin. Rust resolves defaults and provider precedence
+without opening a project, writing a preference or contacting a worker.
+
+```sh
+cargo build --release --locked --all-features --example managed_search_compare
+python -m scripts.perf.runtime_tool_contract "$LAUNCHER" --root "$RELEASE_ROOT" \
+    --reader "$CARGO_TARGET_DIR/release/examples/managed_search_compare"
+make check
+```
+
+Both packaged listeners matched the full HTTP status and JSON body for
+14 snapshots in each of four setups (112 responses total). Cases cover
+missing and invalid settings, legacy and explicit proactive choices,
+token limits and suffixes, web access disabled, external and missing
+providers and simulated managed worker states. Inspection left every
+file unchanged. Only the startup restore issued a synthetic PUT.
+Invalid files skipped inspection and no private endpoint appeared.
+
+This only establishes steady-state parity. A separate held-disable
+probe showed an independent read can observe a transitional error.
+Keep Node serialization pending an ordering gate. Revert the projection,
+example mode and replay together. No route or default changed.
