@@ -98,3 +98,45 @@ updated command replay together to restore the previous 500. No speed claim.
 The full agent check passed 2,274 tests with 23 skipped and the Vite
 chunk size warning. Both packaged replays passed again after resuming.
 Chromium opened Troubleshooting before any project or model setup.
+
+## Public update responses
+
+R3-5b1 · Parent `595b21e2`. The Go launcher still owns update state.
+The browser server in Node now returns only documented status fields,
+including when accessed through the Rust listener. A simulated newer
+bridge added a nested diagnostic to an otherwise valid status. The old
+server returned it to the browser. A second test showed that a private
+value in the message field could also be returned.
+
+The public field list shares the optional text keys with the existing
+validator. Unknown fields are omitted for version compatibility.
+A known field containing a literal nonempty control address or token
+makes the status invalid (503). A private refusal keeps HTTP 409 and
+uses the existing generic reason. Ordinary refusal text and all documented
+fields remain available. This checks exact configured values only.
+It does not establish a general-purpose redaction policy.
+
+```sh
+(cd agent && node_modules/.bin/vitest run src/web/update/routes.test.ts)
+make agent-check
+python -m scripts.perf.runtime_updates "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+Use the [control fixture](#check-private-update-and-search-controls)
+with the synthetic marker. Both new route tests and the packaged replay
+failed on the old behavior. Seven focused route tests passed after the
+change. The scratch stack initially missed the launcher discovery scripts.
+With the source markers restored, both Linux listeners made exactly eight
+requests to the stub in order, including stale, accepted and private
+restart replies. Cross-origin requests were refused and the opener
+inherited no private settings. No real update check or restart took place.
+
+No timing or resource claim. Reverting the filter would restore the
+observed disclosure on synthetic replies. Keep the filter during any
+routing rollback. The Rust listener still proxies these requests. An
+offline comparison comes before any live bridge handoff.
+
+The final packaged replay passed on both listeners. Agent and UI checks
+passed with 2,280 tests, 23 skipped, 12 lint tests and a Vite chunk warning.
+Chromium opened Troubleshooting and verified the new recovery guidance
+before any project or model was configured.

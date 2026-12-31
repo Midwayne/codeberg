@@ -29,3 +29,14 @@ export function launcherControls(): NodeJS.ProcessEnv {
 
   return controls;
 }
+
+/** Keep private bridge addresses and credentials out of browser-facing text. */
+export function containsLauncherControl(env: NodeJS.ProcessEnv, value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+
+  return CONTROL_KEYS.some((key) => {
+    const setting = env[key];
+
+    return Boolean(setting && value.includes(setting));
+  });
+}

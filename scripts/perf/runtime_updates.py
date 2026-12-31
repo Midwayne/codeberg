@@ -43,6 +43,18 @@ def replay(launcher, root, home, storage, owner):
             if "synthetic-control-marker" in str(data):
                 raise ValueError("private marker appeared in response")
 
+        extra = home / "extra-status"
+        extra.touch()
+        if read(url, UPDATE) != status:
+            raise ValueError("non-public diagnostic fields reached the browser")
+        extra.unlink()
+
+        (home / "private-message").touch()
+        for path, code, options in [(UPDATE, 503, {}), (RESTART, 409, POST)]:
+            data = read(url, path, status=code, **options)
+            if "synthetic-control-marker" in str(data):
+                raise ValueError("private marker appeared in error response")
+
         (home / "invalid-status").touch()
         with request(url, UPDATE, status=503):
             pass
@@ -63,6 +75,9 @@ echo ok > "$HOME/child"
         "GET /",
         "POST /check",
         "POST /restart",
+        "POST /restart",
+        "GET /",
+        "GET /",
         "POST /restart",
         "GET /",
     ]:
