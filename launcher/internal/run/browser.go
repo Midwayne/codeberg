@@ -39,5 +39,6 @@ func openBrowser(url string) {
 		cmd = exec.Command("xdg-open", url)
 	}
 
+	cmd.Env = mergeEnv(cmd.Environ(), nil)
 	_ = cmd.Run()
 }

@@ -174,3 +174,31 @@ Remove the example and fixture to revert. Keep control dispatch in Node.
 The release example built with all features. Formatting, Clippy and
 175 Rust tests passed. The macOS CoreML registration test was ignored
 on Linux.
+
+## Inherited launcher controls
+
+R3-5b3 · Parent `c29a6717`. An inherited control address or token belongs
+to a different run. A Linux stand-in rejected all three parent launch
+paths when those settings were present. A separate merge test caught
+a stale value alongside an explicit replacement.
+
+Filter inherited search and update settings from the capability probe,
+daemon and browser opener. Preserve similarly named unrelated settings
+and the launcher's explicit front-end overrides. The managed Node server
+still receives its own controls and removes them from child environments.
+
+```sh
+make launcher-check
+(cd launcher && go test ./internal/run -run 'TestRuntime(HelpersIgnore|EnvironmentRetains)' -count=10)
+(cd launcher && go build -o "$LAUNCHER" ./cmd/codeberg)
+python -m scripts.perf.runtime_updates "$LAUNCHER" --root "$RELEASE_ROOT"
+python -m scripts.perf.runtime_tools "$LAUNCHER" --root "$RELEASE_ROOT"
+python -m scripts.perf.runtime_update_contract "$LAUNCHER" --root "$RELEASE_ROOT" \
+    --reader "$CARGO_TARGET_DIR/release/examples/update_compare"
+```
+
+Size lint, vet, tests and ten repeats passed. Both packaged Linux listeners
+passed update and search replays plus 31 status comparisons each. Synthetic
+controls only. No update, restart, performance or cross-platform claim.
+No handoff to Rust. An older launcher restores the previous inheritance
+behavior, so clear inherited controls before testing rollback.

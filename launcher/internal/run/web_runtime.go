@@ -149,6 +149,7 @@ func daemonCapabilities(daemon string) (daemonManifest, bool) {
 	defer cancel()
 
 	probe := exec.CommandContext(ctx, daemon, "--capabilities")
+	probe.Env = mergeEnv(probe.Environ(), nil)
 	probe.WaitDelay = time.Second
 	data, err := probe.Output()
 

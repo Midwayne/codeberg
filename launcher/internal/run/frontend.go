@@ -56,10 +56,10 @@ func frontEndEnv(c *config.Config, search *searxng.ControlServer, updates Update
 
 	// Resource monitoring attributes this launcher's managed process tree only.
 	env["CODEBERG_RESOURCE_ROOT_PID"] = strconv.Itoa(os.Getpid())
-	env["CODEBERG_SEARCH_CONTROL_URL"] = search.URL
-	env["CODEBERG_SEARCH_CONTROL_TOKEN"] = search.Token
-	env["CODEBERG_UPDATE_CONTROL_URL"] = updates.URL
-	env["CODEBERG_UPDATE_CONTROL_TOKEN"] = updates.Token
+	env[searchControlURL] = search.URL
+	env[searchControlToken] = search.Token
+	env[updateControlURL] = updates.URL
+	env[updateControlToken] = updates.Token
 
 	// Under nohup the server must keep ignoring the terminal's hangup too.
 	if signal.Ignored(syscall.SIGHUP) {
