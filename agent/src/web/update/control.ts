@@ -1,7 +1,9 @@
 import { HttpError } from '../../core/http-error.js';
 import { publicUpdateStatus, type UpdateStatus } from '../../core/update/types.js';
+import { readCapped } from '../../core/web/response.js';
 import { containsLauncherControl, launcherControls } from '../launcher-controls.js';
 
+const MAX_RESPONSE_BYTES = 64 * 1024;
 const UNAVAILABLE = 'Update service unavailable. Restart Codeberg and retry.';
 
 /**
@@ -42,15 +44,24 @@ export class UpdateControl {
       method,
       headers: { Authorization: `Bearer ${this.env.CODEBERG_UPDATE_CONTROL_TOKEN ?? ''}` },
       body,
+      redirect: 'error',
       signal: AbortSignal.timeout(5000),
     }).catch(() => {
       throw new HttpError(503, UNAVAILABLE);
     });
 
-    if (response.status === 409) throw new HttpError(409, await refusal(response, this.env));
-    if (!response.ok) throw new HttpError(503, UNAVAILABLE);
+    if (!response.ok && response.status !== 409) {
+      await response.body?.cancel().catch(() => {});
 
-    const status = publicUpdateStatus(await response.json().catch(() => undefined));
+      throw new HttpError(503, UNAVAILABLE);
+    }
+
+    const reply = await readCapped(response, MAX_RESPONSE_BYTES, { fatal: true }).catch(() => undefined);
+    if (!reply || reply.truncated) throw new HttpError(503, UNAVAILABLE);
+
+    if (response.status === 409) throw new HttpError(409, refusal(reply.body, this.env));
+
+    const status = parseStatus(reply.body);
     if (!status || Object.values(status).some((value) => containsLauncherControl(this.env, value))) {
       throw new HttpError(503, 'Invalid update service response. Restart Codeberg and retry.');
     }
@@ -59,9 +70,17 @@ export class UpdateControl {
   }
 }
 
+function parseStatus(body: string): UpdateStatus | undefined {
+  try {
+    return publicUpdateStatus(JSON.parse(body));
+  } catch {
+    return undefined;
+  }
+}
+
 /** The launcher's own reason for refusing a restart, kept short. */
-async function refusal(response: Response, env: NodeJS.ProcessEnv): Promise<string> {
-  const text = (await response.text().catch(() => '')).trim();
+function refusal(body: string, env: NodeJS.ProcessEnv): string {
+  const text = body.trim();
 
   if (!text || text.length > 200 || containsLauncherControl(env, text)) {
     return 'No update is ready yet.';

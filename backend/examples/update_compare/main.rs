@@ -7,6 +7,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::io;
 
+const MAX_BODY: usize = 64 * 1024;
 const FIXTURE_VALUES: [&str; 2] = ["synthetic-control-marker", "http://127.0.0.1:1"];
 
 #[derive(Deserialize)]
@@ -40,9 +41,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn project(reply: Reply, private: &[&str]) -> Value {
+    if reply.body.len() > MAX_BODY {
+        return unavailable();
+    }
+
+    // Match the browser server's UTF-8 decoder on a leading byte-order mark.
+    let body = reply.body.strip_prefix('\u{feff}').unwrap_or(&reply.body);
+
     match reply.code {
-        409 => error(409, status::refusal(&reply.body, private)),
-        200..=299 => match status::public(&reply.body, private) {
+        409 => error(409, status::refusal(body, private)),
+        200..=299 => match status::public(body, private) {
             Some(body) => json!({"status": 200, "body": body}),
             None => error(
                 503,

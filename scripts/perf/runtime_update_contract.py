@@ -57,6 +57,12 @@ def cases():
     ):
         yield 200, json.dumps(IDLE | invalid), 503
 
+    encoded = json.dumps(IDLE | dict(message="á"), ensure_ascii=False)
+    padded = encoded + " " * (65536 - len(encoded.encode()))
+    yield 200, padded, 200
+    yield 200, padded + " ", 503
+    yield 200, "\ufeff" + encoded, 200
+    yield 409, " " * 65536 + "changed", 503
     yield 200, "{", 503
     yield 500, MARKER, 503
     for message in (
