@@ -348,3 +348,60 @@ benefit and compatibility tests.
 
 Formatting, Clippy and 177 Rust tests passed. The two handoff tests now
 run in the library suite. The macOS CoreML test was ignored on Linux.
+
+## Packaged update status
+
+On parent `5ffe93ac`, compare the unchanged launcher (A) with a
+[temporary launcher patch](status/status.patch) (B). Only explicit Rust
+projects with a compatible daemon and an update bridge select the private
+GET. Node still handles mutations. Production launchers remain unchanged.
+
+Use Linux, built agent assets, a release daemon under the checkout root
+and development launchers so no real updates run. From the parent, set
+`patch` to the absolute path of the fixture above.
+
+```sh
+scratch=$(mktemp -d)
+git archive 5ffe93ac launcher | tar -x -C "$scratch"
+(cd "$scratch/launcher" && go build -o "$scratch/codeberg" ./cmd/codeberg)
+python -m scripts.perf.runtime_update_bench "$scratch/codeberg" --root "$PWD"
+(cd "$scratch" && git apply --unidiff-zero "$patch")
+mkdir "$scratch/test"
+(cd "$scratch/launcher" && go test ./internal/run ./internal/control &&
+    go build -o "$scratch/test/codeberg" ./cmd/codeberg)
+python -m scripts.perf.runtime_update_bench "$scratch/codeberg" --root "$PWD" \
+    --candidate "$scratch/test/codeberg"
+```
+
+Five alternating pairs per run, warm binaries, disposable two-project
+homes, demo chat, vectors off. Linux 6.18.64, EPYC 9V74, two CPUs,
+8 GiB, Go 1.27.4, Node 24.22.3, Rust 1.101.0. Require a paired median
+saving on 100 uncached reads above both 10% of A and the largest
+[unchanged pair difference](status/status-control.json). Limit first
+answer regressions to the smaller of that metric's control maximum and
+R0-2a (184 ms from submit, 687.84 ms from launch).
+
+[Comparison samples](status/status-comparison.json), in milliseconds.
+Deltas are medians of paired B minus A.
+
+| Metric | A median | B median | Delta | Control max absolute delta |
+| --- | ---: | ---: | ---: | ---: |
+| 100 reads | 212.37 | 77.61 | -136.29 | 102.83 |
+| First status | 21.79 | 1.74 | -20.05 | 34.55 |
+| Submit to text | 188.94 | 193.61 | +13.48 | 157.89 |
+| Launch to text | 755.26 | 686.11 | -54.05 | 275.56 |
+| Submit to saved | 228.34 | 242.72 | +15.53 | 157.55 |
+
+All five batches improved (A 200.30–348.95, B 73.58–115.60). Median
+summed process CPU during the batch was 220/50 ms and final summed RSS
+133.9/128.6 MiB. These are observations with coarse CPU accounting and
+shared pages counted per process. Only repeated reads cleared the speed
+threshold. No idle, search, queue or live updater claim.
+
+Labeling A as the candidate failed the daemon flag check. Each B launch
+served identical status with Node paused after a verified saved answer.
+With the release daemon from `28c242d6` under a separate root, B as the
+positional launcher passed one proxy trial without the flag, including
+100 reads and a saved answer. A with the new daemon is the rollback.
+Launcher checks passed. Keep the patch isolated pending disconnect and
+timeout coverage and the remaining rollout gates.
