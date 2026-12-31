@@ -1,0 +1,189 @@
+{
+  "control": false,
+  "variant": "private",
+  "populated": true,
+  "trace": false,
+  "samples": [
+    {
+      "build": "A",
+      "pair": 0,
+      "ms": {
+        "handoff": 530.73,
+        "citation": 186.82,
+        "submit_text": 117.03,
+        "launch_text": 834.75,
+        "submit_saved": 163.99,
+        "repeat_text": 43.27,
+        "repeat_saved": 72.81
+      }
+    },
+    {
+      "build": "B",
+      "pair": 0,
+      "ms": {
+        "handoff": 772.04,
+        "citation": 1.63,
+        "submit_text": 547.81,
+        "launch_text": 1321.6,
+        "submit_saved": 597.12,
+        "repeat_text": 68.1,
+        "repeat_saved": 106.86
+      }
+    },
+    {
+      "build": "B",
+      "pair": 1,
+      "ms": {
+        "handoff": 894.03,
+        "citation": 1.49,
+        "submit_text": 298.25,
+        "launch_text": 1194.27,
+        "submit_saved": 385.89,
+        "repeat_text": 86.56,
+        "repeat_saved": 146.62
+      }
+    },
+    {
+      "build": "A",
+      "pair": 1,
+      "ms": {
+        "handoff": 961.29,
+        "citation": 111.13,
+        "submit_text": 326.53,
+        "launch_text": 1399.04,
+        "submit_saved": 410.18,
+        "repeat_text": 66.56,
+        "repeat_saved": 110.82
+      }
+    },
+    {
+      "build": "A",
+      "pair": 2,
+      "ms": {
+        "handoff": 716.02,
+        "citation": 209.18,
+        "submit_text": 171.73,
+        "launch_text": 1097.04,
+        "submit_saved": 251.84,
+        "repeat_text": 62.71,
+        "repeat_saved": 124.55
+      }
+    },
+    {
+      "build": "B",
+      "pair": 2,
+      "ms": {
+        "handoff": 558.92,
+        "citation": 1.09,
+        "submit_text": 301.62,
+        "launch_text": 861.7,
+        "submit_saved": 359.86,
+        "repeat_text": 89.97,
+        "repeat_saved": 159.58
+      }
+    },
+    {
+      "build": "B",
+      "pair": 3,
+      "ms": {
+        "handoff": 592.68,
+        "citation": 2.39,
+        "submit_text": 516.01,
+        "launch_text": 1111.72,
+        "submit_saved": 571.58,
+        "repeat_text": 66.96,
+        "repeat_saved": 97.71
+      }
+    },
+    {
+      "build": "A",
+      "pair": 3,
+      "ms": {
+        "handoff": 662.31,
+        "citation": 92.03,
+        "submit_text": 177.67,
+        "launch_text": 932.11,
+        "submit_saved": 255.35,
+        "repeat_text": 86.15,
+        "repeat_saved": 128.64
+      }
+    },
+    {
+      "build": "A",
+      "pair": 4,
+      "ms": {
+        "handoff": 829.2,
+        "citation": 124.0,
+        "submit_text": 142.57,
+        "launch_text": 1095.86,
+        "submit_saved": 191.31,
+        "repeat_text": 52.43,
+        "repeat_saved": 100.74
+      }
+    },
+    {
+      "build": "B",
+      "pair": 4,
+      "ms": {
+        "handoff": 769.37,
+        "citation": 1.35,
+        "submit_text": 358.62,
+        "launch_text": 1129.47,
+        "submit_saved": 462.01,
+        "repeat_text": 104.01,
+        "repeat_saved": 131.97
+      }
+    }
+  ],
+  "summary": {
+    "handoff": {
+      "A_median": 716.02,
+      "B_median": 769.37,
+      "delta_median": -67.26,
+      "absolute_delta_median": 69.63,
+      "absolute_delta_max": 241.31
+    },
+    "citation": {
+      "A_median": 124.0,
+      "B_median": 1.49,
+      "delta_median": -122.65,
+      "absolute_delta_median": 122.65,
+      "absolute_delta_max": 208.09
+    },
+    "submit_text": {
+      "A_median": 171.73,
+      "B_median": 358.62,
+      "delta_median": 216.05,
+      "absolute_delta_median": 216.05,
+      "absolute_delta_max": 430.78
+    },
+    "launch_text": {
+      "A_median": 1095.86,
+      "B_median": 1129.47,
+      "delta_median": 33.61,
+      "absolute_delta_median": 204.77,
+      "absolute_delta_max": 486.85
+    },
+    "submit_saved": {
+      "A_median": 251.84,
+      "B_median": 462.01,
+      "delta_median": 270.7,
+      "absolute_delta_median": 270.7,
+      "absolute_delta_max": 433.13
+    },
+    "repeat_text": {
+      "A_median": 62.71,
+      "B_median": 86.56,
+      "delta_median": 24.83,
+      "absolute_delta_median": 24.83,
+      "absolute_delta_max": 51.58
+    },
+    "repeat_saved": {
+      "A_median": 110.82,
+      "B_median": 131.97,
+      "delta_median": 34.05,
+      "absolute_delta_median": 34.05,
+      "absolute_delta_max": 35.8
+    }
+  }
+}

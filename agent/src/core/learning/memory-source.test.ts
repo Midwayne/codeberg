@@ -337,6 +337,14 @@ describe('source-aware codebase memory', () => {
   });
 });
 
+function watchedDirectories(watcher: KnowledgeSourceWatcher) {
+  const { directories } = watcher as unknown as {
+    directories: Map<string, { watcher: FSWatcher }>;
+  };
+
+  return directories;
+}
+
 it('closes the last directory watch without reading Git when only commit evidence remains', async () => {
   const { service } = await setup();
   const watcher = new KnowledgeSourceWatcher(service.store, vi.fn());
@@ -345,9 +353,7 @@ it('closes the last directory watch without reading Git when only commit evidenc
   try {
     await watcher.sync();
 
-    const { directories } = watcher as unknown as {
-      directories: Map<string, { watcher: FSWatcher }>;
-    };
+    const directories = watchedDirectories(watcher);
     expect(directories.size).toBe(1);
 
     const [directory] = directories.values();
@@ -360,6 +366,31 @@ it('closes the last directory watch without reading Git when only commit evidenc
     await watcher.sync();
 
     expect(close).toHaveBeenCalledOnce();
+    expect(versions).not.toHaveBeenCalled();
+  } finally {
+    watcher.stop();
+  }
+});
+
+it('tracks changes to project roots without resolving Git versions for watch membership', async () => {
+  const { service, repo, path } = await setup();
+  service.stop();
+
+  const versions = vi.spyOn(service.store, 'repositories');
+  const changed = vi.fn();
+  const roots = new Set([repo]);
+  const watcher = new KnowledgeSourceWatcher(service.store, changed, () => [...roots]);
+
+  try {
+    await watcher.sync();
+
+    await writeFile(path, 'export function getFlow() { return "revised"; }');
+    await vi.waitFor(() => expect(changed).toHaveBeenCalled());
+
+    roots.clear();
+    await watcher.sync();
+
+    expect(watchedDirectories(watcher).size).toBe(0);
     expect(versions).not.toHaveBeenCalled();
   } finally {
     watcher.stop();

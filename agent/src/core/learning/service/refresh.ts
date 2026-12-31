@@ -1,7 +1,23 @@
+import { writeModuleLog } from '../../module-log.js';
 import { memorySourceState, sourceKey, type SourceObservation } from '../memory-source.js';
+import { KnowledgeSourceWatcher } from '../source-watcher.js';
 import { stableId } from '../store.js';
 import { syncWatcher, wakeWorker } from './background.js';
 import type { LearningServiceState } from './state.js';
+
+export function createSourceWatcher(
+  state: LearningServiceState,
+  watchRoots?: () => string[],
+): KnowledgeSourceWatcher {
+  const onChange = (sources: Set<string>) => {
+    void refreshKnowledge(state, sources).catch((error: unknown) => {
+      console.error('knowledge source refresh failed:', error);
+      writeModuleLog('learning-agent', 'source_refresh_failed', { error: String(error) });
+    });
+  };
+
+  return new KnowledgeSourceWatcher(state.store, onChange, watchRoots);
+}
 
 export function refreshKnowledge(
   state: LearningServiceState,
