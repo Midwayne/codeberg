@@ -77,8 +77,24 @@ def compare(reader, url, home, env, managed, stored, change, expected):
 
     if calls and (expected != 200 or not managed):
         raise ValueError("unexpected configure operation")
+    if invoke(reader, "--change", payload, env) != observed:
+        raise ValueError(f"proposed change differs for {stored!r}, {change!r}")
+
+    if expected == 200:
+        with request(url, TOOLS) as response:
+            observed["reopened"] = json.load(response)
+        after = operations(home)[len(before) + len(calls) :]
+        if after != ([["GET", observed["configure"]]] if managed else []):
+            raise ValueError("unexpected inspection after save")
+
+    isolated = dict(stored=stored, change=change, managed=managed)
+    if invoke(reader, "--owner", isolated, env) != observed:
+        raise ValueError(f"committed change differs for {stored!r}, {change!r}")
+
+
+def invoke(reader, mode, payload, env):
     result = subprocess.run(
-        [reader, "--change"],
+        [reader, mode],
         input=json.dumps(payload),
         env=env,
         text=True,
@@ -86,8 +102,7 @@ def compare(reader, url, home, env, managed, stored, change, expected):
         check=True,
         timeout=5,
     )
-    if json.loads(result.stdout) != observed:
-        raise ValueError(f"proposed change differs for {stored!r}, {change!r}")
+    return json.loads(result.stdout)
 
 
 def replay(launcher, root, home, storage, owner, *, reader, allowed, managed):

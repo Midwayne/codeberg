@@ -1,4 +1,7 @@
 //! Compare synthetic replies or read from a disposable managed search bridge.
+#[cfg(unix)]
+mod owner;
+
 use codeberg_d::managed_search::{project, SearchReader};
 use codeberg_d::tool_settings::{propose, ChangeError, Preferences};
 use codeberg_d::ControlReply;
@@ -47,15 +50,17 @@ struct ChangeFixture {
     reply: Option<ControlReply>,
 }
 
+fn rejected(reason: ChangeError) -> Value {
+    match reason {
+        ChangeError::BadRequest(error) => json!({"status":400,"body":{"error":error}}),
+        ChangeError::InvalidFile(error) => json!({"status":503,"body":{"error":error}}),
+    }
+}
+
 fn change(input: ChangeFixture) -> serde_json::Result<Value> {
     let proposal = match propose(input.stored.as_deref(), &input.change) {
         Ok(proposal) => proposal,
-        Err(ChangeError::BadRequest(error)) => {
-            return Ok(json!({"status":400,"body":{"error":error}}))
-        }
-        Err(ChangeError::InvalidFile(error)) => {
-            return Ok(json!({"status":503,"body":{"error":error}}))
-        }
+        Err(reason) => return Ok(rejected(reason)),
     };
 
     let mut result = json!({
@@ -94,6 +99,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some(flag) if flag == "--change" => {
             let input = serde_json::from_reader(io::stdin().lock())?;
             serde_json::to_writer(io::stdout().lock(), &change(input)?)?;
+            return Ok(());
+        }
+        #[cfg(unix)]
+        Some(flag) if flag == "--owner" => {
+            let input = serde_json::from_reader(io::stdin().lock())?;
+            let result = owner::run(input).await?;
+            serde_json::to_writer(io::stdout().lock(), &result)?;
             return Ok(());
         }
         Some(_) => return Err("unsupported comparison mode".into()),

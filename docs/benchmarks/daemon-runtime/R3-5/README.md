@@ -737,3 +737,28 @@ coordinate with a separate Node writer or survive process termination.
 Keep Node selected until all operations use one owner and recovery and
 real control integration pass. Revert the owner and its Unix tests
 without changing the browser route.
+
+## Tools commits and reopen
+
+Parent `127054bd` lacked the comparison example's `--owner` mode.
+The Unix example now creates a separate temporary home internally.
+It accepts no paths. Apply each change to the Rust owner and discard
+it before a second owner inspects the committed file with the same
+simulated worker. Compare the commit, proposal and actual browser
+response in independent homes.
+
+```sh
+make check
+cargo build --release --locked --all-features --example managed_search_compare
+python -m scripts.perf.runtime_tool_changes "$LAUNCHER" --root "$RELEASE_ROOT" \
+    --reader "$CARGO_TARGET_DIR/release/examples/managed_search_compare"
+```
+
+All 136 cases matched. The replay checks exact file contents, public
+status and body, configure intent, fresh inspection and unchanged
+predecessors on rejection. It also checks cancellation callback counts,
+without running browser tasks. A missing predecessor must remain absent.
+Both listeners still matched 30 search responses each. The Go control
+suite, 17 harness tests and 180 Rust tests passed with one platform skip.
+This does not restart the worker. Keep Node selected until restoration
+and control integration pass. Revert the example and harness changes.
