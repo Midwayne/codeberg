@@ -140,3 +140,37 @@ The final packaged replay passed on both listeners. Agent and UI checks
 passed with 2,280 tests, 23 skipped, 12 lint tests and a Vite chunk warning.
 Chromium opened Troubleshooting and verified the new recovery guidance
 before any project or model was configured.
+
+## Offline update response comparison
+
+R3-5b2 · Parent `ac847a86`. Compare a Rust example reading one synthetic
+launcher reply on stdin with the same reply through each browser listener.
+The example has no URL selection, network client, launcher credentials or
+production routing. It uses only the marker and address of the stub.
+
+```sh
+cargo build --locked --release --all-features --example update_compare
+python -m scripts.perf.runtime_update_contract "$LAUNCHER" --root "$RELEASE_ROOT" \
+    --reader "$CARGO_TARGET_DIR/release/examples/update_compare"
+python -m scripts.perf.runtime_updates "$LAUNCHER" --root "$RELEASE_ROOT"
+make check
+```
+
+Set `CARGO_TARGET_DIR` to the release build directory's parent. Use the
+same synthetic Linux setup as [public update responses](#public-update-responses).
+Without the reader the replay failed. All 31 replies per listener then
+matched HTTP status and JSON. The browser responses required no-store.
+Each stub recorded only the initial GET and 31 status GETs. Cases include
+all eight states, optional fields, unknown diagnostics, invalid progress,
+a foreign release link, malformed JSON, unavailable service and refusal
+text at the 200 UTF-16 code unit boundary. The runner checked that private
+fixture values were absent from the browser payload and both output
+streams. Simulated restarts and checks still passed separately.
+
+No performance or resource claim. This is a finite sample, with no live
+handoff, HTTP client, transport deadline or compatibility negotiation.
+Remove the example and fixture to revert. Keep control dispatch in Node.
+
+The release example built with all features. Formatting, Clippy and
+175 Rust tests passed. The macOS CoreML registration test was ignored
+on Linux.
