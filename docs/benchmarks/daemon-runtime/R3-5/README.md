@@ -1093,3 +1093,30 @@ option and paired credentials to return to the local store.
 All 58 focused tests and 17 harness tests passed. Agent checks passed
 2,300 tests with 23 skips and 12 lint tests. The builds retained the
 existing Vite chunk-size warning.
+
+## Paired settings ordering
+
+The independent-reader negative control still fails on parent
+`4c1be6a5`. During a held disable, the saved switch is already off
+but the previous worker still reports ready. The independent projection
+returns an error while the serialized Node store returns disabled.
+
+```sh
+python -m scripts.perf.runtime_paired_order "$CARGO_TARGET_DIR/release/codeberg-d" agent/dist/web.js "$CARGO_TARGET_DIR/release/examples/managed_search_compare"
+python -m scripts.perf.runtime_tool_order "$LAUNCHER" --root "$RELEASE_ROOT" --reader "$CARGO_TARGET_DIR/release/examples/managed_search_compare"
+python -m unittest discover -s scripts/perf -p 'test_runtime*.py'
+```
+
+A concurrent simulated search service holds shutdown after the save,
+so its own request queue cannot hide an early read. An agent diagnostic
+marker confirms arrival of the browser GET. The inspection must stay
+pending for the 200 ms observation window. The paired stack passed three
+connected and three disconnected runs. Each returned disabled after
+release with exactly four search calls, including startup and initial
+inspection. Both local-store listener variants still reproduced the
+negative control. The direct independent reader remains blocked.
+
+Two inventory tests initially lacked their source and trace files in
+a scratch copy. All 17 passed in the checkout, along with the paired
+startup, isolated Tools and update listener replays. This changes
+fixtures only. Revert the ordering replay and shared helpers together.

@@ -4,7 +4,9 @@ import json
 import subprocess
 from concurrent.futures import ThreadPoolExecutor, wait
 from functools import partial
+from http.client import HTTPConnection
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from .runtime_api import read, running
 from .runtime_search_contract import TOOLS
@@ -29,15 +31,31 @@ def independent(reader, preferences):
     return json.loads(result.stdout)["body"]
 
 
-def overlap(url, home, preferences, reader):
+def begin_disable(url, home, clients, dropped):
+    change = {"webSearch": False}
+    if not dropped:
+        write = clients.submit(read, url, TOOLS, method="PUT", body=change)
+        until((home / "disabling").exists, 2)
+        return write
+
+    client = HTTPConnection(urlsplit(url).netloc, timeout=5)
+    try:
+        client.request(
+            "PUT", TOOLS, json.dumps(change), {"Content-Type": "application/json"}
+        )
+        until((home / "disabling").exists, 2)
+    finally:
+        client.close()
+
+    return None
+
+
+def overlap(url, home, preferences, reader, *, dropped=False):
     gate = home / "hold-disable"
     gate.touch()
     with ThreadPoolExecutor(max_workers=2) as clients:
         try:
-            write = clients.submit(
-                read, url, TOOLS, method="PUT", body={"webSearch": False}
-            )
-            until((home / "disabling").exists, 2)
+            write = begin_disable(url, home, clients, dropped)
             stored = preferences.read_text()
             if json.loads(stored)["webSearch"] is not False:
                 raise ValueError("disable not durable at the hold")
@@ -45,14 +63,16 @@ def overlap(url, home, preferences, reader):
             inspect = clients.submit(read, url, TOOLS)
             until((home / "inspect-arrived").exists, 2)
             snapshot = independent(reader, preferences)
-            if wait([write, inspect], timeout=0.2).done:
+            pending = [inspect] if dropped else [write, inspect]
+            if wait(pending, timeout=0.2).done:
                 raise ValueError("queued operation completed before release")
         finally:
             gate.unlink()
 
-        saved = write.result()
         current = inspect.result()
-        if saved != current or current["status"] != "disabled" or current["webSearch"]:
+        if write is not None and write.result() != current:
+            raise ValueError("queued inspection differs from save response")
+        if current["status"] != "disabled" or current["webSearch"]:
             raise ValueError("queued inspection differs from saved settings")
 
         if independent(reader, preferences) != current:
