@@ -237,3 +237,37 @@ Linux. No latency or resource claim.
 Remove the unused encoder, reader mode and fixtures to revert. A production
 handoff still needs version negotiation, read deadlines, owner selection
 and old-launcher rollback. No control request was issued by the reader.
+
+## Test bridge status reader
+
+R3-5b5 · Parent `f6842a1b`. The Rust example accepts an explicit
+`--status` mode for a disposable Go bridge. It uses one IPv4 loopback
+connection, one GET to the root path and a five-second deadline covering
+connect, headers and body. No redirect, retry, environment proxy or
+mutation. Input still requires the finite stdin handoff. Status bodies
+are limited to 64 KiB before JSON decoding. Transport failures return
+the generic 503 response. The existing response projection filters the
+test bridge address and token.
+
+```sh
+cargo build --locked --release --all-features --example update_compare
+export CODEBERG_TEST_UPDATE_READER="$CARGO_TARGET_DIR/release/examples/update_compare"
+(cd launcher && go test -v -count=2 ./internal/control)
+cargo test --locked --release --all-features --example update_compare
+make launcher-check
+make check
+```
+
+Use the [offline setup](#offline-update-handoff) and let the Go test
+create the short-lived authenticated bridge. No running installation or
+stored credentials are used. The old reader failed all five cases.
+Success, redirect, oversized body, reflected authorization and stalled
+body then passed. Every case reached the test handler exactly once.
+The first stalled response ended in 5.02 seconds. Both repeats, two
+Rust handoff tests, launcher checks, 175 Rust tests and both sets of 31
+offline comparisons passed. One macOS test ignored on Linux. The
+cross-language checks skip unless the example path is configured.
+
+No production owner or resource change. Remove the example client and
+test to revert. The existing Node client still needs matching response
+limits and redirect handling before comparing transport behavior.
