@@ -458,3 +458,36 @@ The fresh run passed 2,292 tests with 23 skipped, plus 12 lint tests,
 type checks and both builds. Vite warned about large chunks. Chromium
 opened Tools and its new recovery instructions before project or model
 setup through the standalone Rust listener.
+
+## Offline managed search
+
+Compare the public status and optional message with Settings → Tools
+in disposable homes. Build the agent and use a development launcher.
+The preload replaces both private addresses and tokens with synthetic
+values before startup and intercepts managed search. No worker runs.
+The Rust example reads one JSON fixture from stdin. The URL parser is
+a development dependency already present in the lockfile.
+
+```sh
+make check
+cargo build --locked --release --all-features --example managed_search_compare
+python -m scripts.perf.runtime_search_contract "$LAUNCHER" --root "$RELEASE_ROOT" \
+    --reader "$CARGO_TARGET_DIR/release/examples/managed_search_compare"
+```
+
+An unrelated update reader failed the comparison. The first search
+reader matched the enabled cases and failed when the preference was
+off but the worker still reported ready. Require the same stop error
+as Tools before evaluating a ready endpoint. Both listeners matched
+26 enabled and four disabled replies each, including loopback aliases,
+private values, malformed fields, excess bytes and the exact byte limit.
+Each launch made one synthetic restore PUT and one GET per case with
+unchanged preferences. No endpoint, token or private message is emitted
+by the example. This does not exercise transport or settings writes.
+Revert the example, test dependency and replay together.
+
+The original session search example already uses `search_compare`.
+That executable rejected the managed fixture. The separate
+`managed_search_compare` executable passed the full replay. Verified
+the unchanged session example on an empty message array. Formatting,
+Clippy and 177 Rust tests passed with one macOS-only test ignored.
