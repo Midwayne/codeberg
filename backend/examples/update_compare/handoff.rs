@@ -5,10 +5,10 @@ const MAX_BYTES: u64 = 256;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Handoff {
+pub(super) struct Handoff {
     version: u8,
-    port: u16,
-    token: String,
+    pub(super) port: u16,
+    pub(super) token: String,
 }
 
 fn decode(input: impl Read) -> Option<Handoff> {
@@ -31,8 +31,8 @@ fn decode(input: impl Read) -> Option<Handoff> {
 }
 
 /// Reject invalid input without including any bytes from the private pipe in errors.
-pub(super) fn verify(input: impl Read) -> Result<(), &'static str> {
-    decode(input).map(|_| ()).ok_or("invalid update handoff")
+pub(super) fn read(input: impl Read) -> Result<Handoff, &'static str> {
+    decode(input).ok_or("invalid update handoff")
 }
 
 #[cfg(test)]
