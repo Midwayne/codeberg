@@ -978,3 +978,28 @@ runs with failure-log capture then passed all 136 changes and 10
 startup cases each, without changing timeouts. Use the packaged
 runtime_search_contract, runtime_update_contract, runtime_tool_changes
 and runtime_tool_restore replays above with the rebuilt readers.
+
+## Private Tools protocol
+
+The agent needs one settings owner for inspection, startup, updates and
+turn preparation. The direct TypeScript store already serializes these.
+The isolated router accepts one tagged command, separates the change
+payload from the action and reserves private environment values for
+turn preparation. It has no public mount or launcher selection.
+
+The test failed to import the router at parent `ef38e3e5`. The three
+request replays now pass, including a valid write padded above the
+32 KiB private limit, a foreign origin, conflicting fields, an invalid
+file and a lost browser callback after the switch was saved. The 4 KiB
+public limit is unchanged.
+
+```sh
+cargo test --release --locked --all-features --test tools_protocol
+make check
+python -m unittest discover -s scripts/perf -p 'test_runtime*.py'
+```
+
+Verification repeated after interruption passed 187 Rust tests (one
+macOS skip), 17 harness tests and the preceding cancellation and 12
+turn environment comparisons. This is an in-process protocol check.
+Revert the router, its export and its tests together.
