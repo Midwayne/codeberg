@@ -1120,3 +1120,70 @@ Two inventory tests initially lacked their source and trace files in
 a scratch copy. All 17 passed in the checkout, along with the paired
 startup, isolated Tools and update listener replays. This changes
 fixtures only. Revert the ordering replay and shared helpers together.
+
+## Packaged Tools cost
+
+**Claim.** Adding the private agent-to-daemon round trip increases
+median time for 100 Tools reads beyond repeated-launch noise. Compare
+parent `c90bd6f2` (A, local Node owner) with a [scratch launcher
+patch](tools/launcher.patch) (B, paired owner). The production launcher
+and manifest are unchanged. This experiment keeps Node on the request
+path and makes no claim about a direct browser reader.
+
+Linux 6.18.64 x86-64, AMD EPYC 9V74, two CPU quota, 8 GiB, Node 24.22.3,
+Go 1.27.4, Rust 1.101.0 release with all features, Python 3.12.14.
+Use built agent and UI assets, the release daemon and an installed
+Python harness. Run from the checkout. The extra manifest field is only
+for this known paired bundle in the scratch root.
+
+```sh
+scratch=$(mktemp -d)
+mkdir -p "$scratch/base" "$scratch/candidate" "$scratch/root/agent"
+git archive c90bd6f2 launcher | tar -x -C "$scratch/base"
+git archive c90bd6f2 launcher Makefile Cargo.toml scripts/fetch-model.sh backend/Cargo.toml agent/package.json | tar -x -C "$scratch/candidate"
+git archive c90bd6f2 Makefile Cargo.toml scripts/fetch-model.sh backend/Cargo.toml | tar -x -C "$scratch/root"
+ln -s "$CARGO_TARGET_DIR" "$scratch/root/target"
+cp -r agent/dist "$scratch/root/agent/"
+ln -s "$PWD/agent/node_modules" "$scratch/root/agent/node_modules"
+ln -s "$PWD/agent/web-ui" "$scratch/root/agent/web-ui"
+sed -i 's/"writer":1,/"writer":1,"tools":1,/' "$scratch/root/agent/dist/web.protocol.json"
+patch="$PWD/docs/benchmarks/daemon-runtime/R3-5/tools/launcher.patch"
+(cd "$scratch/base/launcher" && go build -o ../codeberg ./cmd/codeberg)
+python -m scripts.perf.runtime_tools_bench "$scratch/base/codeberg" --root "$scratch/root"
+(cd "$scratch/candidate" && git apply --unidiff-zero "$patch" && make launcher-check)
+(cd "$scratch/candidate/launcher" && go build -o ../codeberg ./cmd/codeberg)
+python -m scripts.perf.runtime_tools_bench "$scratch/base/codeberg" --root "$scratch/root" --candidate "$scratch/candidate/codeberg"
+```
+
+Each trial uses a fresh synthetic citation fixture, one saved chat,
+disabled managed search and the zero-delay demo provider. OS caches
+remain warm. Both variants check the child options, port ownership,
+identical uncached snapshots, a streamed and saved answer and stable
+process membership. Five alternating pairs per run. All values below
+are milliseconds. Paired deltas are B minus A.
+
+| Metric | A median | B median | Paired median | Largest absolute control delta |
+| --- | ---: | ---: | ---: | ---: |
+| Browser handoff | 684.16 | 528.71 | -127.42 | 197.82 |
+| First Tools read | 16.40 | 7.04 | -9.36 | 16.56 |
+| Submit to text | 205.17 | 198.35 | -12.76 | 130.14 |
+| Launch to text | 877.48 | 794.89 | -82.59 | 273.14 |
+| Submit to saved | 252.70 | 278.60 | +25.90 | 206.02 |
+| 100 reads | 346.55 | 361.71 | -78.63 | 224.18 |
+
+[Identical-build control](tools/baseline.json) and [comparison](tools/comparison.json).
+No median cleared the control spread. The repeated-read direction also
+differs between paired and standalone medians. Summed median process
+CPU was 370/390 ms and summed final RSS was 139.0/140.6 MiB during the
+batch. Shared pages count in more than one process. Leave the launcher
+unchanged. Do not infer cold-start, idle or real-provider performance.
+
+An initial control used a different root and was repeated after aligning
+the two fixtures. A mislabeled candidate failed the ownership check.
+The scratch Go test initially lacked negotiation fields. Two config
+tests then needed the checkout markers included above. After adding
+them the scratch tests, lint and vet passed. The unmodified agent
+manifest kept the candidate on local ownership. The shared benchmark
+also passed the prior update-status comparison with Node paused.
+Launcher checks and all 17 harness tests passed. Roll back by removing
+the benchmark fixture and restoring the standalone update benchmark.
