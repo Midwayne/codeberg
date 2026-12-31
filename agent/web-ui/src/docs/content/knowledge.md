@@ -10,7 +10,7 @@ Knowledge comes from answers you confirm. It is per project and works through ch
 | Debugging findings | Why a retry failed, and the source that shows it |
 | Procedures | How to find live orders: which tables, tools, and rows to skip |
 
-Findings keep their source references. The agent still checks current code before relying on them.
+Findings keep their source references. With automatic source refresh on, Codeberg watches cited files for changes. It stops watching a directory when no findings cite files there. The agent still checks current code before relying on them.
 
 ## When findings are saved
 

@@ -513,3 +513,9 @@ steps on the empty fixture. Measure repository lookups before changing them.
 R3-3a20 · [Empty and populated reads](registry/empty.md) showed 12 fewer
 Git invocations on every empty launch. Populated counts held steady.
 First-answer timing varied across layouts. Keep routing gated.
+
+## Empty evaluation scans
+
+R3-3a21 · [Evaluation scheduling](registry/evaluations.md) avoided four
+more Git calls without active approved examples. Reordered roots reused
+the same report. First-use routing still requires a separate comparison.
