@@ -309,3 +309,42 @@ verified the new Troubleshooting guidance before project or model setup.
 No routing, performance or resource claim. Revert the client, shared
 reader extraction and offline comparison changes together on a fixture
 to reproduce the original behavior. Keep the limits on routing rollback.
+
+## Private update status
+
+R3-5b7 · Parent `28c242d6`. Only the Unix browser listener with explicit
+`--local-projects-v1 --update-status-v1` accepts the private handoff and
+serves status. The launcher does not select it. The release example and
+daemon share the same parser, bounded client and response filter.
+See the [HTTP contract](../../../../backend/docs/http.md#browser-update-status).
+
+```sh
+cargo build --locked --release --all-features --bin codeberg-d --example update_compare
+export CODEBERG_TEST_UPDATE_READER="$CARGO_TARGET_DIR/release/examples/update_compare"
+python -m scripts.perf.runtime_update_listener "$CARGO_TARGET_DIR/release/codeberg-d"
+python -m scripts.perf.runtime_updates "$LAUNCHER" --root "$RELEASE_ROOT"
+python -m scripts.perf.runtime_update_contract "$LAUNCHER" --root "$RELEASE_ROOT" \
+    --reader "$CODEBERG_TEST_UPDATE_READER"
+(cd launcher && go test ./internal/control -count=1)
+make check
+```
+
+Use disposable Linux homes. The old listener exited on the new flag.
+The scratch build needed the version and configuration files, then a
+thread-safe client error type for the asynchronous handler. The new
+listener rejected an unsupported version and an unfinished input pipe
+without logging the token. Without Node, three permitted origins produced
+exactly three authorized GETs and uncached status. The search API, a
+foreign origin and a wrong method could not read it. Update checks and
+restarts still encountered the missing proxy. Without the flag before and
+after the trial, status also needed that proxy.
+
+Both normal packaged listeners passed the dispatch replay and 35 status
+comparisons each. The Go control tests passed with the release reader.
+No CPU, latency or memory claim. No active installation was used.
+Rollback requires removing the flag and stdin handoff together and keeping
+the normal Node control environment. Launcher selection awaits measured
+benefit and compatibility tests.
+
+Formatting, Clippy and 177 Rust tests passed. The two handoff tests now
+run in the library suite. The macOS CoreML test was ignored on Linux.

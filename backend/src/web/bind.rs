@@ -23,10 +23,12 @@ pub async fn bind(mut args: impl Iterator<Item = OsString>, home: &Path) -> Resu
     let mut catalog = false;
     let mut write = false;
     let mut source = false;
+    let mut updates = false;
     for flag in args {
         match flag.to_str() {
             Some("--empty-setup-v1") if local_projects && !empty_setup => empty_setup = true,
             Some("--model-catalog-v1") if local_projects && !catalog => catalog = true,
+            Some("--update-status-v1") if local_projects && !updates => updates = true,
             Some("--source-reader-v1") if local_projects && !source => source = true,
             Some("--model-writer-v1") if catalog && !write => write = true,
             _ => return Err("unexpected setup option".into()),
@@ -48,6 +50,12 @@ pub async fn bind(mut args: impl Iterator<Item = OsString>, home: &Path) -> Resu
         return Err("use a short absolute socket path in a private directory".into());
     }
 
+    let status = if updates {
+        Some(super::update::StatusReader::receive().await?)
+    } else {
+        None
+    };
+
     let listener = TcpListener::bind(("127.0.0.1", port)).await?;
 
     let root = std::env::var_os("CODEBERG_WEB_ROOT")
@@ -64,6 +72,10 @@ pub async fn bind(mut args: impl Iterator<Item = OsString>, home: &Path) -> Resu
             home: home.to_owned(),
             snapshot,
         }));
+    }
+
+    if let Some(reader) = status {
+        router = router.layer(axum::Extension(reader));
     }
 
     if source {

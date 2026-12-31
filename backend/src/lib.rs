@@ -19,6 +19,7 @@ mod settings;
 #[cfg(unix)]
 pub mod sidebar;
 mod sync;
+pub mod update_bridge;
 #[cfg(unix)]
 pub mod usage;
 mod workspace;

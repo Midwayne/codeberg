@@ -20,6 +20,7 @@ mod source;
 mod status_test;
 #[cfg(test)]
 mod tests;
+mod update;
 pub(crate) mod writer;
 #[cfg(test)]
 mod writer_test;
@@ -91,6 +92,14 @@ async fn forward(State(endpoint): State<Endpoint>, mut request: Request) -> Resp
             if let Some(response) = setup.response().await {
                 return response;
             }
+        }
+    }
+
+    if path == "/api/update" {
+        if let (Some(reader), Some(host)) =
+            (request.extensions().get::<update::StatusReader>(), host)
+        {
+            return reader.response(request.method(), headers, host).await;
         }
     }
 
