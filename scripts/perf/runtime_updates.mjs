@@ -1,5 +1,5 @@
 // Replace the update bridge before the application can issue a request.
-import { appendFileSync, existsSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const home = process.env.HOME;
@@ -19,6 +19,13 @@ globalThis.fetch = async (input, options) => {
   if (options.headers.Authorization !== `Bearer ${marker}`) return new Response(null, { status: 403 });
 
   appendFileSync(join(home, 'control-log'), `${options.method} ${url.pathname}\n`);
+  const fixture = join(home, 'bridge-reply.json');
+  if (existsSync(fixture)) {
+    const { code, body } = JSON.parse(readFileSync(fixture, 'utf8'));
+
+    return new Response(body, { status: code });
+  }
+
   if (existsSync(join(home, 'invalid-status'))) return Response.json({ state: 'unknown' });
 
   if (existsSync(join(home, 'extra-status'))) {
