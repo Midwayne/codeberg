@@ -1,5 +1,6 @@
 //! Resolve Tools snapshots and proposed changes without writing or starting services.
 mod change;
+mod environment;
 #[cfg(unix)]
 mod owner;
 
@@ -9,6 +10,7 @@ pub use owner::{Controls, Owner, SettingsError};
 
 use crate::{managed_search::PublicStatus, settings};
 pub use change::{propose, ChangeError, Proposal};
+pub use environment::agent_environment;
 use serde_json::{json, Value};
 use std::env;
 
@@ -25,7 +27,7 @@ fn keys() -> impl Iterator<Item = &'static str> {
 
 pub struct Preferences {
     allowed: bool,
-    external: bool,
+    external: Option<String>,
     web_search: bool,
     browser_use: bool,
     browser_vision: bool,
@@ -41,7 +43,9 @@ impl Preferences {
     fn from_valid(input: &Value) -> Self {
         let allowed = settings::not_disabled("CODEBERG_WEB_USE");
         let external = env::var("CODEBERG_SEARXNG_URL")
-            .is_ok_and(|url| !url.trim().trim_end_matches('/').is_empty());
+            .ok()
+            .map(|url| url.trim().trim_end_matches('/').to_owned())
+            .filter(|url| !url.is_empty());
 
         let web_search = input["webSearch"] == true;
         let browser_use = input["browserUse"] == true;
@@ -59,17 +63,17 @@ impl Preferences {
     }
 
     pub fn use_managed(&self) -> bool {
-        self.web_search && !self.external
+        self.web_search && self.external.is_none()
     }
 
     pub fn snapshot(&self, worker: Option<PublicStatus>) -> Value {
-        let provider = match (self.external, worker.is_some()) {
+        let provider = match (self.external.is_some(), worker.is_some()) {
             (true, _) => "external",
             (false, true) => "managed",
             (false, false) => "unavailable",
         };
         let state = worker.as_ref().map(|result| result.status.as_str());
-        let status = match (self.web_search, self.external, state) {
+        let status = match (self.web_search, self.external.is_some(), state) {
             (true, true, _) => "ready",
             (_, _, Some("error")) => "error",
             (false, _, _) => "disabled",

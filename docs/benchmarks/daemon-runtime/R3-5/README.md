@@ -848,3 +848,33 @@ tests passed. This addresses ordering for a single disposable owner.
 The independent reader from R3-5b16 remains blocked. No browser tasks,
 real service or live settings were involved. Remove the example mode
 and Go test to roll back.
+
+## Private turn settings
+
+Compare the exact values and configure choice produced for each chat
+turn by the TypeScript Tools store and a Rust projection. The script
+bundles the real store with the agent's installed esbuild and uses
+only synthetic values and a temporary settings directory. The first
+bundle needed a CommonJS loader for YAML. After that correction parent
+`3be5ea7b` rejected the new example mode.
+
+```sh
+cargo build --release --locked --all-features --example managed_search_compare
+node scripts/perf/runtime_tool_environment.mjs "$CARGO_TARGET_DIR/release/examples/managed_search_compare"
+make check
+```
+
+All 12 environments matched, including malformed preferences, an
+unavailable provider, a starting worker, global disable, an external
+endpoint and attempts to supply private control values. Comparison
+uses stdin and returns a fixed success marker. The validated worker
+URL stays private and is excluded from browser serialization. A
+failed settings read disables optional tools. No chat or real search
+service ran. Node still supplies the live agent environment. Revert
+the projection and its comparison together.
+
+Both packaged listeners still matched all 30 public search cases each,
+ten startup cases and 136 update cases total. Rust checks passed 180
+tests with one platform skip. Launcher checks and 17 harness tests
+passed. This comparison uses an isolated projection and does not yet
+put a chat turn in the same queue as settings changes.

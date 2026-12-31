@@ -5,7 +5,7 @@ mod cycle;
 mod owner;
 
 use codeberg_d::managed_search::{project, Operation, SearchBridge};
-use codeberg_d::tool_settings::{propose, ChangeError, Preferences};
+use codeberg_d::tool_settings::{agent_environment, propose, ChangeError, Preferences};
 use codeberg_d::ControlReply;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -81,6 +81,30 @@ fn change(input: ChangeFixture) -> serde_json::Result<Value> {
     Ok(result)
 }
 
+#[derive(Deserialize)]
+struct AgentFixture {
+    #[serde(flatten)]
+    tools: ToolsFixture,
+    path: String,
+    expected: Value,
+    calls: Value,
+}
+
+fn matches_environment(input: AgentFixture) -> bool {
+    let fixture = input.tools;
+    let prefs = Preferences::resolve(fixture.stored.as_deref()).ok();
+    let mut calls = json!([]);
+    let worker = prefs.as_ref().filter(|_| fixture.managed).map(|prefs| {
+        let enabled = prefs.use_managed();
+        calls = json!([["PUT", enabled]]);
+        project(fixture.reply, enabled, &PRIVATE)
+    });
+
+    let values = agent_environment(&input.path, prefs.as_ref(), worker.as_ref());
+
+    input.expected == json!(values) && input.calls == calls
+}
+
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let status = match std::env::args_os().nth(1) {
@@ -125,6 +149,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         #[cfg(unix)]
         Some(flag) if flag == "--cycle" => return cycle::run().await,
+        Some(flag) if flag == "--environment" => {
+            let input = serde_json::from_reader(io::stdin().lock())?;
+            if !matches_environment(input) {
+                return Err("environment mismatch".into());
+            }
+            println!("matched");
+            return Ok(());
+        }
         Some(_) => return Err("unsupported comparison mode".into()),
         None => {
             let input: Fixture = serde_json::from_reader(io::stdin().lock())?;
