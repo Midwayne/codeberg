@@ -25,12 +25,14 @@ pub async fn bind(mut args: impl Iterator<Item = OsString>, home: &Path) -> Resu
     let mut source = false;
     let mut updates = false;
     let mut tools = false;
+    let mut read_tools = false;
     for flag in args {
         match flag.to_str() {
             Some("--empty-setup-v1") if local_projects && !empty_setup => empty_setup = true,
             Some("--model-catalog-v1") if local_projects && !catalog => catalog = true,
             Some("--update-status-v1") if local_projects && !updates && !tools => updates = true,
             Some("--tools-owner-v1") if write && !tools && !updates => tools = true,
+            Some("--tools-reader-v1") if tools && !read_tools => read_tools = true,
             Some("--source-reader-v1") if local_projects && !source => source = true,
             Some("--model-writer-v1") if catalog && !write => write = true,
             _ => return Err("unexpected setup option".into()),
@@ -58,10 +60,11 @@ pub async fn bind(mut args: impl Iterator<Item = OsString>, home: &Path) -> Resu
         return Err("private web and settings sockets must be distinct".into());
     }
 
-    let tools = if tools {
-        Some(private::Listener::tools(parent, home).await?)
+    let (tools, reader) = if tools {
+        let (listener, reader) = private::Listener::tools(parent, home).await?;
+        (Some(listener), read_tools.then_some(reader))
     } else {
-        None
+        (None, None)
     };
 
     let status = if updates {
@@ -89,6 +92,10 @@ pub async fn bind(mut args: impl Iterator<Item = OsString>, home: &Path) -> Resu
     }
 
     if let Some(reader) = status {
+        router = router.layer(axum::Extension(reader));
+    }
+
+    if let Some(reader) = reader {
         router = router.layer(axum::Extension(reader));
     }
 

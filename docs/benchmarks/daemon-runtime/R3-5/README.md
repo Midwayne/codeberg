@@ -1187,3 +1187,37 @@ manifest kept the candidate on local ownership. The shared benchmark
 also passed the prior update-status comparison with Node paused.
 Launcher checks and all 17 harness tests passed. Roll back by removing
 the benchmark fixture and restoring the standalone update benchmark.
+
+## Shared browser Tools reads
+
+The opt-in browser GET must wait on the same owner used by private
+updates. The independent projection from the earlier ordering experiment
+remains unsafe. The daemon at parent `6f987886` exited before readiness
+with the new reader flag. A replay without Node now holds a search
+disable and sends a browser inspection during the hold. Both must
+stay pending until release, then return identical disabled settings.
+Without the reader flag a browser inspection still needs the agent.
+
+```sh
+make check
+cargo build --release --locked --all-features --bin codeberg-d
+for replay in tools_reader tools_listener update_listener update_disconnect; do
+  python -m scripts.perf.runtime_$replay "$CARGO_TARGET_DIR/release/codeberg-d"
+done
+```
+
+The first extended replay left a corrupt fixture in place after
+checking the invalid-file response. Restoring the previous bytes
+between cases fixed the setup. Three clean runs matched all 30 private
+and public search outcomes, including malformed and oversized replies,
+and kept worker addresses and control credentials out of responses.
+Both pre-existing listener variants also passed all 30 cases each.
+Foreign origin, uncached responses, missing agent for writes and the
+separate search port were checked without a live worker. This is a
+contract check only. Omit the reader flag to restore proxied GETs.
+
+Full verification passed 187 Rust tests with one macOS skip, Clippy,
+17 harness tests, nine startup refusals and both loss-of-client cases.
+The paired startup and existing update paths passed, with update
+disconnect at 0.1 ms and stalled request deadline at 5.0356 seconds.
+The shipped launcher still omits both private Tools flags.

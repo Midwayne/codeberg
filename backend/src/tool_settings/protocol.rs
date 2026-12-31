@@ -71,7 +71,10 @@ async fn dispatch(
 
     match result {
         Ok(snapshot) => reply(StatusCode::OK, snapshot),
-        Err(error) => report(error),
+        Err(error) => {
+            let (status, code, message) = error.details();
+            failure(status, code, message)
+        }
     }
 }
 
@@ -91,34 +94,37 @@ fn invalid_command() -> Response {
     )
 }
 
-fn report(error: SettingsError) -> Response {
-    let unavailable = StatusCode::SERVICE_UNAVAILABLE;
-    match error {
-        SettingsError::Rejected(ChangeError::BadRequest(message)) => {
-            failure(StatusCode::BAD_REQUEST, "invalid_tool_change", &message)
+impl SettingsError {
+    /// Both HTTP boundaries report the same status and user-facing explanation.
+    pub fn details(&self) -> (StatusCode, &'static str, &str) {
+        let unavailable = StatusCode::SERVICE_UNAVAILABLE;
+        match self {
+            SettingsError::Rejected(ChangeError::BadRequest(message)) => {
+                (StatusCode::BAD_REQUEST, "invalid_tool_change", message)
+            }
+            SettingsError::Rejected(ChangeError::InvalidFile(message)) => {
+                (unavailable, "invalid_tool_settings", message)
+            }
+            SettingsError::Changed => (
+                StatusCode::CONFLICT,
+                "settings_changed",
+                "Reload Tools before saving again.",
+            ),
+            SettingsError::Storage => (
+                unavailable,
+                "settings_storage",
+                "Check storage and reload Tools before retrying.",
+            ),
+            SettingsError::Interrupted => (
+                unavailable,
+                "settings_interrupted",
+                "Save unconfirmed. Reload Tools before retrying.",
+            ),
+            SettingsError::CancellationUnconfirmed => (
+                unavailable,
+                "browser_cleanup_unconfirmed",
+                "Browser Use is off. Restart Codeberg to ensure all browser tasks have stopped.",
+            ),
         }
-        SettingsError::Rejected(ChangeError::InvalidFile(message)) => {
-            failure(unavailable, "invalid_tool_settings", message)
-        }
-        SettingsError::Changed => failure(
-            StatusCode::CONFLICT,
-            "settings_changed",
-            "Reload Tools before saving again.",
-        ),
-        SettingsError::Storage => failure(
-            unavailable,
-            "settings_storage",
-            "Check storage and reload Tools before retrying.",
-        ),
-        SettingsError::Interrupted => failure(
-            unavailable,
-            "settings_interrupted",
-            "Save unconfirmed. Reload Tools before retrying.",
-        ),
-        SettingsError::CancellationUnconfirmed => failure(
-            unavailable,
-            "browser_cleanup_unconfirmed",
-            "Browser Use is off. Restart Codeberg to ensure all browser tasks have stopped.",
-        ),
     }
 }
