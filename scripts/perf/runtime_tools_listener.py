@@ -120,6 +120,8 @@ def reject(binary, home, search, update):
         ("w.sock", FLAGS + ["--tools-owner-v1"], valid),
         ("w.sock", FLAGS[:-1] + ["--tools-reader-v1"], valid),
         ("w.sock", FLAGS + ["--tools-reader-v1"] * 2, valid),
+        ("w.sock", FLAGS + ["--tools-mutations-v1"], valid),
+        ("w.sock", FLAGS + ["--tools-reader-v1"] + ["--tools-mutations-v1"] * 2, valid),
         ("t.sock", FLAGS, valid),
         ("c.sock", FLAGS, valid),
         ("m.sock", FLAGS[:-1], {}),

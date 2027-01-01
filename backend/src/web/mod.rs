@@ -96,9 +96,15 @@ async fn forward(State(endpoint): State<Endpoint>, mut request: Request) -> Resp
         }
     }
 
-    if request.method() == Method::GET && path == "/api/settings/tools" {
-        if let (Some(reader), Some(host)) = (request.extensions().get::<tools::Reader>(), host) {
-            return reader.response(headers, host).await;
+    if path == "/api/settings/tools" {
+        if let (Some(tools), Some(host)) = (
+            request.extensions().get::<tools::BrowserTools>().cloned(),
+            host,
+        ) {
+            if tools.accepts(request.method()) {
+                let allowed = same_origin(headers, host);
+                return tools.response(request, allowed).await;
+            }
         }
     }
 

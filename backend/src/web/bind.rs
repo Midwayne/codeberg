@@ -5,6 +5,14 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use tokio::net::TcpListener;
 
+#[derive(PartialEq, Eq)]
+enum ToolsMode {
+    Local,
+    Delegated,
+    Read,
+    ReadWrite,
+}
+
 pub async fn bind(mut args: impl Iterator<Item = OsString>, home: &Path) -> Result<Browser> {
     let path = PathBuf::from(args.next().ok_or("missing private web socket")?);
     let port: u16 = args
@@ -24,15 +32,22 @@ pub async fn bind(mut args: impl Iterator<Item = OsString>, home: &Path) -> Resu
     let mut write = false;
     let mut source = false;
     let mut updates = false;
-    let mut tools = false;
-    let mut read_tools = false;
+    let mut mode = ToolsMode::Local;
+
     for flag in args {
         match flag.to_str() {
             Some("--empty-setup-v1") if local_projects && !empty_setup => empty_setup = true,
             Some("--model-catalog-v1") if local_projects && !catalog => catalog = true,
-            Some("--update-status-v1") if local_projects && !updates && !tools => updates = true,
-            Some("--tools-owner-v1") if write && !tools && !updates => tools = true,
-            Some("--tools-reader-v1") if tools && !read_tools => read_tools = true,
+            Some("--update-status-v1")
+                if local_projects && !updates && mode == ToolsMode::Local =>
+            {
+                updates = true
+            }
+            Some("--tools-owner-v1") if write && !updates && mode == ToolsMode::Local => {
+                mode = ToolsMode::Delegated
+            }
+            Some("--tools-reader-v1") if mode == ToolsMode::Delegated => mode = ToolsMode::Read,
+            Some("--tools-mutations-v1") if mode == ToolsMode::Read => mode = ToolsMode::ReadWrite,
             Some("--source-reader-v1") if local_projects && !source => source = true,
             Some("--model-writer-v1") if catalog && !write => write = true,
             _ => return Err("unexpected setup option".into()),
@@ -54,15 +69,20 @@ pub async fn bind(mut args: impl Iterator<Item = OsString>, home: &Path) -> Resu
         return Err("use a short absolute socket path in a private directory".into());
     }
 
+    let delegated = mode != ToolsMode::Local;
     if (write && path.ends_with("m.sock"))
-        || (tools && (path.ends_with("t.sock") || path.ends_with("c.sock")))
+        || (delegated && (path.ends_with("t.sock") || path.ends_with("c.sock")))
     {
         return Err("private web and settings sockets must be distinct".into());
     }
 
-    let (tools, reader) = if tools {
-        let (listener, reader) = private::Listener::tools(parent, home).await?;
-        (Some(listener), read_tools.then_some(reader))
+    let (tools, browser_tools) = if delegated {
+        let mutations = mode == ToolsMode::ReadWrite;
+        let (listener, handler) = private::Listener::tools(parent, home, mutations).await?;
+        (
+            Some(listener),
+            (mode != ToolsMode::Delegated).then_some(handler),
+        )
     } else {
         (None, None)
     };
@@ -95,8 +115,8 @@ pub async fn bind(mut args: impl Iterator<Item = OsString>, home: &Path) -> Resu
         router = router.layer(axum::Extension(reader));
     }
 
-    if let Some(reader) = reader {
-        router = router.layer(axum::Extension(reader));
+    if let Some(handler) = browser_tools {
+        router = router.layer(axum::Extension(handler));
     }
 
     if source {

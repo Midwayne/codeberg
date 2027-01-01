@@ -53,7 +53,9 @@ def verify(home, url, search):
         raise ValueError("local write after losing the private owner")
 
 
-def exercise(binary, script, home, search, update, check=verify, preload=None):
+def exercise(
+    binary, script, home, search, update, check=verify, preload=None, *, daemon_flags=()
+):
     command, env, api, url = configuration(binary, home, False)
     command.extend(FLAGS)
     env.update(CODEBERG_DAEMON_URL=api, CODEBERG_WEB_PORT=command[3])
@@ -62,6 +64,7 @@ def exercise(binary, script, home, search, update, check=verify, preload=None):
         args.extend(["--import", preload.as_uri()])
     args.extend([script, *command[1:3], *command[4:]])
 
+    command.extend(daemon_flags)
     with daemon(
         command, env, home, api, pair(search, update), (search.token, update.token)
     ):
@@ -79,13 +82,15 @@ def exercise(binary, script, home, search, update, check=verify, preload=None):
                 else:
                     raise TimeoutError("agent socket missing")
 
-                check(home, url, search)
+                result = check(home, url, search)
             finally:
                 agent.terminate()
                 agent.wait(timeout=15)
 
         if update.calls or (home / "c.sock").exists():
             raise ValueError("unexpected update request or abandoned callback socket")
+
+        return result
 
 
 if __name__ == "__main__":

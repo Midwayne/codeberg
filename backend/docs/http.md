@@ -458,6 +458,22 @@ Foreign origins receive 403. The browser error body keeps the existing
 does not expose this route. Remove the reader option to proxy reads
 through the agent while keeping delegated settings ownership.
 
+### Optional browser Tools changes
+
+A Unix daemon with `web_tools_mutations: 1` accepts
+`--tools-mutations-v1` after the owner and reader options. The
+[paired mutation replay](../../scripts/perf/runtime_tools_mutations.py)
+uses this option. The shipped launcher leaves it off.
+
+Only `PUT /api/settings/tools` moves to the same owner as the direct
+GET. It preserves the browser origin check, JSON requirement, 4 KiB
+limit, partial-update rules and uncached browser error format. Other
+methods still pass to the agent. A save that leaves Browser Use off
+still needs the agent to confirm cleanup. A 503 after saving can mean
+the switch is off but cleanup could not be confirmed. Reload settings
+and restart Codeberg to stop remaining tasks. Do not retry the request
+through a second writer.
+
 ## Browser update status
 
 On Unix, `web_update_status: 1` in `--capabilities` permits a private
