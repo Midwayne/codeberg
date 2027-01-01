@@ -75,6 +75,7 @@ pub(crate) fn handle_tool_chunk(
 pub(crate) fn emit_tool_ends(
     open_tools: &mut BTreeMap<String, OpenToolCall>,
     pending: &mut VecDeque<Result<ModelEvent, LlmError>>,
+    emitted_signatures: &mut Vec<String>,
     final_calls: Vec<&ToolCall>,
 ) {
     for call in final_calls {
@@ -87,6 +88,8 @@ pub(crate) fn emit_tool_ends(
         if let Some(sigs) = &call.thought_signatures {
             merge_signatures(&mut thought_signatures, sigs);
         }
+
+        merge_signatures(emitted_signatures, &thought_signatures);
 
         let arguments = match &call.fn_arguments {
             Value::String(s) => parse_arguments(s),
@@ -112,11 +115,14 @@ pub(crate) fn emit_tool_ends(
 pub(crate) fn emit_remaining_tool_ends(
     open_tools: &mut BTreeMap<String, OpenToolCall>,
     pending: &mut VecDeque<Result<ModelEvent, LlmError>>,
+    emitted_signatures: &mut Vec<String>,
 ) {
     let ids: Vec<String> = open_tools.keys().cloned().collect();
 
     for id in ids {
         if let Some(entry) = open_tools.remove(&id) {
+            merge_signatures(emitted_signatures, &entry.thought_signatures);
+
             let arguments = parse_arguments(&entry.emitted_args);
             pending.push_back(Ok(ModelEvent::ToolCallEnd {
                 id,
@@ -130,6 +136,7 @@ pub(crate) fn emit_remaining_tool_ends(
 
 pub(crate) fn map_usage(usage: &Usage) -> TokenUsage {
     let details = usage.prompt_tokens_details.as_ref();
+    let completion = usage.completion_tokens_details.as_ref();
 
     TokenUsage {
         input_tokens: usage.prompt_tokens.unwrap_or(0).max(0) as u64,
@@ -137,6 +144,10 @@ pub(crate) fn map_usage(usage: &Usage) -> TokenUsage {
         cache_read_tokens: details.and_then(|d| d.cached_tokens).unwrap_or(0).max(0) as u64,
         cache_write_tokens: details
             .and_then(|d| d.cache_creation_tokens)
+            .unwrap_or(0)
+            .max(0) as u64,
+        reasoning_tokens: completion
+            .and_then(|d| d.reasoning_tokens)
             .unwrap_or(0)
             .max(0) as u64,
     }

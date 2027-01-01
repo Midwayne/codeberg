@@ -87,6 +87,7 @@ impl ProactiveTracker {
             }
             ModelEvent::ReasoningStart { .. }
             | ModelEvent::ReasoningEnd { .. }
+            | ModelEvent::RedactedReasoning { .. }
             | ModelEvent::TextStart { .. }
             | ModelEvent::TextEnd { .. }
             | ModelEvent::ToolCallStart { .. }

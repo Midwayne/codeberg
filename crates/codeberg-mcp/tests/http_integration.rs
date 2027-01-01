@@ -177,7 +177,7 @@ async fn streamable_http_sends_custom_headers_and_handles_json_and_sse_replies()
     let servers = vec![server.clone()];
     let cfg = McpConfig {
         enabled: true,
-        fingerprint: compute_fingerprint(true, &servers),
+        fingerprint: compute_fingerprint(true, &servers, &[]),
         servers,
         disabled_servers: Vec::new(),
         files: Vec::new(),
@@ -245,4 +245,77 @@ async fn streamable_http_sends_custom_headers_and_handles_json_and_sse_replies()
         Err(err) => err,
     };
     assert_eq!(err.code(), "invalid_mcp_configuration");
+}
+
+#[tokio::test]
+async fn streamable_http_hung_tool_and_cancel_notification_bound_timeout() {
+    use std::time::Duration;
+
+    async fn handle_hung_post(Json(body): Json<Value>) -> Response {
+        let method = body.get("method").and_then(Value::as_str).unwrap_or("");
+        let id = body.get("id").cloned().unwrap_or(Value::Null);
+
+        match method {
+            "initialize" => {
+                let version = body
+                    .pointer("/params/protocolVersion")
+                    .and_then(Value::as_str)
+                    .unwrap_or("2025-03-26");
+                (
+                    StatusCode::OK,
+                    Json(json!({
+                        "jsonrpc": "2.0",
+                        "id": id,
+                        "result": {
+                            "protocolVersion": version,
+                            "capabilities": { "tools": {} },
+                            "serverInfo": { "name": "hung-http", "version": "1.0.0" }
+                        }
+                    })),
+                )
+                    .into_response()
+            }
+            "notifications/initialized" => StatusCode::ACCEPTED.into_response(),
+            // Stall both tools/call and notifications/cancelled to exercise bounded cancel timeout.
+            _ => {
+                tokio::time::sleep(Duration::from_secs(30)).await;
+                StatusCode::ACCEPTED.into_response()
+            }
+        }
+    }
+
+    let app = Router::new()
+        .route("/mcp", post(handle_hung_post))
+        .route("/mcp", get(handle_get));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+
+    let server = McpServerConfig {
+        name: "hung-http".to_string(),
+        transport: McpTransportConfig::StreamableHttp {
+            url: format!("http://{addr}/mcp"),
+            headers: BTreeMap::new(),
+        },
+        disabled: false,
+        timeout_ms: Some(150),
+    };
+
+    let client = RmcpClient::connect(&server).await.unwrap();
+    let res = tokio::time::timeout(
+        Duration::from_secs(5),
+        codeberg_mcp::McpConnection::call_tool(
+            &client,
+            "hang",
+            json!({}),
+            CancellationToken::new(),
+        ),
+    )
+    .await
+    .expect("hung call_tool and cancel notification must stay bounded");
+
+    assert_eq!(res.unwrap_err().code(), "mcp_timeout");
+    let _ = codeberg_mcp::McpConnection::close(&client).await;
 }

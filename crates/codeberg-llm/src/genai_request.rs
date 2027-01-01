@@ -118,6 +118,10 @@ fn build_chat_options(req: &ModelRequest, extra_headers: Headers) -> ChatOptions
         options = options.with_cache_control(map_cache_control(cc));
     }
 
+    if let Some(key) = &req.prompt_cache_key {
+        options = options.with_prompt_cache_key(key.clone());
+    }
+
     if extra_headers.iter().next().is_some() {
         options = options.with_extra_headers(extra_headers);
     }
@@ -133,6 +137,7 @@ fn map_reasoning_effort(effort: ReasoningEffort) -> Option<GenaiReasoningEffort>
         ReasoningEffort::Low => Some(GenaiReasoningEffort::Low),
         ReasoningEffort::Medium => Some(GenaiReasoningEffort::Medium),
         ReasoningEffort::High => Some(GenaiReasoningEffort::High),
+        ReasoningEffort::XHigh => Some(GenaiReasoningEffort::XHigh),
         ReasoningEffort::Max => Some(GenaiReasoningEffort::Max),
     }
 }

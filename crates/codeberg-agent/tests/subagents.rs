@@ -267,6 +267,7 @@ fn text_response(text: &str, input_tokens: u64, output_tokens: u64) -> ModelResp
             output_tokens,
             cache_read_tokens: 0,
             cache_write_tokens: 0,
+            reasoning_tokens: 0,
         }),
     }
 }

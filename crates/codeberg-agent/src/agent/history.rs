@@ -95,6 +95,7 @@ pub async fn summarize_within_window(
             temperature: None,
             response_format: None,
             cache_control: None,
+            prompt_cache_key: None,
         };
 
         match provider.generate(request, cancel.clone()).await {

@@ -89,6 +89,7 @@ pub fn estimate_optional_cost_usd(
         output_tokens: output,
         cache_read_tokens: cache_read_tokens.unwrap_or(0),
         cache_write_tokens: cache_write_tokens.unwrap_or(0),
+        reasoning_tokens: 0,
     };
 
     estimate_cost_usd(&usage, pricing)

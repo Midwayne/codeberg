@@ -126,7 +126,7 @@ async fn script_invokes_rust_tools_and_enforces_read_only_and_mcp_gating() {
         disabled: false,
         timeout_ms: Some(5_000),
     };
-    let fingerprint = compute_fingerprint(true, std::slice::from_ref(&server));
+    let fingerprint = compute_fingerprint(true, std::slice::from_ref(&server), &[]);
     let pool = Arc::new(McpPool::with_connector(Arc::new(MockMcpConnector)));
     pool.sync_project(
         "proj",

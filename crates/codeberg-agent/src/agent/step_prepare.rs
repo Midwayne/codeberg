@@ -57,6 +57,7 @@ pub(crate) fn build_model_request(
         temperature: config.temperature,
         response_format: None,
         cache_control: None,
+        prompt_cache_key: None,
     }
 }
 

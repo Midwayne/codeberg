@@ -43,6 +43,7 @@ async fn gemini_sse_preserves_thought_signature_across_tool_turns() {
         temperature: None,
         response_format: None,
         cache_control: None,
+        prompt_cache_key: None,
     };
 
     let provider = GenaiProvider::new();
@@ -70,6 +71,7 @@ async fn gemini_sse_preserves_thought_signature_across_tool_turns() {
     let usage1 = res1.usage.unwrap();
     assert_eq!(usage1.input_tokens, 30);
     assert_eq!(usage1.output_tokens, 15);
+    assert_eq!(usage1.reasoning_tokens, 5);
 
     req.messages.push(Message::assistant(res1.content));
     req.messages.push(Message::tool_result(
@@ -94,6 +96,104 @@ async fn gemini_sse_preserves_thought_signature_across_tool_turns() {
 
     let turn2_body = reqs[1].body.to_string();
     assert!(turn2_body.contains("gem-sig-call"));
+}
+
+#[tokio::test]
+async fn gemini_preserves_multiple_distinct_signatures_without_concatenation_or_text_interleaving()
+{
+    let turn1_sse = vec![
+        "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hello \"}],\"role\":\"model\"}}]}\n\n".to_owned(),
+        "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"world\",\"thoughtSignature\":\"gem-sig-a\"}],\"role\":\"model\"}}]}\n\n".to_owned(),
+        "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"!\",\"thoughtSignature\":\"gem-sig-b\"}],\"role\":\"model\"},\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":10,\"candidatesTokenCount\":4}}\n\n".to_owned(),
+    ];
+    let turn2_sse = vec![
+        "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Next\"}],\"role\":\"model\"},\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":15,\"candidatesTokenCount\":2}}\n\n".to_owned(),
+    ];
+    let (base, captured) =
+        spawn_mock_server(vec![MockReply::sse(turn1_sse), MockReply::sse(turn2_sse)]).await;
+
+    let mut target = ModelTarget::new("google", "gemini-2.5-pro");
+    target.base_url = Some(format!("{base}/v1beta"));
+    target.api_key = Some("test-gemini-key".to_owned());
+
+    let mut req = ModelRequest {
+        target,
+        system: Vec::new(),
+        messages: vec![Message::user_text("Greet")],
+        tools: Vec::new(),
+        reasoning_effort: None,
+        max_tokens: None,
+        temperature: None,
+        response_format: None,
+        cache_control: None,
+        prompt_cache_key: None,
+    };
+
+    let provider = GenaiProvider::new();
+    let mut stream = provider
+        .stream(req.clone(), CancellationToken::new())
+        .await
+        .unwrap();
+    let mut events = Vec::new();
+
+    while let Some(item) = stream.next().await {
+        events.push(item.unwrap());
+    }
+
+    let text_start_pos = events
+        .iter()
+        .position(|ev| matches!(ev, ModelEvent::TextStart { .. }))
+        .unwrap();
+    let text_end_pos = events
+        .iter()
+        .position(|ev| matches!(ev, ModelEvent::TextEnd { .. }))
+        .unwrap();
+    assert!(
+        !events[text_start_pos..text_end_pos]
+            .iter()
+            .any(|ev| matches!(
+                ev,
+                ModelEvent::ReasoningStart { .. } | ModelEvent::ReasoningEnd { .. }
+            )),
+        "mid-text thought signatures must not interleave reasoning frames inside open text"
+    );
+
+    let sigs: Vec<&str> = events
+        .iter()
+        .filter_map(|ev| match ev {
+            ModelEvent::ReasoningEnd {
+                signature: Some(sig),
+                ..
+            } => Some(sig.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(sigs, vec!["gem-sig-a", "gem-sig-b"]);
+
+    req.messages.push(Message::assistant(vec![
+        ContentBlock::Text {
+            text: "Hello world!".to_owned(),
+        },
+        ContentBlock::Reasoning {
+            text: String::new(),
+            signature: Some("gem-sig-a".to_owned()),
+        },
+        ContentBlock::Reasoning {
+            text: String::new(),
+            signature: Some("gem-sig-b".to_owned()),
+        },
+    ]));
+    req.messages.push(Message::user_text("Continue"));
+
+    provider
+        .generate(req, CancellationToken::new())
+        .await
+        .unwrap();
+
+    let reqs = captured.lock().unwrap();
+    let turn2_body = reqs[1].body.to_string();
+    assert!(turn2_body.contains("gem-sig-b"));
+    assert!(!turn2_body.contains("gem-sig-agem-sig-b"));
 }
 
 #[tokio::test]
@@ -125,6 +225,7 @@ async fn custom_openai_compatible_preserves_base_url_prefix_and_headers() {
         temperature: None,
         response_format: None,
         cache_control: None,
+        prompt_cache_key: None,
     };
 
     let res = GenaiProvider::new()
@@ -172,6 +273,7 @@ async fn http_errors_are_classified_and_scrub_secrets() {
         temperature: None,
         response_format: None,
         cache_control: None,
+        prompt_cache_key: None,
     };
 
     let err_429 = provider
@@ -213,6 +315,7 @@ async fn mid_stream_cancellation_stops_stalled_sse_promptly() {
     let (base, _) = spawn_mock_server(vec![reply]).await;
 
     let mut target = ModelTarget::new("openai", "gpt-4o");
+    target.adapter = Some(AdapterPreference::OpenAi);
     target.base_url = Some(format!("{base}/v1"));
     target.api_key = Some("k".to_owned());
 
@@ -226,6 +329,7 @@ async fn mid_stream_cancellation_stops_stalled_sse_promptly() {
         temperature: None,
         response_format: None,
         cache_control: None,
+        prompt_cache_key: None,
     };
 
     let cancel = CancellationToken::new();

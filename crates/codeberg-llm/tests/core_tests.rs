@@ -86,6 +86,7 @@ fn pricing_validates_rates_and_estimates_usd_cost() {
         output_tokens: 200,
         cache_read_tokens: 400,
         cache_write_tokens: 100,
+        reasoning_tokens: 0,
     };
     let cost = estimate_cost_usd(&usage, &pricing).unwrap();
     let expected = (500.0 * 3.0 + 200.0 * 15.0 + 400.0 * 0.3 + 100.0 * 3.75) / 1_000_000.0;
@@ -101,6 +102,7 @@ fn pricing_validates_rates_and_estimates_usd_cost() {
         output_tokens: 10,
         cache_read_tokens: 200,
         cache_write_tokens: 0,
+        reasoning_tokens: 0,
     };
     assert_eq!(estimate_cost_usd(&overflowing, &pricing), None);
 
@@ -263,4 +265,203 @@ fn target_debug_redacts_api_key_and_header_values() {
     let resolved = resolve_target(&target).unwrap();
     assert_eq!(resolved.endpoint.base_url(), "http://127.0.0.1:4000/v1/");
     assert!(resolved.cache_key.is_none());
+}
+
+#[test]
+fn tier_parsing_and_xhigh_effort_serde_match_contract() {
+    let yaml = r#"
+providers:
+  openai:
+    models:
+      fast-one:
+        context_window: 128000
+        efforts: [low, xhigh, max]
+        tier: "  Light  "
+      std-one:
+        context_window: 128000
+        efforts: [medium]
+        tier: STANDARD
+"#;
+
+    let registry = ModelRegistry::from_yaml(yaml, Path::new(".")).unwrap();
+    assert_eq!(
+        registry.models()[0].overrides.as_ref().and_then(|o| o.tier),
+        Some(codeberg_llm::ModelTier::Light)
+    );
+    assert_eq!(
+        registry.models()[1].overrides.as_ref().and_then(|o| o.tier),
+        Some(codeberg_llm::ModelTier::Standard)
+    );
+    assert!(registry.models()[0]
+        .efforts
+        .contains(&ReasoningEffort::XHigh));
+    assert_eq!(
+        serde_json::to_value(ReasoningEffort::XHigh).unwrap(),
+        json!("xhigh")
+    );
+    assert_eq!(
+        serde_json::from_value::<ReasoningEffort>(json!("xhigh")).unwrap(),
+        ReasoningEffort::XHigh
+    );
+
+    for invalid_tier in ["fast", "capable", "turbo"] {
+        let bad_yaml = format!(
+            "providers:\n  openai:\n    models:\n      m:\n        context_window: 8192\n        efforts: [low]\n        tier: {invalid_tier}\n"
+        );
+        let err = ModelRegistry::from_yaml(&bad_yaml, Path::new(".")).unwrap_err();
+        assert!(matches!(err, LlmError::Configuration(_)));
+    }
+}
+
+#[test]
+fn registry_preserves_yaml_order_trims_specs_and_validates_decision_types() {
+    let yaml = r#"
+providers:
+  zeta:
+    base_url: http://127.0.0.1:8001/v1
+    headers:
+      x-api-key: gw-secret
+    models:
+      z-model:
+        context_window: 16384
+        efforts: [low]
+      a-model:
+        context_window: 16384
+        efforts: [low]
+  alpha:
+    base_url: http://127.0.0.1:8002/v1
+    headers:
+      x-goog-api-key: goog-secret
+    models:
+      b-model:
+        context_window: 16384
+        efforts: [low]
+"#;
+
+    let registry = ModelRegistry::from_yaml(yaml, Path::new(".")).unwrap();
+    let provider_names: Vec<&str> = registry.providers().map(|p| p.name.as_str()).collect();
+    assert_eq!(provider_names, vec!["zeta", "alpha"]);
+
+    let model_keys: Vec<&str> = registry.models().iter().map(|m| m.key.as_str()).collect();
+    assert_eq!(
+        model_keys,
+        vec!["zeta:z-model", "zeta:a-model", "alpha:b-model"]
+    );
+
+    let available = registry.available_models(|_| false);
+    assert_eq!(available.len(), 3);
+
+    let trimmed = registry.resolve_target(" zeta : custom-wire ").unwrap();
+    assert_eq!(trimmed.provider, "zeta");
+    assert_eq!(trimmed.model, "custom-wire");
+    assert_eq!(
+        trimmed.base_url.as_deref(),
+        Some("http://127.0.0.1:8001/v1/")
+    );
+
+    for bad_decision_yaml in [
+        "providers:\n  openai:\n    models:\n      m: { context_window: 8192, efforts: [low] }\n    decision_endpoint: 123\n    decision_models:\n      d: { model: d }\n",
+        "providers:\n  openai:\n    models:\n      m: { context_window: 8192, efforts: [low] }\n    decision_api_key_env: true\n    decision_models:\n      d: { model: d }\n",
+        "providers:\n  openai:\n    models:\n      m: { context_window: 8192, efforts: [low] }\n    decision_models:\n      d: { model: 42 }\n",
+        "providers:\n  openai:\n    models:\n      m: { context_window: 8192, efforts: [low] }\n    decision_models:\n      d: { label: [bad] }\n",
+    ] {
+        let err = ModelRegistry::from_yaml(bad_decision_yaml, Path::new(".")).unwrap_err();
+        assert!(matches!(err, LlmError::Configuration(_)));
+    }
+}
+
+#[test]
+fn target_resolver_defaults_openai_to_responses_and_rejects_bad_urls() {
+    let mut openai = ModelTarget::new("openai", "gpt-5-mini");
+    openai.api_key = Some("k".to_owned());
+    assert_eq!(
+        resolve_target(&openai).unwrap().adapter_kind,
+        genai::adapter::AdapterKind::OpenAIResp
+    );
+
+    let mut thinktank = ModelTarget::new("thinktank", "o3");
+    thinktank.api_key = Some("k".to_owned());
+    assert_eq!(
+        resolve_target(&thinktank).unwrap().adapter_kind,
+        genai::adapter::AdapterKind::OpenAIResp
+    );
+
+    let mut openai_query = openai.clone();
+    openai_query.base_url = Some("https://example.test/openai/v1?api-version=2025-01".to_owned());
+    assert!(resolve_target(&openai_query).is_ok());
+
+    let mut openai_frag = openai;
+    openai_frag.base_url = Some("https://example.test/v1#frag".to_owned());
+    assert!(matches!(
+        resolve_target(&openai_frag).unwrap_err(),
+        LlmError::Configuration(_)
+    ));
+
+    for (provider, url) in [
+        ("anthropic", "https://proxy.test/v1?foo=bar"),
+        ("google", "https://proxy.test/v1beta?key=leak"),
+    ] {
+        let mut target = ModelTarget::new(provider, "m");
+        target.api_key = Some("k".to_owned());
+        target.base_url = Some(url.to_owned());
+        assert!(matches!(
+            resolve_target(&target).unwrap_err(),
+            LlmError::Configuration(_)
+        ));
+    }
+}
+
+#[test]
+fn sanitize_redacts_json_quoted_secrets_and_classifies_wrapped_stream_errors() {
+    let json_err =
+        r#"{"api_key": "json_secret_abc", "token": "tok_xyz_999", "x-api-key": "ant_val"}"#;
+    let clean = sanitize_error_message(json_err);
+    assert!(!clean.contains("json_secret_abc"));
+    assert!(!clean.contains("tok_xyz_999"));
+    assert!(!clean.contains("ant_val"));
+    assert!(clean.contains("[redacted]"));
+
+    let model_iden = genai::ModelIden::new(genai::adapter::AdapterKind::OpenAI, "gpt-5");
+    let wrapped_401 = genai::Error::WebStream {
+        model_iden: model_iden.clone(),
+        cause: "not sse".to_owned(),
+        error: Box::new(genai::Error::StreamResponseNotSse {
+            status: axum::http::StatusCode::UNAUTHORIZED,
+            content_type: "application/json".to_owned(),
+            body: r#"{"api_key": "leaked_401"}"#.to_owned(),
+        }),
+    };
+    let err_401 = codeberg_llm::classify_genai_error(wrapped_401);
+    assert!(matches!(err_401, LlmError::Auth(ref msg) if !msg.contains("leaked_401")));
+
+    let wrapped_502 = genai::Error::WebStream {
+        model_iden: model_iden.clone(),
+        cause: "not sse".to_owned(),
+        error: Box::new(genai::Error::StreamResponseNotSse {
+            status: axum::http::StatusCode::BAD_GATEWAY,
+            content_type: "text/html".to_owned(),
+            body: "bad gateway".to_owned(),
+        }),
+    };
+    assert!(matches!(
+        codeberg_llm::classify_genai_error(wrapped_502),
+        LlmError::Provider {
+            code: Some(502),
+            ..
+        }
+    ));
+
+    let bad_json = serde_json::from_str::<serde_json::Value>("{bad").unwrap_err();
+    let wrapped_parse = genai::Error::WebStream {
+        model_iden,
+        cause: "parse".to_owned(),
+        error: Box::new(genai::Error::StreamParse {
+            model_iden: genai::ModelIden::new(genai::adapter::AdapterKind::OpenAI, "gpt-5"),
+            serde_error: bad_json,
+        }),
+    };
+    assert!(matches!(
+        codeberg_llm::classify_genai_error(wrapped_parse),
+        LlmError::InvalidResponse(_)
+    ));
 }

@@ -46,6 +46,7 @@ pub async fn run_generate_task(
         temperature: None,
         response_format: None,
         cache_control: None,
+        prompt_cache_key: None,
     };
 
     let response = provider.generate(request, cancel).await?;

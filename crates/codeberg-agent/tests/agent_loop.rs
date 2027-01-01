@@ -205,6 +205,7 @@ impl LlmProvider for ScriptedProvider {
                 output_tokens: 8,
                 cache_read_tokens: 0,
                 cache_write_tokens: 0,
+                reasoning_tokens: 0,
             }),
         })
     }
@@ -356,6 +357,7 @@ impl LlmProvider for StaticReplyProvider {
                 output_tokens: 20,
                 cache_read_tokens: 0,
                 cache_write_tokens: 0,
+                reasoning_tokens: 0,
             }),
         })
     }
@@ -746,6 +748,7 @@ async fn liveness_retries_pre_output_timeout_and_aborts_mid_stream_stall() {
         temperature: None,
         response_format: None,
         cache_control: None,
+        prompt_cache_key: None,
     };
 
     let liveness = ModelLiveness {
@@ -949,8 +952,8 @@ async fn prompts_cache_breakpoints_ledger_and_proactive_sleep_behave_as_expected
     assert_eq!(cached[1].cache_control, None);
     assert_eq!(cached[2].cache_control, Some(CacheControl::Ephemeral));
 
-    let reminded = with_tier_reminder(&[Message::user_text("hi")], Some(ModelTier::Fast));
-    let reminded_twice = with_tier_reminder(&reminded, Some(ModelTier::Fast));
+    let reminded = with_tier_reminder(&[Message::user_text("hi")], Some(ModelTier::Light));
+    let reminded_twice = with_tier_reminder(&reminded, Some(ModelTier::Light));
     assert_eq!(reminded, reminded_twice);
     assert!(reminded[0]
         .content
@@ -1001,6 +1004,7 @@ async fn prompts_cache_breakpoints_ledger_and_proactive_sleep_behave_as_expected
                 temperature: None,
                 response_format: None,
                 cache_control: None,
+                prompt_cache_key: None,
             },
             CancellationToken::new(),
         )

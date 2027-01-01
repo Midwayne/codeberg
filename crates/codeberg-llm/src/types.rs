@@ -16,6 +16,7 @@ pub enum CacheControl {
     Ephemeral,
     Ephemeral5m,
     Ephemeral1h,
+    Ephemeral24h,
 }
 
 /// Requested reasoning effort level for models that support extended thinking.
@@ -28,6 +29,8 @@ pub enum ReasoningEffort {
     Low,
     Medium,
     High,
+    #[serde(rename = "xhigh")]
+    XHigh,
     Max,
 }
 
@@ -79,6 +82,9 @@ pub enum ContentBlock {
     Reasoning {
         text: String,
         signature: Option<String>,
+    },
+    RedactedReasoning {
+        data: String,
     },
     ToolCall {
         id: String,

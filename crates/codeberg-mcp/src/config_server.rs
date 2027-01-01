@@ -13,6 +13,13 @@ use crate::config_values::{
 };
 use crate::types::{McpInterpolateContext, McpServerConfig, McpTransportConfig, McpTransportKind};
 
+/// Result of parsing a single entry under `mcpServers` or `servers`.
+pub(crate) enum ParsedServer {
+    Enabled(McpServerConfig),
+    Suppressed,
+    Invalid,
+}
+
 /// Parses one entry under `mcpServers` or `servers`.
 pub(crate) fn parse_server(
     name: &str,
@@ -20,26 +27,34 @@ pub(crate) fn parse_server(
     ctx: &McpInterpolateContext,
     opts: &ParseMcpJsonOptions<'_>,
     warnings: &mut Vec<String>,
-) -> Option<McpServerConfig> {
+) -> ParsedServer {
     let Some(obj) = raw.as_object() else {
         warnings.push(format!("server {name}: entry must be an object"));
 
-        return None;
+        return ParsedServer::Invalid;
     };
 
-    let disabled = is_truthy(obj.get("disabled"))
+    let suppressed = is_truthy(obj.get("disabled"))
         || obj
             .get("enabled")
             .is_some_and(|v| is_explicit_false(Some(v)));
 
-    let kind = resolve_transport_kind(name, obj, ctx, disabled, warnings)?;
-    let timeout_ms = parse_timeout_ms(name, obj, warnings);
-    let transport = parse_transport(name, kind, obj, ctx, opts, disabled, warnings)?;
+    if suppressed {
+        return ParsedServer::Suppressed;
+    }
 
-    Some(McpServerConfig {
+    let Some(kind) = resolve_transport_kind(name, obj, ctx, warnings) else {
+        return ParsedServer::Invalid;
+    };
+    let timeout_ms = parse_timeout_ms(name, obj, warnings);
+    let Some(transport) = parse_transport(name, kind, obj, ctx, opts, warnings) else {
+        return ParsedServer::Invalid;
+    };
+
+    ParsedServer::Enabled(McpServerConfig {
         name: name.to_string(),
         transport,
-        disabled,
+        disabled: false,
         timeout_ms,
     })
 }
@@ -48,7 +63,6 @@ fn resolve_transport_kind(
     name: &str,
     obj: &Map<String, Value>,
     ctx: &McpInterpolateContext,
-    disabled: bool,
     warnings: &mut Vec<String>,
 ) -> Option<McpTransportKind> {
     if let Some(raw_type) = obj.get("type").and_then(Value::as_str) {
@@ -77,11 +91,9 @@ fn resolve_transport_kind(
         return Some(infer_url_kind(&url));
     }
 
-    if !disabled {
-        warnings.push(format!(
-            "server {name}: needs a command (stdio) or url (http/sse)"
-        ));
-    }
+    warnings.push(format!(
+        "server {name}: needs a command (stdio) or url (http/sse)"
+    ));
 
     None
 }
@@ -92,14 +104,13 @@ fn parse_transport(
     obj: &Map<String, Value>,
     ctx: &McpInterpolateContext,
     opts: &ParseMcpJsonOptions<'_>,
-    disabled: bool,
     warnings: &mut Vec<String>,
 ) -> Option<McpTransportConfig> {
     match kind {
-        McpTransportKind::Stdio => parse_stdio(name, obj, ctx, opts, disabled, warnings),
-        McpTransportKind::Http => parse_url(name, kind, obj, ctx, disabled, warnings)
+        McpTransportKind::Stdio => parse_stdio(name, obj, ctx, opts, warnings),
+        McpTransportKind::Http => parse_url(name, kind, obj, ctx, warnings)
             .map(|(url, headers)| McpTransportConfig::StreamableHttp { url, headers }),
-        McpTransportKind::Sse => parse_url(name, kind, obj, ctx, disabled, warnings)
+        McpTransportKind::Sse => parse_url(name, kind, obj, ctx, warnings)
             .map(|(url, headers)| McpTransportConfig::Sse { url, headers }),
     }
 }
@@ -109,18 +120,15 @@ fn parse_url(
     kind: McpTransportKind,
     obj: &Map<String, Value>,
     ctx: &McpInterpolateContext,
-    disabled: bool,
     warnings: &mut Vec<String>,
 ) -> Option<(String, BTreeMap<String, String>)> {
     let url = interpolate_mcp_string(value_as_string(obj.get("url")).trim(), ctx);
 
     if url.is_empty() {
-        if !disabled {
-            warnings.push(format!(
-                "server {name}: {} transport requires url",
-                kind.as_str()
-            ));
-        }
+        warnings.push(format!(
+            "server {name}: {} transport requires url",
+            kind.as_str()
+        ));
 
         return None;
     }
@@ -133,15 +141,12 @@ fn parse_stdio(
     obj: &Map<String, Value>,
     ctx: &McpInterpolateContext,
     opts: &ParseMcpJsonOptions<'_>,
-    disabled: bool,
     warnings: &mut Vec<String>,
 ) -> Option<McpTransportConfig> {
     let command = interpolate_mcp_string(value_as_string(obj.get("command")).trim(), ctx);
 
     if command.is_empty() {
-        if !disabled {
-            warnings.push(format!("server {name}: stdio transport requires command"));
-        }
+        warnings.push(format!("server {name}: stdio transport requires command"));
 
         return None;
     }

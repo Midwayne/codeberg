@@ -1,6 +1,7 @@
 //! Core configuration and lifecycle status types for MCP.
 
 use std::collections::BTreeMap;
+use std::fmt;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -32,7 +33,7 @@ impl McpTransportKind {
 }
 
 /// Transport-specific connection settings for an MCP server.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum McpTransportConfig {
     Stdio {
@@ -54,6 +55,41 @@ pub enum McpTransportConfig {
         #[serde(default)]
         headers: BTreeMap<String, String>,
     },
+}
+
+impl fmt::Debug for McpTransportConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Stdio {
+                command,
+                args,
+                env,
+                cwd,
+            } => {
+                let env_keys: Vec<&str> = env.keys().map(String::as_str).collect();
+                f.debug_struct("Stdio")
+                    .field("command", command)
+                    .field("args", args)
+                    .field("env_keys", &env_keys)
+                    .field("cwd", cwd)
+                    .finish()
+            }
+            Self::StreamableHttp { url, headers } => {
+                let header_keys: Vec<&str> = headers.keys().map(String::as_str).collect();
+                f.debug_struct("StreamableHttp")
+                    .field("url", url)
+                    .field("header_keys", &header_keys)
+                    .finish()
+            }
+            Self::Sse { url, headers } => {
+                let header_keys: Vec<&str> = headers.keys().map(String::as_str).collect();
+                f.debug_struct("Sse")
+                    .field("url", url)
+                    .field("header_keys", &header_keys)
+                    .finish()
+            }
+        }
+    }
 }
 
 impl McpTransportConfig {
@@ -110,11 +146,22 @@ pub struct McpConfig {
 }
 
 /// Context for `${env:VAR}`, `${workspaceFolder}`, and `${userHome}` interpolation.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct McpInterpolateContext {
     pub env: BTreeMap<String, String>,
     pub workspace_folder: PathBuf,
     pub user_home: PathBuf,
+}
+
+impl fmt::Debug for McpInterpolateContext {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let env_keys: Vec<&str> = self.env.keys().map(String::as_str).collect();
+        f.debug_struct("McpInterpolateContext")
+            .field("env_keys", &env_keys)
+            .field("workspace_folder", &self.workspace_folder)
+            .field("user_home", &self.user_home)
+            .finish()
+    }
 }
 
 /// Connection lifecycle status for one configured MCP server.

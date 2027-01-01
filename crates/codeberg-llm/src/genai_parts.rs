@@ -43,7 +43,9 @@ pub(crate) fn convert_user_parts(blocks: &[ContentBlock]) -> Result<Vec<ContentP
                     call_id, name, content, *is_error,
                 )));
             }
-            ContentBlock::Reasoning { .. } | ContentBlock::ToolCall { .. } => {
+            ContentBlock::Reasoning { .. }
+            | ContentBlock::RedactedReasoning { .. }
+            | ContentBlock::ToolCall { .. } => {
                 return Err(LlmError::Configuration(
                     "user messages cannot contain reasoning or tool-call blocks".to_owned(),
                 ));
@@ -57,21 +59,31 @@ pub(crate) fn convert_user_parts(blocks: &[ContentBlock]) -> Result<Vec<ContentP
 pub(crate) fn convert_assistant_parts(
     blocks: &[ContentBlock],
 ) -> Result<Vec<ContentPart>, LlmError> {
-    let mut parts = Vec::with_capacity(blocks.len());
+    let mut leading = Vec::new();
+    let mut body = Vec::with_capacity(blocks.len());
 
     for block in blocks {
         match block {
             ContentBlock::Reasoning { text, signature } => {
                 if let Some(sig) = signature {
-                    parts.push(ContentPart::ThoughtSignature(sig.clone()));
+                    leading.push(ContentPart::ThoughtSignature(sig.clone()));
                 }
 
                 if !text.is_empty() {
-                    parts.push(ContentPart::ReasoningContent(text.clone()));
+                    leading.push(ContentPart::ReasoningContent(text.clone()));
                 }
             }
+            ContentBlock::RedactedReasoning { data } => {
+                leading.push(ContentPart::from_custom(
+                    serde_json::json!({
+                        "type": "redacted_thinking",
+                        "data": data,
+                    }),
+                    None,
+                ));
+            }
             ContentBlock::Text { text } => {
-                parts.push(ContentPart::Text(text.clone()));
+                body.push(ContentPart::Text(text.clone()));
             }
             ContentBlock::ToolCall {
                 id,
@@ -87,7 +99,7 @@ pub(crate) fn convert_assistant_parts(
                         .then(|| thought_signatures.clone()),
                 };
 
-                parts.push(ContentPart::ToolCall(call));
+                body.push(ContentPart::ToolCall(call));
             }
             ContentBlock::Image { .. } | ContentBlock::ToolResult { .. } => {
                 return Err(LlmError::Configuration(
@@ -97,7 +109,8 @@ pub(crate) fn convert_assistant_parts(
         }
     }
 
-    Ok(parts)
+    leading.extend(body);
+    Ok(leading)
 }
 
 pub(crate) fn convert_tool_parts(blocks: &[ContentBlock]) -> Result<Vec<ContentPart>, LlmError> {
@@ -150,6 +163,7 @@ pub(crate) fn map_cache_control(cc: CacheControl) -> GenaiCacheControl {
         CacheControl::Ephemeral => GenaiCacheControl::Ephemeral,
         CacheControl::Ephemeral5m => GenaiCacheControl::Ephemeral5m,
         CacheControl::Ephemeral1h => GenaiCacheControl::Ephemeral1h,
+        CacheControl::Ephemeral24h => GenaiCacheControl::Ephemeral24h,
     }
 }
 

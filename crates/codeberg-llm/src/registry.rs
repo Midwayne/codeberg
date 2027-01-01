@@ -4,18 +4,18 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-use serde_json::Value;
-
 use crate::error::LlmError;
 use crate::registry_decisions::{parse_decision_models, parse_default_decision};
 use crate::registry_model::parse_catalog_model;
 use crate::registry_provider::{is_valid_provider_name, parse_provider_entry, provider_available};
 use crate::registry_types::{CatalogModel, DecisionModelEntry, ProviderEntry};
+use crate::registry_yaml::{parse_raw_catalog, MaybeOrderedMap, RawProvider, RawProviderEntry};
 use crate::types::ModelTarget;
 
 /// Parsed and validated representation of `models.yml`.
 #[derive(Debug, Clone, Default)]
 pub struct ModelRegistry {
+    provider_order: Vec<String>,
     providers: BTreeMap<String, ProviderEntry>,
     models: Vec<CatalogModel>,
     decision_models: Vec<DecisionModelEntry>,
@@ -38,36 +38,23 @@ impl ModelRegistry {
 
     /// Parses and validates `models.yml`, resolving relative instruction paths against `base_dir`.
     pub fn from_yaml(yaml: &str, base_dir: &Path) -> Result<Self, LlmError> {
-        let root: Value = serde_saphyr::from_str(yaml)
-            .map_err(|err| LlmError::Configuration(format!("invalid models.yml YAML: {err}")))?;
-
-        let root_obj = root.as_object().ok_or_else(|| {
-            LlmError::Configuration("models.yml root must be a mapping".to_owned())
-        })?;
-
-        let providers_obj = root_obj
-            .get("providers")
-            .and_then(Value::as_object)
-            .ok_or_else(|| {
-                LlmError::Configuration("models.yml must contain providers with models".to_owned())
-            })?;
-
+        let catalog = parse_raw_catalog(yaml)?;
         let mut registry = Self::default();
 
-        for (provider_name, raw_def) in providers_obj {
-            if !is_valid_provider_name(provider_name) {
+        for (provider_name, entry) in catalog.providers {
+            if !is_valid_provider_name(&provider_name) {
                 return Err(LlmError::Configuration(format!(
                     "invalid provider in models.yml: {provider_name}"
                 )));
             }
 
-            let def = raw_def.as_object().ok_or_else(|| {
-                LlmError::Configuration(format!(
+            let RawProviderEntry::Map(def) = entry else {
+                return Err(LlmError::Configuration(format!(
                     "invalid provider definition in models.yml: {provider_name}"
-                ))
-            })?;
+                )));
+            };
 
-            registry.parse_provider_section(provider_name, def, base_dir)?;
+            registry.parse_provider_section(&provider_name, def, base_dir)?;
         }
 
         if registry.models.is_empty() {
@@ -77,12 +64,14 @@ impl ModelRegistry {
         }
 
         registry.default_decision =
-            parse_default_decision(&registry.decision_models, root_obj.get("decisions"))?;
+            parse_default_decision(&registry.decision_models, catalog.decisions.as_ref())?;
         Ok(registry)
     }
 
     pub fn providers(&self) -> impl Iterator<Item = &ProviderEntry> {
-        self.providers.values()
+        self.provider_order
+            .iter()
+            .filter_map(|name| self.providers.get(name))
     }
 
     pub fn provider(&self, name: &str) -> Option<&ProviderEntry> {
@@ -123,21 +112,26 @@ impl ModelRegistry {
 
     /// Resolves a model key (`provider:id`) or wire spec (`provider:model`) into a `ModelTarget`.
     pub fn resolve_target(&self, spec: &str) -> Result<ModelTarget, LlmError> {
+        let trimmed = spec.trim();
+
         if let Some(entry) = self
             .models
             .iter()
-            .find(|m| m.key == spec || m.model == spec)
+            .find(|m| m.key == trimmed || m.model == trimmed)
         {
             return Ok(self.target_for(&entry.provider, &entry.wire_model));
         }
 
-        let Some((provider_name, model_name)) = spec.split_once(':') else {
+        let Some((raw_provider, raw_model)) = trimmed.split_once(':') else {
             return Err(LlmError::Configuration(format!(
                 "unknown model spec '{spec}' (expected provider:model)"
             )));
         };
 
-        if provider_name.trim().is_empty() || model_name.trim().is_empty() {
+        let provider_name = raw_provider.trim();
+        let model_name = raw_model.trim();
+
+        if provider_name.is_empty() || model_name.is_empty() {
             return Err(LlmError::Configuration(format!(
                 "invalid model spec '{spec}'"
             )));
@@ -163,36 +157,53 @@ impl ModelRegistry {
     fn parse_provider_section(
         &mut self,
         provider_name: &str,
-        def: &serde_json::Map<String, Value>,
+        def: RawProvider,
         base_dir: &Path,
     ) -> Result<(), LlmError> {
-        self.providers.insert(
-            provider_name.to_owned(),
-            parse_provider_entry(provider_name, def)?,
-        );
+        let entry = parse_provider_entry(provider_name, &def.fields)?;
 
-        let has_decisions = def.contains_key("decision_models");
-
-        if let Some(models_val) = def.get("models") {
-            let models_map = models_val.as_object().ok_or_else(|| {
-                LlmError::Configuration(format!(
-                    "models.yml provider {provider_name} must define models"
-                ))
-            })?;
-
-            for (id, raw_model) in models_map {
-                self.models
-                    .push(parse_catalog_model(provider_name, id, raw_model, base_dir)?);
-            }
-        } else if !has_decisions {
-            return Err(LlmError::Configuration(format!(
-                "models.yml provider {provider_name} must define models"
-            )));
+        if !self.providers.contains_key(provider_name) {
+            self.provider_order.push(provider_name.to_owned());
         }
 
-        if let Some(dec_val) = def.get("decision_models") {
-            self.decision_models
-                .extend(parse_decision_models(provider_name, def, dec_val)?);
+        self.providers.insert(provider_name.to_owned(), entry);
+
+        let has_decisions = def.decision_models.is_some();
+
+        match def.models {
+            Some(MaybeOrderedMap::Map(models_entries)) => {
+                for (id, raw_model) in &models_entries {
+                    self.models
+                        .push(parse_catalog_model(provider_name, id, raw_model, base_dir)?);
+                }
+            }
+            Some(MaybeOrderedMap::Invalid) => {
+                return Err(LlmError::Configuration(format!(
+                    "models.yml provider {provider_name} must define models"
+                )));
+            }
+            None if !has_decisions => {
+                return Err(LlmError::Configuration(format!(
+                    "models.yml provider {provider_name} must define models"
+                )));
+            }
+            None => {}
+        }
+
+        match def.decision_models {
+            Some(MaybeOrderedMap::Map(decision_entries)) => {
+                self.decision_models.extend(parse_decision_models(
+                    provider_name,
+                    &def.fields,
+                    &decision_entries,
+                )?);
+            }
+            Some(MaybeOrderedMap::Invalid) => {
+                return Err(LlmError::Configuration(format!(
+                    "invalid decision_models provider: {provider_name}"
+                )));
+            }
+            None => {}
         }
 
         Ok(())

@@ -93,6 +93,7 @@ fn parse_efforts(
             Some("low") => ReasoningEffort::Low,
             Some("medium") => ReasoningEffort::Medium,
             Some("high") => ReasoningEffort::High,
+            Some("xhigh") => ReasoningEffort::XHigh,
             Some("max") => {
                 if provider != "openai" && provider != "thinktank" {
                     return Err(LlmError::Configuration(
