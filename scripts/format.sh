@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Format first-party sources (launcher Go, agent TypeScript).
+# Format first-party sources (launcher Go, web UI TypeScript).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -11,8 +11,7 @@ if ((${#go_files[@]} > 0)); then
 fi
 
 if command -v npx >/dev/null 2>&1; then
-  (cd agent && npx --yes prettier@3.5.3 --write "src/**/*.{ts,tsx}" "*.{ts,json}")
-  (cd agent/web-ui && npx --yes prettier@3.5.3 --write "src/**/*.{ts,tsx}" "*.{ts,json}")
+  (cd web-ui && npx --yes prettier@3.5.3 --write "src/**/*.{ts,tsx}" "*.{ts,json}")
 else
   echo "warn: npx not found; skipping TypeScript formatting" >&2
 fi

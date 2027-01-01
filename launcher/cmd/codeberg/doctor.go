@@ -50,7 +50,7 @@ func reportComponents(c *config.Config) {
 	if root != "" {
 		artifacts := c.BackendArtifacts(root)
 		reportFile("codeberg-d (Rust backend)", artifacts.DaemonBin)
-		reportFile("agent web UI", artifacts.WebScript)
+		reportFile("web UI", filepath.Join(artifacts.WebUIDir, "index.html"))
 	}
 
 	if c.Vector {

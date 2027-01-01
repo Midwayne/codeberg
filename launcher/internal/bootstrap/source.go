@@ -21,8 +21,8 @@ type component struct {
 func sourceComponents(c *config.Config, force bool) []component {
 	a := c.BackendArtifacts(c.Repo)
 
-	// The React SPA served by codeberg-web.
-	webUIIndex := filepath.Join(c.Repo, "agent", "web-ui", "dist", "index.html")
+	// The React SPA served by codeberg-d.
+	webUIIndex := filepath.Join(a.WebUIDir, "index.html")
 
 	// The built-in database MCP binary is only built when the user turned it on
 	// and did not point CODEBERG_DBMCP_BIN at their own executable.
@@ -30,8 +30,7 @@ func sourceComponents(c *config.Config, force bool) []component {
 
 	return []component{
 		backendComponent(c, a, force),
-		{label: "agent", target: "build-agent", enabled: true, needed: force || !exists(a.WebScript)},
-		{label: "agent (web UI)", target: "build-web-ui", enabled: true, needed: force || !exists(webUIIndex)},
+		{label: "web UI", target: "build-web-ui", enabled: true, needed: force || !exists(webUIIndex)},
 		{label: "database MCP (dbmcp)", target: "build-dbmcp", enabled: builtInDbmcp, needed: builtInDbmcp && (force || !exists(a.DbmcpBin))},
 	}
 }
@@ -42,7 +41,7 @@ func buildSource(c *config.Config, force bool) error {
 
 	// Make sure the toolchains/libraries the Makefile shells out to exist (and
 	// auto-install the missing ones) before we invoke it — a missing Cargo, Go,
-	// Node, or ONNX runtime otherwise surfaces as an opaque mid-build failure.
+	// or ONNX runtime otherwise surfaces as an opaque mid-build failure.
 	// Skip the check when nothing needs (re)building: an up-to-date tree already
 	// proved the toolchain works, so don't gate a plain run on it.
 	if anyNeeded(components) {

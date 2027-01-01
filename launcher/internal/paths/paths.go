@@ -2,8 +2,8 @@
 // checkout it builds and runs (the "repo"), and the managed home directory
 // (~/.codeberg) where it keeps config, the embedding model, the index, and logs.
 //
-// The launcher is deliberately decoupled from the backend and agent: it never
-// imports their code, it only finds their files on disk and runs them.
+// The launcher is deliberately decoupled from the backend: it never imports
+// backend code, it only finds built files on disk and runs them.
 package paths
 
 import (
@@ -18,7 +18,6 @@ var repoMarkers = []string{
 	"Makefile",
 	"Cargo.toml",
 	"backend",
-	"agent",
 	filepath.Join("scripts", "fetch-model.sh"),
 }
 

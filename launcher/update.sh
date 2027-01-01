@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Rebuild codeberg in place after a code change — no uninstall/reinstall cycle.
 #
-# It rebuilds the components from this source checkout (core + daemon, the agent
-# bundle, and the browser SPA) and then rebuilds and relinks the `codeberg`
-# launcher itself (via install.sh). Because the installed `codeberg` is a symlink
-# into this checkout's launcher/bin and runs the checkout's freshly built
-# artifacts, the next `codeberg` run uses the new build.
+# It rebuilds the components from this source checkout (Rust daemon and the
+# browser SPA) and then rebuilds and relinks the `codeberg` launcher itself
+# (via install.sh). Because the installed `codeberg` is a symlink into this
+# checkout's launcher/bin and runs the checkout's freshly built artifacts, the
+# next `codeberg` run uses the new build.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -16,8 +16,8 @@ if [ ! -f "$repo/Makefile" ]; then
   exit 1
 fi
 
-echo "› rebuilding components (core + daemon, agent, web UI)…"
-make -C "$repo" build-daemon build-agent build-web-ui
+echo "› rebuilding components (daemon, web UI)…"
+make -C "$repo" build-daemon build-web-ui
 
 # Refresh the managed SearXNG (web_search backend) when it has been installed.
 # It lives in a Python venv under the launcher home; pull the checkout and

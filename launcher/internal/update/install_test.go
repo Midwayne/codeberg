@@ -134,7 +134,7 @@ func TestInstallVerifiesUnpacksAndSwitchesCommand(t *testing.T) {
 func TestInstallKeepsCurrentReleaseOnBadDownload(t *testing.T) {
 	for name, installer := range map[string]*Installer{
 		"checksum mismatch":  installFixture(t, "v1.1.0", releaseArchive(t, ""), strings.Repeat("0", 64)),
-		"incomplete release": installFixture(t, "v1.1.0", releaseArchive(t, "libexec/runtime/bin/node"), ""),
+		"incomplete release": installFixture(t, "v1.1.0", releaseArchive(t, "libexec/web-ui/dist/index.html"), ""),
 	} {
 		t.Run(name, func(t *testing.T) {
 			before := linkTarget(t, installer.Link)

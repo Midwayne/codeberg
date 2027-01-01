@@ -1,8 +1,6 @@
-// Package run owns process lifecycle: it starts codeberg-d (which itself spawns
-// and supervises the C cberg-index), waits for the daemon's /health to come up,
-// then runs the browser-UI server (codeberg-web) in the foreground. When it
-// exits — or the launcher is told to stop — it SIGTERMs the daemon, whose own
-// shutdown tears the core down with it.
+// Package run owns process lifecycle: it starts codeberg-d in standalone web
+// mode, waits for /health to come up, announces the browser URL, and stops the
+// daemon cleanly when the session ends.
 package run
 
 import (
@@ -14,38 +12,32 @@ import (
 	"codeberg.org/codeberg/launcher/internal/config"
 	"codeberg.org/codeberg/launcher/internal/console"
 	"codeberg.org/codeberg/launcher/internal/control"
-	"codeberg.org/codeberg/launcher/internal/deps"
 )
 
-// Run boots the daemon, waits for health, runs the browser UI, and cleans up.
-// Launcher status goes to term; the browser UI keeps writing to the terminal.
-// It returns ErrRestart, with everything stopped, when the UI asks to restart.
+// Run boots the standalone daemon, waits for health, announces the browser UI,
+// and cleans up. It returns ErrRestart, with everything stopped, when the UI
+// asks to restart.
 func Run(c *config.Config, term *console.Terminal, updates Updates) error {
 	absorbBrokenPipes()
 
-	// root is where the binaries and agent live (a prebuilt dist or the source
-	// checkout's build tree); it is also the working directory for both children.
+	// root is where the built artifacts live (a prebuilt dist or the source
+	// checkout); it is also the working directory for codeberg-d.
 	root, _ := c.ResolveRoot()
 	artifacts := c.BackendArtifacts(root)
 
-	node, err := checkRunnable(c, artifacts)
+	if err := checkRunnable(c, artifacts); err != nil {
+		return err
+	}
+
+	web, err := prepareStandalone(artifacts)
 	if err != nil {
 		return err
 	}
 
-	web, err := prepareWeb(c.WebRuntime, artifacts)
-	if err != nil {
-		return err
-	}
-	defer web.close()
-
-	web.nodeBin = node
-	fe := frontEnd{node: node, root: root, script: artifacts.WebScript, web: web}
-
-	return runStack(c, term, updates, fe, artifacts.DaemonBin)
+	return runStack(c, term, updates, root, artifacts, web)
 }
 
-func runStack(c *config.Config, term *console.Terminal, updates Updates, fe frontEnd, daemonBin string) error {
+func runStack(c *config.Config, term *console.Terminal, updates Updates, root string, artifacts config.Artifacts, web webRuntime) error {
 	logs, err := openLogs(c.Home)
 	if err != nil {
 		return err
@@ -58,14 +50,12 @@ func runStack(c *config.Config, term *console.Terminal, updates Updates, fe fron
 	}
 	defer search.Close()
 
-	if fe.web.standalone {
-		fe.web.searchControl = control.Credentials{Address: search.URL, Token: search.Token}
-		fe.web.updateControl = control.Credentials{Address: updates.URL, Token: updates.Token}
-	}
+	web.searchControl = control.Credentials{Address: search.URL, Token: search.Token}
+	web.updateControl = control.Credentials{Address: updates.URL, Token: updates.Token}
 
 	// Daemon output goes to its log; verbose runs mirror it during startup.
 	progress := newStartupTee(logs.daemon, term, c.Verbose)
-	daemon, err := startDaemon(daemonBin, fe.root, c, progress, fe.web)
+	daemon, err := startDaemon(artifacts, root, c, progress, web)
 	if err != nil {
 		return err
 	}
@@ -79,57 +69,17 @@ func runStack(c *config.Config, term *console.Terminal, updates Updates, fe fron
 		return err
 	}
 
-	if fe.web.socket != "" || fe.web.standalone {
-		fe.listenerExited = daemonExited
-	}
-
-	fe.worker, err = filepath.Abs(daemonBin)
-	if err != nil {
-		return err
-	}
-
-	return serveUntilStopped(c, term, fe, search, logs, updates, stop)
+	return serveUntilStopped(c, term, daemonExited, updates, stop)
 }
 
-// checkRunnable verifies the built components exist, creates the index
-// directory, and returns the Node binary that runs the agent.
-func checkRunnable(c *config.Config, artifacts config.Artifacts) (node string, err error) {
+// checkRunnable verifies the daemon binary exists and creates the index directory.
+func checkRunnable(c *config.Config, artifacts config.Artifacts) error {
 	if _, err := os.Stat(artifacts.DaemonBin); err != nil {
-		return "", fmt.Errorf("daemon binary missing (%s); run `codeberg build`", artifacts.DaemonBin)
-	}
-
-	if err := checkAgentScript(c.WebRuntime, artifacts); err != nil {
-		return "", err
-	}
-
-	node, err = c.NodeBinary()
-	if err != nil {
-		return "", fmt.Errorf("node not found on PATH (the agent needs Node >=22)")
-	}
-
-	if err := deps.CheckNode(node); err != nil {
-		return "", err
+		return fmt.Errorf("daemon binary missing (%s); run `codeberg build`", artifacts.DaemonBin)
 	}
 
 	// The index directory must exist before the daemon opens it.
-	return node, os.MkdirAll(filepath.Dir(c.IndexPath), 0o755)
-}
-
-func checkAgentScript(mode string, artifacts config.Artifacts) error {
-	if canonical, _ := config.NormalizeWebRuntime(mode); canonical == "standalone" {
-		if _, err := os.Stat(artifacts.ExecutionScript); err != nil {
-			return fmt.Errorf("execution worker missing (%s); run `codeberg build` or set %s=node",
-				artifacts.ExecutionScript, config.KeyWebRuntime)
-		}
-
-		return nil
-	}
-
-	if _, err := os.Stat(artifacts.WebScript); err != nil {
-		return fmt.Errorf("web UI server missing (%s); run `codeberg build`", artifacts.WebScript)
-	}
-
-	return nil
+	return os.MkdirAll(filepath.Dir(c.IndexPath), 0o755)
 }
 
 // watchExit returns a channel that closes once the process has exited.
@@ -145,7 +95,7 @@ func watchExit(cmd *exec.Cmd) <-chan struct{} {
 }
 
 // announceReady prints the browser URL and opens it once the web server
-// accepts connections — best effort, since it binds a moment after node starts.
+// accepts connections.
 func announceReady(term *console.Terminal, c *config.Config, open bool) {
 	if c.Verbose {
 		fmt.Fprintln(term)

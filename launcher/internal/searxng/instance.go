@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -53,7 +52,7 @@ func Start(ctx context.Context, home, preferredPort string, logw io.Writer) (*Ma
 	cmd.Stdout = logw
 	cmd.Stderr = logw
 	// Own process group so Stop can tear down the whole tree — nothing lingers.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	setProcessGroup(cmd)
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("starting SearXNG: %w", err)
 	}
@@ -66,8 +65,8 @@ func Start(ctx context.Context, home, preferredPort string, logw io.Writer) (*Ma
 	return m, nil
 }
 
-// Stop signals the instance's process group and reaps it, escalating to SIGKILL
-// if it overstays. Idempotent and safe to call from teardown paths.
+// Stop signals the instance's process group and reaps it, escalating to force
+// kill if it overstays. Idempotent and safe to call from teardown paths.
 func (m *Manager) Stop() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -76,14 +75,13 @@ func (m *Manager) Stop() {
 	}
 	m.closed = true
 
-	pgid := -m.cmd.Process.Pid
-	_ = syscall.Kill(pgid, syscall.SIGTERM)
+	terminateProcessGroup(m.cmd)
 	done := make(chan struct{})
 	go func() { _, _ = m.cmd.Process.Wait(); close(done) }()
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
-		_ = syscall.Kill(pgid, syscall.SIGKILL)
+		_ = killProcessGroup(m.cmd)
 	}
 }
 

@@ -58,10 +58,8 @@ cp "$TEST_ASSETS/${url##*/}" "$out"
         files = {
             "bin/codeberg": "#!/bin/sh\necho codeberg-test\n",
             "libexec/core/build/bin/codeberg-d": "binary",
-            "libexec/agent/dist/web.js": "server",
-            "libexec/agent/web-ui/dist/index.html": "ui",
-            "libexec/runtime/bin/node": "node",
-            "libexec/runtime/bin/rg": "rg",
+            "libexec/web-ui/dist/index.html": "ui",
+            "libexec/bin/rg": "rg",
         }
         with tarfile.open(asset, "w:gz") as archive:
             for name, value in files.items():
@@ -107,7 +105,7 @@ cp "$TEST_ASSETS/${url##*/}" "$out"
         self.assertEqual((self.bin / "codeberg").resolve(), before)
 
     def test_incomplete_bundle_is_rejected(self):
-        self.archive(missing="libexec/runtime/bin/node")
+        self.archive(missing="libexec/web-ui/dist/index.html")
         self.assertNotEqual(self.install().returncode, 0)
         self.assertFalse((self.bin / "codeberg").exists())
 

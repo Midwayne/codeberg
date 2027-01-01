@@ -1,13 +1,14 @@
 # Codeberg launcher
 
 The Go launcher reads configuration, checks dependencies and starts the Rust
-backend and browser UI. The backend serves HTTP while indexing in the background.
-The launcher stops both children when the session ends.
+backend (`codeberg-d`), which serves both the HTTP API and browser UI while
+indexing in the background. The launcher stops it cleanly when the session ends.
 
 One launcher at a time can run against a home directory. The launcher holds
-an advisory directory lock until shutdown or update exec. Use local storage
-with flock support and separate homes and ports for independent instances.
-Direct component launches and older launchers do not participate.
+an exclusive lock (directory `flock` on Unix, `.home.lock` via `LockFileEx` on
+Windows) until shutdown or update restart. Use local storage and separate homes
+and ports for independent instances. Direct component launches and older
+launchers do not participate.
 
 ## Install a prebuilt release
 
@@ -17,11 +18,11 @@ codeberg
 ```
 
 Requires a published release for macOS 14+ (arm64/x64) or Linux x64 with glibc
-(Ubuntu 22.04+). The checksum-verified bundle includes Node, ripgrep, and native
-libraries. No source checkout or build tools are needed. The default Python
-embedding models still need Python 3.10+ with venv/pip; `--embedding jina-onnx`
-uses bundled ONNX without Python, and `--no-vector`
-skips embedding setup and semantic tools.
+(Ubuntu 22.04+). The checksum-verified bundle includes `codeberg-d`, the built
+web UI, ripgrep, and native libraries — no Node.js, source checkout, or build
+tools are needed. The default Python embedding models still need Python 3.10+
+with venv/pip; `--embedding jina-onnx` uses bundled ONNX without Python, and
+`--no-vector` skips embedding setup and semantic tools.
 
 The installer links `~/.local/bin/codeberg` to a versioned directory under
 `~/.local/share/codeberg/releases`. Updates install from the app (below), or stop
@@ -80,15 +81,16 @@ ln -sf "$PWD/bin/codeberg" "$(go env GOPATH)/bin/codeberg"
 
 The launcher runs the same two ways:
 
-- **From a source checkout** it builds missing components and runs the backend from `target/release` and the agent from `agent/dist`.
+- **From a source checkout** it builds missing components and runs the backend from `target/release` and serves the browser UI from `web-ui/dist`.
 
 - **From a prebuilt dist**: a packaged directory (`bin/codeberg` next to
-  `libexec/` holding the binaries, agent bundle + `node_modules`, and `scripts/`)
-  that `make dist` assembles. Nothing is built — it just runs. The launcher finds
-  the payload at `../libexec` relative to its own binary, so the tree works
-  wherever it's extracted; a populated dist is preferred over a checkout, and you
-  can also point at one with `--dist DIR` / `CODEBERG_DIST`. `codeberg doctor`
-  shows which it resolved. Release bundles add Node, ripgrep, and relocatable native libraries to this tree.
+  `libexec/` holding `codeberg-d`, `web-ui/dist`, optional `dbmcp`, `lib/`,
+  `bin/rg`, and `scripts/`) that `make dist` assembles. Nothing is built — it
+  just runs. The launcher finds the payload at `../libexec` relative to its own
+  binary, so the tree works wherever it's extracted; a populated dist is
+  preferred over a checkout, and you can also point at one with `--dist DIR` /
+  `CODEBERG_DIST`. `codeberg doctor` shows which it resolved. Release bundles
+  add ripgrep and relocatable native libraries to this tree.
 
 ## First run
 
@@ -179,7 +181,7 @@ at `~/.codeberg/index/codeberg.usearch.*`. An explicitly configured
 ### Dependencies
 
 See [developer setup](../docs/development.md) for source prerequisites.
-Prebuilt releases include the backend, Node.js, ripgrep and ONNX Runtime.
+Prebuilt releases include the backend, web UI, ripgrep and ONNX Runtime.
 File tools work during scanning. Symbol and graph tools become available
 before embeddings finish. Use `--verbose` to see backend startup output.
 
@@ -199,7 +201,7 @@ port) and **agent scope** (`CODEBERG_MODEL` LLM, `CODEBERG_DAEMON_URL`, API keys
 The daemon never receives the LLM key.
 
 To switch chat and background-learning models without restarting, define
-[`~/.codeberg/models.yml`](../agent/web-ui/src/docs/content/models.md) and use the browser's top-right
+[`~/.codeberg/models.yml`](../web-ui/src/docs/content/models.md) and use the browser's top-right
 **Model settings** button. The launcher allows the web shell and **Docs** to open
 before model setup. Chat requires a valid model and provider; `CODEBERG_MODEL`
 can be omitted when a catalog supplies it. Model and effort choices persist in
@@ -262,7 +264,7 @@ Search several repositories together by adding their parent folder as one
 project in the browser, or from a terminal with a comma-separated `--root`.
 `--no-index` runs a directory as a one-off with no vector index (file tools and
 chat still work; semantic search does not). See
-[projects guide](../agent/web-ui/src/docs/content/projects.md) for repo keys,
+[projects guide](../web-ui/src/docs/content/projects.md) for repo keys,
 cross-repo search, and project management.
 
 ```sh
@@ -273,7 +275,7 @@ codeberg ~/scratch --no-index           # try a directory without a vector index
 
 ## Index storage
 
-See [storage guide](../agent/web-ui/src/docs/content/storage.md) for the
+See [storage guide](../web-ui/src/docs/content/storage.md) for the
 embedding cache layout. Preview managed files with `codeberg clean-index --dry-run`.
 
 ## Uninstall
@@ -291,7 +293,7 @@ deleting anything destructive (each prompt defaults to **No**):
   did not install, so it is only removed on an interactive yes or with
   `--remove-system-onnx` (and **`--yes` never removes it**).
 
-The source checkout and its build artifacts (`target`, `agent/dist`) are
+The source checkout and its build artifacts (`target`, `web-ui/dist`) are
 left intact — run `make clean` to remove those. Flags: `--yes` (assume yes for
 the launcher's own assets, for scripts), `--home DIR`, `--remove-system-onnx`.
 

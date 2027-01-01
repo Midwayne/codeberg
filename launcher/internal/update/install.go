@@ -17,10 +17,9 @@ var (
 	releaseExecutables = []string{
 		"bin/codeberg",
 		"libexec/core/build/bin/codeberg-d",
-		"libexec/runtime/bin/node",
-		"libexec/runtime/bin/rg",
+		"libexec/bin/rg",
 	}
-	releaseFiles = []string{"libexec/agent/dist/web.js", "libexec/agent/web-ui/dist/index.html"}
+	releaseFiles = []string{"libexec/web-ui/dist/index.html"}
 )
 
 // Installer downloads a verified release into Releases and points Link at it,
