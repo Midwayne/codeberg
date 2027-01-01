@@ -5,6 +5,8 @@ mod control_client;
 mod control_input;
 mod embeddings;
 mod index;
+#[cfg(unix)]
+pub mod local_views;
 pub mod managed_search;
 mod model_catalog;
 mod projects;

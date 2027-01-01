@@ -1,0 +1,97 @@
+use super::super::io::{
+    open_dir_nofollow, open_sub_dir_nofollow, read_bounded_in, validate_safe_segment,
+    DEFAULT_JSON_LIMIT,
+};
+use super::super::{LocalViewError, LocalViewResult};
+use serde_json::{json, Value};
+use std::fs;
+use std::path::Path;
+
+const JOB_STATUSES: [&str; 4] = ["pending", "processing", "completed", "failed"];
+
+/// Read queue counts and active jobs (`GET /api/learning/status`), or one job by `job_id`.
+pub fn read_learning_status(learning_root: &Path, job_id: Option<&str>) -> LocalViewResult<Value> {
+    if let Some(id) = job_id {
+        if !validate_safe_segment(id) {
+            return Err(LocalViewError::bad_request("invalid job_id"));
+        }
+
+        for status in JOB_STATUSES {
+            if let Some(job) = read_job_file(learning_root, status, id)? {
+                return Ok(job);
+            }
+        }
+
+        return Ok(Value::Null);
+    }
+
+    let pending = list_jobs(learning_root, "pending")?;
+    let processing = list_jobs(learning_root, "processing")?;
+    let completed = list_jobs(learning_root, "completed")?;
+    let failed = list_jobs(learning_root, "failed")?;
+
+    let mut active = Vec::with_capacity(pending.len() + processing.len());
+    active.extend(pending.iter().cloned());
+    active.extend(processing.iter().cloned());
+    let working = !active.is_empty();
+
+    Ok(json!({
+        "pending": pending.len(),
+        "processing": processing.len(),
+        "completed": completed.len(),
+        "failed": failed.len(),
+        "active": active,
+        "working": working,
+    }))
+}
+
+pub(super) fn list_jobs(learning_root: &Path, status: &str) -> LocalViewResult<Vec<Value>> {
+    let dir_path = learning_root.join("jobs").join(status);
+    let Ok(dir) = open_dir_nofollow(&dir_path) else {
+        return Ok(Vec::new());
+    };
+
+    let Ok(entries) = fs::read_dir(&dir_path) else {
+        return Ok(Vec::new());
+    };
+
+    let mut names: Vec<String> = entries
+        .flatten()
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| name.ends_with(".json"))
+        .collect();
+    names.sort();
+
+    let mut jobs = Vec::new();
+    for name in names {
+        let Ok(Some(bytes)) = read_bounded_in(&dir, &name, DEFAULT_JSON_LIMIT) else {
+            continue;
+        };
+        if let Ok(job) = serde_json::from_slice::<Value>(&bytes) {
+            jobs.push(job);
+        }
+    }
+
+    Ok(jobs)
+}
+
+fn read_job_file(
+    learning_root: &Path,
+    status: &str,
+    job_id: &str,
+) -> LocalViewResult<Option<Value>> {
+    let Ok(jobs_dir) = open_dir_nofollow(&learning_root.join("jobs")) else {
+        return Ok(None);
+    };
+    let Ok(status_dir) = open_sub_dir_nofollow(&jobs_dir, status) else {
+        return Ok(None);
+    };
+
+    let Ok(Some(bytes)) =
+        read_bounded_in(&status_dir, &format!("{job_id}.json"), DEFAULT_JSON_LIMIT)
+    else {
+        return Ok(None);
+    };
+
+    Ok(serde_json::from_slice(&bytes).ok())
+}
