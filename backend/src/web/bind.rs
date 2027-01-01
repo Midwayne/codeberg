@@ -1,12 +1,18 @@
-use super::{
-    commands::Commands, models, private, router, setup, source::SourceReader, update::Access,
-};
-use crate::{Browser, Result};
+#[cfg(unix)]
+use super::{commands::Commands, models, router, setup, source::SourceReader};
+use super::{private, update::Access};
+#[cfg(unix)]
+use crate::Browser;
+use crate::Result;
 use std::ffi::OsString;
+#[cfg(unix)]
 use std::os::unix::fs::MetadataExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(unix)]
+use std::path::PathBuf;
 use tokio::net::TcpListener;
 
+#[cfg(unix)]
 #[derive(PartialEq, Eq)]
 enum ToolsMode {
     Local,
@@ -15,6 +21,7 @@ enum ToolsMode {
     ReadWrite,
 }
 
+#[cfg(unix)]
 pub async fn bind(mut args: impl Iterator<Item = OsString>, home: &Path) -> Result<Browser> {
     let path = PathBuf::from(args.next().ok_or("missing private web socket")?);
     let port: u16 = args

@@ -1,9 +1,9 @@
 //! Compare the exact bytes fingerprinted by the owning agent, before history expansion.
 use super::{open_run, read_chunks};
+use crate::platform::Dir;
 use crate::session_files::{lock_session_directory, valid_digest, valid_id};
 use serde_json::value::RawValue;
 use sha2::{Digest, Sha256};
-use std::fs::File;
 use std::io;
 use std::path::Path;
 
@@ -46,7 +46,7 @@ pub fn retry_chunks(
     read_chunks(&folder, after).map(Some)
 }
 
-fn matching_run(root: &File, chat: &str, request: &str, sent: &str) -> io::Result<Option<File>> {
+fn matching_run(root: &Dir, chat: &str, request: &str, sent: &str) -> io::Result<Option<Dir>> {
     if !valid_id(chat) || !valid_id(request) {
         return Err(io::ErrorKind::InvalidInput.into());
     }

@@ -5,11 +5,12 @@ use super::super::io::{
 use super::super::LocalViewResult;
 use super::skill_parse::parse_skill_document;
 use super::{check_cancelled, ExtensionsQuery};
+use crate::platform::Dir;
 use serde::Serialize;
 use serde_json::Value;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashSet};
-use std::fs::{self, File};
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
@@ -90,7 +91,7 @@ pub(super) fn read_disabled_names(project_home: &Path, kind: &str) -> HashSet<St
 
 fn walk_skills(
     path: &Path,
-    dir: &File,
+    dir: &Dir,
     depth: usize,
     scope: &'static str,
     disabled: &HashSet<String>,

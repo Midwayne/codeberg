@@ -1,25 +1,32 @@
 //! Bind agent-only services separately from both TCP routers.
-use super::{
-    tools::BrowserTools,
-    update::{Access, BrowserUpdates},
-    writer,
-};
+use super::update::{Access, BrowserUpdates};
+#[cfg(unix)]
+use super::{tools::BrowserTools, writer};
+#[cfg(unix)]
 use axum::Router;
 use codeberg_d::managed_search::SearchBridge;
+#[cfg(unix)]
 use codeberg_d::tool_settings::{private_router, Owner, PrivateControls};
 use codeberg_d::update_bridge::UpdateBridge;
+#[cfg(unix)]
 use std::path::Path;
+#[cfg(unix)]
 use std::sync::Arc;
 use std::time::Duration;
+#[cfg(unix)]
 use tokio::net::UnixListener;
-use tokio::sync::{oneshot, watch};
+use tokio::sync::oneshot;
+#[cfg(unix)]
+use tokio::sync::watch;
 use tokio::time::timeout;
 
+#[cfg(unix)]
 pub(crate) struct Listener {
     socket: UnixListener,
     app: Router,
 }
 
+#[cfg(unix)]
 impl Listener {
     pub(super) fn models(directory: &Path, home: &Path) -> std::io::Result<Self> {
         Ok(Self {
@@ -46,6 +53,7 @@ impl Listener {
     }
 }
 
+#[cfg(unix)]
 pub(crate) async fn serve(
     endpoint: Option<Listener>,
     mut stopped: watch::Receiver<()>,

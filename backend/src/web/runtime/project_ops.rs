@@ -9,9 +9,8 @@ use axum::body::{to_bytes, Body};
 use axum::extract::Request;
 use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
+use codeberg_d::platform;
 use serde_json::{json, Value};
-use std::fs;
-use std::os::unix::fs::DirBuilderExt;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::process::Command;
@@ -68,10 +67,7 @@ pub(crate) async fn handle_open_config(hub: &Arc<RuntimeHub>, request: Request) 
     let path = std::path::absolute(&hub.home).unwrap_or_else(|_| hub.home.clone());
     let path_str = path.to_string_lossy().into_owned();
 
-    let created = fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(&path);
+    let created = platform::create_dir_private(&path);
 
     if created.is_err() {
         return json_status(
@@ -85,6 +81,8 @@ pub(crate) async fn handle_open_config(hub: &Arc<RuntimeHub>, request: Request) 
 
     let program = if cfg!(target_os = "macos") {
         "/usr/bin/open"
+    } else if cfg!(windows) {
+        "explorer"
     } else {
         "xdg-open"
     };

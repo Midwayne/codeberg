@@ -4,6 +4,7 @@ use crate::tools::canvas::{
 };
 use serde_json::{json, Value};
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::symlink;
 use std::sync::Arc;
 use std::thread;
@@ -185,6 +186,7 @@ fn browser_save_filters_app_state_and_syncs_arrow_bindings() {
     assert!(codeberg.get("to").is_none());
 }
 
+#[cfg(unix)]
 #[test]
 fn rejects_symlinks_and_recovers_abandoned_pid_lock() {
     let dir = tempdir().unwrap();

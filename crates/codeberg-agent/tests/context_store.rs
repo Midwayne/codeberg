@@ -1,4 +1,5 @@
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::symlink;
 
 use codeberg_agent::context::{
@@ -184,21 +185,24 @@ async fn rejects_traversal_sibling_prefixes_symlinks_and_binary_files() {
     assert!(store.write_rel("../ctx2/pwn.txt", "nope").await.is_err());
     assert!(store.write_rel("/tmp/pwn.txt", "nope").await.is_err());
 
-    // Symlink inside context root pointing outside must be denied for both reads and writes.
-    let link = ctx_root.join("escape.txt");
-    symlink(&secret, &link).unwrap();
-    assert!(store.resolve("escape.txt").is_none());
-    assert!(read_context(&store, "escape.txt", None, None, None).starts_with("error:"));
-    assert!(store.write_rel("escape.txt", "overwrite").await.is_err());
-    assert_eq!(fs::read_to_string(&secret).unwrap(), "top-secret");
+    #[cfg(unix)]
+    {
+        // Symlink inside context root pointing outside must be denied for both reads and writes.
+        let link = ctx_root.join("escape.txt");
+        symlink(&secret, &link).unwrap();
+        assert!(store.resolve("escape.txt").is_none());
+        assert!(read_context(&store, "escape.txt", None, None, None).starts_with("error:"));
+        assert!(store.write_rel("escape.txt", "overwrite").await.is_err());
+        assert_eq!(fs::read_to_string(&secret).unwrap(), "top-secret");
 
-    // Symlinked subdirectory pointing outside must also be denied on write.
-    let dir_link = ctx_root.join("outside_dir");
-    symlink(&sibling, &dir_link).unwrap();
-    assert!(store
-        .write_rel("outside_dir/new.txt", "nope")
-        .await
-        .is_err());
+        // Symlinked subdirectory pointing outside must also be denied on write.
+        let dir_link = ctx_root.join("outside_dir");
+        symlink(&sibling, &dir_link).unwrap();
+        assert!(store
+            .write_rel("outside_dir/new.txt", "nope")
+            .await
+            .is_err());
+    }
 
     // Explicit allow permits reading skill root.
     store.allow(&extra);

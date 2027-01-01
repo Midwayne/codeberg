@@ -1,11 +1,10 @@
 //! Offline recovery of interrupted run journals under the project lock.
 use super::terminal::{recovery_chunks, RESTART_ERROR_TEXT};
 use super::{bounded_reader, verify_output, Entry, MAX_BYTES};
+use crate::platform::{self, Dir};
 use crate::session_files::{lock_session_directory, regular, subdirectory, valid_id};
-use rustix::fs::{openat, Mode, OFlags};
 use serde::Serialize;
 use serde_json::{json, Map, Value};
-use std::fs::File;
 use std::io::{self, Read, Write};
 use std::path::Path;
 use tempfile::NamedTempFile;
@@ -74,7 +73,7 @@ pub fn recover_run(
     })
 }
 
-fn read_checkpoint(folder: &File, chat: &str, run: &str) -> io::Result<Map<String, Value>> {
+fn read_checkpoint(folder: &Dir, chat: &str, run: &str) -> io::Result<Map<String, Value>> {
     let mut limit = MAX_BYTES;
     let reader = bounded_reader(folder, "run.json", &mut limit)?;
     let value: Value = serde_json::from_reader(reader)?;
@@ -91,7 +90,7 @@ fn read_checkpoint(folder: &File, chat: &str, run: &str) -> io::Result<Map<Strin
 }
 
 fn settled_result(
-    folder: &File,
+    folder: &Dir,
     status: String,
     checkpoint: &Map<String, Value>,
 ) -> io::Result<RecoveredRun> {
@@ -116,11 +115,11 @@ fn settled_result(
     })
 }
 
-fn read_and_quarantine_events(folder: &File) -> io::Result<(Vec<Value>, u64)> {
+fn read_and_quarantine_events(folder: &Dir) -> io::Result<(Vec<Value>, u64)> {
     parse_existing_events(folder, true)
 }
 
-fn parse_existing_events(folder: &File, quarantine_tail: bool) -> io::Result<(Vec<Value>, u64)> {
+fn parse_existing_events(folder: &Dir, quarantine_tail: bool) -> io::Result<(Vec<Value>, u64)> {
     let mut remaining = MAX_BYTES;
     let mut bytes = match read_events_bytes(folder, &mut remaining)? {
         Some(bytes) => bytes,
@@ -172,7 +171,7 @@ fn parse_existing_events(folder: &File, quarantine_tail: bool) -> io::Result<(Ve
     Ok((chunks, remaining))
 }
 
-fn read_events_bytes(folder: &File, remaining: &mut u64) -> io::Result<Option<Vec<u8>>> {
+fn read_events_bytes(folder: &Dir, remaining: &mut u64) -> io::Result<Option<Vec<u8>>> {
     let file = match regular(folder, "events.jsonl") {
         Ok(file) => file,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -190,14 +189,8 @@ fn read_events_bytes(folder: &File, remaining: &mut u64) -> io::Result<Option<Ve
     Ok(Some(bytes))
 }
 
-fn truncate_events(folder: &File, len: u64) -> io::Result<()> {
-    let flags = OFlags::RDWR | OFlags::CLOEXEC | OFlags::NOFOLLOW;
-    let file = File::from(openat(folder, "events.jsonl", flags, Mode::empty())?);
-
-    if !file.metadata()?.is_file() {
-        return Err(io::ErrorKind::InvalidInput.into());
-    }
-
+fn truncate_events(folder: &Dir, len: u64) -> io::Result<()> {
+    let file = platform::open_file_rw_nofollow(folder, "events.jsonl")?;
     file.set_len(len)?;
     file.sync_all()?;
 
@@ -223,16 +216,8 @@ fn encode_chunk_lines(chunks: &[Value], remaining: &mut u64) -> io::Result<Vec<u
 
 /// Appends recovery entries, syncs, and closes the file handle before returning
 /// so a subsequent checkpoint replacement failure never leaves an open descriptor.
-fn append_events(folder: &File, encoded: &[u8]) -> io::Result<()> {
-    let flags =
-        OFlags::WRONLY | OFlags::CREATE | OFlags::APPEND | OFlags::CLOEXEC | OFlags::NOFOLLOW;
-    let mode = Mode::from_raw_mode(0o600);
-    let mut file = File::from(openat(folder, "events.jsonl", flags, mode)?);
-
-    if !file.metadata()?.is_file() {
-        return Err(io::ErrorKind::InvalidInput.into());
-    }
-
+fn append_events(folder: &Dir, encoded: &[u8]) -> io::Result<()> {
+    let mut file = platform::open_file_append_nofollow(folder, "events.jsonl")?;
     file.write_all(encoded)?;
     file.sync_all()?;
 
@@ -240,7 +225,7 @@ fn append_events(folder: &File, encoded: &[u8]) -> io::Result<()> {
 }
 
 fn replace_checkpoint(
-    folder: &File,
+    folder: &Dir,
     run_path: &Path,
     checkpoint: &Map<String, Value>,
 ) -> io::Result<()> {

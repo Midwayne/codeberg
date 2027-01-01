@@ -1,21 +1,17 @@
 //! Serialized atomic schedule store (`<sessions_dir>/.schedules/queue.json`) and startup discovery.
 
-use super::fs_ops::{ensure_nested_dir, open_dir_nofollow, with_project_lock, write_json_atomic};
+use super::fs_ops::{
+    ensure_nested_dir, open_dir_nofollow, open_subdir_nofollow, read_regular_nofollow,
+    with_project_lock, write_json_atomic,
+};
 use super::{is_valid_id, ScheduleError, ScheduledRun};
+use crate::projects::{discover_queues, QueueDiscovery};
 use std::future::Future;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use tokio::sync::Mutex;
-
-#[cfg(not(unix))]
-use super::fs_ops::read_regular_path;
-#[cfg(unix)]
-use super::fs_ops::{open_subdir_nofollow, read_regular_nofollow};
-#[cfg(unix)]
-use crate::projects::{discover_queues, QueueDiscovery};
-#[cfg(unix)]
-use std::io;
 
 pub const SCHEDULES_DIR: &str = ".schedules";
 pub const QUEUE_FILE: &str = "queue.json";
@@ -31,7 +27,6 @@ pub fn project_sessions_dir(home: &Path, project_id: &str) -> Result<PathBuf, Sc
 
 /// Bounded startup discovery delegating to `crate::projects::discover_queues` so idle
 /// projects stay uninitialized and unreadable/linked projects do not strand later ones.
-#[cfg(unix)]
 pub fn discover_pending_queues(home: &Path) -> io::Result<QueueDiscovery> {
     discover_queues(home)
 }
@@ -92,7 +87,6 @@ impl ScheduleStore {
         })
     }
 
-    #[cfg(unix)]
     fn read_unlocked(&self) -> Result<Vec<ScheduledRun>, ScheduleError> {
         let Some(sessions) = open_dir_nofollow(&self.sessions_dir)? else {
             return Ok(Vec::new());
@@ -103,15 +97,6 @@ impl ScheduleStore {
         };
 
         let Some(bytes) = read_regular_nofollow(&schedules_dir, QUEUE_FILE)? else {
-            return Ok(Vec::new());
-        };
-
-        parse_queue(&bytes)
-    }
-
-    #[cfg(not(unix))]
-    fn read_unlocked(&self) -> Result<Vec<ScheduledRun>, ScheduleError> {
-        let Some(bytes) = read_regular_path(&self.queue_path())? else {
             return Ok(Vec::new());
         };
 

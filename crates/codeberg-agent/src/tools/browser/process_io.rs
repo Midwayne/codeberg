@@ -88,6 +88,9 @@ pub(super) async fn signal_group(child: &mut Child, pid: Option<u32>, force_kill
         }
     }
 
+    #[cfg(not(unix))]
+    let _ = pid;
+
     if force_kill {
         let _ = child.kill().await;
     }

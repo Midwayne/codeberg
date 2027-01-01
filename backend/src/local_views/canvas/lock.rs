@@ -1,9 +1,9 @@
 use super::super::{LocalViewError, LocalViewResult};
+use crate::platform;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use std::fs::{self, OpenOptions};
+use std::fs;
 use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -25,12 +25,7 @@ pub(super) fn acquire_lock(path: &Path) -> LocalViewResult<LockGuard> {
     let deadline = Instant::now() + LOCK_TIMEOUT;
 
     loop {
-        match OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(path)
-        {
+        match platform::create_private_file(path) {
             Ok(mut file) => {
                 let _ = write!(file, "{}", std::process::id());
                 return Ok(LockGuard(path.to_path_buf()));
@@ -60,11 +55,9 @@ pub(super) fn acquire_lock(path: &Path) -> LocalViewResult<LockGuard> {
 
 fn lock_is_abandoned(path: &Path) -> bool {
     if let Ok(text) = fs::read_to_string(path) {
-        if let Ok(pid) = text.trim().parse::<i32>() {
+        if let Ok(pid) = text.trim().parse::<u32>() {
             if pid > 0 {
-                if let Some(pid) = rustix::process::Pid::from_raw(pid) {
-                    return rustix::process::test_kill_process(pid) == Err(rustix::io::Errno::SRCH);
-                }
+                return !platform::is_pid_alive(pid);
             }
         }
     }

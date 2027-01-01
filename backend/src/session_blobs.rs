@@ -1,13 +1,13 @@
 //! Restore references after page selection, relative to the opened JSON store.
+use crate::platform::Dir;
 use crate::session_files::{regular, subdirectory, valid_digest};
 use serde_json::Value;
 use std::collections::HashMap;
-use std::fs::File;
 use std::io;
 
 const MISSING: &str = "[This content could not be found on disk.]";
 
-pub(crate) fn restore(store: &File, id: &str, record: &mut Value) -> io::Result<()> {
+pub(crate) fn restore(store: &Dir, id: &str, record: &mut Value) -> io::Result<()> {
     let mut texts = HashMap::new();
     visit(record, &mut |digest| {
         if let Some(text) = texts.get(digest) {
@@ -25,7 +25,7 @@ pub(crate) fn restore(store: &File, id: &str, record: &mut Value) -> io::Result<
     })
 }
 
-fn read(store: &File, id: &str, digest: &str) -> io::Result<String> {
+fn read(store: &Dir, id: &str, digest: &str) -> io::Result<String> {
     let blobs = subdirectory(store, ".blobs")?;
     let chat = subdirectory(&blobs, id)?;
     let file = regular(&chat, &format!("{digest}.txt"))?;

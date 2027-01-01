@@ -43,7 +43,6 @@ pub fn message_payloads(
     rows.collect()
 }
 
-#[cfg(unix)]
 pub(crate) fn decode_messages(payloads: Vec<String>) -> serde_json::Result<Vec<Value>> {
     payloads
         .into_iter()

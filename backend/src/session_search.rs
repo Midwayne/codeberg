@@ -1,8 +1,6 @@
 //! Saved-message comparison for the default, locale-independent case mapping.
 //! Browser search uses JavaScript string positions, measured in UTF-16 units.
-#[cfg(unix)]
 mod records;
-#[cfg(unix)]
 pub use records::{json_search, sqlite_search, Scope};
 
 use serde_json::{json, Value};
