@@ -1,8 +1,9 @@
 #![cfg(unix)]
 
-use codeberg_d::run_replay::{compare_retry, RetryIdentity};
+use codeberg_d::run_replay::{compare_retry, retry_chunks, settled_chunks, RetryIdentity};
 use sha2::{Digest, Sha256};
 use std::fs;
+use std::io::ErrorKind;
 use tempfile::TempDir;
 
 const SENT: &str = r#"[[{"id":"u","role":"user","parts":[]}],null,["u"]]"#;
@@ -48,4 +49,34 @@ fn missing_active_and_mismatched_checkpoints_cannot_decide_a_retry() {
         assert!(compare_retry(home.path(), "chat", "request", SENT).is_err());
         assert!(compare_retry(home.path(), "chat", "missing", SENT).is_err());
     }
+}
+
+#[test]
+fn recovery_blocks_retry_and_cursor_reads_until_release() {
+    let home = fixture("completed", "request");
+    let id = format!("{:x}", Sha256::digest("chat:request"));
+    let run = &id[..32];
+    let replay = || settled_chunks(home.path(), "chat", run, 0);
+    let retry = || compare_retry(home.path(), "chat", "request", SENT);
+
+    let recovery = fs::File::open(home.path()).unwrap();
+    recovery.try_lock().unwrap();
+
+    let resume = retry_chunks(home.path(), "chat", "request", SENT, 0);
+    assert_eq!(resume.unwrap_err().kind(), ErrorKind::WouldBlock);
+    assert_eq!(retry().unwrap_err().kind(), ErrorKind::WouldBlock);
+    assert_eq!(replay().unwrap_err().kind(), ErrorKind::WouldBlock);
+
+    drop(recovery);
+    assert_eq!(retry().unwrap(), RetryIdentity::Same);
+    assert_eq!(replay().unwrap_err().kind(), ErrorKind::NotFound);
+}
+
+#[test]
+fn retry_conflict_never_reads_the_journal_or_returns_events() {
+    let home = fixture("completed", "request");
+    let resume = |sent: &str| retry_chunks(home.path(), "chat", "request", sent, 0);
+
+    assert!(resume("different").unwrap().is_none());
+    assert_eq!(resume(SENT).unwrap_err().kind(), ErrorKind::NotFound);
 }
