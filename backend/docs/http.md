@@ -512,6 +512,16 @@ It uses the status response filter and limits, including a sanitized
 409 for a refusal. The daemon never retries or falls back after dispatch.
 Omit the check flag to return checks to Node. Restart stays proxied.
 
+### Browser restart requests
+
+The agent handles `POST /api/update/restart` with the same origin and
+JSON media checks as update checks. Send the displayed release in
+`{"version":"v1.2.3"}`. Legacy empty bodies and empty objects request the
+currently ready release. A malformed selection returns 400 and requests
+over 4096 bytes return 413 before launcher dispatch. A stale version
+returns 409. Refresh the update status before retrying. A 202 response
+means the launcher accepted the request.
+
 ## Browser model setup
 
 `GET /api/setup` reports readiness even before project selection. A setup

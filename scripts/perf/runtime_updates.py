@@ -36,6 +36,10 @@ def replay(launcher, root, home, storage, owner):
         if read(url, CHECK, **POST)["state"] != "ready":
             raise ValueError("check did not report readiness")
 
+        for invalid, code in [({"version": 42}, 400), ({"version": "é" * 2048}, 413)]:
+            with request(url, RESTART, method="POST", body=invalid, status=code):
+                pass
+
         for version, code in [("older", 409), ("fixture-next", 202)]:
             data = read(
                 url, RESTART, method="POST", body={"version": version}, status=code
