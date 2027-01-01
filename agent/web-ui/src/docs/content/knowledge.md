@@ -12,6 +12,8 @@ Knowledge comes from answers you confirm. It is per project and works through ch
 
 Findings keep their source references. The agent still checks current code before relying on them.
 
+With **Automatic source refresh** on, Codeberg watches cited files inside the current project roots. It stops watching a directory when no findings cite files there or the root leaves the project. Setting up these watches does not require Git. Periodic checks still use Git versions when available.
+
 ## When findings are saved
 
 Rate an answer to teach Codeberg. The learning model turns it into claims quoted from the current source.

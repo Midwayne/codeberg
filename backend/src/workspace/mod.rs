@@ -1,6 +1,7 @@
 //! Repository roots, safe file access, and tools that work before indexing.
 
 mod child;
+pub(crate) mod citations;
 mod directory;
 mod files;
 mod git;
@@ -18,7 +19,9 @@ pub(crate) use grep::{preview, search_roots as grep_owned};
 pub(crate) use scan::PathFilter;
 use serde::Serialize;
 use serde_json::{json, Value};
+use std::io;
 use std::path::PathBuf;
+use tokio_util::sync::CancellationToken;
 
 #[derive(Serialize, Clone, serde::Deserialize)]
 pub(crate) struct Repo {
@@ -41,14 +44,57 @@ pub(crate) fn parse_roots(config: &str) -> std::io::Result<Vec<Repo>> {
             continue;
         };
 
-        if key.is_empty() || repos.iter().any(|r| r.key == key || r.root == root) {
-            return Err(std::io::ErrorKind::InvalidInput.into());
+        add_root(
+            &mut repos,
+            Repo {
+                key: key.into(),
+                root,
+            },
+        )?;
+    }
+
+    Ok(repos)
+}
+
+fn add_root(repos: &mut Vec<Repo>, repo: Repo) -> io::Result<()> {
+    if repo.key.is_empty()
+        || repos
+            .iter()
+            .any(|r| r.key == repo.key || r.root == repo.root)
+    {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+
+    repos.push(repo);
+    Ok(())
+}
+
+/// Catalog paths are already resolved at project creation. Do not follow
+/// a replacement link into a different project when taking a fresh snapshot.
+pub(crate) fn citation_roots(
+    roots: Vec<Repo>,
+    cancel: &CancellationToken,
+) -> io::Result<Vec<Repo>> {
+    let mut repos = Vec::new();
+
+    for repo in roots {
+        if cancel.is_cancelled() {
+            return Err(io::ErrorKind::Interrupted.into());
         }
 
-        repos.push(Repo {
-            key: key.into(),
-            root,
-        });
+        let root = match repo.root.canonicalize() {
+            Ok(path) => path,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(error),
+        };
+
+        if root != repo.root {
+            return Err(io::ErrorKind::Unsupported.into());
+        }
+
+        if root.metadata()?.is_dir() {
+            add_root(&mut repos, repo)?;
+        }
     }
 
     Ok(repos)
@@ -89,7 +135,12 @@ pub(crate) fn search_roots<'a>(repos: &'a [Repo], key: &str) -> Result<Vec<&'a R
         .collect())
 }
 
-pub fn run(repos: &[Repo], name: &str, args: &Value) -> Result<Value> {
+pub fn run(
+    repos: &[Repo],
+    name: &str,
+    args: &Value,
+    cancel: Option<&CancellationToken>,
+) -> Result<Value> {
     if name == "grep" {
         return grep::run(repos, args);
     }
@@ -102,7 +153,7 @@ pub fn run(repos: &[Repo], name: &str, args: &Value) -> Result<Value> {
         "pipe" => pipeline::run(repo, args),
         "sed" => pipeline::sed(&files::read_text(&path()?, label)?, args),
         "glob" => scan::run(repos, repo, args),
-        "read_file" => read_file::read(&path()?, label, args),
+        "read_file" => read_file::read(&path()?, label, args, cancel),
         "list_dir" => directory::list(&path()?, label),
         "tree" => directory::Tree::new(&repo.root, repos, number(args, "max_depth", 3))
             .list(&path()?, label),

@@ -5,7 +5,6 @@ import { basename, dirname, resolve, sep } from 'node:path';
 import { writeModuleLog } from '../module-log.js';
 import { sourceKey } from './memory-source.js';
 import type { LearningStore } from './store.js';
-import type { RepositoryVersion } from './types.js';
 
 type WatchedFiles = Map<string, Set<string>>;
 
@@ -21,20 +20,20 @@ export class KnowledgeSourceWatcher {
   constructor(
     private readonly store: LearningStore,
     private readonly onChange: (sources: Set<string>) => void,
+    private readonly watchRoots?: () => string[],
   ) {}
 
   async sync(): Promise<void> {
     if (this.stopped) return;
 
-    const [artifacts, repositories] = await Promise.all([
-      this.store.knowledgeArtifacts(),
-      this.store.repositories(),
-    ]);
+    const artifacts = await this.store.knowledgeArtifacts();
+    const refs = artifacts.flatMap((artifact) => artifact.source_refs ?? []);
+    const roots = new Set(refs.length ? await this.repositoryPaths() : []);
 
     const desired = new Map<string, WatchedFiles>();
 
-    for (const ref of artifacts.flatMap((artifact) => artifact.source_refs ?? [])) {
-      const directory = await sourceDirectory(ref.repo, ref.path, repositories);
+    for (const ref of refs) {
+      const directory = await sourceDirectory(ref.repo, ref.path, roots);
       if (!directory) continue;
 
       const files = desired.get(directory) ?? new Map<string, Set<string>>();
@@ -49,6 +48,12 @@ export class KnowledgeSourceWatcher {
 
     this.updateExisting(desired);
     this.watchNewDirectories(desired);
+  }
+
+  private async repositoryPaths(): Promise<string[]> {
+    if (this.watchRoots) return this.watchRoots();
+
+    return (await this.store.repositories()).map((repository) => repository.path);
   }
 
   resume(): void {
@@ -106,9 +111,9 @@ export class KnowledgeSourceWatcher {
 async function sourceDirectory(
   repoPath: string,
   filePath: string,
-  repositories: RepositoryVersion[],
+  roots: ReadonlySet<string>,
 ): Promise<string | undefined> {
-  if (!repositories.some((repository) => repository.path === repoPath)) return undefined;
+  if (!roots.has(repoPath)) return undefined;
 
   const root = await realpath(repoPath).catch(() => undefined);
   if (!root) return undefined;

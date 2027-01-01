@@ -35,7 +35,7 @@ export function startWorker(state: ResourceMonitorClientState): void {
     state.history = [
       ...state.history.filter(
         (row) =>
-          row.timestamp > sample.timestamp - RETENTION_MS && row.timestamp !== sample.timestamp,
+          row.timestamp > sample.timestamp - RETENTION_MS && row.timestamp < sample.timestamp,
       ),
       sample,
     ].slice(-360);
@@ -86,8 +86,7 @@ export function probe(state: ResourceMonitorClientState): Promise<void> {
       await response.arrayBuffer();
       if (!state.started) return;
 
-      state.peerPid = response.headers.get('X-Codeberg-Pid') ?? undefined;
-      state.daemonReady = true;
+      state.registration = { pid: response.headers.get('X-Codeberg-Pid') };
       if (state.retry) clearTimeout(state.retry);
 
       state.retry = undefined;
@@ -95,10 +94,7 @@ export function probe(state: ResourceMonitorClientState): Promise<void> {
       state.worker = undefined;
       state.history = [];
     } catch {
-      if (state.started) {
-        startWorker(state);
-        scheduleProbe(state);
-      }
+      useFallback(state);
     }
   })().finally(() => {
     state.probing = undefined;
@@ -107,7 +103,15 @@ export function probe(state: ResourceMonitorClientState): Promise<void> {
   return state.probing;
 }
 
-export function scheduleProbe(state: ResourceMonitorClientState): void {
+export function useFallback(state: ResourceMonitorClientState): void {
+  state.registration = undefined;
+  if (!state.started) return;
+
+  startWorker(state);
+  scheduleProbe(state);
+}
+
+function scheduleProbe(state: ResourceMonitorClientState): void {
   if (state.retry || !state.endpoint || !state.started) return;
 
   state.retry = setTimeout(() => {

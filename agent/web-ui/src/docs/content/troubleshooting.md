@@ -2,7 +2,7 @@ Start with the error the app shows, then the matching log. Run `codeberg doctor`
 
 ## Codeberg shows only the docs
 
-Chat needs a working model. Until then, the app shows these docs with a checklist of what is missing, such as `OPENAI_API_KEY`.
+A workspace title can load before a model is ready. If you see the setup checklist, add the missing settings, such as `OPENAI_API_KEY`, to start chatting.
 
 1. Run `codeberg config edit`, add the listed lines, and save.
 2. Stop Codeberg with **Ctrl+C**, start it again, and choose **Check again**.
@@ -85,12 +85,35 @@ The switch alone opens no browser, and `CODEBERG_WEB_USE=false` blocks it. See [
 
 A failed download or checksum keeps the previous version.
 
+## Standalone web runtime fails to start or answer
+
+In standalone mode (the default on Unix), the launcher checks daemon and agent compatibility before binding ports, and starts `agent/dist/execution.js` only when model work runs. Run `codeberg doctor` to inspect the active runtime mode, daemon capability, and worker bundle.
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| Daemon lacks `web_standalone` capability | `codeberg-d` is older than the launcher or built on an unsupported platform | Update all components together (`codeberg update` or rebuild), or roll back to `CODEBERG_WEB_RUNTIME=node`. |
+| Missing or mismatched `execution.js` bundle | `agent/dist/execution.js` is missing or its digest does not match `agent/dist/web.protocol.json` | Re-run the installer (or `make build-agent` in a source checkout) so the launcher, daemon, and agent match, or switch to `CODEBERG_WEB_RUNTIME=node`. |
+| Execution worker fails to start or times out | `node` is missing from `PATH`, the worker failed its startup handshake, or the worker hit its crash restart limit | Run `codeberg doctor`, verify `node` is executable, inspect `logs/daemon.log`, and retry the prompt after fixing the environment. |
+| Daemon exits unexpectedly in standalone mode | The browser listener stopped; any in-flight answer was interrupted | Review any partial reply before resubmitting (tools are never replayed automatically), then restart Codeberg or roll back to `node` mode. |
+
+To switch to the always-on Node runtime without losing saved chats:
+
+```sh
+codeberg config set CODEBERG_WEB_RUNTIME=node
+codeberg
+```
+
+If you exported `CODEBERG_WEB_RUNTIME=standalone` (or `daemon`/`lazy`) in your shell, unset it or export `CODEBERG_WEB_RUNTIME=node` in that shell before restarting. See [Web runtime mode](/docs/configuration#web-runtime-mode) and [Switching web runtimes](/docs/storage#switching-web-runtimes).
+
 ## An update does not finish
 
 | Situation | Fix |
 | --- | --- |
 | **Settings → Updates** says **Update failed** | Check your connection, then choose **Try again**. The current version keeps running. |
 | The page says Codeberg hasn’t come back | Check the terminal where you ran `codeberg`. If it stopped, run `codeberg` again, then choose **Reload page**. |
+| **Update service unavailable** | Restart Codeberg and retry. The browser server rejects redirected updates and responses over 64 KiB. |
+| **Invalid restart request** or **Restart request exceeds 4 KB** | Open **Settings → Updates**, check for updates again and confirm the version before restarting. Codeberg rejected the request before contacting the launcher. |
+| **Invalid update service response** | Restart Codeberg and check **Settings → Updates** again. Codeberg hides responses that contain private launcher details. |
 | **Updates are off** | Development builds and servers started without the `codeberg` command do not update in the app. Update from the terminal. |
 | The error names a folder it cannot write to | The install or command directory is read-only. Stop Codeberg and re-run the installer. |
 

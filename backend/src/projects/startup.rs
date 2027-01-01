@@ -1,21 +1,29 @@
 use super::discovery::discover;
-use super::{project_id, routes::route, Catalog, Manager, Project};
+use super::{project_id, Catalog, Manager, Project, ProjectRegistry, Runtime};
 use crate::api::build_router;
 use crate::workspace::{parse_roots, Repo};
 use crate::WorkerConfig;
 use axum::Router;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::{fs, io};
-use tokio::sync::OnceCell;
 
 pub fn catalog(home: &Path, worker: Option<WorkerConfig>) -> io::Result<Router> {
     startup(home, "", worker)
 }
 
 pub fn startup(home: &Path, config: &str, worker: Option<WorkerConfig>) -> io::Result<Router> {
+    startup_with_registry(home, config, worker).map(|(router, _)| router)
+}
+
+pub fn startup_with_registry(
+    home: &Path,
+    config: &str,
+    worker: Option<WorkerConfig>,
+) -> io::Result<(Router, ProjectRegistry)> {
     let mut manager = Manager {
+        generation: Arc::default(),
         home: home.into(),
         data: Catalog::load(home)?,
         worker,
@@ -35,9 +43,7 @@ pub fn startup(home: &Path, config: &str, worker: Option<WorkerConfig>) -> io::R
         manager.start_configured(config, id, roots)?;
     }
 
-    Ok(Router::new()
-        .fallback(route)
-        .with_state(Arc::new(Mutex::new(manager))))
+    Ok(ProjectRegistry::attach(manager))
 }
 
 fn configured_id(roots: &[Repo]) -> String {
@@ -87,7 +93,7 @@ impl Catalog {
         }
     }
 
-    fn validate(&self) -> io::Result<()> {
+    pub(super) fn validate(&self) -> io::Result<()> {
         if self.version != 1 || (!self.legacy_id.is_empty() && !valid_id(&self.legacy_id)) {
             return Err(io::ErrorKind::InvalidData.into());
         }
@@ -135,8 +141,7 @@ impl Manager {
         self.startup_id = Some(id.clone());
 
         let router = build_router(config, self.worker.clone(), Some(self.parsed_path(&id)))?;
-        self.active
-            .insert(id, Arc::new(OnceCell::new_with(Some(router))));
+        self.active.insert(id, Runtime::initialized(router));
 
         self.save(data)
             .map_err(|_| io::Error::other("could not persist startup project"))

@@ -27,7 +27,7 @@ import { sharedUsageStore } from '../usage/shared.js';
 import { projectUsageTracker } from '../usage/project.js';
 import { decisionUsageTracker } from '../usage/decisions.js';
 import { browserUsageTracker } from '../usage/browser.js';
-import type { ToolSettingsStore } from '../tools/settings.js';
+import type { ToolSettingsAccess } from '../tools/settings.js';
 import { projectEvaluationRuntime } from './evaluations.js';
 import { projectCodebaseStudy } from './codebase-study.js';
 
@@ -48,10 +48,14 @@ function projectLearning(
 ) {
   if (!learningEnabledFromEnv()) return undefined;
 
+  const roots = () => project.roots.map((root) => root.root);
+
   return new LearningService({
     root: join(home, 'learning'),
     packWriter: true,
-    repositories: () => repositoryVersions(project.roots.map((root) => root.root)),
+    repositories: () => repositoryVersions(roots()),
+    sourceVersions: () => repositoryVersions(roots(), { includeBranch: false }),
+    watchRoots: roots,
     evaluation: projectEvaluationRuntime(daemonUrl, modelSettings, (spec) => providers.resolve(spec), track),
     codebaseStudy: projectCodebaseStudy(daemonUrl, modelSettings, (spec) => providers.resolve(spec), track),
     generator: createLearningGenerator(modelSettings, (spec) => providers.resolve(spec),
@@ -136,7 +140,7 @@ function projectGenerator(
   extensions: ExtensionStore,
   learning?: LearningService,
   canvas?: CanvasStore,
-  tools?: ToolSettingsStore,
+  tools?: ToolSettingsAccess,
 ): ChatGenerator {
   return async ({ messages, selection, signal }) => {
     if (!selection) throw new Error('Choose a chat model first.');

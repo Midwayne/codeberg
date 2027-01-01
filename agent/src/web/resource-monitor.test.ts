@@ -6,6 +6,7 @@ import { ResourceMonitorClient } from './resource-monitor.js';
 const clients: ResourceMonitorClient[] = [];
 afterEach(() => {
   for (const client of clients.splice(0)) client.stop();
+  vi.useRealTimers();
 });
 
 class FakeWorker extends EventEmitter {
@@ -105,5 +106,82 @@ describe('resource monitor transport', () => {
     expect(usage.history).toHaveLength(360);
     expect(usage.current.disk.codebergBytes).toBe(100);
     expect(JSON.parse(await client.read(3_990_000)).history).toHaveLength(1);
+  });
+
+  it('uses one fallback after failed re-registration and ignores a late read failure after retry', async () => {
+    vi.useFakeTimers();
+
+    const worker = new FakeWorker();
+    const createWorker = vi.fn(() => worker as unknown as Worker);
+    let failRead!: (error: Error) => void;
+    const delayed = new Promise<Response>((_, reject) => {
+      failRead = reject;
+    });
+
+    const snapshot = (pid: string) =>
+      new Response('{"collector":"daemon"}', { headers: { 'X-Codeberg-Pid': pid } });
+
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(snapshot('30'))
+      .mockReturnValueOnce(delayed)
+      .mockResolvedValueOnce(snapshot('31'))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockImplementation(async () => snapshot('31'));
+
+    const client = new ResourceMonitorClient({
+      home: '/test',
+      sessionsDir: '/test/chats',
+      learningRoot: '/test/learning',
+      daemonUrl: 'http://127.0.0.1:48080',
+      fetch,
+      createWorker,
+    });
+
+    clients.push(client);
+    client.start();
+    await vi.advanceTimersByTimeAsync(0);
+
+    const pending = client.read();
+    await client.read();
+    await vi.advanceTimersByTimeAsync(0);
+
+    worker.emit('message', { kind: 'sample', sample: { timestamp: 1000 } });
+    expect(JSON.parse(await client.read()).current).toEqual({ timestamp: 1000 });
+    expect(fetch).toHaveBeenCalledTimes(4);
+
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(worker.terminate).toHaveBeenCalledOnce();
+
+    failRead(new Error('old connection closed'));
+    expect(JSON.parse(await pending).collector).toBe('daemon');
+
+    expect(JSON.parse(await client.read()).collector).toBe('daemon');
+    expect(createWorker).toHaveBeenCalledOnce();
+  });
+
+  it('resets a future cursor and removes later worker samples when the clock moves back', async () => {
+    const worker = new FakeWorker();
+    const client = new ResourceMonitorClient({
+      home: '/test',
+      sessionsDir: '/test/chats',
+      learningRoot: '/test/learning',
+      createWorker: () => worker as unknown as Worker,
+    });
+
+    clients.push(client);
+    client.start();
+
+    for (const timestamp of [10_000, 30_000, 40_000, 20_000]) {
+      const sample = { timestamp, processes: [{ pid: timestamp }] };
+      worker.emit('message', { kind: 'sample', sample });
+    }
+
+    const usage = JSON.parse(await client.read(40_000));
+    expect(usage.current).toEqual({ timestamp: 20_000, processes: [{ pid: 20_000 }] });
+    expect(usage.history).toEqual([
+      { timestamp: 10_000, processes: [] },
+      { timestamp: 20_000, processes: [] },
+    ]);
   });
 });

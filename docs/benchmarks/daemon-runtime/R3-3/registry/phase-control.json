@@ -1,0 +1,205 @@
+{
+  "control": true,
+  "variant": "proxy",
+  "trace": true,
+  "samples": [
+    {
+      "build": "A",
+      "pair": 0,
+      "ms": {
+        "handoff": 483.34,
+        "citation": 177.55,
+        "submit_text": 125.83,
+        "launch_text": 786.83,
+        "submit_saved": 177.79,
+        "construct": 4.72,
+        "runs": 21.63,
+        "learning": 107.57
+      }
+    },
+    {
+      "build": "B",
+      "pair": 0,
+      "ms": {
+        "handoff": 588.74,
+        "citation": 589.24,
+        "submit_text": 123.01,
+        "launch_text": 1301.29,
+        "submit_saved": 166.03,
+        "construct": 4.36,
+        "runs": 16.6,
+        "learning": 550.4
+      }
+    },
+    {
+      "build": "B",
+      "pair": 1,
+      "ms": {
+        "handoff": 555.29,
+        "citation": 175.08,
+        "submit_text": 113.68,
+        "launch_text": 844.17,
+        "submit_saved": 199.31,
+        "construct": 7.01,
+        "runs": 27.22,
+        "learning": 116.0
+      }
+    },
+    {
+      "build": "A",
+      "pair": 1,
+      "ms": {
+        "handoff": 783.07,
+        "citation": 179.45,
+        "submit_text": 127.99,
+        "launch_text": 1090.65,
+        "submit_saved": 200.72,
+        "construct": 3.82,
+        "runs": 33.17,
+        "learning": 128.04
+      }
+    },
+    {
+      "build": "A",
+      "pair": 2,
+      "ms": {
+        "handoff": 520.29,
+        "citation": 167.58,
+        "submit_text": 114.71,
+        "launch_text": 802.7,
+        "submit_saved": 160.02,
+        "construct": 4.79,
+        "runs": 29.29,
+        "learning": 118.37
+      }
+    },
+    {
+      "build": "B",
+      "pair": 2,
+      "ms": {
+        "handoff": 1030.68,
+        "citation": 171.39,
+        "submit_text": 122.55,
+        "launch_text": 1324.7,
+        "submit_saved": 164.06,
+        "construct": 7.31,
+        "runs": 26.95,
+        "learning": 122.52
+      }
+    },
+    {
+      "build": "B",
+      "pair": 3,
+      "ms": {
+        "handoff": 515.21,
+        "citation": 147.61,
+        "submit_text": 107.75,
+        "launch_text": 770.67,
+        "submit_saved": 149.01,
+        "construct": 3.85,
+        "runs": 17.01,
+        "learning": 108.41
+      }
+    },
+    {
+      "build": "A",
+      "pair": 3,
+      "ms": {
+        "handoff": 954.64,
+        "citation": 187.59,
+        "submit_text": 247.51,
+        "launch_text": 1389.86,
+        "submit_saved": 307.72,
+        "construct": 11.3,
+        "runs": 21.02,
+        "learning": 131.56
+      }
+    },
+    {
+      "build": "A",
+      "pair": 4,
+      "ms": {
+        "handoff": 589.67,
+        "citation": 157.48,
+        "submit_text": 261.26,
+        "launch_text": 1008.51,
+        "submit_saved": 353.95,
+        "construct": 4.05,
+        "runs": 18.72,
+        "learning": 119.4
+      }
+    },
+    {
+      "build": "B",
+      "pair": 4,
+      "ms": {
+        "handoff": 651.02,
+        "citation": 145.68,
+        "submit_text": 125.07,
+        "launch_text": 921.85,
+        "submit_saved": 169.81,
+        "construct": 6.24,
+        "runs": 22.86,
+        "learning": 102.25
+      }
+    }
+  ],
+  "summary": {
+    "handoff": {
+      "A_median": 589.67,
+      "B_median": 588.74,
+      "delta_median": 61.35,
+      "absolute_delta_median": 227.78,
+      "absolute_delta_max": 510.39
+    },
+    "citation": {
+      "A_median": 177.55,
+      "B_median": 171.39,
+      "delta_median": -4.37,
+      "absolute_delta_median": 11.8,
+      "absolute_delta_max": 411.69
+    },
+    "submit_text": {
+      "A_median": 127.99,
+      "B_median": 122.55,
+      "delta_median": -14.31,
+      "absolute_delta_median": 14.31,
+      "absolute_delta_max": 139.76
+    },
+    "launch_text": {
+      "A_median": 1008.51,
+      "B_median": 921.85,
+      "delta_median": -86.66,
+      "absolute_delta_median": 514.46,
+      "absolute_delta_max": 619.19
+    },
+    "submit_saved": {
+      "A_median": 200.72,
+      "B_median": 166.03,
+      "delta_median": -11.76,
+      "absolute_delta_median": 11.76,
+      "absolute_delta_max": 184.14
+    },
+    "construct": {
+      "A_median": 4.72,
+      "B_median": 6.24,
+      "delta_median": 2.19,
+      "absolute_delta_median": 2.52,
+      "absolute_delta_max": 7.45
+    },
+    "runs": {
+      "A_median": 21.63,
+      "B_median": 22.86,
+      "delta_median": -4.01,
+      "absolute_delta_median": 4.14,
+      "absolute_delta_max": 5.95
+    },
+    "learning": {
+      "A_median": 119.4,
+      "B_median": 116.0,
+      "delta_median": -12.04,
+      "absolute_delta_median": 17.15,
+      "absolute_delta_max": 442.83
+    }
+  }
+}

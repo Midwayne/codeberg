@@ -48,10 +48,14 @@ export class AutomaticEvaluations {
     const configuration = await this.runtime.configuration();
     if (!configuration) return;
 
+    const examples = await this.datasets.active('eval');
+    if (!examples.length || !this.enabled()) return;
+
     const repositories = (await this.store.repositories()).sort((a, b) =>
       a.path.localeCompare(b.path),
     );
-    for (const example of await this.datasets.active('eval')) {
+
+    for (const example of examples) {
       if (!this.enabled()) return;
 
       const id = stableId(

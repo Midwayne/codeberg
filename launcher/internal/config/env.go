@@ -143,6 +143,26 @@ func (c *Config) rootRecords() string {
 	return strings.Join(records, "\n")
 }
 
+// StandaloneDaemonEnv builds the daemon environment for standalone web mode:
+// daemon-scope settings plus the agent execution settings and provider keys
+// the daemon forwards to its on-demand Node worker.
+func (c *Config) StandaloneDaemonEnv() map[string]string {
+	e := c.AgentEnv()
+	maps.Copy(e, c.DaemonEnv())
+
+	putIf(e, KeyExecutionIdleMS, c.ExecutionIdleMS)
+
+	if c.DaemonURL == "" {
+		delete(e, KeyDaemonURL)
+	}
+
+	if c.Model == "" {
+		delete(e, KeyModel)
+	}
+
+	return e
+}
+
 func putIf(m map[string]string, k, v string) {
 	if v != "" {
 		m[k] = v

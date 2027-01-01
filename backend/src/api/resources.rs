@@ -52,8 +52,10 @@ fn timestamp() -> u64 {
 impl History {
     fn record(&mut self, now: u64, point: Value, processes: Vec<Value>) {
         let cutoff = now.saturating_sub(RETENTION.as_millis() as u64);
-        self.points
-            .retain(|point| point["timestamp"].as_u64().unwrap() > cutoff);
+        self.points.retain(|point| {
+            let timestamp = point["timestamp"].as_u64().unwrap();
+            timestamp > cutoff && timestamp <= now
+        });
 
         if self.points.len() == MAX_POINTS {
             self.points.pop_front();
@@ -163,23 +165,4 @@ pub fn monitor(router: Router, home: &Path) -> std::io::Result<Router> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use sysinfo::System;
-
-    #[test]
-    fn history_expires_old_samples_and_bounds_rapid_refreshes() {
-        let system = System::new();
-        let mut history = History::default();
-        history.points.push_back(json!({"timestamp":1}));
-        history.sample(&system, &Value::Null);
-        assert_eq!(history.points.len(), 1);
-
-        for i in 1..=365 {
-            history.sample(&system, &json!({"usedBytes":i}));
-        }
-        assert_eq!(history.points.len(), 360);
-        assert_eq!(history.points[0]["disk"]["usedBytes"], 6);
-        assert_eq!(history.current["disk"]["usedBytes"], 365);
-    }
-}
+mod tests;

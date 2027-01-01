@@ -1,0 +1,10 @@
+{"pair": 1, "variant": "parent", "launch_ms": 655.383, "read_ms": 3.763}
+{"pair": 1, "variant": "candidate", "launch_ms": 507.516, "read_ms": 0.838}
+{"pair": 2, "variant": "candidate", "launch_ms": 409.14, "read_ms": 0.869}
+{"pair": 2, "variant": "parent", "launch_ms": 417.379, "read_ms": 13.909}
+{"pair": 3, "variant": "parent", "launch_ms": 693.257, "read_ms": 4.69}
+{"pair": 3, "variant": "candidate", "launch_ms": 407.635, "read_ms": 2.124}
+{"pair": 4, "variant": "candidate", "launch_ms": 404.634, "read_ms": 1.355}
+{"pair": 4, "variant": "parent", "launch_ms": 418.639, "read_ms": 9.768}
+{"pair": 5, "variant": "parent", "launch_ms": 540.43, "read_ms": 5.116}
+{"pair": 5, "variant": "candidate", "launch_ms": 410.992, "read_ms": 0.963}

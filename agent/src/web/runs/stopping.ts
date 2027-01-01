@@ -1,31 +1,76 @@
-import { createHash } from 'node:crypto';
-import type { SearchRuns } from './manager.js';
+import { runId } from './admission.js';
+import type { SearchRun } from './types.js';
 import { RunError } from './types.js';
 
-/** Remember early Stops so a request still being read cannot start afterward. */
+export interface StopLookup {
+  find(chatId: string, id?: string): Promise<SearchRun | undefined>;
+}
+
+/** Coordinates Stop requests across pre-admission, initial publication, and execution. */
 export class RunStops {
   private readonly requested = new Set<string>();
+  private readonly activeStops = new Map<string, number>();
 
   check(id: string): void {
-    if (this.requested.has(id)) throw new RunError(409, 'This submission was stopped. Send a new prompt to continue.');
+    if (this.requested.has(id)) {
+      throw new RunError(409, 'This submission was stopped. Send a new prompt to continue.');
+    }
   }
 
-  async stop(runs: Pick<SearchRuns, 'find'>, admission: Promise<unknown> | undefined,
-    chatId: string, id: string, byRequest: boolean): Promise<void> {
+  /** Applies any stop recorded before or during initial publication to a newly admitted run. */
+  apply(run: SearchRun): void {
+    if (this.isStopped(run.record.id)) abortForStop(run);
+  }
+
+  async stop(
+    runs: StopLookup,
+    admission: Promise<unknown> | undefined,
+    chatId: string,
+    id: string,
+    byRequest: boolean,
+    pending?: SearchRun,
+  ): Promise<void> {
     if (byRequest) {
-      id = createHash('sha256').update(`${chatId}:${id}`).digest('hex').slice(0, 32);
+      id = runId(chatId, id);
       this.requested.add(id);
     }
 
-    await admission?.catch(() => undefined);
-    const run = await runs.find(chatId, id);
-    if (!run) {
-      if (byRequest) return;
+    const release = this.trackInFlight(id);
 
-      throw new RunError(404, 'search run not found');
+    try {
+      if (pending?.record.id === id) abortForStop(pending);
+
+      await admission?.catch(() => undefined);
+
+      const run = await runs.find(chatId, id);
+      if (!run) {
+        if (byRequest) return;
+
+        throw new RunError(404, 'search run not found');
+      }
+
+      abortForStop(run);
+      await run.done;
+    } finally {
+      release();
     }
-
-    if (!run.settled) run.controller.abort('stop');
-    await run.done;
   }
+
+  private isStopped(id: string): boolean {
+    return this.requested.has(id) || this.activeStops.has(id);
+  }
+
+  private trackInFlight(id: string): () => void {
+    this.activeStops.set(id, (this.activeStops.get(id) ?? 0) + 1);
+
+    return () => {
+      const remaining = (this.activeStops.get(id) ?? 1) - 1;
+      if (remaining > 0) this.activeStops.set(id, remaining);
+      else this.activeStops.delete(id);
+    };
+  }
+}
+
+function abortForStop(run: SearchRun): void {
+  if (!run.settled && !run.controller.signal.aborted) run.controller.abort('stop');
 }

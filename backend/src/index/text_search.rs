@@ -136,7 +136,7 @@ mod tests {
 
         let indexed = index.grep_indexed(&repos[0], &query).unwrap();
         let args = json!({"pattern": r"\bretry\b", "limit": 10});
-        let disk = workspace::run(&repos, "grep", &args).unwrap();
+        let disk = workspace::run(&repos, "grep", &args, None).unwrap();
 
         assert_eq!(Value::Array(indexed), disk);
     }

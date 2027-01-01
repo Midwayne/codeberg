@@ -1,5 +1,18 @@
 Your source stays where it is. Codeberg keeps settings and derived data in `CODEBERG_HOME`, normally `~/.codeberg`. Treat it as private: chats, context, and logs can contain source and attachments.
 
+## Run one instance per home
+
+The launcher locks the home directory while Codeberg runs. Starting another
+instance against the same home can otherwise run a scheduled tool twice.
+If the launcher reports that Codeberg is already running, use the existing
+window or stop that instance before starting again. Closing a tab leaves
+the launcher running.
+
+For a separate instance, choose a different local directory with
+`--home` and unused ports. The filesystem must support directory locks.
+Older launchers and manually started components may bypass this check.
+Stop them before opening the same data. No lock file needs to be deleted.
+
 ## Local storage
 
 ```text
@@ -51,9 +64,23 @@ Codeberg's own services bind to loopback. These docs are bundled and need no net
 
 Stop Codeberg, then copy its home, including `projects/`, to keep chats and knowledge. Back up your repositories separately. Changing `CODEBERG_HOME` points at another home without moving data. Moving a project directory gives it a new identity.
 
+When restoring a run, Codeberg checks shared messages against their
+saved checksums. A damaged journal message or invalid reference can
+prevent the affected project from opening. Other projects remain usable.
+Stop Codeberg and keep a copy of the affected home. Restore
+the project data from a known good backup as a unit. Mixing files from
+different backups can leave a run without its messages.
+
 ## Free up space
 
 Open **Settings → Free up resources**, choose what to remove, and check the bar for how much space it frees. **Settings → Resource usage** shows memory and disk.
+
+If the daemon restarts and the app cannot reconnect, a local worker collects
+samples while the app retries every 30 seconds. The chart may briefly show
+no history when the collector changes.
+
+The resource monitor keeps up to 360 samples from the past hour. If you set the
+clock back, the next sample clears readings dated in the future.
 
 | Action | Removes | Keeps |
 | --- | --- | --- |
@@ -63,12 +90,37 @@ Open **Settings → Free up resources**, choose what to remove, and check the ba
 
 Delete through the app while it runs so it can check for active work; cancel background jobs first. Rebuilding indexes may need another embedding pass. See [Projects](/docs/projects#delete-a-project).
 
+If deleting a JSON chat fails, check that Codeberg can write to the project
+data directory. Retry **Delete chat** from the sidebar after restoring
+access. Leave the chat and attachment files together.
+
+## Switching web runtimes
+
+Both JSON and SQLite chat stores stay compatible across `CODEBERG_WEB_RUNTIME=node`,
+`rust`, and `standalone`. Saved conversations, manual titles, pins, archive flags,
+run journals, schedules, knowledge findings, and learning datasets all use the
+same on-disk layout in `CODEBERG_HOME`.
+
+Stop Codeberg before changing `CODEBERG_WEB_RUNTIME`. Switching from `standalone`
+back to `node` requires no export or migration and preserves every saved chat.
+Only downgrading a converted SQLite store to an older pre-SQLite version, or
+disabling the local worker with `CODEBERG_AGENT_WORKER=off`, requires the offline
+JSON export below.
+
 ## Optional SQLite chat storage
 
 The launcher automatically uses its local Rust worker for context scans,
 large tool results and history accounting. Existing JSON chats stay in
 place. To disable the worker, first export any SQLite stores, then start
 the launcher with `CODEBERG_AGENT_WORKER=off`.
+
+If Codeberg cannot verify the local agent worker, check that `codeberg-d`
+is executable and update it to match the agent. Retry after the repair.
+Keep the worker enabled for SQLite stores.
+
+**Settings → Free up resources** counts and removes old chats in JSON
+storage only. For SQLite, delete individual chats from the sidebar.
+A zero count in the cleanup preview can still mean you have saved chats.
 
 For direct Node use, including both conversion commands below, set
 `CODEBERG_AGENT_WORKER` to the absolute path of the matching `codeberg-d`.

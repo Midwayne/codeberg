@@ -300,3 +300,26 @@ it('waits for model configuration without making calls and picks up configuratio
   await service.waitForCurrent();
   expect(candidate).toHaveBeenCalledTimes(1);
 });
+
+it('defers version reads until approval and keeps task identity across root reordering', async () => {
+  const { service, example, repositories, candidate } = await fixture();
+  repositories.push({ path: '/project/z', commit: '1' }, { path: '/project/a', commit: '2' });
+
+  const versions = vi.spyOn(service.store, 'repositories');
+
+  await service.refreshEvaluations();
+
+  expect(versions).not.toHaveBeenCalled();
+
+  await approve(service, example.id);
+  const [report] = await service.evaluationReports.list();
+
+  expect(report.repositories.map((repo) => repo.path)).toEqual(['/project/a', '/project/z']);
+
+  repositories.reverse();
+  await service.refreshEvaluations();
+  await service.waitForCurrent();
+
+  expect(candidate).toHaveBeenCalledOnce();
+  expect(await service.evaluationReports.list()).toEqual([report]);
+});

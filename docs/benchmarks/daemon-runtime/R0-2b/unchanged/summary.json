@@ -1,0 +1,114 @@
+{
+  "chats": 90,
+  "inputs": 51,
+  "pairs": 5,
+  "journey": "browse",
+  "ms": {
+    "list": {
+      "A_median": 353.1,
+      "B_median": 389.8,
+      "delta_median": 74.8,
+      "absolute_delta_median": 74.8,
+      "absolute_delta_max": 201.3
+    },
+    "open": {
+      "A_median": 4.9,
+      "B_median": 4.9,
+      "delta_median": -0.6,
+      "absolute_delta_median": 0.8,
+      "absolute_delta_max": 10.6
+    },
+    "page": {
+      "A_median": 4.4,
+      "B_median": 4.9,
+      "delta_median": 0.6,
+      "absolute_delta_median": 1.8,
+      "absolute_delta_max": 2.3
+    },
+    "search": {
+      "A_median": 32.1,
+      "B_median": 30.3,
+      "delta_median": -0.1,
+      "absolute_delta_median": 4.5,
+      "absolute_delta_max": 8.9
+    },
+    "rename": {
+      "A_median": 9.3,
+      "B_median": 9.9,
+      "delta_median": 0.7,
+      "absolute_delta_median": 0.9,
+      "absolute_delta_max": 5.8
+    },
+    "verify_rename": {
+      "A_median": 3.5,
+      "B_median": 4.3,
+      "delta_median": 0.8,
+      "absolute_delta_median": 1.8,
+      "absolute_delta_max": 2.2
+    },
+    "pin": {
+      "A_median": 9.5,
+      "B_median": 10,
+      "delta_median": -0.7,
+      "absolute_delta_median": 1.5,
+      "absolute_delta_max": 5.1
+    },
+    "verify_pin": {
+      "A_median": 4.3,
+      "B_median": 4.1,
+      "delta_median": 0.2,
+      "absolute_delta_median": 0.4,
+      "absolute_delta_max": 3.9
+    },
+    "archive": {
+      "A_median": 8.9,
+      "B_median": 10.7,
+      "delta_median": 1.1,
+      "absolute_delta_median": 1.1,
+      "absolute_delta_max": 3.0
+    },
+    "verify_archive": {
+      "A_median": 3.5,
+      "B_median": 3.9,
+      "delta_median": 0.1,
+      "absolute_delta_median": 0.2,
+      "absolute_delta_max": 0.8
+    },
+    "switch": {
+      "A_median": 40.9,
+      "B_median": 42,
+      "delta_median": 4.5,
+      "absolute_delta_median": 4.5,
+      "absolute_delta_max": 24.9
+    },
+    "return": {
+      "A_median": 3.9,
+      "B_median": 3.7,
+      "delta_median": 0.5,
+      "absolute_delta_median": 0.7,
+      "absolute_delta_max": 1.6
+    },
+    "delete": {
+      "A_median": 5,
+      "B_median": 5,
+      "delta_median": 0.3,
+      "absolute_delta_median": 1,
+      "absolute_delta_max": 1.3
+    },
+    "after_delete": {
+      "A_median": 6,
+      "B_median": 6.3,
+      "delta_median": 0,
+      "absolute_delta_median": 1.1,
+      "absolute_delta_max": 3.9
+    },
+    "concurrent_search": {
+      "A_median": 1.5995,
+      "B_median": 1.6015000000000001,
+      "delta_median": 0.03,
+      "absolute_delta_median": 0.06,
+      "absolute_delta_max": 0.37
+    }
+  },
+  "embedding_delay_ms": 2
+}

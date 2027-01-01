@@ -1,0 +1,214 @@
+{
+  "defaults": {
+    "models": [
+      {
+        "key": "openai:sample",
+        "model": "openai:sample",
+        "provider": "openai",
+        "label": "sample",
+        "contextWindow": 2048,
+        "efforts": [
+          "none",
+          "low"
+        ],
+        "inputs": [
+          "text"
+        ]
+      },
+      {
+        "key": "openai:alias",
+        "model": "openai:sample",
+        "provider": "openai",
+        "label": "alias",
+        "contextWindow": 4096,
+        "efforts": [
+          "low",
+          "high"
+        ],
+        "inputs": [
+          "text",
+          "vision"
+        ]
+      }
+    ],
+    "decisionModels": [
+      {
+        "key": "openai:fast",
+        "provider": "openai",
+        "model": "fast",
+        "label": "fast",
+        "api": "openai",
+        "endpoint": "https://api.openai.com/v1/decisions",
+        "apiKeyEnv": "OPENAI_API_KEY"
+      }
+    ],
+    "decisions": "openai:fast",
+    "chat": {
+      "key": "openai:sample",
+      "effort": "none"
+    },
+    "learning": {
+      "key": "openai:sample",
+      "effort": "none"
+    },
+    "summary": null,
+    "judge": {
+      "enabled": true,
+      "model": null
+    },
+    "subagents": {
+      "enabled": true,
+      "model": null
+    }
+  },
+  "cases": [
+    {
+      "saved": {
+        "chat": {
+          "model": "openai:sample",
+          "effort": "high"
+        },
+        "learning": {
+          "model": "openai:alias",
+          "effort": "high"
+        },
+        "summary": {
+          "key": "openai:alias",
+          "effort": "low"
+        },
+        "judge": {
+          "enabled": false,
+          "model": {
+            "key": "openai:alias",
+            "effort": "low"
+          }
+        },
+        "subagents": {
+          "model": {
+            "key": "anthropic:other",
+            "effort": "low"
+          }
+        },
+        "decisions": null
+      },
+      "expected": {
+        "decisions": null,
+        "chat": {
+          "key": "openai:alias",
+          "effort": "high"
+        },
+        "learning": {
+          "key": "openai:alias",
+          "effort": "high"
+        },
+        "summary": {
+          "key": "openai:alias",
+          "effort": "low"
+        },
+        "judge": {
+          "enabled": false,
+          "model": {
+            "key": "openai:alias",
+            "effort": "low"
+          }
+        },
+        "subagents": {
+          "enabled": true,
+          "model": null
+        }
+      }
+    },
+    {
+      "saved": {
+        "chat": {
+          "key": "anthropic:other",
+          "effort": "low"
+        },
+        "learning": {
+          "key": "openai:sample",
+          "effort": "high"
+        },
+        "summary": {
+          "key": "anthropic:other",
+          "effort": "low"
+        },
+        "judge": {
+          "enabled": 0,
+          "model": {
+            "key": "anthropic:other",
+            "effort": "low"
+          }
+        },
+        "subagents": {
+          "enabled": false,
+          "model": {
+            "key": "openai:alias",
+            "effort": "low"
+          }
+        },
+        "decisions": "openai:gone"
+      },
+      "expected": {
+        "decisions": null,
+        "chat": {
+          "key": "openai:sample",
+          "effort": "none"
+        },
+        "learning": {
+          "key": "openai:sample",
+          "effort": "none"
+        },
+        "summary": null,
+        "judge": {
+          "enabled": true,
+          "model": null
+        },
+        "subagents": {
+          "enabled": false,
+          "model": {
+            "key": "openai:alias",
+            "effort": "low"
+          }
+        }
+      }
+    },
+    {
+      "saved": {
+        "chat": {
+          "key": "openai:alias",
+          "effort": "low",
+          "private": true
+        },
+        "learning": {
+          "model": "openai:sample",
+          "effort": "low"
+        },
+        "summary": {
+          "model": "openai:sample",
+          "effort": "low"
+        },
+        "private": true
+      },
+      "expected": {
+        "decisions": "openai:fast",
+        "chat": {
+          "key": "openai:alias",
+          "effort": "low"
+        },
+        "learning": {
+          "key": "openai:sample",
+          "effort": "low"
+        },
+        "summary": null,
+        "judge": {
+          "enabled": true,
+          "model": null
+        },
+        "subagents": {
+          "enabled": true,
+          "model": null
+        }
+      }
+    }
+  ]
+}

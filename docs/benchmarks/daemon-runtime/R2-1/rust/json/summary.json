@@ -1,0 +1,81 @@
+{
+  "chats": 90,
+  "inputs": 51,
+  "pairs": 5,
+  "journey": "history",
+  "ms": {
+    "healthy_proxy": {
+      "A_median": 1056.57,
+      "B_median": 1072.43,
+      "delta_median": 66.61,
+      "absolute_delta_median": 100.76,
+      "absolute_delta_max": 563.83
+    },
+    "handoff": {
+      "A_median": 1056.91,
+      "B_median": 1072.6,
+      "delta_median": 59.8,
+      "absolute_delta_median": 100.78,
+      "absolute_delta_max": 569.51
+    },
+    "html": {
+      "A_median": 1081.09,
+      "B_median": 1310.28,
+      "delta_median": 49.52,
+      "absolute_delta_median": 92.02,
+      "absolute_delta_max": 638.04
+    },
+    "paint": {
+      "A_median": 1139.99,
+      "B_median": 1445.68,
+      "delta_median": 7.82,
+      "absolute_delta_median": 17.82,
+      "absolute_delta_max": 799.24
+    },
+    "first_handler_request": {
+      "A_median": 1406.39,
+      "B_median": 1814.98,
+      "delta_median": 116.62,
+      "absolute_delta_median": 116.62,
+      "absolute_delta_max": 1023.94
+    },
+    "list_request": {
+      "A_median": 1469.79,
+      "B_median": 1895.58,
+      "delta_median": 116.02,
+      "absolute_delta_median": 116.02,
+      "absolute_delta_max": 1132.74
+    },
+    "list_response": {
+      "A_median": 2496.89,
+      "B_median": 2418.18,
+      "delta_median": 202.12,
+      "absolute_delta_median": 202.12,
+      "absolute_delta_max": 1387.14
+    },
+    "row": {
+      "A_median": 2634.58,
+      "B_median": 2663.38,
+      "delta_median": 210.52,
+      "absolute_delta_median": 211.52,
+      "absolute_delta_max": 1346.94
+    },
+    "open": {
+      "A_median": 2975.79,
+      "B_median": 2993.44,
+      "delta_median": 189.32,
+      "absolute_delta_median": 286.32,
+      "absolute_delta_max": 1356.54
+    }
+  },
+  "bytes": {
+    "app_peak_rss": {
+      "A_median": 122232832,
+      "B_median": 122544128,
+      "delta_median": 311296,
+      "absolute_delta_median": 356352,
+      "absolute_delta_max": 7139328
+    }
+  },
+  "scenario": "json"
+}

@@ -212,7 +212,9 @@ Ask for a concrete investigation, then check what came back:
 Trace this endpoint to the storage layer. Check callers and cite each step.
 ```
 
-Hover a citation for its path and lines; click it to open the cited file beside the chat with those lines highlighted. Search can miss things and models can misread results, so narrow broad answers with a file, function, or error string. While files are being scanned, index-only tools report `NOT_READY`, which does not mean a symbol is absent. While chunks embed, semantic search can miss results that symbol and text search find.
+Hover a citation for its path and lines; click it to open the cited file beside the chat with those lines highlighted. If a preview times out, open the citation again to retry. Closing the tab stops a pending read after the current file operation returns.
+
+Search can miss things and models can misread results, so narrow broad answers with a file, function, or error string. While files are being scanned, index-only tools report `NOT_READY`, which does not mean a symbol is absent. While chunks embed, semantic search can miss results that symbol and text search find.
 
 ## Large tool results
 
@@ -241,7 +243,9 @@ Pages aim for 8,000 characters; long lines come in 2,000-character pieces with c
 | Managed SearXNG | Git, Python 3 with venv/pip, network; first setup takes minutes |
 | Your own SearXNG | `CODEBERG_SEARXNG_URL`, with JSON responses allowed |
 
-On failure, toggle it off and on and read `logs/searxng.log`. URL fetching works without search.
+Codeberg restores your search setting at startup. Opening Tools only checks the current search status. URL fetching works without search.
+
+Tools reports an error if the managed service redirects a request, sends an invalid reply or exceeds the 64 KiB reply limit. Restart Codeberg and retry. If search still fails, toggle it off and on and read `logs/searxng.log`.
 
 > **Master switch:** `CODEBERG_WEB_USE=false` turns off search, URL fetching, and Browser Use until you change it and restart.
 
@@ -252,6 +256,8 @@ On failure, toggle it off and on and read `logs/searxng.log`. URL fetching works
 ## Optional canvas
 
 Turn on **Settings → Canvas**, then select **Diagram** (beside the attach button) for each message that should draw. The agent draws alongside its answer and the chat shows a **Canvas** card; **Open canvas** opens it in a new tab, where agent edits appear within a second.
+
+A canvas belongs to one chat in one project. Switching projects loads that project’s drawing even if the chat names match.
 
 Without **Diagram**, the agent cannot see or change the canvas, and the message costs fewer tokens. It never draws unasked.
 

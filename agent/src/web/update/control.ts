@@ -1,6 +1,6 @@
 import { HttpError } from '../../core/http-error.js';
-import { isUpdateStatus, type UpdateStatus } from '../../core/update/types.js';
-import { launcherControls } from '../launcher-controls.js';
+import { publicUpdateStatus, type UpdateStatus } from '../../core/update/types.js';
+import { containsLauncherControl, launcherControls, launcherReply } from '../launcher-controls.js';
 
 const UNAVAILABLE = 'Update service unavailable. Restart Codeberg and retry.';
 
@@ -42,26 +42,49 @@ export class UpdateControl {
       method,
       headers: { Authorization: `Bearer ${this.env.CODEBERG_UPDATE_CONTROL_TOKEN ?? ''}` },
       body,
+      redirect: 'error',
       signal: AbortSignal.timeout(5000),
     }).catch(() => {
       throw new HttpError(503, UNAVAILABLE);
     });
 
-    if (response.status === 409) throw new HttpError(409, await refusal(response));
-    if (!response.ok) throw new HttpError(503, UNAVAILABLE);
+    if (!response.ok && response.status !== 409) {
+      await response.body?.cancel().catch(() => {});
 
-    const status: unknown = await response.json().catch(() => undefined);
-    if (!isUpdateStatus(status)) throw new HttpError(503, 'Invalid update service response. Restart Codeberg and retry.');
+      throw new HttpError(503, UNAVAILABLE);
+    }
+
+    const reply = await launcherReply(response);
+    if (reply === undefined) throw new HttpError(503, UNAVAILABLE);
+
+    if (response.status === 409) throw new HttpError(409, refusal(reply, this.env));
+
+    const status = parseStatus(reply);
+    if (!status || Object.values(status).some((value) => containsLauncherControl(this.env, value))) {
+      throw new HttpError(503, 'Invalid update service response. Restart Codeberg and retry.');
+    }
 
     return status;
   }
 }
 
-/** The launcher's own reason for refusing a restart, kept short. */
-async function refusal(response: Response): Promise<string> {
-  const text = (await response.text().catch(() => '')).trim();
+function parseStatus(body: string): UpdateStatus | undefined {
+  try {
+    return publicUpdateStatus(JSON.parse(body));
+  } catch {
+    return undefined;
+  }
+}
 
-  return text && text.length <= 200 ? text : 'No update is ready yet.';
+/** The launcher's own reason for refusing a restart, kept short. */
+function refusal(body: string, env: NodeJS.ProcessEnv): string {
+  const text = body.trim();
+
+  if (!text || text.length > 200 || containsLauncherControl(env, text)) {
+    return 'No update is ready yet.';
+  }
+
+  return text;
 }
 
 function unmanaged(): UpdateStatus {

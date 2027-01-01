@@ -65,6 +65,7 @@ func (c *Config) coreSummaryRows() []summaryRow {
 		{KeyDaemonURL, c.DaemonURL},
 		{KeyHTTPPort, c.HTTPPort},
 		{KeyWebPort, c.WebPort},
+		{KeyWebRuntime, c.WebRuntime},
 		{KeyWebUse, strconv.FormatBool(c.WebUse)},
 		{KeyLearningUse, strconv.FormatBool(c.LearningUse)},
 		{KeySearxngURL, orUnset(c.SearxngURL) + searxngManagedNote(c)},
@@ -88,6 +89,7 @@ func (c *Config) optionalSummaryRows() []summaryRow {
 	}{
 		{c.NoIndex, summaryRow{KeyNoIndex, "true"}},
 		{c.Verbose, summaryRow{KeyVerbose, "true"}},
+		{c.ExecutionIdleMS != "", summaryRow{KeyExecutionIdleMS, c.ExecutionIdleMS}},
 		{c.McpConfig != "", summaryRow{KeyMcpConfig, c.McpConfig}},
 		{c.DbmcpSpec != "", summaryRow{KeyDbmcpSpec, c.DbmcpSpec}},
 		{c.DbmcpBin != "", summaryRow{KeyDbmcpBin, c.DbmcpBin}},

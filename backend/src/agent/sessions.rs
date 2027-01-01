@@ -1,5 +1,6 @@
 //! Keep UI payloads opaque. Only conversational text enters the trigram index.
 use crate::Result;
+use codeberg_d::{message_payloads, session_metadata};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -36,7 +37,10 @@ pub(super) fn handle(slot: &mut Option<Connection>, req: &Value) -> Result<Value
     let id = req["id"].as_str().unwrap_or_default();
     let op = req["op"].as_str().ok_or("missing operation")?;
     if op == "list" {
-        return list(db, req["query"].as_str().unwrap_or_default());
+        return Ok(Value::Array(session_metadata(
+            db,
+            req["query"].as_str().unwrap_or_default(),
+        )?));
     }
 
     let writing = matches!(op, "save" | "delete");
@@ -86,12 +90,8 @@ pub(super) fn handle(slot: &mut Option<Connection>, req: &Value) -> Result<Value
                 } else {
                     -1
                 };
-                out["messages"] = json!(tx
-                    .prepare(
-                        "SELECT payload FROM messages WHERE chat=? AND pos>=? ORDER BY pos LIMIT ?"
-                    )?
-                    .query_map(params![id, offset, limit], |r| r.get::<_, String>(0))?
-                    .collect::<rusqlite::Result<Vec<_>>>()?);
+
+                out["messages"] = json!(message_payloads(&tx, id, offset, limit)?);
             }
             out
         }
@@ -147,28 +147,4 @@ fn save(db: &Connection, id: &str, req: &Value) -> Result<Value> {
         return Err("incomplete message delta".into());
     }
     Ok(Value::Null)
-}
-
-fn list(db: &Connection, query: &str) -> Result<Value> {
-    let mut sql = "SELECT meta FROM chats".to_owned();
-    let mut args = Vec::new();
-    if !query.is_empty() {
-        sql.push_str(
-            " WHERE instr(title,?1)>0 OR id IN (SELECT chat FROM messages WHERE instr(folded,?1)>0",
-        );
-        args.push(query.to_owned());
-        if query.chars().count() >= 3 && !query.contains('\0') {
-            sql.push_str(" AND rowid IN (SELECT rowid FROM terms WHERE terms MATCH ?2)");
-            args.push(format!("\"{}\"", query.replace('"', "\"\"")));
-        }
-        sql.push(')');
-    }
-    sql.push_str(" ORDER BY updated DESC,id");
-    let mut statement = db.prepare(&sql)?;
-    let rows = statement.query_map(rusqlite::params_from_iter(args), |r| r.get::<_, String>(0))?;
-    let mut out = Vec::new();
-    for row in rows {
-        out.push(serde_json::from_str::<Value>(&row?)?);
-    }
-    Ok(Value::Array(out))
 }

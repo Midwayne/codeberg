@@ -18,14 +18,14 @@ const frontEndGrace = 15 * time.Second
 // outputGrace is how long its remaining output may take once it has exited.
 const outputGrace = 2 * time.Second
 
-// serveUntilStopped runs the browser UI, then stops the daemon. The browser
-// UI shares this terminal's process group: SIGINT (Ctrl-C) reaches it and
-// exits it. SIGTERM or SIGHUP means "shut down": the browser UI is stopped
-// gracefully first, while the daemon still serves its last requests.
+// serveUntilStopped runs the browser UI, then stops the daemon. In Node/proxy
+// modes the browser UI shares this terminal's process group so SIGINT reaches
+// it directly; in standalone mode the launcher catches SIGINT itself to stop
+// the daemon cleanly.
 func serveUntilStopped(c *config.Config, term *console.Terminal, fe frontEnd, search *searxng.ControlServer,
 	logs *sessionLogs, updates Updates, stop func()) error {
 	shutdown, stops := withTermination()
-	end := stopOnTermination(shutdown)
+	end := watchTermination(shutdown, fe.web.standalone)
 
 	err := serveBrowser(c, term, fe, search, logs, updates, stops)
 
@@ -92,13 +92,17 @@ func withTermination() (shutdown func(), requests stopRequests) {
 // superviseFrontEnd waits for the browser server to exit, a restart, or a
 // shutdown. The server closes its own browser sessions and MCP servers when
 // it stops.
-func superviseFrontEnd(cmd *exec.Cmd, restart <-chan struct{}, stops stopRequests) error {
+func superviseFrontEnd(cmd *exec.Cmd, restart <-chan struct{}, stops stopRequests, listenerExited <-chan struct{}) error {
 	exited := make(chan error, 1)
 	go func() { exited <- cmd.Wait() }()
 
 	select {
 	case err := <-exited:
 		return err
+	case <-listenerExited:
+		// The private agent is unreachable. Let it save before releasing the home lock.
+		_ = stopFrontEnd(cmd, exited, stops.force)
+		return errors.New("the Rust web listener stopped unexpectedly. Restart Codeberg or set CODEBERG_WEB_RUNTIME=node")
 	case <-restart:
 		err := stopFrontEnd(cmd, exited, stops.force)
 

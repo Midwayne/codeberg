@@ -83,6 +83,8 @@ Turns and subagents have no overall time limit; they run until they answer or yo
 | Variable | Default | Changes |
 | --- | --- | --- |
 | `CODEBERG_WEB_PORT` | `48088` | Browser UI. |
+| `CODEBERG_WEB_RUNTIME` | `standalone` (Unix), `node` (Windows) | Browser runtime mode: `standalone` (Unix default; Rust daemon serves the UI and local APIs directly and starts Node only for model execution), `node` (Windows default and rollback mode), or `rust` (Unix daemon proxy to Node over a private socket). |
+| `CODEBERG_EXECUTION_IDLE_MS` | `300000` | In `standalone` mode, milliseconds of inactivity before the idle Node execution worker shuts down; `0` keeps it running. |
 | `CODEBERG_HTTP_PORT` | `48080` | Daemon API (`8080` for direct `codeberg-d`). |
 | `CODEBERG_DAEMON_URL` | `http://127.0.0.1:<port>` | Daemon used by the agent. |
 | `CBERG_POLL_MS` | `1000` | How often an idle indexer wakes for housekeeping, in milliseconds. |
@@ -90,6 +92,21 @@ Turns and subagents have no overall time limit; they run until they answer or yo
 | `CBERG_MAX_FILE_BYTES` | `1048576` | Largest file indexed; `0` removes the limit. See [What gets indexed](/docs/indexing#what-gets-indexed). |
 | `CODEBERG_GIT_PULL_INTERVAL_SEC` | Off | Periodically `git pull` served roots. |
 | `CODEBERG_GIT_DIR` | — | Pull this checkout instead of the project root that contains it. |
+
+::: details Switch web runtime modes or roll back to Node
+
+On Unix, Codeberg defaults to `standalone` mode (aliases `daemon` and `lazy` are also accepted): the Rust daemon serves the compiled UI, docs, projects, saved chats, chat search, settings, schedules, and read-only views directly with no background Node process. Node starts on demand (`agent/dist/execution.js`) only when you send a chat message, a scheduled follow-up becomes due, or you generate a custom theme, and exits automatically after `CODEBERG_EXECUTION_IDLE_MS` milliseconds without active turns (default `300000`, five minutes).
+
+In `rust` mode (`CODEBERG_WEB_RUNTIME=rust`), the Rust daemon accepts browser requests and forwards API traffic to an always-on Node server over a private Unix socket. Only set `CODEBERG_WEB_ROOT` to a directory containing public UI files; Rust skips symbolic links inside the UI directory.
+
+The browser URL and both JSON and SQLite chat stores stay compatible across `standalone`, `node`, and `rust` modes. To roll back to the always-on Node server at any time, stop Codeberg and restart with:
+
+```sh
+CODEBERG_WEB_RUNTIME=node codeberg
+```
+
+See [Web runtime mode](/docs/configuration#web-runtime-mode) and [Troubleshooting](/docs/troubleshooting#standalone-web-runtime-fails-to-start-or-answer).
+:::
 
 ## Embeddings and vector storage
 
@@ -174,7 +191,7 @@ Browser Use calls are not counted in Usage. `CODEBERG_WEB_USE=false` also turns 
 | `CODEBERG_HEALTH_TIMEOUT` | Launcher | Go duration such as `30m` for indexing readiness; normally at least 15 minutes. |
 | `CODEBERG_SKIP_DEP_INSTALL` | Launcher | `1` checks prerequisites without installing. |
 | `ONNXRUNTIME_ROOT` | Source builds | Prefix containing the ONNX Runtime shared library under `lib`. |
-| `CODEBERG_WEB_ROOT` | Agent server | Built UI directory. |
+| `CODEBERG_WEB_ROOT` | Browser listener | Public UI build directory. Set it to an empty string for the embedded chat page. The built-in guide needs the full UI. |
 | `PORT` | Agent server | Fallback when `CODEBERG_WEB_PORT` is unset. |
 | `CODEBERG_LOG_DIR` | Launcher, agent server | Log directory. |
 | `CODEBERG_ROOTS` | Daemon, agent | `key<TAB>absolute-path` lines; normally generated. |

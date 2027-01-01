@@ -1,0 +1,109 @@
+diff --git a/launcher/internal/run/daemon.go b/launcher/internal/run/daemon.go
+index 4d94abc..72b261d 100644
+--- a/launcher/internal/run/daemon.go
++++ b/launcher/internal/run/daemon.go
+@@ -29 +29,4 @@ func startDaemon(bin, root string, c *config.Config, out io.Writer, web webRunti
+-			cmd.Args = append(cmd.Args, "--tools-reader-v1")
++			cmd.Args = append(cmd.Args,
++				"--tools-reader-v1", "--tools-mutations-v1", "--paired-updates-v1",
++				"--update-check-v1", "--update-restart-v1",
++			)
+diff --git a/launcher/internal/run/tools_owner.go b/launcher/internal/run/tools_owner.go
+index fb1471a..a3a1c02 100644
+--- a/launcher/internal/run/tools_owner.go
++++ b/launcher/internal/run/tools_owner.go
+@@ -32,0 +33,2 @@ func (w webRuntime) agentEnv(env map[string]string) map[string]string {
++		delete(env, updateControlURL)
++		delete(env, updateControlToken)
+diff --git a/launcher/internal/run/tools_owner_test.go b/launcher/internal/run/tools_owner_test.go
+index 66c7154..76174be 100644
+--- a/launcher/internal/run/tools_owner_test.go
++++ b/launcher/internal/run/tools_owner_test.go
+@@ -15 +15,13 @@ func TestPairedToolsRequiresBothChildrenAndACompleteHandoff(t *testing.T) {
+-	daemon := daemonManifest{ToolsReader: 1, Projects: 1, Catalog: 1, Writer: 1, Tools: 1}
++	daemon := daemonManifest{
++		ToolsReader: 1, Projects: 1, Catalog: 1, Writer: 1, Tools: 1,
++		Mutations: 1, Paired: 1, Check: 1, Restart: 1,
++	}
++
++	for _, capability := range []*int{&daemon.Mutations, &daemon.Paired, &daemon.Check, &daemon.Restart} {
++		*capability = 0
++		if negotiateWeb(agent, daemon).tools {
++			t.Fatal("negotiated incomplete combined protocol")
++		}
++
++		*capability = 1
++	}
+@@ -36,0 +49,14 @@ func TestPairedToolsRequiresBothChildrenAndACompleteHandoff(t *testing.T) {
++
++func TestCombinedAgentRetainsNoControlCredentials(t *testing.T) {
++	web := webRuntime{toolsInput: strings.NewReader("{}")}
++	env := map[string]string{
++		searchControlURL: "search", searchControlToken: "search-token",
++		updateControlURL: "update", updateControlToken: "update-token",
++		"KEEP": "ok",
++	}
++
++	got := web.agentEnv(env)
++	if len(got) != 1 || got["KEEP"] != "ok" {
++		t.Fatal("unexpected agent environment")
++	}
++}
+diff --git a/launcher/internal/run/web_negotiation.go b/launcher/internal/run/web_negotiation.go
+new file mode 100644
+index 0000000..cc0e765
+--- /dev/null
++++ b/launcher/internal/run/web_negotiation.go
+@@ -0,0 +1,26 @@
++package run
++
++type daemonManifest struct {
++	Mutations   int `json:"web_tools_mutations"`
++	Paired      int `json:"web_paired_updates"`
++	Check       int `json:"web_update_check"`
++	Restart     int `json:"web_update_restart"`
++	ToolsReader int `json:"web_tools_reader"`
++	Tools       int `json:"web_tools_owner"`
++	Socket      int `json:"web_socket"`
++	Projects    int `json:"web_projects"`
++	EmptySetup  int `json:"web_empty_setup"`
++	Catalog     int `json:"web_catalog"`
++	Writer      int `json:"web_model_writer"`
++}
++
++func negotiateWeb(agent agentManifest, daemon daemonManifest) webRuntime {
++	return webRuntime{
++		tools: agent.Tools == 1 && daemon.Tools == 1 && daemon.ToolsReader == 1 &&
++			daemon.Mutations == 1 && daemon.Paired == 1 && daemon.Check == 1 && daemon.Restart == 1,
++		projects: agent.Projects == 1 && daemon.Projects == 1,
++		setup:    daemon.EmptySetup == 1,
++		catalog:  agent.Catalog == 1 && daemon.Catalog == 1,
++		writer:   agent.Writer == 1 && daemon.Writer == 1,
++	}
++}
+diff --git a/launcher/internal/run/web_runtime.go b/launcher/internal/run/web_runtime.go
+index 5e4cd5b..ca10506 100644
+--- a/launcher/internal/run/web_runtime.go
++++ b/launcher/internal/run/web_runtime.go
+@@ -89,10 +88,0 @@ func prepareWeb(mode string, artifacts config.Artifacts) (webRuntime, error) {
+-func negotiateWeb(agent agentManifest, daemon daemonManifest) webRuntime {
+-	return webRuntime{
+-		tools:    agent.Tools == 1 && daemon.Tools == 1 && daemon.ToolsReader == 1,
+-		projects: agent.Projects == 1 && daemon.Projects == 1,
+-		setup:    daemon.EmptySetup == 1,
+-		catalog:  agent.Catalog == 1 && daemon.Catalog == 1,
+-		writer:   agent.Writer == 1 && daemon.Writer == 1,
+-	}
+-}
+-
+@@ -148,10 +137,0 @@ func agentCapabilities(script string) (agentManifest, bool) {
+-type daemonManifest struct {
+-	ToolsReader int `json:"web_tools_reader"`
+-	Tools       int `json:"web_tools_owner"`
+-	Socket      int `json:"web_socket"`
+-	Projects    int `json:"web_projects"`
+-	EmptySetup  int `json:"web_empty_setup"`
+-	Catalog     int `json:"web_catalog"`
+-	Writer      int `json:"web_model_writer"`
+-}
+-

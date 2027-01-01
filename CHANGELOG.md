@@ -8,6 +8,7 @@ are in the git history.
 
 ### Added
 
+- Unix users can try an experimental Rust web listener while Node continues to serve the app.
 - Chat answers can include interactive charts, tables, forms and code search results.
 - Local search retrieves matching code excerpts in one request.
 - Saved chats can use an optional local SQLite store with indexed text search.
@@ -18,6 +19,8 @@ are in the git history.
 
 ### Changed
 
+- On Unix, Codeberg now serves the browser UI and local views directly from the Rust backend and starts Node only when model work runs, reclaiming idle workers automatically. Set `CODEBERG_WEB_RUNTIME=node` to use the always-on Node server instead.
+- Knowledge watches use project paths directly, and empty Knowledge and evaluation scans skip Git checks.
 - The chat list refreshes faster in projects with many saved conversations.
 - Large chat histories open faster by loading sidebar rows as you scroll.
 - Projects with long chat histories reopen faster after a restart.
@@ -71,6 +74,31 @@ are in the git history.
 
 ### Fixed
 
+- Switching back from standalone mode with SQLite chat storage preserves saved chat timestamps on startup.
+- Stopping a chat while its initial save is still in progress no longer calls the model.
+- Reconnecting after an initial chat save fails no longer leaves the answer waiting indefinitely.
+- Restarting during chat recovery no longer repeats the interruption notice.
+- Malformed or oversized restart requests no longer trigger an update.
+- Managed web search and update checks reject redirects and oversized replies, and keep private launcher details out of the browser.
+- Exited browser helpers no longer linger in the process list while Codeberg runs.
+- Codeberg blocks project deletion while file reads finish after a tab closes.
+- Closing a tab stops pending source reads between file chunks.
+- Workspace details load before you configure a chat model.
+- Codeberg now shuts down if the experimental Rust web listener exits unexpectedly.
+- Canvas previews refresh when switching between projects with matching chat IDs and revisions.
+- Opening Tools checks web search status without starting or stopping the search service.
+- Closing a browser tab cancels pending skill reads in Settings.
+- MCP settings show the correct scope when a later server definition is invalid or disabled.
+- The launcher blocks a second instance from running scheduled tools twice in the same home.
+- Resource usage drops future readings when the system clock moves backward.
+- Resource usage switches to local monitoring if reconnecting to a restarted daemon fails.
+- Restoring a chat run now detects damaged shared messages.
+- Failed JSON chat deletions now keep attachments and run history intact.
+- Model configuration errors no longer display source lines from malformed files.
+- Saving model choices preserves extra settings from newer versions.
+- Experimental Rust mode checks for conflicting model saves before replacing settings.
+
+- Local worker verification failures now explain how to recover without exposing command output.
 - Usage reports open even when a month contains hundreds of thousands of requests.
 - Offline chat conversion rejects destination paths that lead back into the source through a symbolic link.
 - Removing or renaming folders with dots in their names clears their old symbols from search.

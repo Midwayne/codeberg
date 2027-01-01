@@ -1,0 +1,159 @@
+diff --git a/launcher/internal/run/daemon.go b/launcher/internal/run/daemon.go
+index 815aa05..a6a01b5 100644
+--- a/launcher/internal/run/daemon.go
++++ b/launcher/internal/run/daemon.go
+@@ -26,0 +27 @@ func startDaemon(bin, root string, c *config.Config, out io.Writer, web webRunti
++		cmd.Stdin = web.toolsInput
+diff --git a/launcher/internal/run/frontend.go b/launcher/internal/run/frontend.go
+index 3f44c2f..a9c5ad1 100644
+--- a/launcher/internal/run/frontend.go
++++ b/launcher/internal/run/frontend.go
+@@ -87 +87 @@ func serveBrowser(c *config.Config, term *console.Terminal, fe frontEnd, search
+-	return runFrontEnd(fe, frontEndEnv(c, search, updates, fe.worker), logs, updates.Restart, stops)
++	return runFrontEnd(fe, fe.web.agentEnv(frontEndEnv(c, search, updates, fe.worker)), logs, updates.Restart, stops)
+diff --git a/launcher/internal/run/run.go b/launcher/internal/run/run.go
+index 9e2e50f..928cd31 100644
+--- a/launcher/internal/run/run.go
++++ b/launcher/internal/run/run.go
+@@ -58,0 +59,4 @@ func runStack(c *config.Config, term *console.Terminal, updates Updates, fe fron
++	if err := fe.web.prepareTools(c, search, updates); err != nil {
++		return err
++	}
++
+diff --git a/launcher/internal/run/tools_owner.go b/launcher/internal/run/tools_owner.go
+new file mode 100644
+index 0000000..fb1471a
+--- /dev/null
++++ b/launcher/internal/run/tools_owner.go
+@@ -0,0 +1,48 @@
++package run
++
++import (
++	"os"
++	"path/filepath"
++
++	"codeberg.org/codeberg/launcher/internal/config"
++	"codeberg.org/codeberg/launcher/internal/control"
++	"codeberg.org/codeberg/launcher/internal/searxng"
++)
++
++func (w *webRuntime) prepareTools(c *config.Config, search *searxng.ControlServer, updates Updates) error {
++	if !w.tools || !w.writer || !w.localCatalog(c) || updates.URL == "" {
++		return nil
++	}
++
++	input, err := control.PairInput(
++		control.Credentials{Address: search.URL, Token: search.Token},
++		control.Credentials{Address: updates.URL, Token: updates.Token},
++	)
++	if err != nil {
++		return err
++	}
++
++	w.toolsInput = input
++	return nil
++}
++
++func (w webRuntime) agentEnv(env map[string]string) map[string]string {
++	if w.toolsInput != nil {
++		delete(env, searchControlURL)
++		delete(env, searchControlToken)
++	}
++
++	return env
++}
++
++func (w webRuntime) close() {
++	if w.socket == "" {
++		return
++	}
++
++	dir := filepath.Dir(w.socket)
++	for _, name := range []string{filepath.Base(w.socket), "models-v1.json", "m.sock", "t.sock", "c.sock"} {
++		_ = os.Remove(filepath.Join(dir, name))
++	}
++	_ = os.Remove(dir)
++}
+diff --git a/launcher/internal/run/tools_owner_test.go b/launcher/internal/run/tools_owner_test.go
+new file mode 100644
+index 0000000..28cdad6
+--- /dev/null
++++ b/launcher/internal/run/tools_owner_test.go
+@@ -0,0 +1,36 @@
++package run
++
++import (
++	"slices"
++	"strings"
++	"testing"
++
++	"codeberg.org/codeberg/launcher/internal/config"
++	"codeberg.org/codeberg/launcher/internal/searxng"
++)
++
++func TestPairedToolsRequiresBothChildrenAndACompleteHandoff(t *testing.T) {
++	c := &config.Config{HTTPPort: "9000", DaemonURL: "http://127.0.0.1:9000"}
++	agent := agentManifest{Projects: 1, Catalog: 1, Writer: 1, Tools: 1}
++	daemon := daemonManifest{Projects: 1, Catalog: 1, Writer: 1, Tools: 1}
++
++	search := &searxng.ControlServer{URL: "http://127.0.0.1:34111", Token: strings.Repeat("a", 64)}
++	updates := Updates{URL: "http://127.0.0.1:34112", Token: strings.Repeat("b", 64)}
++
++	for _, tc := range []struct {
++		agent, daemon int
++		selected      bool
++	}{
++		{1, 1, true}, {0, 1, false}, {1, 0, false}, {2, 1, false},
++	} {
++		agent.Tools, daemon.Tools = tc.agent, tc.daemon
++		web := negotiateWeb(agent, daemon)
++		if err := web.prepareTools(c, search, updates); err != nil {
++			t.Fatal(err)
++		}
++
++		if slices.Contains(web.localFlags(c), "--tools-owner-v1") != tc.selected || (web.toolsInput != nil) != tc.selected {
++			t.Fatal("flags and handoff disagree")
++		}
++	}
++}
+diff --git a/launcher/internal/run/web_runtime.go b/launcher/internal/run/web_runtime.go
+index 43f9716..d67a76b 100644
+--- a/launcher/internal/run/web_runtime.go
++++ b/launcher/internal/run/web_runtime.go
+@@ -7,0 +8 @@ import (
++	"io"
+@@ -24,5 +25,7 @@ type webRuntime struct {
+-	socket   string
+-	projects bool
+-	setup    bool
+-	catalog  bool
+-	writer   bool
++	tools      bool
++	toolsInput io.Reader
++	socket     string
++	projects   bool
++	setup      bool
++	catalog    bool
++	writer     bool
+@@ -87,0 +91 @@ func negotiateWeb(agent agentManifest, daemon daemonManifest) webRuntime {
++		tools:    agent.Tools == 1 && daemon.Tools == 1,
+@@ -109,0 +114,4 @@ func (w webRuntime) localFlags(c *config.Config) []string {
++
++		if w.toolsInput != nil {
++			flags = append(flags, "--tools-owner-v1")
++		}
+@@ -115,0 +124 @@ type agentManifest struct {
++	Tools    int
+@@ -139,0 +149 @@ type daemonManifest struct {
++	Tools      int `json:"web_tools_owner"`
+@@ -164,10 +173,0 @@ func daemonCapabilities(daemon string) (daemonManifest, bool) {
+-func (w webRuntime) close() {
+-	if w.socket != "" {
+-		_ = os.Remove(w.socket)
+-		dir := filepath.Dir(w.socket)
+-		_ = os.Remove(filepath.Join(dir, "models-v1.json"))
+-		_ = os.Remove(filepath.Join(dir, "m.sock"))
+-		_ = os.Remove(dir)
+-	}
+-}
+-

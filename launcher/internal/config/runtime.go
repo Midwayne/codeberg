@@ -4,7 +4,40 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strings"
 )
+
+// DefaultWebRuntime returns the default CODEBERG_WEB_RUNTIME for this platform:
+// "standalone" on Unix and "node" on Windows.
+func DefaultWebRuntime() string {
+	return defaultWebRuntime(runtime.GOOS)
+}
+
+func defaultWebRuntime(goos string) string {
+	if goos == "windows" {
+		return "node"
+	}
+
+	return "standalone"
+}
+
+// NormalizeWebRuntime maps a CODEBERG_WEB_RUNTIME setting onto its canonical
+// mode ("node", "rust", or "standalone"), reporting whether it is recognized.
+func NormalizeWebRuntime(mode string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case "":
+		return DefaultWebRuntime(), true
+	case "node":
+		return "node", true
+	case "rust":
+		return "rust", true
+	case "standalone", "daemon", "lazy":
+		return "standalone", true
+	default:
+		return "", false
+	}
+}
 
 // NodeBinary prefers the shipped runtime, including when an older system Node
 // is installed. Source checkouts retain their existing PATH-based behavior.

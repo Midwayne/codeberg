@@ -1,0 +1,9 @@
+--- a/agent/src/web/sessions/reading.ts
++++ b/agent/src/web/sessions/reading.ts
+@@ -42,0 +43,6 @@
++  if (typeof mode === 'object' && await meta(state, id)) {
++    const storage = state.native ? 'sqlite' : 'json';
++
++    return compare('page_compare', [storage, state.dir, id, String(mode.offset), String(mode.limit)]);
++  }
++

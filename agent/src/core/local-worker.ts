@@ -6,8 +6,15 @@ import { isAbsolute } from 'node:path';
 const verified = new Map<string, Promise<void>>();
 
 async function verify(binary: string) {
-  const { stdout } = await promisify(execFile)(binary, ['--capabilities'], { timeout: 5000 });
-  if (JSON.parse(stdout).agent_worker !== 1) throw new Error('Update codeberg-d to use the local agent worker');
+  try {
+    const { stdout } = await promisify(execFile)(binary, ['--capabilities'], { timeout: 5000 });
+
+    if (JSON.parse(stdout)?.agent_worker === 1) return;
+  } catch {
+    // Command and parse errors can include private paths or arbitrary output.
+  }
+
+  throw new Error('Cannot verify the local agent worker. Check permissions and update codeberg-d to match the agent.');
 }
 
 /** Share concurrent probes, but let a later request recover from a failed check. */

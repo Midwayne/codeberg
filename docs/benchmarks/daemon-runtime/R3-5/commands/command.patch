@@ -1,0 +1,154 @@
+diff --git a/launcher/internal/run/commands.go b/launcher/internal/run/commands.go
+new file mode 100644
+index 0000000..08c7a6b
+--- /dev/null
++++ b/launcher/internal/run/commands.go
+@@ -0,0 +1,64 @@
++package run
++
++import (
++	"crypto/sha256"
++	"fmt"
++	"io"
++	"os"
++	"path/filepath"
++
++	"codeberg.org/codeberg/launcher/internal/config"
++)
++
++func commandDigest(agent agentManifest, daemon daemonManifest) string {
++	if daemon.Commands == 1 {
++		return agent.CommandsSHA256
++	}
++
++	return ""
++}
++
++func (w *webRuntime) prepareCommands(script string) {
++	if w.commands == "" {
++		return
++	}
++
++	digest := w.commands
++	w.commands = ""
++
++	file, err := os.Open(filepath.Join(filepath.Dir(script), "web.commands.json"))
++	if err != nil {
++		return
++	}
++	defer file.Close()
++
++	const limit = 1 << 20
++	data, err := io.ReadAll(io.LimitReader(file, limit+1))
++	if err != nil || len(data) > limit || fmt.Sprintf("%x", sha256.Sum256(data)) != digest {
++		return
++	}
++
++	snapshot := filepath.Join(filepath.Dir(w.socket), "commands-v1.json")
++	if os.WriteFile(snapshot, data, 0600) == nil {
++		w.commands = digest
++	}
++}
++
++func (w webRuntime) commandFlags(c *config.Config) []string {
++	if w.commands == "" || !w.localProjects(c) {
++		return nil
++	}
++
++	return []string{"--command-catalog-v1", w.commands}
++}
++
++func (w webRuntime) close() {
++	if w.socket != "" {
++		_ = os.Remove(w.socket)
++		dir := filepath.Dir(w.socket)
++		_ = os.Remove(filepath.Join(dir, "models-v1.json"))
++		_ = os.Remove(filepath.Join(dir, "m.sock"))
++		_ = os.Remove(filepath.Join(dir, "commands-v1.json"))
++		_ = os.Remove(dir)
++	}
++}
+diff --git a/launcher/internal/run/commands_test.go b/launcher/internal/run/commands_test.go
+new file mode 100644
+index 0000000..f216c90
+--- /dev/null
++++ b/launcher/internal/run/commands_test.go
+@@ -0,0 +1,37 @@
++package run
++
++import (
++	"crypto/sha256"
++	"fmt"
++	"os"
++	"path/filepath"
++	"testing"
++
++	"codeberg.org/codeberg/launcher/internal/config"
++)
++
++func TestCommandCatalogNeedsMatchedLocalChildren(t *testing.T) {
++	dir := t.TempDir()
++	file := filepath.Join(dir, "web.commands.json")
++	body := []byte(`[{"trigger":"/sample"}]`)
++	if err := os.WriteFile(file, body, 0600); err != nil {
++		t.Fatal(err)
++	}
++
++	digest := fmt.Sprintf("%x", sha256.Sum256(body))
++	local := &config.Config{HTTPPort: "9000", DaemonURL: "http://127.0.0.1:9000"}
++
++	for _, tc := range []struct {
++		version  int
++		hash     string
++		selected bool
++	}{{0, digest, false}, {1, "stale", false}, {1, digest, true}} {
++		web := negotiateWeb(agentManifest{Projects: 1, CommandsSHA256: tc.hash}, daemonManifest{Projects: 1, Commands: tc.version})
++		web.socket = filepath.Join(dir, "web.sock")
++		web.prepareCommands(filepath.Join(dir, "web.js"))
++
++		if (len(web.commandFlags(local)) > 0) != tc.selected || len(web.commandFlags(&config.Config{})) != 0 {
++			t.Fatal("incorrect command selection")
++		}
++	}
++}
+diff --git a/launcher/internal/run/daemon.go b/launcher/internal/run/daemon.go
+index 815aa05..198f509 100644
+--- a/launcher/internal/run/daemon.go
++++ b/launcher/internal/run/daemon.go
+@@ -26,0 +27 @@ func startDaemon(bin, root string, c *config.Config, out io.Writer, web webRunti
++		cmd.Args = append(cmd.Args, web.commandFlags(c)...)
+diff --git a/launcher/internal/run/web_runtime.go b/launcher/internal/run/web_runtime.go
+index 43f9716..3d83764 100644
+--- a/launcher/internal/run/web_runtime.go
++++ b/launcher/internal/run/web_runtime.go
+@@ -23,0 +24 @@ type webRuntime struct {
++	commands string
+@@ -82,0 +84 @@ func prepareWeb(mode string, artifacts config.Artifacts) (webRuntime, error) {
++	runtime.prepareCommands(artifacts.WebScript)
+@@ -87,0 +90 @@ func negotiateWeb(agent agentManifest, daemon daemonManifest) webRuntime {
++		commands: commandDigest(agent, daemon),
+@@ -116,5 +119,6 @@ type agentManifest struct {
+-	Socket   int
+-	Projects int
+-	Catalog  int
+-	Writer   int
+-	SHA256   string
++	CommandsSHA256 string
++	Socket         int
++	Projects       int
++	Catalog        int
++	Writer         int
++	SHA256         string
+@@ -139,0 +144 @@ type daemonManifest struct {
++	Commands   int `json:"web_commands"`
+@@ -164,10 +168,0 @@ func daemonCapabilities(daemon string) (daemonManifest, bool) {
+-func (w webRuntime) close() {
+-	if w.socket != "" {
+-		_ = os.Remove(w.socket)
+-		dir := filepath.Dir(w.socket)
+-		_ = os.Remove(filepath.Join(dir, "models-v1.json"))
+-		_ = os.Remove(filepath.Join(dir, "m.sock"))
+-		_ = os.Remove(dir)
+-	}
+-}
+-

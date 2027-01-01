@@ -25,6 +25,13 @@ class Browser:
         return {'product': 'test-browser'}
     async def kill(self):
         state = json.loads(marker.read_text())
+        hold = marker.with_name('hold-close')
+        if hold.exists():
+            state['state'] = 'closing'
+            store(state)
+            while hold.exists():
+                await asyncio.sleep(0.01)
+
         state['state'] = 'closed'
         store(state)
 class Agent:

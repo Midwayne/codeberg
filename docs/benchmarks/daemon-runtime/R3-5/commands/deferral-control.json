@@ -1,0 +1,366 @@
+{
+  "control": true,
+  "samples": [
+    {
+      "build": "A",
+      "pair": 0,
+      "deferred": false,
+      "ms": {
+        "handoff": 875.92,
+        "submit_text": 217.85,
+        "submit_saved": 272.11,
+        "launch_text": 1191.5,
+        "launch_saved": 1245.76,
+        "repeat_text": 204.9,
+        "repeat_saved": 267.35
+      },
+      "processes": [
+        {
+          "name": "codeberg",
+          "cpu_ms": 30,
+          "rss_bytes": 10350592
+        },
+        {
+          "name": "codeberg-d",
+          "cpu_ms": 400,
+          "rss_bytes": 19476480
+        },
+        {
+          "name": "MainThread",
+          "cpu_ms": 1520,
+          "rss_bytes": 111177728
+        }
+      ]
+    },
+    {
+      "build": "B",
+      "pair": 0,
+      "deferred": false,
+      "ms": {
+        "handoff": 695.81,
+        "submit_text": 229.1,
+        "submit_saved": 294.41,
+        "launch_text": 977.98,
+        "launch_saved": 1043.29,
+        "repeat_text": 90.69,
+        "repeat_saved": 118.82
+      },
+      "processes": [
+        {
+          "name": "codeberg",
+          "cpu_ms": 20,
+          "rss_bytes": 10350592
+        },
+        {
+          "name": "codeberg-d",
+          "cpu_ms": 270,
+          "rss_bytes": 19427328
+        },
+        {
+          "name": "MainThread",
+          "cpu_ms": 1280,
+          "rss_bytes": 111652864
+        }
+      ]
+    },
+    {
+      "build": "B",
+      "pair": 1,
+      "deferred": false,
+      "ms": {
+        "handoff": 584.16,
+        "submit_text": 151.17,
+        "submit_saved": 214.56,
+        "launch_text": 790.5,
+        "launch_saved": 853.89,
+        "repeat_text": 43.52,
+        "repeat_saved": 70.21
+      },
+      "processes": [
+        {
+          "name": "codeberg",
+          "cpu_ms": 10,
+          "rss_bytes": 10350592
+        },
+        {
+          "name": "codeberg-d",
+          "cpu_ms": 260,
+          "rss_bytes": 19476480
+        },
+        {
+          "name": "MainThread",
+          "cpu_ms": 980,
+          "rss_bytes": 112242688
+        }
+      ]
+    },
+    {
+      "build": "A",
+      "pair": 1,
+      "deferred": false,
+      "ms": {
+        "handoff": 572.97,
+        "submit_text": 326.1,
+        "submit_saved": 373.82,
+        "launch_text": 950.46,
+        "launch_saved": 998.18,
+        "repeat_text": 66.81,
+        "repeat_saved": 101.79
+      },
+      "processes": [
+        {
+          "name": "codeberg",
+          "cpu_ms": 10,
+          "rss_bytes": 10346496
+        },
+        {
+          "name": "codeberg-d",
+          "cpu_ms": 360,
+          "rss_bytes": 19464192
+        },
+        {
+          "name": "MainThread",
+          "cpu_ms": 1100,
+          "rss_bytes": 112885760
+        }
+      ]
+    },
+    {
+      "build": "A",
+      "pair": 2,
+      "deferred": false,
+      "ms": {
+        "handoff": 598.85,
+        "submit_text": 174.0,
+        "submit_saved": 218.16,
+        "launch_text": 836.29,
+        "launch_saved": 880.44,
+        "repeat_text": 68.84,
+        "repeat_saved": 94.84
+      },
+      "processes": [
+        {
+          "name": "codeberg",
+          "cpu_ms": 20,
+          "rss_bytes": 10338304
+        },
+        {
+          "name": "codeberg-d",
+          "cpu_ms": 280,
+          "rss_bytes": 19460096
+        },
+        {
+          "name": "MainThread",
+          "cpu_ms": 980,
+          "rss_bytes": 110538752
+        }
+      ]
+    },
+    {
+      "build": "B",
+      "pair": 2,
+      "deferred": false,
+      "ms": {
+        "handoff": 830.56,
+        "submit_text": 176.72,
+        "submit_saved": 241.97,
+        "launch_text": 1078.43,
+        "launch_saved": 1143.68,
+        "repeat_text": 65.58,
+        "repeat_saved": 108.92
+      },
+      "processes": [
+        {
+          "name": "codeberg",
+          "cpu_ms": 40,
+          "rss_bytes": 10362880
+        },
+        {
+          "name": "codeberg-d",
+          "cpu_ms": 330,
+          "rss_bytes": 19447808
+        },
+        {
+          "name": "MainThread",
+          "cpu_ms": 1220,
+          "rss_bytes": 110686208
+        }
+      ]
+    },
+    {
+      "build": "B",
+      "pair": 3,
+      "deferred": false,
+      "ms": {
+        "handoff": 627.36,
+        "submit_text": 183.24,
+        "submit_saved": 233.49,
+        "launch_text": 888.26,
+        "launch_saved": 938.51,
+        "repeat_text": 51.65,
+        "repeat_saved": 88.46
+      },
+      "processes": [
+        {
+          "name": "codeberg",
+          "cpu_ms": 20,
+          "rss_bytes": 10338304
+        },
+        {
+          "name": "codeberg-d",
+          "cpu_ms": 330,
+          "rss_bytes": 19410944
+        },
+        {
+          "name": "MainThread",
+          "cpu_ms": 1040,
+          "rss_bytes": 113328128
+        }
+      ]
+    },
+    {
+      "build": "A",
+      "pair": 3,
+      "deferred": false,
+      "ms": {
+        "handoff": 526.1,
+        "submit_text": 195.99,
+        "submit_saved": 248.1,
+        "launch_text": 767.36,
+        "launch_saved": 819.46,
+        "repeat_text": 54.87,
+        "repeat_saved": 92.78
+      },
+      "processes": [
+        {
+          "name": "codeberg",
+          "cpu_ms": 20,
+          "rss_bytes": 10350592
+        },
+        {
+          "name": "codeberg-d",
+          "cpu_ms": 290,
+          "rss_bytes": 19464192
+        },
+        {
+          "name": "MainThread",
+          "cpu_ms": 910,
+          "rss_bytes": 111915008
+        }
+      ]
+    },
+    {
+      "build": "A",
+      "pair": 4,
+      "deferred": false,
+      "ms": {
+        "handoff": 535.84,
+        "submit_text": 154.53,
+        "submit_saved": 199.21,
+        "launch_text": 745.93,
+        "launch_saved": 790.6,
+        "repeat_text": 39.92,
+        "repeat_saved": 80.98
+      },
+      "processes": [
+        {
+          "name": "codeberg",
+          "cpu_ms": 20,
+          "rss_bytes": 10366976
+        },
+        {
+          "name": "codeberg-d",
+          "cpu_ms": 300,
+          "rss_bytes": 19456000
+        },
+        {
+          "name": "MainThread",
+          "cpu_ms": 890,
+          "rss_bytes": 110669824
+        }
+      ]
+    },
+    {
+      "build": "B",
+      "pair": 4,
+      "deferred": false,
+      "ms": {
+        "handoff": 681.76,
+        "submit_text": 174.93,
+        "submit_saved": 242.57,
+        "launch_text": 949.29,
+        "launch_saved": 1016.94,
+        "repeat_text": 75.05,
+        "repeat_saved": 111.88
+      },
+      "processes": [
+        {
+          "name": "codeberg",
+          "cpu_ms": 50,
+          "rss_bytes": 10448896
+        },
+        {
+          "name": "codeberg-d",
+          "cpu_ms": 360,
+          "rss_bytes": 19525632
+        },
+        {
+          "name": "MainThread",
+          "cpu_ms": 1140,
+          "rss_bytes": 111415296
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "handoff": {
+      "A_median": 572.97,
+      "B_median": 681.76,
+      "delta_median": 101.26,
+      "absolute_delta_median": 145.92,
+      "absolute_delta_max": 231.71
+    },
+    "submit_text": {
+      "A_median": 195.99,
+      "B_median": 176.72,
+      "delta_median": 2.72,
+      "absolute_delta_median": 12.75,
+      "absolute_delta_max": 174.93
+    },
+    "submit_saved": {
+      "A_median": 248.1,
+      "B_median": 241.97,
+      "delta_median": 22.3,
+      "absolute_delta_median": 23.81,
+      "absolute_delta_max": 159.26
+    },
+    "launch_text": {
+      "A_median": 836.29,
+      "B_median": 949.29,
+      "delta_median": 120.9,
+      "absolute_delta_median": 203.36,
+      "absolute_delta_max": 242.14
+    },
+    "launch_saved": {
+      "A_median": 880.44,
+      "B_median": 1016.94,
+      "delta_median": 119.05,
+      "absolute_delta_median": 202.47,
+      "absolute_delta_max": 263.24
+    },
+    "repeat_text": {
+      "A_median": 66.81,
+      "B_median": 65.58,
+      "delta_median": -3.26,
+      "absolute_delta_median": 23.29,
+      "absolute_delta_max": 114.21
+    },
+    "repeat_saved": {
+      "A_median": 94.84,
+      "B_median": 108.92,
+      "delta_median": -4.32,
+      "absolute_delta_median": 30.9,
+      "absolute_delta_max": 148.53
+    }
+  }
+}

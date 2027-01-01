@@ -128,12 +128,16 @@ not built, the server falls back to a dependency-free single-file page, so
 | `GET` | `/api/sessions/<id>` | load one saved chat, or 404 |
 | `PUT` | `/api/sessions/<id>` | upsert `{ title?, messages }` → `{ ok: true }` |
 | `PATCH` | `/api/sessions/<id>` | update `{ title?, pinned?, archived? }` → `{ ok: true }`, or 404; a renamed title survives later upserts |
-| `DELETE` | `/api/sessions/<id>` | delete a saved chat → 204 |
+| `DELETE` | `/api/sessions/<id>` | delete a saved chat → 204. A JSON removal error other than a missing file returns 500 and preserves dependent files. |
 | `GET` / `POST` | `/api/learning/dreaming` | list recent consolidation reports and jobs / queue a report |
 | `GET` / `POST` | `/api/learning/dreaming/<id>` | inspect snapshots / apply, undo, or dismiss a report |
 | `GET` | `/api/settings/resources` | Codeberg process CPU/resident memory, stored-data disk usage, and bounded history |
 | `GET` | `/api/settings/cleanup?olderThanDays=30` | preview eligible files and reclaimable bytes per category |
 | `POST` | `/api/settings/cleanup` | delete selected chats, training data, and/or knowledge documents |
+
+Project initialization can return 503 when recovery finds an invalid shared
+message reference or a checksum mismatch. Stop Codeberg and restore the
+affected project from a consistent backup before retrying.
 
 `<id>` must match `[A-Za-z0-9_-]{1,64}`; anything else is a 400. Any other
 `/api/*` path/method is a 404 rather than falling through to the SPA.

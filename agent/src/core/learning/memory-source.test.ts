@@ -1,3 +1,4 @@
+import type { FSWatcher } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,6 +10,7 @@ import { DEFAULT_LEARNING_SETTINGS } from './preferences.js';
 import { memorySourceState, observeSources } from './memory-source.js';
 import { DurableJobQueue } from './queue.js';
 import { LearningService } from './service.js';
+import { KnowledgeSourceWatcher } from './source-watcher.js';
 import { stableId } from './store.js';
 import { KnowledgeWorker } from './worker.js';
 
@@ -333,4 +335,92 @@ describe('source-aware codebase memory', () => {
     expect(generate).toHaveBeenCalledTimes(2);
     service.stop();
   });
+});
+
+function watchedDirectories(watcher: KnowledgeSourceWatcher) {
+  const { directories } = watcher as unknown as {
+    directories: Map<string, { watcher: FSWatcher }>;
+  };
+
+  return directories;
+}
+
+it('closes the last directory watch without reading Git when only commit evidence remains', async () => {
+  const { service } = await setup();
+  const watcher = new KnowledgeSourceWatcher(service.store, vi.fn());
+  const [artifact] = await service.store.knowledgeArtifacts();
+
+  try {
+    await watcher.sync();
+
+    const directories = watchedDirectories(watcher);
+    expect(directories.size).toBe(1);
+
+    const [directory] = directories.values();
+    const close = vi.spyOn(directory.watcher, 'close');
+    const versions = vi.spyOn(service.store, 'repositories');
+
+    vi.spyOn(service.store, 'knowledgeArtifacts')
+      .mockResolvedValue([{ ...artifact, source_refs: [] }]);
+
+    await watcher.sync();
+
+    expect(close).toHaveBeenCalledOnce();
+    expect(versions).not.toHaveBeenCalled();
+  } finally {
+    watcher.stop();
+  }
+});
+
+it('tracks changes to project roots without resolving Git versions for watch membership', async () => {
+  const { service, repo, path } = await setup();
+  service.stop();
+
+  const versions = vi.spyOn(service.store, 'repositories');
+  const changed = vi.fn();
+  const roots = new Set([repo]);
+  const watcher = new KnowledgeSourceWatcher(service.store, changed, () => [...roots]);
+
+  try {
+    await watcher.sync();
+
+    await writeFile(path, 'export function getFlow() { return "revised"; }');
+    await vi.waitFor(() => expect(changed).toHaveBeenCalled());
+
+    roots.clear();
+    await watcher.sync();
+
+    expect(watchedDirectories(watcher).size).toBe(0);
+    expect(versions).not.toHaveBeenCalled();
+  } finally {
+    watcher.stop();
+  }
+});
+
+it('uses the freshness provider for scans and keeps full versions for the store', async () => {
+  const { service, repo, path, repositories, generate } = await setup();
+  service.stop();
+  await service.waitForCurrent();
+
+  const full = vi.fn(async () => [{ path: repo, commit: 'commit-A', branch: 'main' }]);
+  const sourceVersions = vi.fn(repositories);
+  const reader = new LearningService({
+    root: service.store.root,
+    generator: { generate },
+    repositories: full,
+    sourceVersions,
+    watchRoots: () => [repo],
+  });
+
+  services.push(reader);
+  await writeFile(path, 'export function getFlow() { return "new-process"; }');
+  await reader.refreshKnowledge();
+
+  expect(sourceVersions).toHaveBeenCalledOnce();
+  expect(full).not.toHaveBeenCalled();
+  expect(await reader.queue.list('pending')).toContainEqual(
+    expect.objectContaining({ type: 'extract_knowledge', source_refresh: true }),
+  );
+
+  expect(await reader.store.repositories()).toEqual([{ path: repo, commit: 'commit-A', branch: 'main' }]);
 });

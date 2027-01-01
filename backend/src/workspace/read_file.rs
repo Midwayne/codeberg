@@ -1,6 +1,7 @@
 use crate::api::{number, Result, MISSING};
 use serde_json::{json, Value};
 use std::{io::Read, path::Path};
+use tokio_util::sync::CancellationToken;
 
 const LIMIT: usize = 64 * 1024;
 
@@ -90,16 +91,35 @@ impl LineWindow {
     }
 }
 
-pub fn read(path: &Path, label: &str, args: &Value) -> Result<Value> {
+pub fn read(
+    path: &Path,
+    label: &str,
+    args: &Value,
+    cancel: Option<&CancellationToken>,
+) -> Result<Value> {
     if path.is_dir() {
         return Err(MISSING.with(format!("{label} is a directory (use list_dir)")));
     }
 
+    let check = || {
+        if cancel.is_some_and(CancellationToken::is_cancelled) {
+            return Err(crate::api::Error::new(
+                499,
+                "READ_CANCELLED",
+                "File read cancelled. Retry if needed.",
+            ));
+        }
+
+        Ok(())
+    };
+
+    check()?;
     let mut file = std::fs::File::open(path)?;
     let mut window = LineWindow::new(args);
     let mut buffer = [0; LIMIT];
 
     loop {
+        check()?;
         let count = file.read(&mut buffer)?;
         if count == 0 {
             break;
@@ -163,7 +183,7 @@ mod tests {
             for start in bounds {
                 for end in bounds {
                     let args = json!({"start_line": start, "end_line": end});
-                    let got = read(&path, "f.txt", &args).unwrap();
+                    let got = read(&path, "f.txt", &args, None).unwrap();
 
                     assert_eq!(got, reference(body, start, end), "{body:?} [{start},{end}]");
                 }

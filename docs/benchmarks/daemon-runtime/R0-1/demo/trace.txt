@@ -1,0 +1,62 @@
+launch
+web-ready
+GET / 200
+GET /assets/index-BHHZgeBl.js 200
+GET /assets/index-C6Xgtc-S.css 200
+GET /api/setup 200
+GET /api/update 200
+GET /api/projects 200
+GET /assets/dialog-CnlAOCMv.js 200
+GET /assets/sparkles-DlVfjwCS.js 200
+GET /assets/dist-kuhNBRxX.js 200
+GET /assets/styles-ak5UdwYw.js 200
+GET /assets/styles-B-x5zAk3.css 200
+GET /assets/dialog-TjlyLVe3.css 200
+GET /api/update 200
+GET /api/sessions/:id/context 200
+GET /api/commands 200
+GET /api/settings/canvas 200
+GET /api/settings/canvas 200
+GET /api/sessions/:id/pins 200
+GET /api/schedules 200
+GET /api/meta 200
+GET /api/learning/settings 200
+GET /api/models 200
+GET /api/project/status 200
+GET /api/sessions 200
+GET /api/learning/status 200
+row-visible
+GET /api/sessions/:id 200
+chat-open
+GET /api/sessions/:id/context 200
+GET /api/commands 200
+GET /api/settings/canvas 200
+GET /api/settings/canvas 200
+GET /api/sessions/:id/pins 200
+GET /api/sessions/:id/context 200
+PUT /api/sessions/:id 200
+GET /api/sessions 200
+POST /api/chat 200
+GET /assets/markdown-Bqj8wVe_.js 200
+GET /assets/highlighted-body-6RAV4W6J-BvAmgzJr.js 200
+GET /api/learning/feedback 200
+GET /api/sessions/:id/context 200
+GET /api/sessions 200
+PATCH /api/sessions/:id 200
+answer-visible
+shutdown
+exit 0
+answer-persisted
+
+Node dispatch order
+node → daemon GET /projects
+node → search PUT /
+node → update GET /
+node → daemon GET /projects
+node → update GET /
+node → daemon POST /resources/clients
+node → daemon GET /projects/:id/health
+node → search PUT /
+node → daemon GET /projects/:id/tools
+node → daemon POST /projects/:id/tools/call
+node → daemon POST /projects/:id/tools/call

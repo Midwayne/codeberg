@@ -1,3 +1,4 @@
+import { readJournalContent } from './content.js';
 import { ifMissing } from '../../core/fs.js';
 import { open, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -53,9 +54,8 @@ export class JournalPayloads {
       const entry = JSON.parse(line);
       if (entry.kind === 'tool' && entry.outputRef !== undefined) {
         const { outputRef } = entry;
-        if (typeof outputRef !== 'string' || !/^[0-9a-f]{64}$/.test(outputRef)) throw new Error('Invalid journal reference');
-        const payload = await readFile(join(this.directory, '.outputs', outputRef), 'utf8');
-        if (hash(payload) !== outputRef) throw new Error('Damaged journal payload');
+        const payload = await readJournalContent(join(this.directory, '.outputs'), outputRef, 'payload');
+
         entry.output = JSON.parse(payload);
         delete entry.outputRef;
         bytes += Buffer.byteLength(JSON.stringify(entry)) + 1;

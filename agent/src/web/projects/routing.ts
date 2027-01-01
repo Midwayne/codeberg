@@ -74,6 +74,8 @@ async function dispatchProject(
   res: ServerResponse,
   url: URL,
 ): Promise<void> {
+  if (state.generation) await state.generation.synchronize(state, req);
+
   const id = req.headers['x-codeberg-project'] ??
     (url.pathname.startsWith('/api/canvas/') ? url.searchParams.get('project') ?? undefined : undefined);
   if (id !== undefined && typeof id !== 'string')

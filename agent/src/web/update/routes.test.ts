@@ -83,3 +83,54 @@ it('rejects a malformed or foreign-link launcher response', async () => {
   bridge.mockRejectedValueOnce(new Error('connection refused'));
   expect((await fetch(base)).status).toBe(503);
 });
+
+it('only exposes public status fields even when the launcher adds private diagnostics', async () => {
+  const status = {
+    ...ready,
+    command: 'codeberg update',
+    message: 'Update available',
+    checkedAt: '2026-01-01T00:00:00Z',
+    checking: false,
+    next: 'v2.2.0',
+  };
+
+  bridge.mockResolvedValueOnce(Response.json({
+    ...status,
+    diagnostics: { bridge: env.CODEBERG_UPDATE_CONTROL_URL },
+  }));
+
+  expect(await (await fetch(base)).json()).toEqual(status);
+});
+
+it('keeps private control values out of status messages and restart refusals', async () => {
+  const token = env.CODEBERG_UPDATE_CONTROL_TOKEN!;
+  const address = env.CODEBERG_UPDATE_CONTROL_URL!;
+  bridge.mockResolvedValueOnce(Response.json({ ...ready, message: `Retry with ${token}` }));
+
+  const status = await post('/check');
+  expect(status.status).toBe(503);
+  expect(await status.text()).not.toContain(token);
+
+  bridge.mockResolvedValueOnce(new Response(`Refused at ${address}`, { status: 409 }));
+
+  const refused = await post('/restart');
+  expect(refused.status).toBe(409);
+  expect(await refused.text()).not.toContain(address);
+});
+
+it.each([
+  ['truncated', '{"version":"v1"', 400],
+  ['non-string version', '{"version":42}', 400],
+  ['missing selection in nonempty object', '{"verison":"v1"}', 400],
+  ['non-object', 'null', 400],
+  ['oversized', JSON.stringify({ version: 'é'.repeat(2048) }), 413],
+] as const)('rejects %s restart input before launcher dispatch', async (_, body, status) => {
+  const response = await fetch(base + '/restart', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body,
+  });
+
+  expect(response.status).toBe(status);
+  expect(bridge).not.toHaveBeenCalled();
+});

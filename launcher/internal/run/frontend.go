@@ -21,6 +21,11 @@ type frontEnd struct {
 	root   string
 	script string
 	worker string
+	web    webRuntime
+	flags  []string
+
+	// Closed if the daemon serving the public web port exits. Nil in Node mode.
+	listenerExited <-chan struct{}
 }
 
 // ErrRestart reports that the browser UI asked to restart into an update.
@@ -51,10 +56,10 @@ func frontEndEnv(c *config.Config, search *searxng.ControlServer, updates Update
 
 	// Resource monitoring attributes this launcher's managed process tree only.
 	env["CODEBERG_RESOURCE_ROOT_PID"] = strconv.Itoa(os.Getpid())
-	env["CODEBERG_SEARCH_CONTROL_URL"] = search.URL
-	env["CODEBERG_SEARCH_CONTROL_TOKEN"] = search.Token
-	env["CODEBERG_UPDATE_CONTROL_URL"] = updates.URL
-	env["CODEBERG_UPDATE_CONTROL_TOKEN"] = updates.Token
+	env[searchControlURL] = search.URL
+	env[searchControlToken] = search.Token
+	env[updateControlURL] = updates.URL
+	env[updateControlToken] = updates.Token
 
 	// Under nohup the server must keep ignoring the terminal's hangup too.
 	if signal.Ignored(syscall.SIGHUP) {
@@ -68,7 +73,20 @@ func frontEndEnv(c *config.Config, search *searxng.ControlServer, updates Update
 // open) and runs the browser UI until it exits or a restart is requested.
 func serveBrowser(c *config.Config, term *console.Terminal, fe frontEnd, search *searxng.ControlServer,
 	logs *sessionLogs, updates Updates, stops stopRequests) error {
-	announceReady(term, c, !updates.Restarted)
+	if fe.web.standalone {
+		return serveStandalone(c, term, fe, updates, stops)
+	}
+
+	fe.flags = fe.web.localFlags(c)
+	ready := func() { announceReady(term, c, !updates.Restarted) }
+	if fe.web.socket == "" {
+		ready()
+	} else {
+		done := make(chan struct{})
+		defer close(done)
+
+		go fe.web.whenReady(done, ready)
+	}
 
 	return runFrontEnd(fe, frontEndEnv(c, search, updates, fe.worker), logs, updates.Restart, stops)
 }
@@ -78,6 +96,11 @@ func serveBrowser(c *config.Config, term *console.Terminal, fe frontEnd, search 
 // returns ErrRestart; a shutdown stops it the same way.
 func runFrontEnd(fe frontEnd, env map[string]string, logs *sessionLogs, restart <-chan struct{}, stops stopRequests) error {
 	cmd := exec.Command(fe.node, fe.script)
+	if fe.web.socket != "" {
+		cmd.Args = append(cmd.Args, socketFlag, fe.web.socket)
+		cmd.Args = append(cmd.Args, fe.flags...)
+	}
+
 	cmd.Dir = fe.root
 	cmd.Env = mergeEnv(os.Environ(), env)
 
@@ -93,63 +116,13 @@ func runFrontEnd(fe frontEnd, env map[string]string, logs *sessionLogs, restart 
 		return err
 	}
 
-	return superviseFrontEnd(cmd, restart, stops)
-}
-
-// stopOnTermination runs stop each time the launcher receives SIGTERM, or
-// SIGHUP because its terminal closed, so deferred cleanup still runs. SIGINT is
-// consumed and left to the foreground child. The returned end stops listening;
-// with ignore, the rest of a shutdown's teardown ignores those signals, such as
-// the second SIGHUP a closing terminal often sends. A restart passes false, so
-// the release it starts inherits the default dispositions.
-func stopOnTermination(stop func()) (end func(ignore bool)) {
-	handled := terminationSignals()
-	signals := make(chan os.Signal, 1)
-	signal.Notify(signals, append([]os.Signal{syscall.SIGINT}, handled...)...)
-
-	done := make(chan struct{})
-	go func() {
-		for {
-			select {
-			case s := <-signals:
-				// Ctrl-C stays with the browser server. A repeated SIGTERM
-				// or SIGHUP stops the browser server at once, but the
-				// launcher still tears down the daemon.
-				if s != syscall.SIGINT {
-					stop()
-				}
-			case <-done:
-				return
-			}
-		}
-	}()
-
-	return func(ignore bool) {
-		// Ignoring first leaves no moment with the default action.
-		if ignore {
-			signal.Ignore(handled...)
-		}
-
-		signal.Stop(signals)
-		close(done)
-	}
-}
-
-// terminationSignals are the signals that shut Codeberg down. SIGHUP is left
-// out when it is already ignored, as under nohup, so Codeberg keeps running
-// after the terminal closes.
-func terminationSignals() []os.Signal {
-	if signal.Ignored(syscall.SIGHUP) {
-		return []os.Signal{syscall.SIGTERM}
-	}
-
-	return []os.Signal{syscall.SIGTERM, syscall.SIGHUP}
+	return superviseFrontEnd(cmd, restart, stops, fe.listenerExited)
 }
 
 // frontEndResult maps the browser UI's exit to the launcher's: being ended by
 // a signal (Ctrl-C) is a normal exit; other failures are surfaced.
 func frontEndResult(err error) error {
-	if err == nil || errors.Is(err, ErrRestart) {
+	if err == nil || errors.Is(err, ErrRestart) || errors.Is(err, errStandaloneExited) {
 		return err
 	}
 

@@ -14,6 +14,8 @@ import (
 	"time"
 )
 
+const tokenBytes = 32
+
 // Server is one authenticated loopback bridge.
 type Server struct {
 	URL    string
@@ -23,7 +25,7 @@ type Server struct {
 
 // Listen serves handler on a random loopback port behind the token check.
 func Listen(handler http.Handler) (*Server, error) {
-	secret := make([]byte, 32)
+	secret := make([]byte, tokenBytes)
 	if _, err := rand.Read(secret); err != nil {
 		return nil, err
 	}
@@ -48,8 +50,7 @@ func (s *Server) Close() {
 
 func (s *Server) authorize(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if r.Header.Get("Origin") != "" || subtle.ConstantTimeCompare([]byte(token), []byte(s.Token)) != 1 {
+		if !s.authorized(r.Header) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 
 			return
@@ -57,4 +58,15 @@ func (s *Server) authorize(next http.Handler) http.Handler {
 
 		next.ServeHTTP(w, r)
 	})
+}
+
+func (s *Server) authorized(headers http.Header) bool {
+	credentials := headers.Values("Authorization")
+	if len(credentials) != 1 || len(headers.Values("Origin")) != 0 {
+		return false
+	}
+
+	token, bearer := strings.CutPrefix(credentials[0], "Bearer ")
+
+	return bearer && subtle.ConstantTimeCompare([]byte(token), []byte(s.Token)) == 1
 }

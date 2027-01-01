@@ -40,3 +40,26 @@ if (process.argv[2] === '--capabilities') {
     await rm(root, { recursive: true, force: true });
   }
 });
+
+it.each([
+  ['invalid JSON', 'echo private-output'],
+  ['failed command', 'echo private-output >&2; exit 1'],
+  ['older daemon', 'echo \'{"agent_worker":0}\''],
+])('reports an actionable worker error for %s without disclosing probe output', async (_, probe) => {
+  const root = await mkdtemp(join(tmpdir(), 'codeberg-probe-'));
+  const binary = join(root, 'worker');
+  const worker = new LocalWorker(root, binary);
+
+  try {
+    await writeFile(binary, `#!/bin/sh\n${probe}\n`, { mode: 0o700 });
+
+    const error = await worker.request({ op: 'list' }).catch((reason: Error) => reason);
+
+    expect(error).toBeInstanceOf(Error);
+    expect(String(error)).toMatch(/update.*codeberg-d/i);
+    expect(String(error)).not.toContain('private-output');
+  } finally {
+    worker.cancel();
+    await rm(root, { recursive: true, force: true });
+  }
+});

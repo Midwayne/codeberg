@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { createServer, type Server } from 'node:http';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { buildProjectHandler, defaultStaticRoot } from './runtime/project.js';
 import { disposeProjectRuntime, installShutdown } from './runtime/shutdown.js';
 import type { OwnedRuntime, ProjectRuntimeOptions } from './runtime/types.js';
@@ -10,11 +10,16 @@ import { codebergHome } from '../core/paths.js';
 import { migrateProjectData, projectEnvironment, type ProjectCatalog } from '../core/projects.js';
 import { defaultProviders } from '../providers/index.js';
 import { ExtensionStore } from './extensions.js';
+import { HOST, listenWeb, webProtocol } from './listener.js';
 import { launcherControls } from './launcher-controls.js';
+import { privateWriter } from './model-selection/writer.js';
+import { publishCatalog } from './model-selection/publish.js';
 import { ModelSettingsStore } from './model-selection/settings.js';
 import { ProjectRequestRouter } from './projects.js';
 import { setupNotice, startupTitle, webEntry } from './startup.js';
 import { setupStatus } from './setup/status.js';
+import { listenBrowserCancellation } from './tools/browser-cancellation.js';
+import { PrivateToolSettings } from './tools/private-settings.js';
 import { ToolSettingsStore } from './tools/settings.js';
 import { requestProjectService } from './projects/request.js';
 import { trackChatContext } from './sessions/context-stats.js';
@@ -41,7 +46,6 @@ import { trackChatContext } from './sessions/context-stats.js';
 // It sits just past the daemon's 48080 so codeberg's two ports group together.
 // Override with CODEBERG_WEB_PORT (the launcher sets it) or PORT.
 const DEFAULT_PORT = 48088;
-const HOST = '127.0.0.1';
 
 async function main(): Promise<void> {
   // Before anything starts a child process that would inherit them.
@@ -50,8 +54,10 @@ async function main(): Promise<void> {
   process.env.CODEBERG_LOG_DIR ??= join(codebergHome(), 'logs');
   const entry = webEntry();
 
+  const protocol = webProtocol(process.argv.slice(2));
   const providers = defaultProviders();
   const modelSettings = new ModelSettingsStore({
+    writer: protocol.writer ? privateWriter(protocol.socket) : undefined,
     // Effort and the learning model are chosen in Models; these are only the starting values.
     defaultChat: { key: entry.modelSpec, effort: 'provider-default' },
     defaultLearning: { key: entry.modelSpec, effort: 'provider-default' },
@@ -64,8 +70,8 @@ async function main(): Promise<void> {
   const catalog = await loadProjectCatalog(entry.daemonUrl);
   const extensions = new ExtensionStore(codebergHome());
   const owned: OwnedRuntime[] = [];
-  const tools = new ToolSettingsStore();
-  void tools.current().catch((error: unknown) => writeModuleLog('agent', 'web_search_start_failed', { error: String(error) }));
+  const { tools, callback } = await prepareTools(protocol);
+
   const server = createProjectServer({
     tools,
     catalog,
@@ -75,14 +81,52 @@ async function main(): Promise<void> {
     providers,
     owned,
     title: await startupTitle(modelSettings),
-  });
+  }, protocol.projects);
 
   writeModuleLog('agent', 'started');
 
+  if (callback) server.once('close', () => callback.close());
+  startListener(server, modelSettings, protocol);
+  installShutdown(server, owned);
+}
+
+async function prepareTools(protocol: ReturnType<typeof webProtocol>) {
+  const failed = (error: unknown) => writeModuleLog('agent', 'web_search_start_failed', { error: String(error) });
+
+  if (!('tools' in protocol)) {
+    const tools = new ToolSettingsStore();
+    void tools.restore().catch(failed);
+
+    return { tools };
+  }
+
+  const home = codebergHome();
+  const callback = await listenBrowserCancellation(join(dirname(protocol.socket), 'c.sock'), home);
+  const tools = new PrivateToolSettings(protocol.socket, home);
+
+  // Separate connections cannot rely on the local store's promise queue.
+  await tools.restore().catch(failed);
+
+  return { tools, callback };
+}
+
+function startListener(
+  server: Server,
+  modelSettings: ModelSettingsStore,
+  protocol: ReturnType<typeof webProtocol>,
+): void {
+  const { socket, catalog } = protocol;
   const port = Number(process.env.CODEBERG_WEB_PORT ?? process.env.PORT ?? DEFAULT_PORT);
-  server.listen(port, HOST, () => {
+
+  server.once('listening', () => {
     const url = `http://${HOST}:${port}`;
     console.error(`codeberg-web listening on ${url}`);
+
+    if (socket && catalog) {
+      void publishCatalog(socket, modelSettings).catch(() => {
+        writeModuleLog('agent', 'local_model_catalog_unavailable');
+      });
+    }
 
     void setupStatus(modelSettings).then((status) => {
       const notice = setupNotice(status, url);
@@ -90,7 +134,7 @@ async function main(): Promise<void> {
     });
   });
 
-  installShutdown(server, owned);
+  listenWeb(server, port, socket);
 }
 
 async function loadProjectCatalog(daemonUrl: string): Promise<ProjectCatalog> {
@@ -103,11 +147,12 @@ async function loadProjectCatalog(daemonUrl: string): Promise<ProjectCatalog> {
   return catalog;
 }
 
-function createProjectServer(options: ProjectRuntimeOptions): Server {
+function createProjectServer(options: ProjectRuntimeOptions, localProjects: boolean): Server {
   const { catalog, entry, extensions } = options;
 
   const router = new ProjectRequestRouter({
     catalog,
+    localProjects,
     title: options.title,
     staticRoot: process.env.CODEBERG_WEB_ROOT ?? defaultStaticRoot(),
     daemonUrl: entry.daemonUrl,

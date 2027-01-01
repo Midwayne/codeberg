@@ -2,10 +2,11 @@
 
 use super::arguments::validate;
 use super::{string, Backend, Error, Result, INTERNAL, MISSING, NOT_READY};
-use crate::{index, workspace};
-use axum::{body::Bytes, extract::State, Json};
+use crate::{index, projects::ProjectLease, workspace};
+use axum::{body::Bytes, extract::State, Extension, Json};
 use serde_json::{json, Value};
 use std::sync::Arc;
+use tokio_util::sync::CancellationToken;
 
 const GRAPH_DISABLED: Error = Error::new(
     501,
@@ -13,11 +14,22 @@ const GRAPH_DISABLED: Error = Error::new(
     "graph disabled; set CBERG_GRAPH=on, or use grep and find_symbol",
 );
 
-pub(super) async fn call(State(backend): State<Arc<Backend>>, bytes: Bytes) -> Result<Json<Value>> {
+pub(super) async fn call(
+    State(backend): State<Arc<Backend>>,
+    project: Option<Extension<ProjectLease>>,
+    bytes: Bytes,
+) -> Result<Json<Value>> {
     let request: Value = serde_json::from_slice(&bytes)
         .map_err(|_| Error::new(400, "INVALID_JSON", "invalid json"))?;
+
+    // Dropping the HTTP future does not stop a blocking filesystem task.
+    let cancel = (string(&request, "name") == "read_file").then(CancellationToken::new);
+    let _guard = cancel.clone().map(CancellationToken::drop_guard);
+
     tokio::task::spawn_blocking(move || {
-        let result = backend.run(&request, None)?;
+        // The HTTP handler can be dropped while a filesystem call is still blocked.
+        let _project = project;
+        let result = backend.run(&request, None, cancel.as_ref())?;
         if let Some(spill) = super::spill::prepare(&request, &result) {
             return Ok(Json(json!({"spill":spill})));
         }
@@ -28,7 +40,12 @@ pub(super) async fn call(State(backend): State<Arc<Backend>>, bytes: Bytes) -> R
 }
 
 impl Backend {
-    pub(super) fn run(&self, request: &Value, snapshot: Option<&index::Index>) -> Result<Value> {
+    pub(super) fn run(
+        &self,
+        request: &Value,
+        snapshot: Option<&index::Index>,
+        cancel: Option<&CancellationToken>,
+    ) -> Result<Value> {
         let name = string(request, "name");
         if name.is_empty() {
             return Err(Error::new(400, "MISSING_NAME", "missing name"));
@@ -71,7 +88,7 @@ impl Backend {
             "detect_changes" | "trace_path" | "get_architecture" => {
                 self.index.snapshot().graph(name, args, &self.repos)
             }
-            _ => workspace::run(&self.repos, name, args),
+            _ => workspace::run(&self.repos, name, args, cancel),
         }
     }
 

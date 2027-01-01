@@ -1,4 +1,6 @@
 Codeberg uses hosted models in five roles. Set them under **Models** in the header.
+Saving a choice keeps extra fields from newer versions. Resetting an optional choice to its default clears that selection and its extra fields.
+
 
 | Role | Does | Default |
 | --- | --- | --- |
@@ -294,3 +296,15 @@ Some provider SDKs fill in 0 when a response leaves out the cache-read count, so
 ## Embed the TypeScript agent
 
 `AgentOptions.model` accepts an AI SDK model instance or an SDK string such as `openai/gpt-4o`. Strings use the SDK's default provider, then its gateway, and keep Codeberg's context budgeting. They are separate from launcher `provider:model` settings.
+
+## Repair model configuration
+
+If setup reports a YAML error, check the indicated line and column in
+`models.yml`. For invalid `model-settings.json`, repair the JSON or restore
+a backup. Reload after saving. Keep provider keys in your environment or
+launcher configuration.
+
+If a save is unconfirmed, reload **Models** and check the selections
+before trying again. A disconnected browser can miss confirmation after
+the file changes. If another edit won a conflict, reapply your changes
+to the reloaded settings.

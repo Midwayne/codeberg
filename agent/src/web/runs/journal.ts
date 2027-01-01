@@ -1,5 +1,6 @@
 import { completeLines, JournalPayloads, type Pending } from './payloads.js';
-import { createHash } from 'node:crypto';
+import { hash } from '../../core/message-fingerprint.js';
+import { readJournalContent } from './content.js';
 import { mkdir, open, readFile, rm, rmdir, unlink, utimes, type FileHandle } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { UIMessage } from 'ai';
@@ -49,9 +50,16 @@ export class RunJournal {
   async history(record: RunRecord): Promise<UIMessage[]> {
     if (record.messages) return record.messages;
 
+    if (record.messageRefs !== undefined && !Array.isArray(record.messageRefs)) {
+      throw new Error('Invalid journal message list');
+    }
+
     const messages: UIMessage[] = [];
-    for (const hash of record.messageRefs ?? []) {
-      messages.push(JSON.parse(await readFile(join(this.messagesDir, `${hash}.json`), 'utf8')) as UIMessage);
+
+    for (const reference of record.messageRefs ?? []) {
+      const json = await readJournalContent(this.messagesDir, reference, 'message');
+
+      messages.push(JSON.parse(json) as UIMessage);
     }
 
     return messages;
@@ -65,16 +73,16 @@ export class RunJournal {
     const refs: string[] = [];
     for (const message of messages) {
       const json = JSON.stringify(message);
-      const hash = createHash('sha256').update(json).digest('hex');
-      const path = join(this.messagesDir, `${hash}.json`);
+      const reference = hash(json);
+      const path = join(this.messagesDir, `${reference}.json`);
       const now = new Date();
-      // Content-addressed: an existing file already holds exactly this message.
+      // Reuse the content-addressed file. History reads verify its bytes.
       if (!(await utimes(path, now, now).then(() => true, ifMissing(false)))) {
         await writeAtomic(path, json);
         this.created.push(path);
       }
 
-      refs.push(hash);
+      refs.push(reference);
     }
 
     return refs;
