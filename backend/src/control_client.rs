@@ -29,6 +29,10 @@ impl Handoff {
         format!("http://{}", self.endpoint())
     }
 
+    pub(crate) async fn check_update(&self) -> Option<Reply> {
+        send(self, Request::post("/check").body(Body::empty()).ok()?).await
+    }
+
     pub(crate) async fn status(&self) -> Option<Reply> {
         send(self, Request::get("/").body(Body::empty()).ok()?).await
     }

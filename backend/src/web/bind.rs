@@ -1,4 +1,4 @@
-use super::{models, private, router, setup, source::SourceReader};
+use super::{models, private, router, setup, source::SourceReader, update::Access};
 use crate::{Browser, Result};
 use std::ffi::OsString;
 use std::os::unix::fs::MetadataExt;
@@ -31,7 +31,7 @@ pub async fn bind(mut args: impl Iterator<Item = OsString>, home: &Path) -> Resu
     let mut catalog = false;
     let mut write = false;
     let mut source = false;
-    let mut updates = false;
+    let mut updates = None;
     let mut mode = ToolsMode::Local;
 
     for flag in args {
@@ -39,11 +39,14 @@ pub async fn bind(mut args: impl Iterator<Item = OsString>, home: &Path) -> Resu
             Some("--empty-setup-v1") if local_projects && !empty_setup => empty_setup = true,
             Some("--model-catalog-v1") if local_projects && !catalog => catalog = true,
             Some("--update-status-v1")
-                if local_projects && !updates && mode == ToolsMode::Local =>
+                if local_projects && updates.is_none() && mode == ToolsMode::Local =>
             {
-                updates = true
+                updates = Some(Access::Status)
             }
-            Some("--tools-owner-v1") if write && !updates && mode == ToolsMode::Local => {
+            Some("--update-check-v1") if updates == Some(Access::Status) => {
+                updates = Some(Access::Check)
+            }
+            Some("--tools-owner-v1") if write && updates.is_none() && mode == ToolsMode::Local => {
                 mode = ToolsMode::Delegated
             }
             Some("--tools-reader-v1") if mode == ToolsMode::Delegated => mode = ToolsMode::Read,
@@ -87,8 +90,8 @@ pub async fn bind(mut args: impl Iterator<Item = OsString>, home: &Path) -> Resu
         (None, None)
     };
 
-    let status = if updates {
-        Some(private::updates().await?)
+    let control = if let Some(access) = updates {
+        Some(private::updates(access).await?)
     } else {
         None
     };
@@ -111,7 +114,7 @@ pub async fn bind(mut args: impl Iterator<Item = OsString>, home: &Path) -> Resu
         }));
     }
 
-    if let Some(reader) = status {
+    if let Some(reader) = control {
         router = router.layer(axum::Extension(reader));
     }
 

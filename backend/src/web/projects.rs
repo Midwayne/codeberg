@@ -1,7 +1,7 @@
-use super::{models::CatalogFiles, source, JSON_HEADERS};
+use super::{models::CatalogFiles, source, text, JSON_HEADERS};
 use axum::body::to_bytes;
 use axum::extract::Request;
-use axum::http::{header, Method, StatusCode};
+use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use codeberg_d::ProjectRegistry;
@@ -126,13 +126,4 @@ async fn status(registry: ProjectRegistry, selected: Option<String>) -> Option<R
         .as_str()
         .unwrap_or("Project service unavailable");
     Some(text(status, message))
-}
-
-pub(super) fn text(status: StatusCode, message: &str) -> Response {
-    (
-        status,
-        [(header::CACHE_CONTROL, "no-store")],
-        message.to_owned(),
-    )
-        .into_response()
 }

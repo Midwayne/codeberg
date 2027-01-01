@@ -1,19 +1,50 @@
-use super::{same_origin, JSON_HEADERS};
-use axum::http::{header, HeaderMap, Method, StatusCode};
+use super::{accepts_json, same_origin, text, JSON_HEADERS};
+use axum::http::{HeaderMap, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use codeberg_d::update_bridge::UpdateBridge;
 use std::sync::Arc;
 
-#[derive(Clone)]
-pub(super) struct StatusReader(Arc<UpdateBridge>);
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Access {
+    Status,
+    Check,
+}
 
-impl StatusReader {
-    pub(super) fn new(bridge: UpdateBridge) -> Self {
-        Self(Arc::new(bridge))
+pub(super) enum Action {
+    Status,
+    Check,
+}
+
+#[derive(Clone)]
+pub(super) struct BrowserUpdates {
+    bridge: Arc<UpdateBridge>,
+    access: Access,
+}
+
+impl BrowserUpdates {
+    pub(super) fn new(bridge: UpdateBridge, access: Access) -> Self {
+        Self {
+            bridge: Arc::new(bridge),
+            access,
+        }
     }
 
-    pub async fn response(&self, method: &Method, headers: &HeaderMap, host: &str) -> Response {
+    pub(super) fn action(&self, path: &str) -> Option<Action> {
+        match path {
+            "/api/update" => Some(Action::Status),
+            "/api/update/check" if self.access == Access::Check => Some(Action::Check),
+            _ => None,
+        }
+    }
+
+    pub(super) async fn response(
+        &self,
+        action: Action,
+        method: &Method,
+        headers: &HeaderMap,
+        host: &str,
+    ) -> Response {
         if !same_origin(headers, host) {
             return (
                 StatusCode::FORBIDDEN,
@@ -22,16 +53,28 @@ impl StatusReader {
                 .into_response();
         }
 
-        if method != Method::GET {
-            return (
-                StatusCode::METHOD_NOT_ALLOWED,
-                [(header::CACHE_CONTROL, "no-store")],
-                "method not allowed",
-            )
-                .into_response();
+        let expected = match action {
+            Action::Status => Method::GET,
+            Action::Check => Method::POST,
+        };
+        if method != expected {
+            return text(StatusCode::METHOD_NOT_ALLOWED, "method not allowed");
         }
 
-        let response = self.0.status().await;
+        let response = match action {
+            Action::Status => self.bridge.status().await,
+            Action::Check => {
+                if !accepts_json(headers) {
+                    return text(
+                        StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                        "application/json required",
+                    );
+                }
+
+                self.bridge.check().await
+            }
+        };
+
         let status =
             StatusCode::from_u16(response.status).unwrap_or(StatusCode::SERVICE_UNAVAILABLE);
         (status, JSON_HEADERS, Json(response.body)).into_response()

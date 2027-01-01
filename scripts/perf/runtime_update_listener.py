@@ -104,8 +104,9 @@ def reject_handoff(binary, home, server, stalled):
 
 
 @contextmanager
-def listener(binary, home, server, selected):
+def listener(binary, home, server, selected, *flags):
     command, env, api, url = configuration(binary, home, selected)
+    command.extend(flags)
     data = (
         dict(version=1, port=server.server_port, token=server.token)
         if selected

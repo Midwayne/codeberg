@@ -1,8 +1,8 @@
 //! Browser operations share the same settings owner as private agent commands.
-use super::JSON_HEADERS;
+use super::{accepts_json, text, JSON_HEADERS};
 use axum::body::to_bytes;
 use axum::extract::Request;
-use axum::http::{header, Method, StatusCode};
+use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use codeberg_d::tool_settings::{Owner, PrivateControls};
@@ -55,8 +55,7 @@ impl BrowserTools {
 }
 
 async fn parse_change(request: Request) -> Result<Value, Response> {
-    let content = request.headers().get(header::CONTENT_TYPE);
-    if !content.is_some_and(|value| value.as_bytes().starts_with(b"application/json")) {
+    if !accepts_json(request.headers()) {
         return Err(text(
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
             "application/json required",
@@ -73,10 +72,6 @@ async fn parse_change(request: Request) -> Result<Value, Response> {
     // The agent decodes UTF-8 with replacement before parsing JSON.
     serde_json::from_str(&String::from_utf8_lossy(&bytes))
         .map_err(|_| rejected(StatusCode::BAD_REQUEST, "Malformed tool settings JSON."))
-}
-
-fn text(status: StatusCode, message: &'static str) -> Response {
-    (status, [(header::CACHE_CONTROL, "no-store")], message).into_response()
 }
 
 fn rejected(status: StatusCode, message: &str) -> Response {
