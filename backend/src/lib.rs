@@ -10,6 +10,7 @@ mod model_catalog;
 mod projects;
 #[cfg(unix)]
 pub mod run_replay;
+pub mod schedules;
 #[cfg(unix)]
 mod session_blobs;
 #[cfg(unix)]
