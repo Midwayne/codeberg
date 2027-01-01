@@ -1,12 +1,14 @@
 //! Native theme generation and `CodebaseStudyRunner` backed by `codeberg-agent` and `codeberg-llm`.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicU64;
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use codeberg_agent::agent::{
-    model_liveness_from_env, AgentLoop, AgentLoopConfig, ChannelEventSink, TurnOptions,
+    model_liveness_from_env, AgentLoop, AgentLoopConfig, ChannelEventSink, ToolObservation,
+    TurnOptions,
 };
 use codeberg_agent::tasks::theme::{run_theme_task, ThemeRequest, ThemeTask};
 use codeberg_agent::tasks::{TaskEmitter, TaskUsage};
@@ -21,7 +23,7 @@ use serde_json::Value;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-use super::provider::resolve_model;
+use super::provider::{resolve_model, resolve_role_model, ModelRole};
 use super::usage::{build_usage_metric, record_usage};
 use crate::web::runtime::config::StandaloneEnv;
 use crate::web::runtime::hub::RuntimeHub;
@@ -131,8 +133,17 @@ impl CodebaseStudyRunner for NativeCodebaseStudyRunner {
         budget_tokens: u32,
         cancel: CancellationToken,
     ) -> Result<CodebaseStudyResult, LearningError> {
-        let resolved = resolve_model(&self.home, &self.env, &self.shared_genai, None)
-            .map_err(LearningError::InvalidInput)?;
+        let resolved = resolve_role_model(
+            &self.home,
+            &self.env,
+            &self.shared_genai,
+            ModelRole::Learning,
+        )
+        .ok_or_else(|| {
+            LearningError::InvalidInput(
+                "No learning model is configured for codebase study.".into(),
+            )
+        })?;
 
         let backend = self
             .registry
@@ -161,6 +172,7 @@ impl CodebaseStudyRunner for NativeCodebaseStudyRunner {
             resolved.profile.clone(),
         );
         cfg.pricing = resolved.pricing.clone();
+        cfg.reasoning_effort = resolved.reasoning_effort;
         cfg.max_output_tokens = Some(budget_tokens);
         cfg.max_steps = Some(MAX_STUDY_STEPS);
         cfg.liveness = model_liveness_from_env(|key| std::env::var(key).ok());
@@ -168,8 +180,18 @@ impl CodebaseStudyRunner for NativeCodebaseStudyRunner {
 
         let agent_loop = AgentLoop::new(resolved.provider, tools, cfg);
         let (tx, mut rx) = mpsc::channel(64);
-        let sink = ChannelEventSink::new(tx);
-        let drain = tokio::spawn(async move { while rx.recv().await.is_some() {} });
+        let (obs_tx, mut obs_rx) = mpsc::channel(128);
+        let sink = ChannelEventSink::new(tx).with_observations(obs_tx);
+        let drain_chunks = tokio::spawn(async move { while rx.recv().await.is_some() {} });
+        let collect_files = tokio::spawn(async move {
+            let mut files = BTreeSet::new();
+
+            while let Some(obs) = obs_rx.recv().await {
+                collect_observation_files(&obs, &mut files);
+            }
+
+            files.into_iter().collect::<Vec<String>>()
+        });
 
         let outcome = agent_loop
             .run_turn(
@@ -187,7 +209,8 @@ impl CodebaseStudyRunner for NativeCodebaseStudyRunner {
 
         drop(sink);
         drop(backend);
-        let _ = drain.await;
+        let _ = drain_chunks.await;
+        let files = collect_files.await.unwrap_or_default();
 
         let result = outcome.map_err(|err| LearningError::Storage(err.to_string()))?;
 
@@ -223,9 +246,51 @@ impl CodebaseStudyRunner for NativeCodebaseStudyRunner {
 
         Ok(CodebaseStudyResult {
             notes,
-            files: Vec::new(),
+            files,
             output_tokens,
             model: Some(resolved.model_spec),
         })
+    }
+}
+
+fn collect_observation_files(obs: &ToolObservation, out: &mut BTreeSet<String>) {
+    if let Some(path) = obs
+        .input
+        .get("path")
+        .or_else(|| obs.input.get("file"))
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+    {
+        out.insert(path.to_owned());
+    }
+
+    if let Some(output) = &obs.output {
+        collect_paths_from_value(output, out);
+    }
+}
+
+fn collect_paths_from_value(value: &Value, out: &mut BTreeSet<String>) {
+    if let Some(path) = value
+        .get("path")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+    {
+        out.insert(path.to_owned());
+    }
+
+    for key in ["results", "matches", "files"] {
+        if let Some(items) = value.get(key).and_then(Value::as_array) {
+            for item in items {
+                if let Some(path) = item.as_str().filter(|s| !s.trim().is_empty()) {
+                    out.insert(path.to_owned());
+                } else if let Some(path) = item
+                    .get("path")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.trim().is_empty())
+                {
+                    out.insert(path.to_owned());
+                }
+            }
+        }
     }
 }

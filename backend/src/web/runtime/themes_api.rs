@@ -89,7 +89,10 @@ pub(crate) async fn handle_theme_generate(hub: &Arc<RuntimeHub>, request: Reques
         Err(err) => return map_local_view_error(err),
     };
 
-    let selection = resolve_chat_selection(hub, None).await;
+    let selection = match resolve_chat_selection(hub, None).await {
+        Ok(selection) => selection,
+        Err((status, msg)) => return text(status, &msg),
+    };
 
     match run_native_theme(hub, validated, selection).await {
         Ok(generated) => json_ok(json!({ "theme": generated })),

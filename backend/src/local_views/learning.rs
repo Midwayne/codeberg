@@ -24,14 +24,15 @@ pub use dreaming::{read_dreaming_dashboard, read_dreaming_report};
 pub use evaluations::{
     read_conversation_feedback, read_evaluation_report, read_evaluations_dashboard,
 };
-pub use export::{export_dataset, export_dataset_jsonl, EXPORT_TYPES};
+pub use export::{export_dataset, export_dataset_jsonl, export_knowledge_with_repos, EXPORT_TYPES};
 pub use knowledge::{
-    read_codebase_study_status, read_knowledge_findings, KnowledgeArtifact, KnowledgeFindingsView,
+    read_codebase_study_status, read_knowledge_findings, read_knowledge_findings_with_repos,
+    KnowledgeArtifact, KnowledgeFindingsView,
 };
 pub use review::{
     read_review_candidate, read_review_dashboard, ReviewCandidate, ReviewDashboard, ReviewStats,
 };
-pub use status::read_learning_status;
+pub use status::{read_learning_status, read_learning_status_with_worker};
 
 pub const KNOWLEDGE_CATEGORIES: [&str; 5] =
     ["services", "flows", "concepts", "debugging", "procedures"];

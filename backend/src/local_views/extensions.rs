@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
 pub use mcp_config::McpEntry;
 pub use skill_parse::{parse_skill_document, ParsedSkill};
 pub use skill_preview::{preview_skill_files, SkillFilePreview};
-pub use skill_walk::{discover_skills, SkillEntry};
+pub use skill_walk::{discover_skill_paths, discover_skills, SkillEntry};
 
 /// Inputs for discovering skills and MCP servers without reading process-global state.
 #[derive(Debug, Clone)]

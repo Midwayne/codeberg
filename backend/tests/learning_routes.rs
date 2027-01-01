@@ -344,17 +344,10 @@ async fn learning_routes_end_to_end_and_local_views_parity() {
     assert_eq!(created_fb.json()["feedback"]["label"], "solved");
     let job_id = created_fb.json()["jobId"].as_str().unwrap().to_owned();
 
-    // Verify local_views::learning feedback & queue status parity!
+    // Verify local_views::learning feedback & live LearningWorker job draining!
     let view_fb = read_conversation_feedback(&learning_dir, "chat-1", Some("a1")).unwrap();
     assert_eq!(view_fb["label"], "solved");
     assert_eq!(view_fb["rating"], 3);
-
-    let status_http = send(server.port, "GET", "/api/learning/status", None, None).await;
-    assert_eq!(status_http.status, StatusCode::OK);
-    let view_status = read_learning_status(&learning_dir, None).unwrap();
-    assert_eq!(status_http.json(), view_status);
-    assert!(view_status["active"].as_u64().unwrap() >= 1);
-    assert_eq!(view_status["working"], false);
 
     let single_job = send(
         server.port,
@@ -367,6 +360,30 @@ async fn learning_routes_end_to_end_and_local_views_parity() {
     assert_eq!(single_job.status, StatusCode::OK);
     assert_eq!(single_job.json()["job_id"], job_id);
 
+    // Wait for the background LearningWorker to drain queued extraction jobs.
+    let settled_status = timeout(Duration::from_secs(10), async {
+        loop {
+            let reply = send(server.port, "GET", "/api/learning/status", None, None).await;
+            assert_eq!(reply.status, StatusCode::OK);
+            let body = reply.json();
+
+            if body["working"] == false && body["active"].as_u64().unwrap_or(0) == 0 {
+                return body;
+            }
+
+            sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .expect("LearningWorker must drain queued feedback jobs");
+
+    let view_status = read_learning_status(&learning_dir, None).unwrap();
+    assert_eq!(settled_status, view_status);
+    assert!(
+        settled_status["completed"].as_u64().unwrap_or(0) >= 1,
+        "expected LearningWorker to complete queued jobs: {settled_status}"
+    );
+
     let activity = send(
         server.port,
         "GET",
@@ -377,7 +394,7 @@ async fn learning_routes_end_to_end_and_local_views_parity() {
     .await;
     assert_eq!(activity.json()["working"], false);
 
-    // 4. Extract candidates via DatasetStore, verify review dashboard/detail/promote/dismiss parity.
+    // 4. Verify review dashboard/detail/promote/dismiss parity (candidates extracted by worker).
     let events = EventStore::new(learning_dir.clone());
     let datasets = DatasetStore::new(events.clone());
     let attempts = events.read_events().unwrap();
@@ -496,7 +513,21 @@ async fn learning_routes_end_to_end_and_local_views_parity() {
     )
     .await;
     assert_eq!(queued.status, StatusCode::ACCEPTED);
-    assert_eq!(queued.json()["queued"].as_array().unwrap().len(), 1);
+    let queued_jobs = queued.json()["queued"].as_array().unwrap().clone();
+    assert_eq!(queued_jobs.len(), 1);
+    let queued_eval_id = queued_jobs[0]["interaction_id"].as_str().unwrap();
+    assert!(
+        queued_eval_id.starts_with("evaluation-"),
+        "expected evaluation-<24 hex> job key, got {queued_eval_id}"
+    );
+    assert!(
+        learning_dir
+            .join("evaluations")
+            .join("tasks")
+            .join(format!("{queued_eval_id}.json"))
+            .is_file(),
+        "expected EvaluationTask persisted for {queued_eval_id}"
+    );
 
     // 6. Export parity + Knowledge/Dreaming/Codebase/Portable gating.
     let exported_eval = send(
@@ -632,6 +663,29 @@ async fn learning_routes_end_to_end_and_local_views_parity() {
         StatusCode::BAD_REQUEST
     );
 
+    // Pausing datasets blocks POST /api/learning/evaluations with 409.
+    let pause_datasets = send(
+        server.port,
+        "PATCH",
+        "/api/learning/settings",
+        Some(&origin),
+        Some(json!({ "datasets": false })),
+    )
+    .await;
+    assert_eq!(pause_datasets.status, StatusCode::OK);
+    assert_eq!(
+        send(
+            server.port,
+            "POST",
+            "/api/learning/evaluations",
+            Some(&origin),
+            Some(json!({})),
+        )
+        .await
+        .status,
+        StatusCode::CONFLICT
+    );
+
     let _ = RepositoryVersion {
         path: repo.display().to_string(),
         branch: None,
@@ -640,7 +694,7 @@ async fn learning_routes_end_to_end_and_local_views_parity() {
 }
 
 #[tokio::test]
-async fn env_pause_blocks_mutating_learning_routes_with_409() {
+async fn env_disable_returns_404_for_all_learning_routes() {
     let temp = tempfile::tempdir().unwrap();
     let home = temp.path().join("home");
     let repo = temp.path().join("repo");
@@ -649,6 +703,15 @@ async fn env_pause_blocks_mutating_learning_routes_with_409() {
     let server = spawn_server(&home, &repo, &[("CODEBERG_LEARNING_USE", "false")]);
     wait_ready(server.port).await;
     let origin = format!("http://127.0.0.1:{}", server.port);
+
+    for path in [
+        "/api/learning",
+        "/api/learning/status",
+        "/api/learning/settings",
+    ] {
+        let resp = send(server.port, "GET", path, None, None).await;
+        assert_eq!(resp.status, StatusCode::NOT_FOUND, "GET {path}");
+    }
 
     let fb = send(
         server.port,
@@ -663,7 +726,7 @@ async fn env_pause_blocks_mutating_learning_routes_with_409() {
         })),
     )
     .await;
-    assert_eq!(fb.status, StatusCode::CONFLICT);
+    assert_eq!(fb.status, StatusCode::NOT_FOUND);
 
     let evals = send(
         server.port,
@@ -673,5 +736,5 @@ async fn env_pause_blocks_mutating_learning_routes_with_409() {
         Some(json!({})),
     )
     .await;
-    assert_eq!(evals.status, StatusCode::CONFLICT);
+    assert_eq!(evals.status, StatusCode::NOT_FOUND);
 }

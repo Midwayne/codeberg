@@ -182,6 +182,8 @@ async fn save_session(ctx: &Arc<ProjectContext>, request: Request, id: &str) -> 
         }
     }
 
+    let parent_for_hooks = parent_id.clone();
+    let messages_for_learning = messages.clone();
     let input = UpsertInput {
         id: id.to_owned(),
         messages,
@@ -192,7 +194,41 @@ async fn save_session(ctx: &Arc<ProjectContext>, request: Request, id: &str) -> 
     };
 
     match ctx.store.upsert(input).await {
-        Ok(_) => json_ok(json!({ "ok": true })),
+        Ok(_) => {
+            if let Some(parent) = parent_for_hooks.clone() {
+                let canvas = ctx.canvas.clone();
+                let chat_id = id.to_owned();
+                let _ =
+                    tokio::task::spawn_blocking(move || canvas.fork_chat_scene(&chat_id, &parent))
+                        .await;
+            }
+
+            if !messages_for_learning.is_empty() && ctx.learning.env_enabled() {
+                let repos: Vec<codeberg_learning::learning::RepositoryVersion> =
+                    codeberg_learning::knowledge::capture_repositories(&ctx.project_roots)
+                        .await
+                        .into_iter()
+                        .map(|repo| codeberg_learning::learning::RepositoryVersion {
+                            path: repo.path,
+                            branch: repo.branch,
+                            commit: repo.commit,
+                        })
+                        .collect();
+                let learning = Arc::clone(&ctx.learning);
+                let chat_id = id.to_owned();
+                let _ = tokio::task::spawn_blocking(move || {
+                    learning.record_session_with_parent(
+                        &chat_id,
+                        &messages_for_learning,
+                        &repos,
+                        parent_for_hooks.as_deref(),
+                    )
+                })
+                .await;
+            }
+
+            json_ok(json!({ "ok": true }))
+        }
         Err(err) => map_session_error(err),
     }
 }

@@ -191,11 +191,17 @@ pub trait RunSessionHook: Send + Sync {
         Box::pin(async { Ok(()) })
     }
 
+    fn on_first_output(&self, _record: &RunRecord, _messages: &[Value]) {}
+
     fn on_run_settled<'a>(
         &'a self,
         _snapshot: &'a SettledRunSnapshot,
     ) -> BoxFuture<'a, Result<(), RunError>> {
         Box::pin(async { Ok(()) })
+    }
+
+    fn on_close(&self) -> BoxFuture<'_, ()> {
+        Box::pin(async {})
     }
 
     fn server_run_id<'a>(

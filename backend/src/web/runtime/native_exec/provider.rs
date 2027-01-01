@@ -1,19 +1,29 @@
-//! Resolves `LlmProvider`, `ModelTarget`, pricing, and profile for native turns and tasks.
+//! Resolves `LlmProvider`, `ModelTarget`, pricing, overrides, and role models for native runs.
 
-use std::env;
 use std::path::Path;
 use std::sync::Arc;
 
 use codeberg_agent::budget::{profile_for, ModelProfile};
 use codeberg_llm::{
-    DemoProvider, GenaiProvider, LlmProvider, ModelPricing, ModelRegistry, ModelTarget,
-    ReasoningEffort,
+    DemoProvider, GenaiProvider, LlmProvider, ModelInput, ModelOverrides, ModelPricing,
+    ModelRegistry, ModelTarget, ReasoningEffort,
 };
 use serde_json::Value;
 
 use crate::web::runtime::config::StandaloneEnv;
+use crate::web::runtime::models_api::read_saved_choices;
+use crate::web::runtime::models_yaml::{has_env, load_catalog};
 
-/// Fully resolved model routing, pricing, and client handle for one invocation.
+/// Named model role persisted in `model-settings.json`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ModelRole {
+    Chat,
+    Learning,
+    Summary,
+    Judge,
+}
+
+/// Fully resolved model routing, pricing, overrides, and client handle for one invocation.
 pub(crate) struct ResolvedModel {
     pub provider: Arc<dyn LlmProvider>,
     pub target: ModelTarget,
@@ -23,48 +33,40 @@ pub(crate) struct ResolvedModel {
     pub profile: ModelProfile,
     pub reasoning_effort: Option<ReasoningEffort>,
     pub max_output_tokens: Option<u32>,
+    pub inputs: Vec<ModelInput>,
+    pub overrides: Option<ModelOverrides>,
     pub registry: Option<Arc<ModelRegistry>>,
 }
 
-/// Resolves the model provider from `selection`, `<home>/models.yml`, or env defaults.
+/// Resolves the model provider from `selection`, `model-settings.json`, `models.yml`, or env.
 pub(crate) fn resolve_model(
     home: &Path,
     env_cfg: &StandaloneEnv,
     shared_genai: &Arc<GenaiProvider>,
     selection: Option<&Value>,
 ) -> Result<ResolvedModel, String> {
-    let requested_key = selection
-        .and_then(|sel| sel.get("key"))
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
+    let reasoning_effort = extract_effort(selection);
 
-    let requested_model = selection
-        .and_then(|sel| sel.get("model"))
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
+    if env_cfg.demo_mode {
+        return Ok(build_demo_model("demo:agent", reasoning_effort));
+    }
 
-    let reasoning_effort = selection
-        .and_then(|sel| sel.get("effort"))
-        .and_then(Value::as_str)
-        .and_then(parse_reasoning_effort);
-
+    let requested_key = extract_str(selection, "key");
+    let requested_model = extract_str(selection, "model");
     let explicit_spec = requested_key.or(requested_model);
 
     if let Some(spec) = explicit_spec.filter(|s| s.starts_with("demo:")) {
         return Ok(build_demo_model(spec, reasoning_effort));
     }
 
-    if explicit_spec.is_none() && env_cfg.demo_mode && !home.join("models.yml").is_file() {
-        let spec = env_cfg
-            .default_model
-            .as_deref()
-            .filter(|s| s.starts_with("demo:"))
-            .unwrap_or("demo:agent");
+    let fallback_choice = if explicit_spec.is_none() {
+        saved_role_choice(home, env_cfg, ModelRole::Chat)
+    } else {
+        None
+    };
 
-        return Ok(build_demo_model(spec, reasoning_effort));
-    }
+    let effective_key = explicit_spec.or_else(|| extract_str(fallback_choice.as_ref(), "key"));
+    let effective_effort = reasoning_effort.or_else(|| extract_effort(fallback_choice.as_ref()));
 
     let models_path = home.join("models.yml");
 
@@ -73,13 +75,72 @@ pub(crate) fn resolve_model(
             &models_path,
             env_cfg,
             shared_genai,
-            explicit_spec,
+            effective_key,
             requested_model,
-            reasoning_effort,
+            effective_effort,
         );
     }
 
-    resolve_from_env_fallback(env_cfg, shared_genai, explicit_spec, reasoning_effort)
+    resolve_from_env_fallback(env_cfg, shared_genai, effective_key, effective_effort)
+}
+
+/// Resolves a configured role (`chat`, `learning`, `summary`, `judge`) from `model-settings.json`.
+pub(crate) fn resolve_role_model(
+    home: &Path,
+    env_cfg: &StandaloneEnv,
+    shared_genai: &Arc<GenaiProvider>,
+    role: ModelRole,
+) -> Option<ResolvedModel> {
+    if env_cfg.demo_mode {
+        return match role {
+            ModelRole::Summary => None,
+            ModelRole::Chat | ModelRole::Learning | ModelRole::Judge => {
+                Some(build_demo_model("demo:agent", None))
+            }
+        };
+    }
+
+    let choice = saved_role_choice(home, env_cfg, role)?;
+    resolve_model(home, env_cfg, shared_genai, Some(&choice)).ok()
+}
+
+/// Resolves an explicit `{ key, effort }` JSON choice object (e.g. subagent or summary override).
+pub(crate) fn resolve_choice_model(
+    home: &Path,
+    env_cfg: &StandaloneEnv,
+    shared_genai: &Arc<GenaiProvider>,
+    choice: &Value,
+) -> Option<ResolvedModel> {
+    if !choice.is_object() {
+        return None;
+    }
+
+    resolve_model(home, env_cfg, shared_genai, Some(choice)).ok()
+}
+
+fn saved_role_choice(home: &Path, env_cfg: &StandaloneEnv, role: ModelRole) -> Option<Value> {
+    let loaded = load_catalog(home, env_cfg).ok()?;
+    let saved = read_saved_choices(home).ok().unwrap_or(Value::Null);
+    let resolved = loaded.catalog.resolve(&saved);
+
+    match role {
+        ModelRole::Chat => resolved.get("chat").filter(|v| v.is_object()).cloned(),
+        ModelRole::Learning => resolved.get("learning").filter(|v| v.is_object()).cloned(),
+        ModelRole::Summary => resolved.get("summary").filter(|v| v.is_object()).cloned(),
+        ModelRole::Judge => {
+            let judge = resolved.get("judge")?;
+
+            if judge.get("enabled").and_then(Value::as_bool) != Some(true) {
+                return None;
+            }
+
+            judge
+                .get("model")
+                .filter(|v| v.is_object())
+                .cloned()
+                .or_else(|| resolved.get("learning").filter(|v| v.is_object()).cloned())
+        }
+    }
 }
 
 fn resolve_from_registry(
@@ -114,6 +175,13 @@ fn resolve_from_registry(
     let pricing = catalog_entry
         .as_ref()
         .and_then(|entry| entry.pricing.clone());
+    let overrides = catalog_entry
+        .as_ref()
+        .and_then(|entry| entry.overrides.clone());
+    let inputs = catalog_entry
+        .as_ref()
+        .map(|entry| entry.inputs.clone())
+        .unwrap_or_else(|| vec![ModelInput::Text]);
     let mut profile = profile_for(&model_spec);
 
     if let Some(entry) = &catalog_entry {
@@ -137,6 +205,8 @@ fn resolve_from_registry(
         profile,
         reasoning_effort,
         max_output_tokens: None,
+        inputs,
+        overrides,
         registry: Some(Arc::new(registry)),
     })
 }
@@ -157,10 +227,6 @@ fn select_registry_spec(
 
     if let Some(first) = registry.available_models(has_env).into_iter().next() {
         return Ok(first.key.clone());
-    }
-
-    if env_cfg.demo_mode {
-        return Ok("demo:agent".to_owned());
     }
 
     Err("No available model in models.yml matches the configured API keys.".to_owned())
@@ -213,6 +279,8 @@ fn resolve_from_env_fallback(
         profile: profile_for(raw),
         reasoning_effort,
         max_output_tokens: None,
+        inputs: vec![ModelInput::Text],
+        overrides: None,
         registry: None,
     })
 }
@@ -241,24 +309,34 @@ fn build_demo_model(spec: &str, reasoning_effort: Option<ReasoningEffort>) -> Re
         profile: profile_for(spec),
         reasoning_effort,
         max_output_tokens: None,
+        inputs: vec![ModelInput::Text],
+        overrides: None,
         registry: None,
     }
 }
 
+fn extract_str<'a>(value: Option<&'a Value>, field: &str) -> Option<&'a str> {
+    value
+        .and_then(|sel| sel.get(field))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+}
+
+fn extract_effort(value: Option<&Value>) -> Option<ReasoningEffort> {
+    extract_str(value, "effort").and_then(parse_reasoning_effort)
+}
+
 pub(crate) fn parse_reasoning_effort(raw: &str) -> Option<ReasoningEffort> {
     match raw.trim().to_ascii_lowercase().as_str() {
+        "provider-default" => Some(ReasoningEffort::ProviderDefault),
         "none" => Some(ReasoningEffort::None),
         "minimal" => Some(ReasoningEffort::Minimal),
         "low" => Some(ReasoningEffort::Low),
         "medium" => Some(ReasoningEffort::Medium),
         "high" => Some(ReasoningEffort::High),
+        "xhigh" => Some(ReasoningEffort::XHigh),
         "max" => Some(ReasoningEffort::Max),
         _ => None,
     }
-}
-
-pub(crate) fn has_env(name: &str) -> bool {
-    env::var(name)
-        .ok()
-        .is_some_and(|value| !value.trim().is_empty())
 }

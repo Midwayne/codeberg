@@ -12,12 +12,17 @@ use tokio::task::JoinHandle;
 
 const MAX_UNSYNCED_CHUNKS: usize = 256;
 
-pub(super) async fn consume_stream(
+pub(super) async fn consume_stream<F>(
     run: &Arc<RunHandle>,
     mut events: mpsc::Receiver<ExecutionEvent>,
-) -> Result<(), String> {
+    mut on_first_output: F,
+) -> Result<(), String>
+where
+    F: FnMut(),
+{
     let mut signal = run.abort_signal();
     let (pub_tx, pub_handle) = spawn_ordered_publisher(Arc::clone(run));
+    let mut saw_output = false;
 
     let loop_result: Result<(), String> = async {
         loop {
@@ -38,6 +43,12 @@ pub(super) async fn consume_stream(
             match event {
                 ExecutionEvent::Chunk(mut chunk) => {
                     handle_chunk_metadata(run, &mut chunk);
+
+                    if !saw_output && !is_control_chunk(&chunk) {
+                        saw_output = true;
+                        on_first_output();
+                    }
+
                     let rx = run
                         .journal()
                         .enqueue(&JournalEntry::Chunk(chunk.clone()))
@@ -172,4 +183,19 @@ async fn record_tool_observation(run: &RunHandle, tool_value: Value) -> Result<(
     run.push_tool(Value::Object(fields));
 
     Ok(())
+}
+
+fn is_control_chunk(chunk: &Value) -> bool {
+    matches!(
+        chunk.get("type").and_then(Value::as_str),
+        Some(
+            "start"
+                | "start-step"
+                | "finish-step"
+                | "finish"
+                | "error"
+                | "abort"
+                | "message-metadata"
+        )
+    )
 }

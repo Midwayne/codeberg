@@ -191,6 +191,33 @@ impl CanvasService {
         })
     }
 
+    /// Copy `parent_id`'s scene into `chat_id` once when a conversation branches.
+    pub fn fork_chat_scene(&self, chat_id: &str, parent_id: &str) -> LocalViewResult<()> {
+        let target_name = scoped_chat_name(chat_id)?;
+        let parent_name = scoped_chat_name(parent_id)?;
+
+        self.with_lock(|| {
+            if self.read_scene_by_name(&target_name).is_ok() {
+                return Ok(());
+            }
+
+            let mut parent = match self.read_scene_by_name(&parent_name) {
+                Ok(scene) => scene,
+                Err(err) if err.status == axum::http::StatusCode::NOT_FOUND => return Ok(()),
+                Err(err) => return Err(err),
+            };
+
+            if let Some(obj) = parent.as_object_mut() {
+                obj.insert("name".to_owned(), Value::String(target_name.clone()));
+                obj.insert("revision".to_owned(), Value::from(0));
+                obj.insert("updatedAt".to_owned(), Value::String(now_iso8601()));
+            }
+
+            validate_scene(&parent)?;
+            self.write_scene(&target_name, &parent)
+        })
+    }
+
     fn read_scene_by_name(&self, name: &str) -> LocalViewResult<Value> {
         validate_canvas_name(name)?;
 

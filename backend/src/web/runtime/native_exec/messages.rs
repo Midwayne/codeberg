@@ -4,17 +4,22 @@ use std::path::{Path, PathBuf};
 
 use codeberg_agent::hooks::{apply_prompt_hooks_to_messages, default_prompt_hooks};
 use codeberg_agent::prompts::{
-    agent_system_sections, AgentSystemPromptOptions, McpPromptServer, RecallOptions,
+    agent_system_sections, format_repository_context, join_context_blocks, local_clock_context,
+    AgentSystemPromptOptions, McpPromptServer, RecallOptions, RepositoryEntry, SkillSummary,
 };
+use codeberg_agent::tools::codebase::MAX_BATCH_TOOL_CALLS;
 use codeberg_learning::knowledge::{
     capture_repositories, format_knowledge_context, format_knowledge_index, search_knowledge,
     CodebaseStudyService, KnowledgeStore,
 };
+use codeberg_learning::learning::learning_enabled_from_env;
 use codeberg_learning::read_settings;
 use codeberg_llm::{ContentBlock, Message, Role};
 use serde_json::Value;
 
 use super::messages_convert::{convert_messages, to_hook_messages};
+use super::prompt_families::append_tool_family_instructions;
+use super::tools::any_knowledge_category_enabled;
 
 const MAX_RECALLED_KNOWLEDGE: usize = 5;
 
@@ -28,13 +33,30 @@ pub(crate) struct PreparedTurn {
 
 pub(crate) struct PromptContext<'a> {
     pub learning_dir: &'a Path,
-    pub project_roots: &'a [PathBuf],
+    pub keyed_roots: &'a [(String, PathBuf)],
     pub context_root: Option<&'a str>,
     pub mcp_servers: &'a [McpPromptServer],
+    pub skills: &'a [SkillSummary],
+    pub tool_names: &'a [String],
     pub web_enabled: bool,
     pub web_search_enabled: bool,
     pub has_vectors: bool,
     pub has_decisions: bool,
+    pub has_batch: bool,
+    pub light: bool,
+    pub diagrams: bool,
+    pub custom_instructions: Option<&'a str>,
+}
+
+/// Returns whether the newest user message asked for a diagram (`metadata.codeberg.diagram`).
+pub(crate) fn diagram_requested(messages: &[Value]) -> bool {
+    messages
+        .iter()
+        .rev()
+        .find(|msg| msg.get("role").and_then(Value::as_str) == Some("user"))
+        .and_then(|msg| msg.pointer("/metadata/codeberg/diagram"))
+        .and_then(Value::as_bool)
+        == Some(true)
 }
 
 /// Converts stored `UIMessage` JSON objects, applies prompt hooks, and injects fresh Knowledge.
@@ -47,9 +69,23 @@ pub(crate) async fn prepare_turn_messages(
     let rewritten = apply_prompt_hooks_to_messages(&hook_messages, &hooks);
     let messages = convert_messages(raw_messages, &rewritten);
     let query = last_user_text(&messages);
+    let project_roots: Vec<PathBuf> = prompt_ctx
+        .keyed_roots
+        .iter()
+        .map(|(_, p)| p.clone())
+        .collect();
 
-    let (recall, knowledge_extra) =
-        load_knowledge_context(prompt_ctx.learning_dir, prompt_ctx.project_roots, &query).await;
+    let (raw_recall, knowledge_extra) =
+        load_knowledge_context(prompt_ctx.learning_dir, &project_roots, &query).await;
+
+    let recall = RecallOptions {
+        knowledge: raw_recall.knowledge
+            && prompt_ctx
+                .tool_names
+                .iter()
+                .any(|t| t == "search_knowledge"),
+        history: raw_recall.history && prompt_ctx.tool_names.iter().any(|t| t == "search_learning"),
+    };
 
     let sections = agent_system_sections(&AgentSystemPromptOptions {
         learning: recall,
@@ -57,24 +93,37 @@ pub(crate) async fn prepare_turn_messages(
         web_search_enabled: prompt_ctx.web_search_enabled,
         vectors: prompt_ctx.has_vectors,
         mcp: prompt_ctx.mcp_servers,
+        skills: prompt_ctx.skills,
         context_root: prompt_ctx.context_root,
+        batch_max_calls: prompt_ctx.has_batch.then_some(MAX_BATCH_TOOL_CALLS),
+        light: prompt_ctx.light,
         decisions: prompt_ctx.has_decisions,
-        ..AgentSystemPromptOptions::default()
+        interactive_answers: !prompt_ctx.diagrams,
+        custom_instructions: prompt_ctx.custom_instructions,
     });
 
-    let mut dynamic_system = sections.dynamic;
+    let mut stable_system = sections.stable;
+    append_tool_family_instructions(&mut stable_system, prompt_ctx.tool_names);
 
-    if !knowledge_extra.is_empty() {
-        if !dynamic_system.is_empty() {
-            dynamic_system.push_str("\n\n");
-        }
+    let repo_entries: Vec<RepositoryEntry> = prompt_ctx
+        .keyed_roots
+        .iter()
+        .map(|(key, root)| RepositoryEntry {
+            key: key.clone(),
+            root: root.display().to_string(),
+        })
+        .collect();
 
-        dynamic_system.push_str(&knowledge_extra);
-    }
+    let dynamic_system = join_context_blocks(&[
+        Some(local_clock_context()),
+        format_repository_context(&repo_entries),
+        (!sections.dynamic.is_empty()).then_some(sections.dynamic),
+        (!knowledge_extra.is_empty()).then_some(knowledge_extra),
+    ]);
 
     PreparedTurn {
         messages,
-        stable_system: sections.stable,
+        stable_system,
         dynamic_system,
         recall,
     }
@@ -103,13 +152,20 @@ async fn load_knowledge_context(
     project_roots: &[PathBuf],
     query: &str,
 ) -> (RecallOptions, String) {
+    if !learning_enabled_from_env() {
+        return (RecallOptions::NONE, String::new());
+    }
+
     let Ok(settings) = read_settings(learning_dir) else {
         return (RecallOptions::NONE, String::new());
     };
 
     let recall = RecallOptions {
-        knowledge: settings.enabled && settings.knowledge && settings.knowledge_recall,
-        history: settings.enabled && settings.history,
+        knowledge: settings.enabled
+            && settings.knowledge
+            && settings.knowledge_recall
+            && any_knowledge_category_enabled(&settings),
+        history: settings.enabled && settings.history && settings.history_recall,
     };
 
     let mut sections = Vec::new();

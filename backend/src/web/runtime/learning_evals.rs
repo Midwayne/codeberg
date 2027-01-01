@@ -1,18 +1,21 @@
 //! Handlers for `GET`/`POST /api/learning/evaluations` and `GET /api/learning/evaluations/:id`.
 
+use super::bridges::native_exec::provider::{resolve_role_model, ModelRole};
 use super::http_util::{api_error, json_status, read_json_body, DEFAULT_BODY_LIMIT};
 use super::hub::ProjectContext;
 use super::learning::{
     blocking_json, blocking_optional, map_learning_error, require_learning_write,
+    wake_learning_worker,
 };
 use crate::web::text;
 use axum::extract::Request;
 use axum::http::{Method, StatusCode};
 use axum::response::Response;
 use codeberg_d::local_views::learning::{read_evaluation_report, read_evaluations_dashboard};
+use codeberg_learning::knowledge::capture_repositories;
 use codeberg_learning::learning::{
-    DatasetBucket, EnqueueOptions, EvaluationCandidateOutput, EvaluationConfiguration,
-    EvaluationModel, JobKind, RetrievalHit,
+    stable_id, DatasetBucket, EnqueueOptions, EvaluationCandidateOutput, EvaluationConfiguration,
+    EvaluationModel, EvaluationTask, JobKind, RepositoryVersion, RetrievalHit,
 };
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -64,7 +67,7 @@ async fn post_evaluations(ctx: &Arc<ProjectContext>, request: Request) -> Respon
     }
 
     match ctx.learning.settings() {
-        Ok(settings) if settings.enabled && settings.evals => {}
+        Ok(settings) if settings.enabled && settings.datasets && settings.evals => {}
         Ok(_) => {
             return text(
                 StatusCode::CONFLICT,
@@ -114,30 +117,8 @@ async fn run_single_evaluation(
         }
     };
 
-    let candidate_model = body
-        .get("candidate_model")
-        .and_then(Value::as_str)
-        .unwrap_or("configured")
-        .to_owned();
-    let judge_model = body
-        .get("judge_model")
-        .and_then(Value::as_str)
-        .map(str::to_owned);
-
-    let config = EvaluationConfiguration {
-        candidate: EvaluationModel {
-            key: candidate_model.clone(),
-            model: candidate_model,
-            effort: "default".to_owned(),
-            context_window: 128_000,
-        },
-        judge: judge_model.map(|model| EvaluationModel {
-            key: model.clone(),
-            model,
-            effort: "default".to_owned(),
-            context_window: 128_000,
-        }),
-    };
+    let config = build_eval_config(ctx, body);
+    let repos = capture_sorted_repos(ctx).await;
 
     let hits: Vec<RetrievalHit> = body
         .get("hits")
@@ -159,15 +140,22 @@ async fn run_single_evaluation(
         success: body.get("success").and_then(Value::as_bool),
     };
 
+    let dynamic_judge =
+        resolve_role_model(&ctx.home, &ctx.env, &ctx.shared_genai, ModelRole::Judge);
+    let judge_pair = dynamic_judge
+        .as_ref()
+        .map(|resolved| (&resolved.provider, &resolved.target))
+        .or_else(|| ctx.learning.judge_provider());
+
     let result = ctx
         .learning
         .evals
         .run_example(
             &example,
             config,
-            Vec::new(),
+            repos,
             candidate,
-            ctx.learning.judge_provider(),
+            judge_pair,
             CancellationToken::new(),
         )
         .await;
@@ -184,7 +172,10 @@ async fn enqueue_active_evaluations(ctx: &Arc<ProjectContext>, body: &Value) -> 
         .cloned()
         .and_then(|v| serde_json::from_value(v).ok());
 
+    let config = build_eval_config(ctx, body);
+    let repos = capture_sorted_repos(ctx).await;
     let learning = Arc::clone(&ctx.learning);
+
     let result = tokio::task::spawn_blocking(move || {
         let active = learning.datasets.active(DatasetBucket::Eval)?;
         let mut queued = Vec::new();
@@ -199,9 +190,29 @@ async fn enqueue_active_evaluations(ctx: &Arc<ProjectContext>, body: &Value) -> 
                 continue;
             }
 
+            let eval_id = stable_id(
+                "evaluation",
+                &[
+                    "read-only-rag-v1",
+                    &serde_json::to_string(&row).unwrap_or_default(),
+                    &serde_json::to_string(&config).unwrap_or_default(),
+                    &serde_json::to_string(&repos).unwrap_or_default(),
+                ],
+            );
+
+            let task = EvaluationTask {
+                id: eval_id.clone(),
+                harness_version: 1,
+                example_id: row.id.clone(),
+                source_revision: row.source_revision.clone(),
+                configuration: config.clone(),
+                repositories: repos.clone(),
+            };
+            learning.evals.save_task(&task)?;
+
             let job = learning.queue.enqueue(
                 JobKind::EvaluateOutput,
-                &row.id,
+                &eval_id,
                 EnqueueOptions {
                     requeue_completed: true,
                     source_refresh: false,
@@ -215,7 +226,10 @@ async fn enqueue_active_evaluations(ctx: &Arc<ProjectContext>, body: &Value) -> 
     .await;
 
     match result {
-        Ok(Ok(payload)) => json_status(StatusCode::ACCEPTED, payload),
+        Ok(Ok(payload)) => {
+            wake_learning_worker(ctx);
+            json_status(StatusCode::ACCEPTED, payload)
+        }
         Ok(Err(err)) => map_learning_error(err),
         Err(_) => api_error(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -223,4 +237,65 @@ async fn enqueue_active_evaluations(ctx: &Arc<ProjectContext>, body: &Value) -> 
             "Could not enqueue evaluation jobs.",
         ),
     }
+}
+
+async fn capture_sorted_repos(ctx: &ProjectContext) -> Vec<RepositoryVersion> {
+    let mut repos: Vec<RepositoryVersion> = capture_repositories(&ctx.project_roots)
+        .await
+        .into_iter()
+        .map(|repo| RepositoryVersion {
+            path: repo.path,
+            branch: repo.branch,
+            commit: repo.commit,
+        })
+        .collect();
+    repos.sort_by(|a, b| a.path.cmp(&b.path));
+    repos
+}
+
+fn build_eval_config(ctx: &ProjectContext, body: &Value) -> EvaluationConfiguration {
+    let candidate = if let Some(explicit) = body.get("candidate_model").and_then(Value::as_str) {
+        EvaluationModel {
+            key: explicit.to_owned(),
+            model: explicit.to_owned(),
+            effort: "default".to_owned(),
+            context_window: 128_000,
+        }
+    } else if let Some(chat) =
+        resolve_role_model(&ctx.home, &ctx.env, &ctx.shared_genai, ModelRole::Chat)
+    {
+        EvaluationModel {
+            key: chat.model_key,
+            model: chat.model_spec,
+            effort: "default".to_owned(),
+            context_window: chat.profile.context_window as u32,
+        }
+    } else {
+        EvaluationModel {
+            key: "configured".to_owned(),
+            model: "configured".to_owned(),
+            effort: "default".to_owned(),
+            context_window: 128_000,
+        }
+    };
+
+    let judge = if let Some(explicit) = body.get("judge_model").and_then(Value::as_str) {
+        Some(EvaluationModel {
+            key: explicit.to_owned(),
+            model: explicit.to_owned(),
+            effort: "default".to_owned(),
+            context_window: 128_000,
+        })
+    } else {
+        resolve_role_model(&ctx.home, &ctx.env, &ctx.shared_genai, ModelRole::Judge).map(|judge| {
+            EvaluationModel {
+                key: judge.model_key,
+                model: judge.model_spec,
+                effort: "default".to_owned(),
+                context_window: judge.profile.context_window as u32,
+            }
+        })
+    };
+
+    EvaluationConfiguration { candidate, judge }
 }

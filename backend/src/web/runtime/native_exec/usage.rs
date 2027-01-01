@@ -1,8 +1,8 @@
-//! Usage metric formatting and append-only monthly ledger recording.
+//! Usage metric formatting and symlink-safe append-only monthly ledger recording.
 
+use codeberg_d::platform::{ensure_dir_nofollow, open_file_append_nofollow};
 use codeberg_llm::TokenUsage;
 use serde_json::{json, Value};
-use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -65,7 +65,7 @@ pub(crate) fn record_usage(usage_dir: &Path, metric: Value, failed: &Arc<AtomicU
 }
 
 fn append_usage_line(dir: &Path, metric: &Value) -> std::io::Result<()> {
-    fs::create_dir_all(dir)?;
+    let dir_handle = ensure_dir_nofollow(dir)?;
 
     let ts = metric
         .get("timestamp")
@@ -76,10 +76,7 @@ fn append_usage_line(dir: &Path, metric: &Value) -> std::io::Result<()> {
         OffsetDateTime::from_unix_timestamp(secs).unwrap_or_else(|_| OffsetDateTime::now_utc());
     let name = format!("{:04}-{:02}.jsonl", dt.year(), u8::from(dt.month()));
 
-    let mut file = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(dir.join(name))?;
+    let mut file = open_file_append_nofollow(&dir_handle, &name)?;
     let mut line = serde_json::to_vec(metric).map_err(std::io::Error::other)?;
     line.push(b'\n');
     file.write_all(&line)?;

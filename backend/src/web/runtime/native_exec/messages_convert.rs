@@ -4,6 +4,8 @@ use codeberg_agent::hooks::{HookMessage, HookPart};
 use codeberg_llm::{ContentBlock, Message, Role};
 use serde_json::{json, Value};
 
+use super::attachments::{decode_base64, parse_base64_data_url};
+
 pub(super) fn to_hook_messages(raw_messages: &[Value]) -> Vec<HookMessage> {
     raw_messages
         .iter()
@@ -40,7 +42,7 @@ pub(super) fn to_hook_messages(raw_messages: &[Value]) -> Vec<HookMessage> {
         .collect()
 }
 
-pub(super) fn convert_messages(raw_messages: &[Value], rewritten: &[HookMessage]) -> Vec<Message> {
+pub(crate) fn convert_messages(raw_messages: &[Value], rewritten: &[HookMessage]) -> Vec<Message> {
     let mut out = Vec::new();
     let last_user_idx = rewritten.iter().rposition(|msg| msg.role == "user");
 
@@ -121,23 +123,28 @@ fn push_non_text_user_part(part: &Value, blocks: &mut Vec<ContentBlock>) {
         .unwrap_or_default();
     let url = part.get("url").and_then(Value::as_str).unwrap_or_default();
 
-    if !media_type.starts_with("image/") || url.is_empty() {
+    let Some((mime, data)) = parse_base64_data_url(media_type, url) else {
         return;
-    }
+    };
 
-    if let Some((prefix, data)) = url.split_once(";base64,") {
-        let mime = prefix.strip_prefix("data:").unwrap_or(media_type);
+    if mime.starts_with("image/")
+        || mime == "application/pdf"
+        || mime.starts_with("audio/")
+        || mime.starts_with("video/")
+    {
         blocks.push(ContentBlock::Image {
             media_type: mime.to_owned(),
             data_base64: Some(data.to_owned()),
             url: None,
         });
-    } else {
-        blocks.push(ContentBlock::Image {
-            media_type: media_type.to_owned(),
-            data_base64: None,
-            url: Some(url.to_owned()),
-        });
+    } else if mime.starts_with("text/") {
+        if let Some(decoded) = decode_base64(data) {
+            let text = String::from_utf8_lossy(&decoded).into_owned();
+
+            if !text.is_empty() {
+                blocks.push(ContentBlock::Text { text });
+            }
+        }
     }
 }
 
@@ -149,6 +156,7 @@ fn convert_assistant_message(parts: &[Value], out: &mut Vec<Message>) {
         let kind = part.get("type").and_then(Value::as_str).unwrap_or_default();
 
         match kind {
+            "step-start" => flush_assistant_step(&mut blocks, &mut tool_results, out),
             "text" => {
                 let text = part.get("text").and_then(Value::as_str).unwrap_or_default();
 
@@ -175,11 +183,19 @@ fn convert_assistant_message(parts: &[Value], out: &mut Vec<Message>) {
         }
     }
 
+    flush_assistant_step(&mut blocks, &mut tool_results, out);
+}
+
+fn flush_assistant_step(
+    blocks: &mut Vec<ContentBlock>,
+    tool_results: &mut Vec<Message>,
+    out: &mut Vec<Message>,
+) {
     if !blocks.is_empty() {
-        out.push(Message::assistant(blocks));
+        out.push(Message::assistant(std::mem::take(blocks)));
     }
 
-    out.extend(tool_results);
+    out.extend(std::mem::take(tool_results));
 }
 
 fn push_assistant_tool_part(
@@ -191,6 +207,12 @@ fn push_assistant_tool_part(
     let Some(call_id) = part.get("toolCallId").and_then(Value::as_str) else {
         return;
     };
+    let state = part.get("state").and_then(Value::as_str);
+
+    if matches!(state, Some("input-streaming")) {
+        return;
+    }
+
     let tool_name = part
         .get("toolName")
         .and_then(Value::as_str)
@@ -205,7 +227,7 @@ fn push_assistant_tool_part(
         thought_signatures: Vec::new(),
     });
 
-    match part.get("state").and_then(Value::as_str) {
+    match state {
         Some("output-available") => {
             let output = part.get("output").cloned().unwrap_or(Value::Null);
             tool_results.push(Message::tool_result(
@@ -227,6 +249,13 @@ fn push_assistant_tool_part(
                 true,
             ));
         }
-        _ => {}
+        _ => {
+            tool_results.push(Message::tool_result(
+                call_id.to_owned(),
+                Some(tool_name.to_owned()),
+                json!({ "error": "Tool call was interrupted before producing output." }),
+                true,
+            ));
+        }
     }
 }
