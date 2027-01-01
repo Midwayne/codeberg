@@ -1647,3 +1647,36 @@ threshold. Saving regressed outside control spread. Median summed batch
 CPU was 160 vs 20 ms and end RSS 139968512 vs 135753728 bytes. Results
 do not isolate deferred project setup. Keep the launcher patch as
 reproduction evidence only and use the original development launcher.
+
+## Command deferral
+
+On 6fae1c03 use only the default development launcher in Rust web mode.
+If an early command request shifts project setup out of the first turn,
+delaying the request until after both turns should increase submit to
+save beyond the maximum unchanged spread without a similar follow-up
+increase. Use the preceding Linux release stack and fresh synthetic
+citation homes. Validate streamed text against saved answers, distinct
+run IDs, preserved first-turn history and command equality on both paths.
+
+```sh
+python -m scripts.perf.runtime_command_deferral "$LAUNCHER" --root "$RELEASE_ROOT"
+python -m scripts.perf.runtime_command_deferral "$LAUNCHER" --root "$RELEASE_ROOT" --defer
+```
+
+Five alternating [control](commands/deferral-control.json) and
+[comparison](commands/deferral-comparison.json) pairs. Medians in ms.
+
+| Metric | Early commands | Deferred | Paired change | Largest absolute control change |
+|---|---:|---:|---:|---:|
+| Submit to text | 178.94 | 198.21 | +38.15 | 174.93 |
+| Submit to saved | 253.26 | 253.73 | +34.72 | 159.26 |
+| Launch to text | 965.16 | 824.81 | −37.78 | 242.14 |
+| Launch to saved | 1016.31 | 886.72 | −97.49 | 263.24 |
+| Repeat text | 54.02 | 45.67 | −13.06 | 114.21 |
+| Repeat saved | 95.09 | 80.87 | −17.66 | 148.53 |
+
+Median cumulative CPU sum was 1380 vs 1320 ms and summed end RSS
+140619776 vs 141709312 bytes. All 40 answers and 18 harness tests
+passed. No shift exceeded the unchanged spread. This does not explain
+the earlier regression or clear the gate. Retain proxy routing. The
+replay is optional and changes no serving path.
