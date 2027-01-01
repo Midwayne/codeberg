@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R3-5b42.** This is the working tracker for the migration.
+part of the baseline. **Next up is R3-5b43.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -262,8 +262,9 @@ R2 admission before transferring any job that can create a run.
 | R3-5b38 | Verify disconnected direct Tools saves | Concurrent fake search and private turns | Keep browser and turn reads queued behind an admitted save after client loss. | [~] Codex · [Direct Tools disconnects](benchmarks/daemon-runtime/R3-5/README.md#direct-tools-disconnects) against `80ebdd84`. [#259](https://github.com/Midwayne/codeberg/pull/259) on develop, awaiting review |
 | R3-5b39 | Compare private update checks | Isolated update service | Exercise authenticated check dispatch, filtering and rollback without downloading a release. | [~] Codex · [Private update checks](benchmarks/daemon-runtime/R3-5/README.md#private-update-checks) against `8af0da11`. [#260](https://github.com/Midwayne/codeberg/pull/260) on develop, awaiting review |
 | R3-5b40 | Guard launcher restart selection | Private Go update handler | Reject invalid or oversized requests before signaling a restart. | [~] Codex · [Launcher restart selection](benchmarks/daemon-runtime/R3-5/README.md#launcher-restart-selection) against `d0bcc6ba`. [#261](https://github.com/Midwayne/codeberg/pull/261) on develop, awaiting review |
-| R3-5b41 | Validate browser restart requests | Agent update route | Bound and validate selections before passing them to the private launcher. | [~] Codex · [Browser restart validation](benchmarks/daemon-runtime/R3-5/README.md#browser-restart-validation) against `05cc322c`. Awaiting review |
-| R3-5b42 | Compare direct restart selection | Opt-in Rust route and synthetic bridge | Preserve version checks and refusals without live restart. | [ ] Next |
+| R3-5b41 | Validate browser restart requests | Agent update route | Bound and validate selections before passing them to the private launcher. | [~] Codex · [Browser restart validation](benchmarks/daemon-runtime/R3-5/README.md#browser-restart-validation) against `05cc322c`. [#262](https://github.com/Midwayne/codeberg/pull/262) on develop, awaiting review |
+| R3-5b42 | Compare direct restart selection | Opt-in Rust route and synthetic bridge | Preserve version checks and refusals without live restart. | [~] Codex · [Direct restart selection](benchmarks/daemon-runtime/R3-5/README.md#direct-restart-selection) against `8814e04b`. Awaiting review |
+| R3-5b43 | Combine paired control access | Tools and update listeners | Read one paired handoff and mask both services in all browser replies. | [ ] Next |
 | R3-5c | Audit remaining browser operations | `web/server/routes.ts`, [inventory](daemon-runtime-inventory.md) | Replay commands, configuration and all remaining routes. Account for new handlers and verify fallback before removing the proxy. | [!] Codex · [Audit command fallback and private routes](benchmarks/daemon-runtime/R3-5/README.md#audit-command-fallback-and-private-routes) against `6e487c51`. [#191](https://github.com/Midwayne/codeberg/pull/191) on develop, awaiting review |
 | R3-5d | Keep metadata available before model setup | Web metadata and model selection | Compare direct and proxied title and capabilities with no credentials, configured models and invalid choices. | [~] Codex · [metadata during setup](benchmarks/daemon-runtime/R3-5/README.md#metadata-during-setup) against `b69bdd15`. [#199](https://github.com/Midwayne/codeberg/pull/199) on develop, awaiting review |
 
@@ -545,6 +546,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R3-5b39 [~] | Codex · parent `8af0da11` | Dispatch opt-in browser update checks through the private bridge | [Private update checks](benchmarks/daemon-runtime/R3-5/README.md#private-update-checks) | Three check runs, packaged Node and Rust replays, 187 Rust with one platform skip and 17 harness passed | No launcher selection. Restart remains proxied | Omit the check option. Next R3-5b40 |
 | R3-5b40 [~] | Codex · parent `d0bcc6ba` | Reject malformed private restart selections before signaling the launcher | [Launcher restart selection](benchmarks/daemon-runtime/R3-5/README.md#launcher-restart-selection) | Eight parent misfires, three corrected runs, launcher checks and both synthetic packaged listeners passed | The agent still drops invalid versions | Parent handler only in isolated fixtures. Next R3-5b41 |
 | R3-5b41 [~] | Codex · parent `05cc322c` | Validate browser restart selections before calling the launcher | [Browser restart validation](benchmarks/daemon-runtime/R3-5/README.md#browser-restart-validation) | Five parent failures, 2305 passed with 23 skips, packaged listeners and 17 harness passed | Legacy empty selections remain supported | Restore the parent route only in an isolated fixture. Next R3-5b42 |
+| R3-5b42 [~] | Codex · parent `8814e04b` | Route explicitly selected restart requests through the daemon | [Direct restart selection](benchmarks/daemon-runtime/R3-5/README.md#direct-restart-selection) | Three agent and Rust comparisons, 187 Rust with one skip, both packaged listeners and 17 harness passed | Synthetic only. Lost replies leave restart uncertain | Omit the restart option. Next R3-5b43 |
 
 ### Per-change handoff
 

@@ -46,6 +46,9 @@ pub async fn bind(mut args: impl Iterator<Item = OsString>, home: &Path) -> Resu
             Some("--update-check-v1") if updates == Some(Access::Status) => {
                 updates = Some(Access::Check)
             }
+            Some("--update-restart-v1") if updates == Some(Access::Check) => {
+                updates = Some(Access::Restart)
+            }
             Some("--tools-owner-v1") if write && updates.is_none() && mode == ToolsMode::Local => {
                 mode = ToolsMode::Delegated
             }
