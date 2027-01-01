@@ -36,6 +36,7 @@ async fn start() -> Result<()> {
                 "web_tools_mutations": u8::from(cfg!(unix)),
                 "web_tools_reader": u8::from(cfg!(unix)),
                 "web_tools_owner": u8::from(cfg!(unix)),
+                "web_update_check": u8::from(cfg!(unix)),
                 "web_update_status": u8::from(cfg!(unix)),
                 "web_source_reader": u8::from(cfg!(unix)),
                 "web_projects": u8::from(cfg!(unix)),

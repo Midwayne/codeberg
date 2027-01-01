@@ -1,5 +1,9 @@
 //! Bind agent-only services separately from both TCP routers.
-use super::{tools::BrowserTools, update::StatusReader, writer};
+use super::{
+    tools::BrowserTools,
+    update::{Access, BrowserUpdates},
+    writer,
+};
 use axum::Router;
 use codeberg_d::managed_search::SearchBridge;
 use codeberg_d::tool_settings::{private_router, Owner, PrivateControls};
@@ -57,9 +61,9 @@ pub(crate) async fn serve(
     Ok(())
 }
 
-pub(super) async fn updates() -> crate::Result<StatusReader> {
+pub(super) async fn updates(access: Access) -> crate::Result<BrowserUpdates> {
     let bridge = receive(UpdateBridge::read, "update").await?;
-    Ok(StatusReader::new(bridge))
+    Ok(BrowserUpdates::new(bridge, access))
 }
 
 // A stalled stdin must not hold Tokio shutdown after the startup deadline.

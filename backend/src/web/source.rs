@@ -1,5 +1,5 @@
 //! Explicit, private opt-in for unambiguous project citation reads.
-use super::{projects::text, JSON_HEADERS};
+use super::{text, JSON_HEADERS};
 use axum::extract::Query;
 use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};

@@ -108,11 +108,13 @@ async fn forward(State(endpoint): State<Endpoint>, mut request: Request) -> Resp
         }
     }
 
-    if path == "/api/update" {
-        if let (Some(reader), Some(host)) =
-            (request.extensions().get::<update::StatusReader>(), host)
-        {
-            return reader.response(request.method(), headers, host).await;
+    if let (Some(updates), Some(host)) =
+        (request.extensions().get::<update::BrowserUpdates>(), host)
+    {
+        if let Some(action) = updates.action(path) {
+            return updates
+                .response(action, request.method(), headers, host)
+                .await;
         }
     }
 
@@ -163,4 +165,19 @@ fn same_origin(headers: &HeaderMap, host: &str) -> bool {
         && (origin.is_empty()
             || origin == format!("http://{host}").as_str()
             || origin == format!("https://{host}").as_str())
+}
+
+fn accepts_json(headers: &HeaderMap) -> bool {
+    headers
+        .get(header::CONTENT_TYPE)
+        .is_some_and(|value| value.as_bytes().starts_with(b"application/json"))
+}
+
+fn text(status: StatusCode, message: &str) -> Response {
+    (
+        status,
+        [(header::CACHE_CONTROL, "no-store")],
+        message.to_owned(),
+    )
+        .into_response()
 }

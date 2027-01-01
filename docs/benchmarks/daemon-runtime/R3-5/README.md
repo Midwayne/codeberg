@@ -1323,3 +1323,35 @@ worker before starting the readers made the ordering assertion fail.
 The direct read and 14-case write replays and 17 harness tests passed.
 This checks admission and serialization only. No real browser worker,
 launcher, timing benefit or default change. Omit the replay to revert.
+
+## Private update checks
+
+Parent 8af0da11 exited before readiness with the extra check option.
+The claim is one authenticated empty POST for an allowed check, zero
+for rejected requests, and the same browser filtering as status. The
+existing agent already handles checks. This experiment isolates whether
+the browser listener can do that work without an agent process.
+
+```sh
+make check
+cargo build --locked --release --all-features --bin codeberg-d
+python -m scripts.perf.runtime_update_check "$CARGO_TARGET_DIR/release/codeberg-d"
+python -m scripts.perf.runtime_updates "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+Three Linux runs used fresh temporary homes and a fake loopback service.
+Each observed five checks with no browser body or query forwarded.
+An accepted reply became 200, a private refusal became a generic 409
+and an exposed token, redirect and oversized response each produced 503.
+Foreign origin, wrong media, wrong method, search listener and restart
+sent nothing. Restarting with only status selected restored proxy behavior.
+The packaged synthetic update replay passed on both browser listeners.
+
+No actual check, download, installation or restart. The status handoff
+is still exclusive with the Tools handoff. No timing claim or launcher
+selection. Keep restart proxied until version handling is verified.
+
+Rust formatting and Clippy passed, 187 tests passed with one platform
+skip. All 17 harness tests, status isolation and disconnect, Tools
+ordering and mutation parity passed. Unpaired, duplicate and reversed
+check options failed before dispatch without logging the token.

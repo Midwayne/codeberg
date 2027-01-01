@@ -1,4 +1,4 @@
-//! Private read-only update control. The launcher supplies the port and token once.
+//! Private update control. The launcher supplies the port and token once.
 mod status;
 
 pub use crate::control_client::Reply;
@@ -16,7 +16,15 @@ impl UpdateBridge {
     }
 
     pub async fn status(&self) -> BrowserStatus {
-        match self.0.status().await {
+        self.response(self.0.status().await)
+    }
+
+    pub async fn check(&self) -> BrowserStatus {
+        self.response(self.0.check_update().await)
+    }
+
+    fn response(&self, reply: Option<Reply>) -> BrowserStatus {
+        match reply {
             Some(reply) => project(reply, &[&self.0.origin(), &self.0.token]),
             None => unavailable(),
         }

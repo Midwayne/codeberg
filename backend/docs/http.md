@@ -494,8 +494,23 @@ bridge. Responses are uncached. A timeout after five seconds, redirect,
 invalid response or body larger than 64 KiB returns 503. The search
 listener has no update route.
 
-Update checks and restarts still require the private agent. Restart
-without the flag and stdin payload to proxy status to Node again.
+With only this flag, checks and restarts still require the private agent.
+Omit the flag and stdin payload to proxy status to Node again.
+
+### Optional browser update checks
+
+On Unix, `web_update_check: 1` permits adding `--update-check-v1` after
+`--update-status-v1`. The shipped launcher never selects it. Use only
+with the [isolated check replay](../../scripts/perf/runtime_update_check.py).
+A real launcher may download a release when asked to check.
+
+`POST /api/update/check` requires the same origin rules and an
+`application/json` content type. Other methods return 405 and other
+media types return 415. As in the agent, the body is ignored. A permitted
+request sends one empty authenticated POST to the fixed `/check` path.
+It uses the status response filter and limits, including a sanitized
+409 for a refusal. The daemon never retries or falls back after dispatch.
+Omit the check flag to return checks to Node. Restart stays proxied.
 
 ## Browser model setup
 
