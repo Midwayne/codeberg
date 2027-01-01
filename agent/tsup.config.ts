@@ -26,17 +26,20 @@ export default defineConfig({
   ],
   splitting: false,
 
-  // Bind the private listener version to this exact bundle. An older web.js
-  // would ignore the argument and attempt to own the public port.
+  // Bind the private listener and execution worker versions to these exact
+  // bundles. An older web.js or execution.js would mismatch launcher flags.
   async onSuccess() {
     const bundle = await readFile('dist/web.js');
+    const executionBundle = await readFile('dist/execution.js');
     const commands = JSON.stringify(promptCommandCatalog());
     const manifest = {
       socket: 1,
       projects: 1,
       catalog: 1,
       writer: 1,
+      execution: 1,
       sha256: digest(bundle),
+      executionSha256: digest(executionBundle),
       commandsSha256: digest(commands),
     };
 

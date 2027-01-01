@@ -138,8 +138,10 @@ CODEBERG_MODEL=anthropic:claude-haiku-4-5
 
 # Browser UI listen port (default 48088).
 # CODEBERG_WEB_PORT=48088
-# Experimental Unix browser listener. Both modes require Node.
+# Browser runtime: node (default), rust (proxy), or standalone (on-demand Node).
 # CODEBERG_WEB_RUNTIME=node
+# Idle timeout in ms before standalone mode stops an unused Node worker (default 300000).
+# CODEBERG_EXECUTION_IDLE_MS=300000
 
 # Static files for codeberg-web (default: agent/web-ui/dist beside the bundle).
 # env only:

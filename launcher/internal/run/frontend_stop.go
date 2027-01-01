@@ -18,14 +18,14 @@ const frontEndGrace = 15 * time.Second
 // outputGrace is how long its remaining output may take once it has exited.
 const outputGrace = 2 * time.Second
 
-// serveUntilStopped runs the browser UI, then stops the daemon. The browser
-// UI shares this terminal's process group: SIGINT (Ctrl-C) reaches it and
-// exits it. SIGTERM or SIGHUP means "shut down": the browser UI is stopped
-// gracefully first, while the daemon still serves its last requests.
+// serveUntilStopped runs the browser UI, then stops the daemon. In Node/proxy
+// modes the browser UI shares this terminal's process group so SIGINT reaches
+// it directly; in standalone mode the launcher catches SIGINT itself to stop
+// the daemon cleanly.
 func serveUntilStopped(c *config.Config, term *console.Terminal, fe frontEnd, search *searxng.ControlServer,
 	logs *sessionLogs, updates Updates, stop func()) error {
 	shutdown, stops := withTermination()
-	end := stopOnTermination(shutdown)
+	end := watchTermination(shutdown, fe.web.standalone)
 
 	err := serveBrowser(c, term, fe, search, logs, updates, stops)
 
