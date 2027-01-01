@@ -3,6 +3,7 @@
 mod browser;
 mod deletion;
 mod discovery;
+mod in_process;
 mod mutations;
 mod picker;
 #[cfg(unix)]

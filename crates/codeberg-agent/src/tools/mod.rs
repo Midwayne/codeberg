@@ -2,6 +2,7 @@
 
 pub mod browser;
 pub mod canvas;
+pub mod codebase;
 pub mod codebase_trait;
 pub mod core;
 pub mod mcp_bridge;

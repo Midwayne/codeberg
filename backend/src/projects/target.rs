@@ -1,6 +1,6 @@
 //! Keep the selected project alive through routing and blocking tool work.
 use super::{Manager, Project, PROJECT_NOT_FOUND};
-use crate::api::{build_router, Result};
+use crate::api::{build_backend, router_from_backend, Backend, Result};
 use crate::WorkerConfig;
 use axum::Router;
 use axum::{extract::Request, response::Response};
@@ -16,14 +16,14 @@ pub(crate) struct ProjectLease(Arc<()>);
 
 #[derive(Clone, Default)]
 pub(super) struct Runtime {
-    router: Arc<OnceCell<Router>>,
+    active: Arc<OnceCell<(Router, Arc<Backend>)>>,
     lease: ProjectLease,
 }
 
 impl Runtime {
-    pub(super) fn initialized(router: Router) -> Self {
+    pub(super) fn initialized(router: Router, backend: Arc<Backend>) -> Self {
         Self {
-            router: Arc::new(OnceCell::new_with(Some(router))),
+            active: Arc::new(OnceCell::new_with(Some((router, backend)))),
             lease: ProjectLease::default(),
         }
     }
@@ -37,7 +37,7 @@ impl Runtime {
     }
 
     pub(super) fn retire(&mut self) {
-        self.router = Arc::default();
+        self.active = Arc::default();
     }
 }
 
@@ -78,28 +78,40 @@ impl Manager {
 }
 
 impl Target {
-    pub(super) async fn forward(self, mut request: Request) -> Result<Response> {
-        let router = self
-            .runtime
-            .router
+    pub(super) fn lease(&self) -> ProjectLease {
+        self.runtime.lease()
+    }
+
+    pub(super) async fn active(&self) -> Result<&(Router, Arc<Backend>)> {
+        self.runtime
+            .active
             .get_or_try_init(|| async {
                 let lease = self.runtime.lease();
+                let roots = self.project.roots.clone();
+                let worker = self.worker.clone();
+                let parsed_path = self.parsed_path.clone();
+
                 tokio::task::spawn_blocking(move || {
                     let _lease = lease;
-                    let config = self
-                        .project
-                        .roots
+                    let config = roots
                         .iter()
                         .map(|repo| format!("{}\t{}", repo.key, repo.root.display()))
                         .collect::<Vec<_>>()
                         .join("\n");
+                    let backend = build_backend(&config, worker, Some(parsed_path))?;
+                    let router = router_from_backend(Arc::clone(&backend));
 
-                    build_router(&config, self.worker, Some(self.parsed_path))
+                    Ok::<_, io::Error>((router, backend))
                 })
                 .await
                 .map_err(io::Error::other)?
             })
-            .await?;
+            .await
+            .map_err(Into::into)
+    }
+
+    pub(super) async fn forward(self, mut request: Request) -> Result<Response> {
+        let (router, _) = self.active().await?;
 
         request.extensions_mut().insert(self.runtime.lease());
 

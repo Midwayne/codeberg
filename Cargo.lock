@@ -364,7 +364,9 @@ dependencies = [
 name = "codeberg-d"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "axum",
+ "codeberg-agent",
  "globset",
  "grep-regex",
  "grep-searcher",

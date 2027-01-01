@@ -37,7 +37,7 @@ pub mod update_bridge;
 pub mod usage;
 mod workspace;
 
-pub use api::{app, monitor, with_worker};
+pub use api::{app, monitor, with_worker, InProcessBackend};
 pub use control_client::Reply as ControlReply;
 pub use embeddings::{onnx_available, shutdown_workers, WorkerConfig};
 pub use index::export_chunks;
