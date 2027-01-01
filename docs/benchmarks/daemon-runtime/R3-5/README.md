@@ -1542,3 +1542,34 @@ control variants and the three two-project command configurations passed.
 Command completion still waited on paused Node. Literal discovery does
 not cover dynamic routes or guarantee ownership. Keep the proxy. This
 audit changes no code path or timing and can be reverted independently.
+
+## Built command catalog
+
+Claim on 925b68ca: the built-in commands from the prompt hook registry
+can be captured at build time and matched against the packaged route
+without maintaining a second set of labels or loading an agent at read
+time. The parent had no command artifact. The new optional comparison
+failed before the build change.
+
+```sh
+make agent-check
+python -m scripts.perf.runtime_commands "$LAUNCHER" --root "$RELEASE_ROOT" --built-commands
+```
+
+Use a development launcher, current built agent and release daemon as
+in the command fallback audit. The build emitted a 674-byte array of
+three entries. Their complete values and order matched both projects
+on both listeners with no catalog, with synthetic models and with
+synthetic credentials. The harness also checked missing projects,
+invalid saved choices and the paused-agent control. Changing one byte
+in either of two disposable copies of the bundle and catalog caused
+the corresponding digest check to fail.
+
+The manifest records integrity information only. Node still serves
+the route and may initialize a project on first lookup. Custom command
+overrides remain local to their server. No runtime latency claim.
+Use a previous matching build and omit the optional replay flag to
+restore the old artifact set.
+
+The agent and UI check passed with 2305 tests, 23 skips, 12 lint
+tests and the existing Vite chunk warning. All 18 harness tests passed.
