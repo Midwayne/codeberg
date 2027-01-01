@@ -7,10 +7,12 @@ use axum::http::{header, Request, StatusCode};
 use hyper::client::conn::http1;
 use hyper_util::rt::TokioIo;
 use serde_json::{json, Value};
+use std::collections::HashSet;
 use std::fs;
 use std::net::TcpListener as StdTcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 use tokio::net::TcpStream;
 use tokio::time::{sleep, timeout};
@@ -50,11 +52,21 @@ impl Reply {
 }
 
 fn free_port() -> u16 {
-    StdTcpListener::bind(("127.0.0.1", 0))
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
+    static USED_PORTS: OnceLock<Mutex<HashSet<u16>>> = OnceLock::new();
+    let used = USED_PORTS.get_or_init(|| Mutex::new(HashSet::new()));
+    let mut guard = used.lock().unwrap();
+
+    loop {
+        let port = StdTcpListener::bind(("127.0.0.1", 0))
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+
+        if guard.insert(port) {
+            return port;
+        }
+    }
 }
 
 fn spawn_server(
@@ -95,9 +107,28 @@ fn spawn_server(
 async fn wait_ready(port: u16) {
     timeout(Duration::from_secs(10), async {
         loop {
-            if TcpStream::connect(("127.0.0.1", port)).await.is_ok() {
-                return;
+            if let Ok(stream) = TcpStream::connect(("127.0.0.1", port)).await {
+                let io = TokioIo::new(stream);
+                if let Ok((mut sender, conn)) = http1::handshake(io).await {
+                    tokio::spawn(async move {
+                        let _ = conn.await;
+                    });
+
+                    let req = Request::builder()
+                        .method("GET")
+                        .uri("/api/meta")
+                        .header(header::HOST, format!("127.0.0.1:{port}"))
+                        .body(Body::empty())
+                        .unwrap();
+
+                    if let Ok(resp) = sender.send_request(req).await {
+                        if resp.status().is_success() {
+                            return;
+                        }
+                    }
+                }
             }
+
             sleep(Duration::from_millis(40)).await;
         }
     })
