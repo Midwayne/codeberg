@@ -123,7 +123,9 @@ Codeberg reconnects up to three times on its own. After that, reopen the chat or
 | **Chat history changed in another tab** | Reload the chat first. |
 | Stop cannot be confirmed | Reconnect and try again. |
 
-Restarting Codeberg interrupts running searches; partial output stays but does not resume. A tool with a saved start and no outcome may have run, so check before retrying Browser Use or MCP writes. Reconnection needs the normal built web UI.
+Restarting Codeberg interrupts running searches. Partial output stays in the chat. If recovery itself stops, reopen the chat after restarting. Codeberg keeps the interruption notice only once. Start a new search to continue.
+
+A tool with a saved start and no outcome may have run, so check before retrying Browser Use or MCP writes. Reconnection needs the normal built web UI.
 
 ## Dictate a message
 

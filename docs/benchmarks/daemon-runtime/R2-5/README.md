@@ -169,3 +169,33 @@ Across both stores and listeners, 20 identity decisions, 24 matching
 suffixes and 12 conflicts agreed with the recorded browser outcomes.
 All four standalone cursor runs and 18 harness tests passed. Formatting,
 Clippy and 190 Rust tests passed with one macOS-only skip.
+
+## Repeated interruption during recovery
+
+Parent 31eb7049. If a recovery process exits after syncing the final
+notice but before replacing the running checkpoint, another restart
+must retain exactly the same events and save the interrupted status.
+The parent produced two consecutive restart errors after the text end.
+The real journal test also demonstrated the duplicate after a provider
+error. Keep unrelated errors and only suppress an identical trailing
+recovery notice after settling open text and tool exchanges.
+
+```sh
+npm test --prefix agent -- src/web/runs/
+make agent-check
+python -m scripts.perf.runtime_run_payload "$LAUNCHER" --root "$RELEASE_ROOT"
+python -m unittest discover -s scripts/perf
+```
+
+Restore only the interrupted fixture's pending checkpoint after the
+first recovery, leaving its synced journal in place. All four Linux
+store and listener combinations preserved the exact journal bytes,
+tool result and stream offsets, completed the checkpoint and reopened
+on the Node listener. The focused suite passed 86 tests with one skip.
+This guards future appends. It leaves existing duplicate entries intact
+to preserve cursors. Revert the trailing event check to restore
+unconditional publication. No journal format or performance change.
+
+The agent and UI check passed with 2308 tests, 23 skips, 12 lint tests
+and the existing Vite chunk warning. This includes guide rendering before
+setup. All 18 harness tests passed.
