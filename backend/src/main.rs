@@ -1,4 +1,3 @@
-mod agent;
 mod web;
 
 use codeberg_d::platform::{user_home_dir, wait_shutdown_signal};
@@ -14,15 +13,8 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 // In-flight requests get this long to finish after a shutdown signal.
 const SHUTDOWN_DEADLINE: Duration = Duration::from_secs(10);
 
-fn main() -> Result<()> {
-    if env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--agent-worker")) {
-        return agent::run();
-    }
-    start()
-}
-
 #[tokio::main]
-async fn start() -> Result<()> {
+async fn main() -> Result<()> {
     let mut args = env::args_os().skip(1);
 
     match args.next().as_deref().and_then(|arg| arg.to_str()) {
@@ -30,8 +22,6 @@ async fn start() -> Result<()> {
             let capabilities = json!({
                 "onnx": codeberg_d::onnx_available(),
                 "backend": "rust",
-                "agent_worker": 1,
-                "web_socket": u8::from(cfg!(unix)),
                 "web_tools_mutations": 1,
                 "web_tools_reader": 1,
                 "web_tools_owner": 1,
@@ -52,18 +42,11 @@ async fn start() -> Result<()> {
             Ok(())
         }
         Some("--export-chunks") => export(args),
-        #[cfg(unix)]
-        Some("--web-socket-v1") => {
-            let home = codeberg_home()?;
-            let browser = web::bind(args, &home).await?;
-
-            serve(Some(WebMode::Socket(browser)), home).await
-        }
         Some("--web-standalone-v1") => {
             let home = codeberg_home()?;
             let binding = web::bind_standalone(args, &home).await?;
 
-            serve(Some(WebMode::Standalone(binding)), home).await
+            serve(Some(binding), home).await
         }
         _ => serve(None, codeberg_home()?).await,
     }
@@ -87,21 +70,6 @@ fn port() -> Result<u16> {
     }
 }
 
-enum WebMode {
-    #[cfg(unix)]
-    Socket(Browser),
-    Standalone(web::runtime::StandaloneBinding),
-}
-
-#[cfg(unix)]
-struct Browser {
-    listener: TcpListener,
-    router: axum::Router,
-    local_projects: bool,
-    writer: Option<web::private::Listener>,
-    tools: Option<web::private::Listener>,
-}
-
 fn codeberg_home() -> Result<PathBuf> {
     match env::var_os("CODEBERG_HOME") {
         Some(path) => Ok(PathBuf::from(path)),
@@ -111,7 +79,7 @@ fn codeberg_home() -> Result<PathBuf> {
     }
 }
 
-async fn serve(browser: Option<WebMode>, home: PathBuf) -> Result<()> {
+async fn serve(binding: Option<web::runtime::StandaloneBinding>, home: PathBuf) -> Result<()> {
     let worker = codeberg_d::WorkerConfig::from_env()?;
     let roots = env::var("CODEBERG_ROOTS").unwrap_or_default();
 
@@ -120,19 +88,14 @@ async fn serve(browser: Option<WebMode>, home: PathBuf) -> Result<()> {
     let (app, registry) = codeberg_d::startup_with_registry(&home, &roots, worker)?;
     let app = codeberg_d::monitor(app, &home)?;
 
-    let (prepared_web, standalone_hub) = match browser {
+    let (prepared_web, standalone_hub) = match binding {
         None => (None, None),
-        #[cfg(unix)]
-        Some(WebMode::Socket(socket_browser)) => (Some(PreparedWeb::Socket(socket_browser)), None),
-        Some(WebMode::Standalone(binding)) => {
+        Some(binding) => {
             let (web_listener, router, hub) = binding
                 .start(search_port, registry.clone(), app.clone())
                 .await?;
 
-            (
-                Some(PreparedWeb::Standalone(web_listener, router)),
-                Some(hub),
-            )
+            (Some((web_listener, router)), Some(hub))
         }
     };
 
@@ -142,27 +105,8 @@ async fn serve(browser: Option<WebMode>, home: PathBuf) -> Result<()> {
     let servers = async {
         let search = run(listener, app, stopped.clone());
         let web = async {
-            if let Some(mode) = prepared_web {
-                match mode {
-                    #[cfg(unix)]
-                    PreparedWeb::Socket(browser) => {
-                        let router = if browser.local_projects {
-                            browser.router.layer(axum::Extension(registry))
-                        } else {
-                            browser.router
-                        };
-
-                        let listener = run(browser.listener, router, stopped.clone());
-                        tokio::try_join!(
-                            listener,
-                            web::private::serve(browser.writer, stopped.clone()),
-                            web::private::serve(browser.tools, stopped)
-                        )?;
-                    }
-                    PreparedWeb::Standalone(web_listener, router) => {
-                        run(web_listener, router, stopped).await?;
-                    }
-                }
+            if let Some((web_listener, router)) = prepared_web {
+                run(web_listener, router, stopped).await?;
             }
 
             Ok::<(), std::io::Error>(())
@@ -189,12 +133,6 @@ async fn serve(browser: Option<WebMode>, home: PathBuf) -> Result<()> {
 
     codeberg_d::shutdown_workers();
     Ok(())
-}
-
-enum PreparedWeb {
-    #[cfg(unix)]
-    Socket(Browser),
-    Standalone(TcpListener, axum::Router),
 }
 
 async fn run(

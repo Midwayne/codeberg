@@ -1,5 +1,5 @@
 //! Read only ordinary files below the configured UI directory. A missing
-//! index delegates the embedded, model-titled fallback page to the agent.
+//! index lets the standalone router serve its minimal HTML fallback page.
 use axum::body::Body;
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};

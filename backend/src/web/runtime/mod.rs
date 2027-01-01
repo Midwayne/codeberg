@@ -1,10 +1,9 @@
-//! Standalone Rust browser runtime owning local HTTP routes and lazy Node execution.
+//! Standalone Rust browser runtime owning local HTTP routes and native in-process execution.
 mod bridges;
 mod canvas_api;
 mod cleanup_scan;
 pub(crate) mod config;
 mod controls;
-mod execution_bridge;
 mod extensions_api;
 mod http_util;
 pub(crate) mod hub;
@@ -66,14 +65,13 @@ impl StandaloneBinding {
         daemon_app: Router,
     ) -> std::io::Result<(TcpListener, Router, Arc<RuntimeHub>)> {
         let daemon_url = resolve_daemon_url(search_port);
-        let (env_cfg, exec_cfg) = StandaloneEnv::from_env(&self.home, daemon_url.clone());
+        let env_cfg = StandaloneEnv::from_env(&self.home);
         let hub = RuntimeHub::new(
             self.home,
             daemon_url,
             registry,
             daemon_app,
             env_cfg,
-            exec_cfg,
             self.search_bridge,
             self.updates,
         );

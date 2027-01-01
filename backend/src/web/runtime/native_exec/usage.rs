@@ -1,7 +1,13 @@
-//! Usage metric formatting matching `backend/src/usage/summary.rs`.
+//! Usage metric formatting and append-only monthly ledger recording.
 
 use codeberg_llm::TokenUsage;
 use serde_json::{json, Value};
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use time::OffsetDateTime;
 
 /// Builds a monthly ledger row compatible with `GET /api/settings/usage` and CSV export.
 #[allow(clippy::too_many_arguments)]
@@ -45,4 +51,38 @@ pub(crate) fn build_usage_metric(
     }
 
     row
+}
+
+pub(crate) fn record_usage(usage_dir: &Path, metric: Value, failed: &Arc<AtomicU64>) {
+    let dir = usage_dir.to_path_buf();
+    let counter = Arc::clone(failed);
+
+    tokio::task::spawn_blocking(move || {
+        if append_usage_line(&dir, &metric).is_err() {
+            counter.fetch_add(1, Ordering::Relaxed);
+        }
+    });
+}
+
+fn append_usage_line(dir: &Path, metric: &Value) -> std::io::Result<()> {
+    fs::create_dir_all(dir)?;
+
+    let ts = metric
+        .get("timestamp")
+        .and_then(Value::as_i64)
+        .unwrap_or_else(codeberg_d::schedules::now_unix_ms);
+    let secs = ts.div_euclid(1000);
+    let dt =
+        OffsetDateTime::from_unix_timestamp(secs).unwrap_or_else(|_| OffsetDateTime::now_utc());
+    let name = format!("{:04}-{:02}.jsonl", dt.year(), u8::from(dt.month()));
+
+    let mut file = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join(name))?;
+    let mut line = serde_json::to_vec(metric).map_err(std::io::Error::other)?;
+    line.push(b'\n');
+    file.write_all(&line)?;
+
+    Ok(())
 }

@@ -4,7 +4,6 @@ mod api;
 mod control_client;
 mod control_input;
 mod embeddings;
-pub mod execution;
 mod index;
 pub mod local_views;
 pub mod managed_search;

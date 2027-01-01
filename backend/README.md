@@ -1,9 +1,11 @@
 # Unified Rust backend
 
-One Cargo workspace builds one loopback HTTP server, `codeberg-d`. It parses files,
-maintains the graph, watches for edits and answers tool requests in process.
-The launcher uses this binary for both source checkouts and prebuilt installations.
-The [HTTP API](docs/http.md) remains the integration point for the agent.
+One Cargo workspace builds `codeberg-d`, a loopback HTTP server and standalone
+browser runtime. It parses files, maintains the graph, watches for edits,
+answers tool requests in process, and executes chat turns, tools, and learning
+tasks natively with zero Node.js runtime dependency. The launcher uses this
+binary for both source checkouts and prebuilt installations. See the
+[HTTP API](docs/http.md) for endpoints and standalone listener details.
 
 ## Where to make a change
 
@@ -14,6 +16,7 @@ points and shared types.
 | Task | Start here | Related code |
 | --- | --- | --- |
 | Add a tool | [Schema](src/api/tools.json) and [dispatch](src/api/tools.rs) | [Validation](src/api/arguments.rs) and [HTTP routes](src/api/mod.rs) |
+| Change standalone browser routes or native execution | [Runtime router](src/web/runtime/router.rs) and [hub](src/web/runtime/hub.rs) | [Native executor](src/web/runtime/native_exec/executor.rs), [config](src/web/runtime/config.rs) and [assets](src/web/assets.rs) |
 | Change project setup | [Catalog](src/projects/mod.rs) and [startup](src/projects/startup.rs) | [Root discovery](src/projects/discovery.rs), [mutations](src/projects/mutations.rs) and [routing](src/projects/routes.rs) |
 | Change a file or Git tool | [Workspace](src/workspace/mod.rs) | [Path safety](src/workspace/files.rs), [grep and glob](src/workspace/scan.rs), [Git](src/workspace/git.rs) and [pipelines](src/workspace/pipeline/mod.rs) |
 | Add a language or document type | [Parser selection](src/index/parsing/mod.rs) | [Code definitions](src/index/parsing/code.rs) and [document sections](src/index/parsing/sections.rs) |
@@ -52,7 +55,7 @@ cargo test --locked --release --all-features --test vector
 
 Install stable Rust, a C/C++ compiler for Tree-sitter and USearch, and on Linux
 pkg-config and the OpenSSL development headers. Git tools require Git.
-The standalone server does not require Go, CMake or the legacy submodules.
+The standalone server does not require Node.js, Go, CMake or the legacy submodules.
 
 ```sh
 export CODEBERG_HOME="$(mktemp -d)"
@@ -73,9 +76,9 @@ Use a separate home for experiments. Project registration writes to
 `projects.json`. Supply multiple roots as newline-separated key and absolute
 path pairs with a tab between them. Limit access to trusted local clients.
 
-For the browser UI, install Go 1.27+, Node 22+ and npm. The Go launcher
-and optional database MCP server are separate programs. Rebuild with
-`make build` after editing Rust code.
+For the full browser app via the Go launcher, install Go 1.27+. Node 22+ and npm
+are only needed at build time to compile the static `web-ui/dist` assets.
+Rebuild with `make build` after editing Rust code.
 
 ```sh
 make build
