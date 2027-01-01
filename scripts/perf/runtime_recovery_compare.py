@@ -1,6 +1,8 @@
 """Compare offline recovery selection with actual checkpoint reads at startup."""
 
+import fcntl
 import json
+import os
 import subprocess
 from pathlib import Path
 from time import perf_counter
@@ -38,11 +40,31 @@ def compare(reader, store, expected, storage="json"):
         raise ValueError("selection mismatch or store changed during inspection")
 
 
+def during_admission(reader, store, storage):
+    """Model a cooperating admission process on a stopped fixture."""
+    before = contents(store)
+    descriptor = os.open(store, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        result = subprocess.run(
+            [reader, store, storage], capture_output=True, timeout=5
+        )
+    finally:
+        os.close(descriptor)
+
+    if not result.returncode or result.stdout or contents(store) != before:
+        raise ValueError("recovery must refuse an occupied project without changes")
+
+
 def replay(launcher, root, home, storage, owner):
     store = interrupted(home)
     reader = root / "target/release/examples/recovery_compare"
     if storage == "sqlite":
         sqlite_store(root, home, store)
+
+    during_admission(reader, store, storage)
+
+    if storage == "sqlite":
         original = None
         for case in ("interrupted", "current", "missing"):
             if case == "missing":

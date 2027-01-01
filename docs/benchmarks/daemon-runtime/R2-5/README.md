@@ -106,3 +106,33 @@ commit a recovered snapshot or maintain subscriber cursors. The
 benefit. Keep R2-3d2, R2-3d3 and R2-4e3c blocked until one owner can
 perform those operations under the same gate and pass the timing and
 rollback checks. Do not move scheduled dispatch while this is unresolved.
+
+## Offline recovery exclusion
+
+Parent 004c97a3. Require the JSON and SQLite recovery selectors to
+decline immediately while a cooperating process holds the same project
+directory. A different project must remain readable. Release on success
+or error without writing a lock file.
+
+```sh
+make check
+cargo build --locked --release --all-features --example recovery_compare
+python -m scripts.perf.runtime_recovery_compare "$LAUNCHER" --root "$RELEASE_ROOT"
+python -m unittest discover -s scripts/perf
+```
+
+On Linux the parent returned an empty list in the Rust contention test
+and selected the interrupted chat in the independent process test.
+The replay takes an exclusive directory lock in Python to simulate
+admission on a stopped copy, checks for refusal without output or store
+changes, releases it and compares recovery with the existing owner.
+
+The advisory lock only coordinates participants using the same directory
+inode. Node does not participate, and replacing the directory can bypass
+the gate. Use local disposable fixtures only. No live admission, writer
+selection or speed claim. Revert the selector locks and contention checks
+together to restore the prior comparison.
+
+All four admission refusals and 18 subsequent recovery selections passed.
+Formatting, Clippy, 188 Rust tests and 18 harness tests passed with one
+macOS-only Rust skip.
