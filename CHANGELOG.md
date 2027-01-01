@@ -73,6 +73,7 @@ are in the git history.
 
 ### Fixed
 
+- Restarting during chat recovery no longer repeats the interruption notice.
 - Malformed or oversized restart requests no longer trigger an update.
 - Managed web search and update checks reject redirects and oversized replies, and keep private launcher details out of the browser.
 - Exited browser helpers no longer linger in the process list while Codeberg runs.

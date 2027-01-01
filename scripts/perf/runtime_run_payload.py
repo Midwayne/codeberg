@@ -96,11 +96,23 @@ def replay(launcher, root, home, storage, owner):
     if journal.read_bytes() != complete:
         raise ValueError("tail removal damaged a complete line")
 
+    checkpoint = directory / "run.json"
+    pending = checkpoint.read_bytes()
     (directory / ".outputs" / DIGEST).write_bytes(PAYLOAD.encode())
     with running(launcher, root, home) as url:
         expected = verify(url)
 
     settled = journal.read_bytes()
+
+    # A second crash can leave the recovery error durable before run.json.
+    checkpoint.write_bytes(pending)
+    with running(launcher, root, home) as url:
+        if verify(url) != expected or journal.read_bytes() != settled:
+            raise ValueError("a repeated recovery changed the event stream")
+
+    if json.loads(checkpoint.read_bytes())["status"] != "interrupted":
+        raise ValueError("the pending checkpoint did not settle")
+
     (home / "config").write_text("CODEBERG_WEB_RUNTIME=node\n")
     with running(launcher, root, home) as url:
         if verify(url) != expected or journal.read_bytes() != settled:
