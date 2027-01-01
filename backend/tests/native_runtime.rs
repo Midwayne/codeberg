@@ -314,15 +314,12 @@ fn spawn_native(home: &Path, roots: &str, extra_env: &[(&str, &str)]) -> DaemonG
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_codeberg-d"));
     cmd.arg("--web-standalone-v1").arg(web_port.to_string());
 
-    // Leave CODEBERG_EXECUTION_ENGINE unset (verifies Native is default) and ensure
-    // Node cannot possibly launch even if something mistakenly tried.
+    // Pure-Rust standalone runtime never requires Node or an execution script.
     cmd.env("CODEBERG_HOME", home)
         .env("CODEBERG_ROOTS", roots)
         .env("CODEBERG_HTTP_PORT", "0")
         .env("CODEBERG_VECTOR", "OFF")
-        .env_remove("CODEBERG_EXECUTION_ENGINE")
         .env_remove("CODEBERG_EXECUTION_SCRIPT")
-        .env_remove("CODEBERG_NODE_BIN")
         .env_remove("CODEBERG_DAEMON_URL")
         .stdin(Stdio::null())
         .stdout(Stdio::null())

@@ -5,7 +5,7 @@ use serde_json::{Map, Value};
 pub const MAX_THEME_PROMPT_CHARS: usize = 600;
 pub const MAX_THEME_BASE_CHARS: usize = 160_000;
 
-/// Validated generation request forwarded to the on-demand Node worker (never executed locally).
+/// Validated generation request passed to native theme generation.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct ThemeGenerateRequest {
     pub prompt: String,

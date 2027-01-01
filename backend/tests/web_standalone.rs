@@ -1,9 +1,7 @@
 #![cfg(unix)]
 
-mod common;
-
 use axum::body::{to_bytes, Body};
-use axum::http::{header, HeaderMap, Request, StatusCode};
+use axum::http::{header, Request, StatusCode};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use hyper::client::conn::http1;
@@ -13,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Write;
 use std::net::TcpListener as StdTcpListener;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::net::{TcpListener, TcpStream};
@@ -24,15 +22,6 @@ const TEST_TIMEOUT: Duration = Duration::from_secs(20);
 fn free_port() -> u16 {
     let listener = StdTcpListener::bind(("127.0.0.1", 0)).expect("bind ephemeral port");
     listener.local_addr().unwrap().port()
-}
-
-fn find_node() -> PathBuf {
-    let out = Command::new("which")
-        .arg("node")
-        .output()
-        .expect("locate node");
-    assert!(out.status.success(), "node must be installed on PATH");
-    PathBuf::from(String::from_utf8(out.stdout).unwrap().trim())
 }
 
 struct DaemonGuard {
@@ -233,7 +222,6 @@ fn node_descendants(root_pid: u32) -> Vec<u32> {
 
 struct HttpReply {
     status: StatusCode,
-    headers: HeaderMap,
     body: Vec<u8>,
 }
 
@@ -286,14 +274,12 @@ async fn send_http(
 
     let resp = sender.send_request(req).await.expect("send request");
     let status = resp.status();
-    let headers = resp.headers().clone();
     let bytes = to_bytes(Body::new(resp.into_body()), 4 * 1024 * 1024)
         .await
         .expect("read body");
 
     HttpReply {
         status,
-        headers,
         body: bytes.to_vec(),
     }
 }
@@ -329,13 +315,7 @@ fn spawn_standalone(
         .env("CODEBERG_ROOTS", roots)
         .env("CODEBERG_HTTP_PORT", "0")
         .env("CODEBERG_VECTOR", "OFF")
-        .env("CODEBERG_EXECUTION_ENGINE", "node")
         .env("CODEBERG_DEMO_AGENT", "1")
-        .env("CODEBERG_NODE_BIN", find_node())
-        .env(
-            "CODEBERG_EXECUTION_SCRIPT",
-            common::resolve_execution_bundle(),
-        )
         .env_remove("CODEBERG_DAEMON_URL")
         .stdout(Stdio::null())
         .stderr(Stdio::null());
@@ -371,7 +351,7 @@ fn now_ms() -> i64 {
 }
 
 #[test]
-fn capabilities_advertises_web_standalone_and_preserves_existing_keys() {
+fn capabilities_advertises_web_standalone_without_retired_node_keys() {
     let out = Command::new(env!("CARGO_BIN_EXE_codeberg-d"))
         .arg("--capabilities")
         .output()
@@ -380,13 +360,13 @@ fn capabilities_advertises_web_standalone_and_preserves_existing_keys() {
 
     let caps: Value = serde_json::from_slice(&out.stdout).expect("parse capabilities");
     assert_eq!(caps["backend"], "rust");
-    assert_eq!(caps["agent_worker"], 1);
-    assert_eq!(caps["web_socket"], 1);
     assert_eq!(caps["web_standalone"], 1);
     assert_eq!(caps["web_projects"], 1);
     assert_eq!(caps["web_tools_owner"], 1);
     assert_eq!(caps["web_paired_updates"], 1);
     assert_eq!(caps["web_model_writer"], 1);
+    assert!(caps.get("agent_worker").is_none());
+    assert!(caps.get("web_socket").is_none());
 }
 
 #[tokio::test]
@@ -546,238 +526,6 @@ async fn standalone_local_routes_spawn_zero_node_processes() {
 }
 
 #[tokio::test]
-async fn chat_lazy_spawn_sse_persistence_reconnect_stop_and_idle_reclaim_json_and_sqlite() {
-    for backend in ["json", "sqlite"] {
-        let temp = tempfile::tempdir().unwrap();
-        let repo = temp.path().join("repo");
-        let home = temp.path().join("home");
-        fs::create_dir_all(&repo).unwrap();
-
-        let daemon = spawn_standalone(
-            &home,
-            &format!("repo\t{}", repo.display()),
-            &[
-                ("CODEBERG_SESSION_BACKEND", backend),
-                ("CODEBERG_EXECUTION_IDLE_MS", "1200"),
-                ("CODEBERG_DEMO_DELAY_MS", "0"),
-            ],
-            None,
-        );
-        wait_web_ready(daemon.web_port).await;
-
-        assert!(
-            node_descendants(daemon.pid()).is_empty(),
-            "store={backend}: no node before chat"
-        );
-
-        let origin = format!("http://{}", daemon.host());
-        let submit = send_http(
-            daemon.web_port,
-            "POST",
-            "/api/chat",
-            &[("Origin", &origin), ("Content-Type", "application/json")],
-            Some(
-                serde_json::to_vec(&json!({
-                    "id": "chat-e2e",
-                    "requestId": "turn-1",
-                    "messages": [{
-                        "id": "u1",
-                        "role": "user",
-                        "parts": [{ "type": "text", "text": "find chunk" }]
-                    }]
-                }))
-                .unwrap(),
-            ),
-        )
-        .await;
-
-        assert_eq!(submit.status, StatusCode::OK, "store={backend}");
-        assert_eq!(submit.headers["content-type"], "text/event-stream");
-        assert_eq!(submit.headers["cache-control"], "no-cache");
-        assert_eq!(submit.headers["x-vercel-ai-ui-message-stream"], "v1");
-        assert_eq!(submit.headers["x-accel-buffering"], "no");
-        let run_id = submit.headers["x-codeberg-run"]
-            .to_str()
-            .unwrap()
-            .to_owned();
-        assert!(!run_id.is_empty());
-        assert!(submit.headers.contains_key("x-codeberg-status"));
-
-        let sse = submit.text();
-        assert!(
-            sse.contains("data: [DONE]\n\n"),
-            "missing SSE terminal marker"
-        );
-        let event_lines: Vec<&str> = sse
-            .lines()
-            .filter(|line| line.starts_with("data: ") && *line != "data: [DONE]")
-            .collect();
-        assert!(!event_lines.is_empty(), "expected SSE JSON events");
-        for line in &event_lines {
-            let _: Value = serde_json::from_str(&line[6..]).expect("valid SSE JSON chunk");
-        }
-
-        let nodes_after_first = node_descendants(daemon.pid());
-        assert_eq!(
-            nodes_after_first.len(),
-            1,
-            "store={backend}: expected exactly 1 warm node worker, got {nodes_after_first:?}"
-        );
-        let pid_1 = nodes_after_first[0];
-
-        // Verify persisted transcript in SessionStore (and on-disk format).
-        let saved = send_http(daemon.web_port, "GET", "/api/sessions/chat-e2e", &[], None).await;
-        assert_eq!(saved.status, StatusCode::OK);
-        let saved_json = saved.json();
-        assert!(
-            saved_json["messages"].as_array().unwrap().len() >= 2,
-            "store={backend}: expected persisted assistant message"
-        );
-
-        let projects = send_http(daemon.web_port, "GET", "/api/projects", &[], None)
-            .await
-            .json();
-        let default_id = projects["defaultId"].as_str().unwrap();
-        let sessions_dir = home.join("projects").join(default_id).join("web-sessions");
-        if backend == "sqlite" {
-            assert!(sessions_dir.join("sessions.sqlite").exists());
-        } else {
-            assert!(sessions_dir.join("chat-e2e.json").exists());
-        }
-
-        // Verify run metadata + reconnect cursor `?after=1` + 204 for missing stream.
-        let run_meta = send_http(
-            daemon.web_port,
-            "GET",
-            &format!("/api/chat/chat-e2e/run?runId={run_id}"),
-            &[],
-            None,
-        )
-        .await;
-        assert_eq!(run_meta.status, StatusCode::OK);
-        let event_count = run_meta.json()["eventCount"].as_u64().unwrap();
-        assert_eq!(event_count as usize, event_lines.len());
-
-        let replay = send_http(
-            daemon.web_port,
-            "GET",
-            &format!("/api/chat/chat-e2e/stream?runId={run_id}&after=1"),
-            &[],
-            None,
-        )
-        .await;
-        assert_eq!(replay.status, StatusCode::OK);
-        let replay_text = replay.text();
-        let replay_lines: Vec<&str> = replay_text
-            .lines()
-            .filter(|line| line.starts_with("data: ") && *line != "data: [DONE]")
-            .collect();
-        assert_eq!(replay_lines.len(), event_lines.len().saturating_sub(1));
-
-        let missing = send_http(
-            daemon.web_port,
-            "GET",
-            "/api/chat/missing-chat/stream",
-            &[],
-            None,
-        )
-        .await;
-        assert_eq!(missing.status, StatusCode::NO_CONTENT);
-
-        // Warm follow-up turn on the SAME chat must reuse pid_1 and validate history!
-        let prior_messages = saved_json["messages"].as_array().unwrap();
-        let mut follow_up_messages = prior_messages.clone();
-        follow_up_messages.push(json!({
-            "id": "u-followup",
-            "role": "user",
-            "parts": [{ "type": "text", "text": "warm follow-up" }]
-        }));
-
-        let warm = send_http(
-            daemon.web_port,
-            "POST",
-            "/api/chat",
-            &[("Origin", &origin), ("Content-Type", "application/json")],
-            Some(
-                serde_json::to_vec(&json!({
-                    "id": "chat-e2e",
-                    "requestId": "turn-warm",
-                    "messages": follow_up_messages
-                }))
-                .unwrap(),
-            ),
-        )
-        .await;
-        assert_eq!(
-            warm.status,
-            StatusCode::OK,
-            "store={backend}: warm follow-up failed: {}",
-            warm.text()
-        );
-        assert!(warm.text().contains("data: [DONE]\n\n"));
-
-        let nodes_after_warm = node_descendants(daemon.pid());
-        assert_eq!(
-            nodes_after_warm,
-            vec![pid_1],
-            "store={backend}: warm follow-up must reuse pid_1"
-        );
-
-        let saved_after_warm =
-            send_http(daemon.web_port, "GET", "/api/sessions/chat-e2e", &[], None)
-                .await
-                .json();
-        assert!(
-            saved_after_warm["messages"].as_array().unwrap().len() >= 4,
-            "store={backend}: expected 4+ persisted messages after follow-up"
-        );
-
-        // Wait past idle timeout -> Node child must exit cleanly!
-        timeout(Duration::from_secs(8), async {
-            loop {
-                if node_descendants(daemon.pid()).is_empty() {
-                    return;
-                }
-                sleep(Duration::from_millis(50)).await;
-            }
-        })
-        .await
-        .expect("idle node worker must be reclaimed");
-
-        // Next chat transparently spawns a fresh Node PID (`pid_2 != pid_1`).
-        let second = send_http(
-            daemon.web_port,
-            "POST",
-            "/api/chat",
-            &[("Origin", &origin), ("Content-Type", "application/json")],
-            Some(
-                serde_json::to_vec(&json!({
-                    "id": "chat-e2e-2",
-                    "requestId": "turn-2",
-                    "messages": [{
-                        "id": "u2",
-                        "role": "user",
-                        "parts": [{ "type": "text", "text": "post idle turn" }]
-                    }]
-                }))
-                .unwrap(),
-            ),
-        )
-        .await;
-        assert_eq!(second.status, StatusCode::OK);
-        assert!(second.text().contains("data: [DONE]\n\n"));
-
-        let nodes_after_second = node_descendants(daemon.pid());
-        assert_eq!(nodes_after_second.len(), 1);
-        let pid_2 = nodes_after_second[0];
-        assert_ne!(pid_1, pid_2, "post-idle turn must spawn a fresh node PID");
-
-        let exit = daemon.stop_gracefully();
-        assert!(exit.success(), "clean shutdown expected");
-    }
-}
-
-#[tokio::test]
 async fn chat_stop_cancels_in_flight_demo_turn_cleanly() {
     let temp = tempfile::tempdir().unwrap();
     let repo = temp.path().join("repo");
@@ -846,7 +594,7 @@ async fn chat_stop_cancels_in_flight_demo_turn_cleanly() {
 }
 
 #[tokio::test]
-async fn due_schedule_wakes_execution_worker_with_zero_browser_requests() {
+async fn due_schedule_runs_with_zero_browser_requests() {
     let temp = tempfile::tempdir().unwrap();
     let repo = temp.path().join("repo");
     let home = temp.path().join("home");

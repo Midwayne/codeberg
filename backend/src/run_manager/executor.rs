@@ -42,7 +42,7 @@ impl ExecutionStream {
     }
 }
 
-/// Dependency-inverted execution backend (mock in tests, Node worker supervisor in production).
+/// Dependency-inverted execution backend (mock in tests, native executor in production).
 pub trait RunExecutor: Send + Sync {
     fn start(&self, request: ExecutionRequest) -> BoxFuture<'_, Result<ExecutionStream, RunError>>;
 }

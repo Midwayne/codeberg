@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 const TOOL_BODY_LIMIT: usize = 4096;
 
-/// Tool controls adapter for standalone mode without a legacy Node `c.sock`.
+/// Tool controls adapter for standalone mode.
 pub(crate) struct StandaloneControls {
     search: Option<SearchBridge>,
 }

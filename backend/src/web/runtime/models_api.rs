@@ -138,7 +138,7 @@ pub(crate) async fn handle_meta(
     }
 }
 
-/// Resolves the model selection sent to the execution worker for chat or theme tasks.
+/// Resolves the model selection passed to native chat or theme execution.
 pub(crate) async fn resolve_chat_selection(
     hub: &Arc<RuntimeHub>,
     requested_model: Option<&Value>,

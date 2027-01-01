@@ -1,22 +1,14 @@
 //! Resolve Tools snapshots and proposed changes without writing or starting services.
 mod change;
-#[cfg(unix)]
-mod controls;
 mod environment;
 mod owner;
-#[cfg(unix)]
-mod protocol;
 
 pub use crate::managed_search::Operation;
-#[cfg(unix)]
-pub use controls::PrivateControls;
-pub use owner::{Controls, Owner, SettingsError};
-#[cfg(unix)]
-pub use protocol::private_router;
-
-use crate::{managed_search::PublicStatus, settings};
 pub use change::{propose, ChangeError, Proposal};
 pub use environment::agent_environment;
+pub use owner::{Controls, Owner, SettingsError};
+
+use crate::{managed_search::PublicStatus, settings};
 use serde_json::{json, Value};
 use std::env;
 

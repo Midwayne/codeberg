@@ -8,13 +8,6 @@ use codeberg_d::update_bridge::UpdateBridge;
 use serde_json::{json, Value};
 use std::sync::Arc;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Access {
-    Status,
-    Check,
-    Restart,
-}
-
 pub(super) enum Action {
     Status,
     Check,
@@ -24,24 +17,20 @@ pub(super) enum Action {
 #[derive(Clone)]
 pub(super) struct BrowserUpdates {
     bridge: Arc<UpdateBridge>,
-    access: Access,
 }
 
 impl BrowserUpdates {
-    pub(super) fn new(bridge: UpdateBridge, access: Access) -> Self {
+    pub(super) fn new(bridge: UpdateBridge) -> Self {
         Self {
             bridge: Arc::new(bridge),
-            access,
         }
     }
 
     pub(super) fn action(&self, path: &str) -> Option<Action> {
         match path {
             "/api/update" => Some(Action::Status),
-            "/api/update/check" if matches!(self.access, Access::Check | Access::Restart) => {
-                Some(Action::Check)
-            }
-            "/api/update/restart" if self.access == Access::Restart => Some(Action::Restart),
+            "/api/update/check" => Some(Action::Check),
+            "/api/update/restart" => Some(Action::Restart),
             _ => None,
         }
     }

@@ -22,9 +22,8 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use super::provider::resolve_model;
-use super::usage::build_usage_metric;
+use super::usage::{build_usage_metric, record_usage};
 use crate::web::runtime::config::StandaloneEnv;
-use crate::web::runtime::execution_bridge::record_usage;
 use crate::web::runtime::hub::RuntimeHub;
 
 const STUDY_SYSTEM: &str = "You are studying a project codebase before questions arrive. \

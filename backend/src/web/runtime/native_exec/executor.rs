@@ -26,9 +26,8 @@ use tokio_util::sync::CancellationToken;
 use super::messages::{prepare_turn_messages, PromptContext};
 use super::provider::resolve_model;
 use super::tools::{build_turn_tools, keyed_project_roots, TurnToolInputs};
-use super::usage::build_usage_metric;
+use super::usage::{build_usage_metric, record_usage};
 use crate::web::runtime::config::StandaloneEnv;
-use crate::web::runtime::execution_bridge::record_usage;
 
 /// Executes chat turns directly in-process with zero Node spawning and zero loopback HTTP.
 pub(crate) struct NativeRunExecutor {
