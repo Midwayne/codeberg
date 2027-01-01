@@ -1,4 +1,3 @@
-import { demoAgent } from './demo.js';
-import { serve } from './serve.js';
+import { serveWorker } from './serve.js';
 
-serve(demoAgent);
+serveWorker();
