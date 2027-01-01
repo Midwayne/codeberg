@@ -1,3 +1,5 @@
+//go:build unix
+
 package bootstrap
 
 import (
@@ -24,8 +26,7 @@ func sourceFixture(t *testing.T) (*config.Config, config.Artifacts) {
 
 	c := &config.Config{Repo: t.TempDir(), Home: t.TempDir()}
 	a := c.BackendArtifacts(c.Repo)
-	for _, path := range []string{a.DaemonBin, a.WebScript,
-		filepath.Join(c.Repo, "agent", "web-ui", "dist", "index.html")} {
+	for _, path := range []string{a.DaemonBin, filepath.Join(a.WebUIDir, "index.html")} {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
 		}

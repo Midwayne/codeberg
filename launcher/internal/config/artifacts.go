@@ -3,29 +3,36 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 )
 
 // Artifacts are the on-disk products the launcher runs, under some root — a
 // source checkout's build tree or an installed dist dir laid out the same way.
 type Artifacts struct {
-	DaemonBin       string // <root>/core/build/bin/codeberg-d
-	WebScript       string // <root>/agent/dist/web.js (browser-UI server)
-	ExecutionScript string // <root>/agent/dist/execution.js (on-demand execution worker)
-	DbmcpBin        string // <root>/build/dbmcp (built-in multi-db MCP server; optional)
+	DaemonBin string // <root>/core/build/bin/codeberg-d[.exe]
+	WebUIDir  string // <root>/web-ui/dist (browser SPA assets)
+	DbmcpBin  string // <root>/build/dbmcp[.exe] (built-in multi-db MCP server; optional)
+}
+
+func exeSuffix() string {
+	if runtime.GOOS == "windows" {
+		return ".exe"
+	}
+
+	return ""
 }
 
 // LocateArtifacts returns the expected artifact paths under root (no existence
 // check). The dist layout deliberately mirrors these subpaths so an installed
 // tree and a source checkout are interchangeable here.
 func LocateArtifacts(root string) Artifacts {
+	suffix := exeSuffix()
 	bin := filepath.Join(root, "core", "build", "bin")
-	agentDist := filepath.Join(root, "agent", "dist")
 
 	return Artifacts{
-		DaemonBin:       filepath.Join(bin, "codeberg-d"),
-		WebScript:       filepath.Join(agentDist, "web.js"),
-		ExecutionScript: filepath.Join(agentDist, "execution.js"),
-		DbmcpBin:        filepath.Join(root, "build", "dbmcp"),
+		DaemonBin: filepath.Join(bin, "codeberg-d"+suffix),
+		WebUIDir:  filepath.Join(root, "web-ui", "dist"),
+		DbmcpBin:  filepath.Join(root, "build", "dbmcp"+suffix),
 	}
 }
 
@@ -40,28 +47,35 @@ func autodetectDist() string {
 	if err != nil {
 		return ""
 	}
+
 	if r, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = r // installed as a symlink onto PATH -> resolve to the real binary
 	}
+
 	cand := filepath.Clean(filepath.Join(filepath.Dir(exe), "..", "libexec"))
-	a := LocateArtifacts(cand)
-	if fileExists(a.DaemonBin) && fileExists(a.WebScript) {
+	if hasDistArtifacts(cand) {
 		return cand
 	}
+
 	return ""
 }
 
-// ResolveRoot picks the directory the launcher locates binaries and the agent
+func hasDistArtifacts(dir string) bool {
+	a := LocateArtifacts(dir)
+	index := filepath.Join(a.WebUIDir, "index.html")
+
+	return fileExists(a.DaemonBin) && fileExists(index)
+}
+
+// ResolveRoot picks the directory the launcher locates binaries and web assets
 // under, and reports whether it is a prebuilt install (so no build is needed).
-// A populated Dist wins — its two artifacts must all exist — otherwise we fall
-// back to the source checkout (Repo), which may itself be "" if none was found.
+// A populated Dist wins — its daemon binary and web UI index must exist —
+// otherwise we fall back to the source checkout (Repo), which may itself be "".
 func (c *Config) ResolveRoot() (root string, prebuilt bool) {
-	if c.Dist != "" {
-		a := LocateArtifacts(c.Dist)
-		if fileExists(a.DaemonBin) && fileExists(a.WebScript) {
-			return c.Dist, true
-		}
+	if c.Dist != "" && hasDistArtifacts(c.Dist) {
+		return c.Dist, true
 	}
+
 	return c.Repo, false
 }
 
@@ -71,9 +85,11 @@ func (c *Config) DbmcpBinary() string {
 	if c.DbmcpBin != "" {
 		return c.DbmcpBin
 	}
+
 	if root, _ := c.ResolveRoot(); root != "" {
 		return LocateArtifacts(root).DbmcpBin
 	}
+
 	return ""
 }
 
@@ -83,12 +99,14 @@ func (c *Config) DbmcpSpecFile() (path string, found bool) {
 	if c.DbmcpSpec != "" {
 		return c.DbmcpSpec, fileExists(c.DbmcpSpec)
 	}
+
 	for _, name := range []string{"spec.yml", "spec.yaml"} {
 		p := filepath.Join(c.Home, name)
 		if fileExists(p) {
 			return p, true
 		}
 	}
+
 	return filepath.Join(c.Home, "spec.yml"), false
 }
 
@@ -96,7 +114,8 @@ func (c *Config) DbmcpSpecFile() (path string, found bool) {
 func (c *Config) BackendArtifacts(root string) Artifacts {
 	a := LocateArtifacts(root)
 	if _, prebuilt := c.ResolveRoot(); !prebuilt {
-		a.DaemonBin = filepath.Join(root, "target", "release", "codeberg-d")
+		a.DaemonBin = filepath.Join(root, "target", "release", "codeberg-d"+exeSuffix())
 	}
+
 	return a
 }

@@ -2,8 +2,8 @@
 // healing step instead of a cryptic `make` failure halfway through a first run.
 //
 // Building the stack needs more than the source checkout: a C toolchain and
-// Cargo for the backend, Go for the launcher, Node/npm for the agent, git for the
-// database MCP submodule, and the ONNX Runtime library for vector embeddings.
+// Cargo for the backend, Go for the launcher, git for the database MCP
+// submodule, and the ONNX Runtime library for vector embeddings.
 // When any are missing, `make` fails deep in a configure step with output that
 // rarely names the actual missing package. Here we check each up front and,
 // when a host package manager is available (Homebrew on macOS, apt on Linux),
@@ -18,7 +18,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 )
 
 // requirement is one external dependency plus where to obtain it per platform.
@@ -31,7 +30,7 @@ type requirement struct {
 	note     string      // extra guidance when we can't auto-install it
 }
 
-// requirements lists everything `make build-daemon` + `make build-agent` need.
+// requirements lists everything `make build-daemon` needs.
 func requirements(onnx bool) []requirement {
 	deps := []requirement{
 		{label: "git", check: hasBin("git"), brewPkg: "git", aptPkg: "git",
@@ -44,10 +43,6 @@ func requirements(onnx bool) []requirement {
 		// Distribution Go (apt's golang-go) is usually older than go.mod requires, so it is not installed from apt.
 		{label: "go", check: hasSupportedGo, brewPkg: "go",
 			note: "Go >=" + requiredGo + " — https://go.dev/dl/ (distribution packages are usually older)"},
-		{label: "node", check: hasSupportedNode, brewPkg: "node", aptPkg: "nodejs",
-			note: "Node.js 22 or newer with AbortSignal.any — https://nodejs.org/"},
-		{label: "npm", check: hasBin("npm"), brewPkg: "node", aptPkg: "npm",
-			note: "ships with Node"},
 	}
 
 	if onnx {
@@ -98,15 +93,6 @@ func Ensure(w io.Writer, onnx bool) error {
 // satisfy tries to install a missing requirement and reports whether its
 // check passes afterward.
 func satisfy(w io.Writer, pm *pkgManager, autoInstall bool, r requirement) bool {
-	// An installed but unsupported Node often remains first on PATH even
-	// after installing the distro package again. Report its version instead
-	// of reinstalling the same (possibly still too old) package.
-	if r.label == "node" {
-		if _, err := exec.LookPath("node"); err == nil {
-			return false
-		}
-	}
-
 	pkg := r.pkgFor(pm)
 	if !autoInstall || pkg == "" {
 		return false

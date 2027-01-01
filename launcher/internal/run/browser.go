@@ -21,7 +21,7 @@ func openBrowserWhenReady(port string) {
 			return
 		}
 
-		// Node binds within a few hundred milliseconds; notice it promptly.
+		// The server binds within a few hundred milliseconds; notice it promptly.
 		time.Sleep(50 * time.Millisecond)
 	}
 }

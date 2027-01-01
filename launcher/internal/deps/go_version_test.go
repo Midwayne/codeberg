@@ -35,7 +35,7 @@ func TestGoSupportsNewEnoughOrSelfUpgradingToolchains(t *testing.T) {
 }
 
 func TestRequiredGoMatchesTheModules(t *testing.T) {
-	directive := regexp.MustCompile(`(?m)^go (\S+)$`)
+	directive := regexp.MustCompile(`(?m)^go (\S+)\r?$`)
 
 	for _, path := range []string{"../../go.mod"} {
 		data, err := os.ReadFile(path)

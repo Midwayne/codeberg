@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 )
 
 // EnsureInstalled installs the managed SearXNG, or upgrades it when upgrade is
@@ -135,9 +134,9 @@ func runCmd(ctx context.Context, w io.Writer, dir, name string, args ...string) 
 	cmd.Stderr = w
 	// git, pip and venv may spawn children that outlive their immediate parent.
 	// Cancelling setup must release the entire installer process group.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	setProcessGroup(cmd)
 	cmd.Cancel = func() error {
-		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		return killProcessGroup(cmd)
 	}
 
 	return cmd.Run()

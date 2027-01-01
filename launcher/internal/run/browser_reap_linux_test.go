@@ -4,6 +4,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -34,4 +36,22 @@ func TestBrowserOpenerIsReapedAfterExit(t *testing.T) {
 	}
 
 	t.Fatalf("exited browser opener %d was not reaped", pid)
+}
+
+func waitForPid(t *testing.T, path string) int {
+	t.Helper()
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		data, _ := os.ReadFile(path)
+		if pid, err := strconv.Atoi(strings.TrimSpace(string(data))); err == nil {
+			return pid
+		}
+
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	t.Fatal("browser opener did not start")
+
+	return 0
 }

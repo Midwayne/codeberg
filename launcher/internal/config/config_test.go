@@ -33,14 +33,17 @@ func TestRemovedRootSettingIsIgnored(t *testing.T) {
 }
 
 // writeArtifacts lays out a minimal dist/checkout tree under root so ResolveRoot
-// sees all three required artifacts.
+// sees the required daemon binary and web UI index.
 func writeArtifacts(t *testing.T, root string) {
 	t.Helper()
+
 	a := LocateArtifacts(root)
-	for _, p := range []string{a.DaemonBin, a.WebScript} {
+	index := filepath.Join(a.WebUIDir, "index.html")
+	for _, p := range []string{a.DaemonBin, index} {
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			t.Fatal(err)
 		}
+
 		if err := os.WriteFile(p, []byte("x"), 0o755); err != nil {
 			t.Fatal(err)
 		}

@@ -32,13 +32,13 @@ func captureStderr(t *testing.T, fn func()) string {
 }
 
 func TestSkipIsQuietUnlessVerbose(t *testing.T) {
-	quiet := captureStderr(t, func() { skip(&config.Config{}, "agent") })
+	quiet := captureStderr(t, func() { skip(&config.Config{}, "web UI") })
 	if quiet != "" {
 		t.Fatalf("normal startup printed %q", quiet)
 	}
 
-	verbose := captureStderr(t, func() { skip(&config.Config{Verbose: true}, "agent") })
-	if verbose != "✓ agent already present\n" {
+	verbose := captureStderr(t, func() { skip(&config.Config{Verbose: true}, "web UI") })
+	if verbose != "✓ web UI already present\n" {
 		t.Fatalf("verbose startup printed %q", verbose)
 	}
 }
