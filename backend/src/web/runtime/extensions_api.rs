@@ -5,7 +5,6 @@ mod write;
 
 use super::http_util::{
     api_error, json_ok, map_local_view_error, query_params, read_json_body, require_json_mutation,
-    DEFAULT_BODY_LIMIT,
 };
 use super::hub::{ProjectContext, RuntimeHub};
 use crate::web::text;
@@ -19,6 +18,8 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use tokio::sync::Mutex;
+
+const SKILL_PREVIEW_BODY_LIMIT: usize = 8 * 1024 * 1024;
 
 static EXTENSION_WRITE_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 
@@ -64,7 +65,7 @@ async fn handle_skill_preview(request: Request) -> Response {
                 return response;
             }
 
-            let body = match read_json_body(request, DEFAULT_BODY_LIMIT).await {
+            let body = match read_json_body(request, SKILL_PREVIEW_BODY_LIMIT).await {
                 Ok(value) => value,
                 Err(response) => return response,
             };

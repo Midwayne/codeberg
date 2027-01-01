@@ -174,7 +174,16 @@ async fn settle_interrupted_run(run: &RunHandle) {
         }
     }
 
-    let record = run.record();
-    let final_chunk = terminal_chunk(record.status, record.error.as_deref());
-    let _ = run.publish_chunk(final_chunk).await;
+    let has_terminal = existing.iter().any(|c| {
+        matches!(
+            c.get("type").and_then(Value::as_str),
+            Some("error" | "abort" | "finish")
+        )
+    });
+
+    if !has_terminal {
+        let record = run.record();
+        let final_chunk = terminal_chunk(record.status, record.error.as_deref());
+        let _ = run.publish_chunk(final_chunk).await;
+    }
 }

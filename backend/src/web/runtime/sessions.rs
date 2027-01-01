@@ -3,7 +3,7 @@ use super::http_util::{
     json_ok, map_session_error, no_content, query_params, read_json_body, require_json_mutation,
     require_same_origin, CHAT_BODY_LIMIT, DEFAULT_BODY_LIMIT,
 };
-use super::hub::ProjectContext;
+use super::hub::{ProjectContext, RuntimeHub};
 use super::session_extras::{
     get_context_stats, handle_pin_item, handle_pins_collection, parse_model_selection,
     parse_session_patch,
@@ -19,7 +19,11 @@ use std::sync::Arc;
 
 pub(crate) use super::session_extras::handle_chat_search;
 
-pub(crate) async fn handle_sessions(ctx: &Arc<ProjectContext>, request: Request) -> Response {
+pub(crate) async fn handle_sessions(
+    hub: &Arc<RuntimeHub>,
+    ctx: &Arc<ProjectContext>,
+    request: Request,
+) -> Response {
     let raw_tail = request
         .uri()
         .path()
@@ -55,7 +59,7 @@ pub(crate) async fn handle_sessions(ctx: &Arc<ProjectContext>, request: Request)
         Method::GET => get_session(ctx, request, &rest).await,
         Method::PUT => save_session(ctx, request, &rest).await,
         Method::PATCH => patch_session(ctx, request, &rest).await,
-        Method::DELETE => delete_session(ctx, request, &rest).await,
+        Method::DELETE => delete_session(hub, ctx, request, &rest).await,
         _ => text(StatusCode::METHOD_NOT_ALLOWED, "method not allowed"),
     }
 }
@@ -262,7 +266,12 @@ async fn patch_session(ctx: &Arc<ProjectContext>, request: Request, id: &str) ->
     }
 }
 
-async fn delete_session(ctx: &Arc<ProjectContext>, request: Request, id: &str) -> Response {
+async fn delete_session(
+    hub: &Arc<RuntimeHub>,
+    ctx: &Arc<ProjectContext>,
+    request: Request,
+    id: &str,
+) -> Response {
     if let Err(response) = require_same_origin(request.headers(), "chat deletions") {
         return response;
     }
@@ -296,7 +305,10 @@ async fn delete_session(ctx: &Arc<ProjectContext>, request: Request, id: &str) -
     }
 
     match ctx.store.remove(id).await {
-        Ok(()) => no_content(),
+        Ok(()) => {
+            hub.browsers.close_chat(&ctx.project_id, id).await;
+            no_content()
+        }
         Err(err) => map_session_error(err),
     }
 }

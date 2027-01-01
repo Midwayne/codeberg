@@ -84,7 +84,7 @@ Change these through the app, not by hand, while Codeberg runs.
 | `projects.json` | **Add project**, **Settings → Projects** |
 | `projects/<id>/learning/settings.json` | **Settings → Learning** |
 | `projects/<id>/web-sessions/` | Saved chats and runs |
-| `projects/<id>/context/`, `learning/`, `canvas/` | Context, knowledge, datasets, drawings |
+| `projects/<id>/.context/`, `learning/`, `canvas/` | Context, knowledge, datasets, drawings |
 | `projects/<id>/index/` | Search data |
 | `projects/<id>/logs/`, `logs/`, `usage/` | Diagnostics and usage |
 
