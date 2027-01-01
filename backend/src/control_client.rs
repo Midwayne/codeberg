@@ -48,6 +48,16 @@ impl Handoff {
 }
 
 impl ControlPair {
+    /// A reply from either service may mention the other service.
+    pub(crate) fn with_private_values<T>(&self, project: impl FnOnce(&[&str]) -> T) -> T {
+        project(&[
+            &self.search.origin(),
+            &self.update.origin(),
+            &self.search.token,
+            &self.update.token,
+        ])
+    }
+
     /// Only the search control accepts a configuration request.
     pub(crate) async fn configure_search(&self, enabled: bool) -> Option<Reply> {
         let body = serde_json::json!({"enabled": enabled}).to_string();

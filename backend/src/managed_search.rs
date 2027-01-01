@@ -1,9 +1,11 @@
 //! Inspect or configure the paired managed worker without exposing its endpoint.
 use crate::control_client::{Reply, MAX_BODY};
 use crate::control_input::{self, ControlPair};
+use crate::update_bridge::UpdateBridge;
 use serde::Serialize;
 use serde_json::Value;
 use std::io::Read;
+use std::sync::Arc;
 use url::Url;
 
 const UNAVAILABLE: &str = "Web search service unavailable. Restart Codeberg and retry.";
@@ -13,33 +15,28 @@ pub enum Operation {
     Configure(bool),
 }
 
-pub struct SearchBridge(ControlPair);
+pub struct SearchBridge(Arc<ControlPair>);
 
 impl SearchBridge {
     pub fn read(input: impl Read) -> Result<Self, &'static str> {
-        control_input::read_pair(input).map(Self)
+        control_input::read_pair(input).map(|pair| Self(Arc::new(pair)))
+    }
+
+    pub fn updates(&self) -> UpdateBridge {
+        UpdateBridge::paired(self.0.clone())
     }
 
     pub async fn request(&self, operation: Operation) -> PublicStatus {
-        let ControlPair { search, update } = &self.0;
         let (enabled, reply) = match operation {
-            Operation::Inspect(enabled) => (enabled, search.status().await),
+            Operation::Inspect(enabled) => (enabled, self.0.search.status().await),
             Operation::Configure(enabled) => (enabled, self.0.configure_search(enabled).await),
         };
         let Some(reply) = reply else {
             return error(UNAVAILABLE);
         };
 
-        project(
-            reply,
-            enabled,
-            &[
-                &search.origin(),
-                &update.origin(),
-                &search.token,
-                &update.token,
-            ],
-        )
+        self.0
+            .with_private_values(|private| project(reply, enabled, private))
     }
 }
 

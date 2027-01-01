@@ -116,6 +116,8 @@ def reject(binary, home, search, update):
     for socket_name, flags, data in [
         ("w.sock", FLAGS, {}),
         ("w.sock", FLAGS + ["--update-status-v1"], valid),
+        ("w.sock", FLAGS + ["--paired-updates-v1"], valid),
+        ("w.sock", ["--paired-updates-v1"], valid),
         ("w.sock", ["--tools-owner-v1"], valid),
         ("w.sock", FLAGS + ["--tools-owner-v1"], valid),
         ("w.sock", FLAGS[:-1] + ["--tools-reader-v1"], valid),
