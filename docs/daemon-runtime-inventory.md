@@ -21,10 +21,29 @@ PUT `/model-settings` on a separate Unix socket only. Node validates
 the model choice. Rust checks the previous revision before committing
 to the fixed destination. This route is outside the browser API.
 
+The shipped launcher still sends Tools and update actions through
+Node. The [private control protocol](../backend/docs/http.md#private-tools-owner)
+is exercised only in disposable launches. The three settings sockets
+are distinct from the browser proxy and the search API.
+
+| Private operation | Caller → owner | Effect |
+|---|---|---|
+| PUT `/model-settings` on `m.sock` | Node → Rust | Commit a validated model selection against the expected revision |
+| POST `/tools` on `t.sock` | Node → Rust | Serialize inspection, restoration, changes and private turn values with browser Tools operations |
+| POST `/cancel` on `c.sock` | Rust → Node | Await browser cleanup after saving the off switch. A missing acknowledgement leaves the switch off and returns 503 |
+
+The search listener's GET `/tools` lists available tools and has no
+settings access. The experimental browser listener can read and change
+`/api/settings/tools` through the same Rust owner. The paired update option
+allows status and separately gated checks and restarts. Both clients use
+one private stdin handoff and filter both origins and tokens. Go retains
+worker supervision, downloads and restart decisions. Never retry a
+dispatched mutation through the proxy.
+
 Node still handles command completion, metadata, sessions, schedules,
 source citations, extension discovery, canvas edits, knowledge and
 learning. Startup restores managed search. Viewing Tools now checks its
-status without configuring it. Launcher controls remain private to Node.
+status without configuring it.
 A public Rust listener alone does not permit removing the proxy or
 starting Node lazily.
 

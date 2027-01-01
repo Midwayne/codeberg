@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R3-5b45.** This is the working tracker for the migration.
+part of the baseline. **Next up is R3-5c1.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -265,9 +265,10 @@ R2 admission before transferring any job that can create a run.
 | R3-5b41 | Validate browser restart requests | Agent update route | Bound and validate selections before passing them to the private launcher. | [~] Codex · [Browser restart validation](benchmarks/daemon-runtime/R3-5/README.md#browser-restart-validation) against `05cc322c`. [#262](https://github.com/Midwayne/codeberg/pull/262) on develop, awaiting review |
 | R3-5b42 | Compare direct restart selection | Opt-in Rust route and synthetic bridge | Preserve version checks and refusals without live restart. | [~] Codex · [Direct restart selection](benchmarks/daemon-runtime/R3-5/README.md#direct-restart-selection) against `8814e04b`. [#263](https://github.com/Midwayne/codeberg/pull/263) on develop, awaiting review |
 | R3-5b43 | Combine paired control access | Tools and update listeners | Read one paired handoff and mask both services in all browser replies. | [~] Codex · [Paired update access](benchmarks/daemon-runtime/R3-5/README.md#paired-update-access) against `705a1579`. [#264](https://github.com/Midwayne/codeberg/pull/264) on develop, awaiting review |
-| R3-5b44 | Measure paired browser controls | Scratch launcher and disposable development releases | Compare repeated Tools and update reads and verify both with Node paused. | [~] Codex · [Paired control reads](benchmarks/daemon-runtime/R3-5/README.md#paired-control-reads) against `17227439`. Awaiting review |
-| R3-5b45 | Audit private socket methods | Runtime inventory and cross-language clients | Distinguish private operations from same-path public routes and verify fallback. | [ ] Next |
+| R3-5b44 | Measure paired browser controls | Scratch launcher and disposable development releases | Compare repeated Tools and update reads and verify both with Node paused. | [~] Codex · [Paired control reads](benchmarks/daemon-runtime/R3-5/README.md#paired-control-reads) against `17227439`. [#265](https://github.com/Midwayne/codeberg/pull/265) on develop, awaiting review |
+| R3-5b45 | Audit private socket methods | Runtime inventory and cross-language clients | Distinguish private operations from same-path public routes and verify fallback. | [~] Codex · [Private method inventory](benchmarks/daemon-runtime/R3-5/README.md#private-method-inventory) against `6ebb3334`. Awaiting review |
 | R3-5c | Audit remaining browser operations | `web/server/routes.ts`, [inventory](daemon-runtime-inventory.md) | Replay commands, configuration and all remaining routes. Account for new handlers and verify fallback before removing the proxy. | [!] Codex · [Audit command fallback and private routes](benchmarks/daemon-runtime/R3-5/README.md#audit-command-fallback-and-private-routes) against `6e487c51`. [#191](https://github.com/Midwayne/codeberg/pull/191) on develop, awaiting review |
+| R3-5c1 | Capture the built-in command catalog | Prompt hooks and disposable Node bundle | Reproduce both project selections from one generated catalog without copying metadata. | [ ] Next |
 | R3-5d | Keep metadata available before model setup | Web metadata and model selection | Compare direct and proxied title and capabilities with no credentials, configured models and invalid choices. | [~] Codex · [metadata during setup](benchmarks/daemon-runtime/R3-5/README.md#metadata-during-setup) against `b69bdd15`. [#199](https://github.com/Midwayne/codeberg/pull/199) on develop, awaiting review |
 
 ## R4 — start the agent on demand
@@ -551,6 +552,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R3-5b42 [~] | Codex · parent `8814e04b` | Route explicitly selected restart requests through the daemon | [Direct restart selection](benchmarks/daemon-runtime/R3-5/README.md#direct-restart-selection) | Three agent and Rust comparisons, 187 Rust with one skip, both packaged listeners and 17 harness passed | Synthetic only. Lost replies leave restart uncertain | Omit the restart option. Next R3-5b43 |
 | R3-5b43 [~] | Codex · parent `705a1579` | Share one handoff across Tools and update routes | [Paired update access](benchmarks/daemon-runtime/R3-5/README.md#paired-update-access) | Three four-mode comparisons, 187 Rust with one skip, 17 harness, isolated and packaged listeners passed | No shipped selection. Cleanup still requires Node | Remove paired update options and restore agent control settings. Next R3-5b44 |
 | R3-5b44 [~] | Codex · parent `17227439` | Measure combined control reads with a disposable launcher | [Paired control reads](benchmarks/daemon-runtime/R3-5/README.md#paired-control-reads) | Five paired batches improved by median 671.84 ms vs 341.72 ms control spread. Paused Node, launcher and 17 harness checks passed | Repeated reads only. No production selection | Use the base launcher and manifest. Next R3-5b45 |
+| R3-5b45 [~] | Codex · parent `6ebb3334` | Audit private method pairs separately from public browser routes | [Private method inventory](benchmarks/daemon-runtime/R3-5/README.md#private-method-inventory) | Two missing entries caught. 18 harness tests, paired controls, private stack and three command configurations passed | Dynamic dispatch needs manual review | Revert the audit independently. Next R3-5c1 |
 
 ### Per-change handoff
 

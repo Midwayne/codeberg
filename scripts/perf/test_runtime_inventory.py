@@ -36,6 +36,42 @@ class RuntimeInventory(unittest.TestCase):
         } - documented
         self.assertFalse(missing, sorted(missing))
 
+    def test_private_socket_routes_have_distinct_inventory_entries(self):
+        rust = ROOT / "backend/src"
+        agent = ROOT / "agent/src/web"
+        methods = set()
+        for source in (rust / "web/writer.rs", rust / "tool_settings/protocol.rs"):
+            methods.update(
+                (verb.upper(), path)
+                for path, verb in re.findall(
+                    r'\.route\(\s*"([^"]+)",\s*(\w+)\(', source.read_text()
+                )
+            )
+
+        callback = (rust / "tool_settings/controls.rs").read_text()
+        methods.update(
+            (verb.upper(), path)
+            for verb, path in re.findall(r'Request::(\w+)\("([^"]+)"\)', callback)
+        )
+
+        clients = (
+            agent / "model-selection/writer.ts",
+            agent / "tools/private-settings.ts",
+            agent / "tools/browser-cancellation.ts",
+        )
+        peer_methods = set()
+        for client in clients:
+            source = client.read_text()
+            (path,) = re.findall(r"(?:path:|request.url !==)\s*'(/[^']+)'", source)
+            (verb,) = re.findall(r"(?:method:|request.method !==)\s*'([A-Z]+)'", source)
+            peer_methods.add((verb, path))
+
+        self.assertEqual(peer_methods, methods)
+
+        audit = INVENTORY.read_text().split("## Launch through shutdown")[0]
+        entries = set(re.findall(r"(\w+) `(/[^\s`]+)`", audit))
+        self.assertFalse(methods - entries, sorted(methods - entries))
+
     def test_browser_journey(self):
         events = Path(os.environ.get("CODEBERG_TRACE", TRACE)).read_text().splitlines()
         milestones = iter(events)

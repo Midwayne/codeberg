@@ -1521,3 +1521,24 @@ reads cleared the timing threshold. Keep this experiment separate
 from shipped negotiation. Node still starts, and the candidate does
 not establish startup, first-answer or live upgrade safety. Use the
 base launcher and original manifest to return to local ownership.
+
+## Private method inventory
+
+At 6ebb3334 the path-only audit passed even though POST on the Tools
+socket and the reverse cancellation path were absent from the listener
+inventory. The new audit failed on both. It compares literal method
+and path pairs from the three Rust and TypeScript peers, then checks
+the opt-in inventory separately from the baseline search API.
+
+```sh
+python -m unittest discover -s scripts/perf
+python -m scripts.perf.runtime_commands "$LAUNCHER" --root "$RELEASE_ROOT"
+python -m scripts.perf.runtime_tools_stack "$CARGO_TARGET_DIR/release/codeberg-d" agent/dist/web.js
+python -m scripts.perf.runtime_paired_updates "$CARGO_TARGET_DIR/release/codeberg-d"
+```
+
+All 18 harness tests, private startup and cancellation, four combined
+control variants and the three two-project command configurations passed.
+Command completion still waited on paused Node. Literal discovery does
+not cover dynamic routes or guarantee ownership. Keep the proxy. This
+audit changes no code path or timing and can be reverted independently.
