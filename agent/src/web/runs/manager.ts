@@ -87,7 +87,7 @@ export class SearchRuns {
   }
 
   stop(chatId: string, id: string, byRequest = false): Promise<void> {
-    return this.stops.stop(this, this.admissions.get(chatId), chatId, id, byRequest);
+    return this.stops.stop(this, this.admissions.get(chatId), chatId, id, byRequest, this.active.get(chatId));
   }
 
   /** Resolves once every pending chat title has been saved or dropped. */
@@ -139,6 +139,9 @@ export class SearchRuns {
     }
 
     delete run.admission;
+    this.stops.apply(run);
+    if (this.closed && !run.controller.signal.aborted) run.controller.abort('shutdown');
+
     run.done = withRunScope(this, run,
       () => executeRun(run, this.generate, this.sessions, { ...this.options, titles: this.titles })).catch((error) => {
       run.record.status = 'failed';

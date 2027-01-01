@@ -18,7 +18,8 @@ Server.prototype.emit = function (event, ...args) {
 
   if (event === 'request' && existsSync(hold)) {
     const path = args[0].url.split('?')[0];
-    for (const action of ['run', 'stream']) {
+
+    for (const action of ['run', 'stream', 'stop']) {
       if (path === '/api/chat/race/' + action) writeFileSync(join(home, action + '-arrived'), '');
     }
   }

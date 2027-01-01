@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R2-5k.** This is the working tracker for the migration.
+part of the baseline. **Next up is R2-5l.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -167,7 +167,8 @@ Keep JSON and explicitly converted SQLite homes as independent fixtures.
 | R2-5h | Recover a second interruption without duplicate events | Node run journals | Restore a pending checkpoint after the restart notice was synced and verify unchanged cursors and tool outcomes. | [~] Codex · [Repeated interruption during recovery](benchmarks/daemon-runtime/R2-5/README.md#repeated-interruption-during-recovery) against `31eb7049`. [#277](https://github.com/Midwayne/codeberg/pull/277) on develop, awaiting review |
 | R2-5i | Release journals after recovery write failures | Node run recovery | Force a failed checkpoint replacement after event sync and verify immediate handle closure. | [~] Codex · [Journal closure after a failed checkpoint](benchmarks/daemon-runtime/R2-5/README.md#journal-closure-after-a-failed-checkpoint) against `a217472c`. [#278](https://github.com/Midwayne/codeberg/pull/278) on develop, awaiting review |
 | R2-5j | Wait for initial saves before exposing a run | Node admission and reconnect routes | Hold initial publication and race status and stream reads against success or rollback in both stores. | [~] Codex · [Reconnect during admission](benchmarks/daemon-runtime/R2-5/README.md#reconnect-during-admission) against `d934ddf8`. Awaiting review |
-| R2-5k | Honor Stop during initial publication | Node admission and execution | Require zero generator calls and replay the recorded abort after stopping a pending save. | [ ] Next |
+| R2-5k | Honor Stop during initial publication | Node admission and execution | Require zero generator calls and replay the recorded abort after stopping a pending save. | [~] Antigravity · [Stop during admission](benchmarks/daemon-runtime/R2-5/README.md#stop-during-admission) against `c4cc336a`. Awaiting review |
+| R2-5l | Recover interrupted run journals offline in Rust | Rust run replay and offline comparison | Settle open tools, streaming salvage, text/reasoning ends, torn tails and checkpoints under the project lock without duplicating restart notices. | [ ] Next |
 
 ## R3 — idle work and remaining local operations
 
@@ -579,6 +580,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R2-5h [~] | Codex · parent `31eb7049` | Prevent duplicate interruption notices after a second restart | [Repeated interruption during recovery](benchmarks/daemon-runtime/R2-5/README.md#repeated-interruption-during-recovery) | Four packaged cases, 2308 tests with 23 skips, 12 lint tests and 18 harness passed | Existing entries remain intact for cursor stability | Restore unconditional publication. Next R2-5i |
 | R2-5i [~] | Codex · parent `a217472c` | Release recovery journal handles when checkpoint replacement fails | [Journal closure after a failed checkpoint](benchmarks/daemon-runtime/R2-5/README.md#journal-closure-after-a-failed-checkpoint) | 2309 tests and 23 skips, 12 lint tests, 18 harness passed | Failed writes still reject and preserve synced events | Revert the finally block. Next R2-5j |
 | R2-5j [~] | Codex · parent `d934ddf8` | Wait for the initial journal and chat saves before reconnecting | [Reconnect during admission](benchmarks/daemon-runtime/R2-5/README.md#reconnect-during-admission) | Eight reconnect cases, four admission runs and four retry runs passed. 2310 tests, 23 skips, 12 lint and 18 harness passed | Readers wait on the initial save. Node retains ownership | Revert the admission helper and lookup changes. Next R2-5k |
+| R2-5k [~] | Antigravity · parent `c4cc336a` | Honor Stop during initial publication without invoking generate | [Stop during admission](benchmarks/daemon-runtime/R2-5/README.md#stop-during-admission) | Eight Stop-during-publication cases, eight reconnect cases and four duplicate-admission runs passed. 2315 tests, 23 skips, 12 lint and 18 harness passed | Zero generator calls on stopped initial saves. Node retains ownership | Revert stop tracking and pre-generation abort guards. Next R2-5l |
 
 ### Per-change handoff
 

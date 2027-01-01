@@ -73,6 +73,7 @@ are in the git history.
 
 ### Fixed
 
+- Stopping a chat while its initial save is still in progress no longer calls the model.
 - Reconnecting after an initial chat save fails no longer leaves the answer waiting indefinitely.
 - Restarting during chat recovery no longer repeats the interruption notice.
 - Malformed or oversized restart requests no longer trigger an update.

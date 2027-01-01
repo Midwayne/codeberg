@@ -36,6 +36,10 @@ When a reconnect identifies a run whose journal and initial chat snapshot
 are being saved, status and stream reads wait for those writes. A discarded
 admission returns 404 for status and 204 for the stream. On success, both
 readers use the admitted run ID and the stream honors the requested cursor.
+If Stop arrives during those initial saves, the run records its user abort
+without calling the model and replays that abort to the original stream,
+reconnects and retries; if a save fails after Stop by request ID, status
+returns 404 and later retries of that request ID return 409.
 
 An invalid host, tunnel or unsupported connection option returns HTTP 400
 with code `invalid_web_request`. A missing private service or failure before

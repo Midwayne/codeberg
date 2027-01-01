@@ -256,3 +256,41 @@ Revert the admission helper and lookup changes to restore early access.
 
 Agent and UI checks passed with 2310 tests, 23 skips, 12 lint tests and
 the existing Vite chunk warning. All 18 harness tests passed.
+
+## Stop during admission
+
+Parent c4cc336a. Stop arriving while the initial journal or chat snapshot is
+being saved must never invoke the chat generator. Once initial saves succeed,
+the run records `status: "stopped"` and its `{ type: "abort", reason: "Stopped by user" }`
+chunk, and replays that abort to the original stream, reconnects, retries and
+after restart. If initial saves fail after a Stop by request ID, status returns
+404 and later retries of that request ID are rejected with 409.
+
+```sh
+make agent-check
+python -m scripts.perf.runtime_admission_stop "$LAUNCHER" --root "$RELEASE_ROOT"
+python -m scripts.perf.runtime_admission_read "$LAUNCHER" --root "$RELEASE_ROOT"
+python -m scripts.perf.runtime_admission "$LAUNCHER" --root "$RELEASE_ROOT"
+python -m unittest discover -s scripts/perf
+```
+
+The parent invoked `generate` once in all three pending-save Stop cases and in
+the pre-generation journal history load case, even with an already-aborted
+signal. `RunStops` now tracks in-flight stops across pre-admission and initial
+publication, aborts matching pending runs immediately, and applies recorded
+stops before execution begins; `executeRun` checks `signal.throwIfAborted()`
+before loading history and before calling `generate`.
+
+In fresh Linux fixtures holding the first `run.json` rename until Stop reaches
+Node, both failed-save and succeeded-save cases passed across JSON and SQLite
+stores and both Node and Rust listeners (8 cases total), including restart
+verification and `x-codeberg-status: stopped` stream headers. All 8 reconnect
+cases and 4 duplicate-admission replays also passed. No writer or performance
+change. Revert the `RunStops`, `SearchRuns` and `executeRun` stop guards to
+restore the prior behavior.
+
+Agent and UI lint, typecheck, build and 12 lint tests passed (with the existing
+Vite chunk warning). In the full vitest run, 2314 tests passed with 23 skips
+and one unrelated timeout in `src/core/script/tool.test.ts` (`streams printed
+output to a context file when asked`, 5000 ms limit under parallel load), which
+passed 17/17 on focused retry (2315 passed total). All 18 harness tests passed.

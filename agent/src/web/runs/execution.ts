@@ -32,7 +32,9 @@ export async function executeRun(run: SearchRun, generate: ChatGenerator, sessio
     let generation: Awaited<ReturnType<ChatGenerator>> | undefined;
     let title: PendingTitle | undefined;
     try {
+      run.controller.signal.throwIfAborted();
       const messages = await run.journal.history(run.record);
+      run.controller.signal.throwIfAborted();
 
       // A title is paid for, so it is asked for only once the model has started answering.
       const startTitle = () => {

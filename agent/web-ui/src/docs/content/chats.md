@@ -123,7 +123,7 @@ Codeberg reconnects up to three times on its own. After that, reopen the chat or
 | **Chat history changed in another tab** | Reload the chat first. |
 | Stop cannot be confirmed | Reconnect and try again. |
 
-If you reconnect while Codeberg is saving a new question, the answer waits for that save. If the save fails, check disk space and choose **Retry** once the problem is fixed.
+If you reconnect while Codeberg is saving a new question, the answer waits for that save. If the save fails, check disk space and choose **Retry** once the problem is fixed. If you choose **Stop** while that save is still in progress, the search stops without calling the model.
 
 Restarting Codeberg interrupts running searches. Partial output stays in the chat. If recovery itself stops, reopen the chat after restarting. Codeberg keeps the interruption notice only once. Start a new search to continue.
 
