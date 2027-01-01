@@ -13,6 +13,7 @@ mod models_test;
 pub(crate) mod private;
 mod projects;
 mod proxy;
+pub(crate) mod runtime;
 mod setup;
 #[cfg(test)]
 mod setup_test;
@@ -31,7 +32,7 @@ use axum::extract::{Request, State};
 use axum::http::{header, HeaderMap, HeaderName, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
-pub use bind::bind;
+pub use bind::{bind, bind_standalone};
 use serde_json::json;
 use std::path::PathBuf;
 

@@ -152,3 +152,40 @@ pub async fn bind(mut args: impl Iterator<Item = OsString>, home: &Path) -> Resu
         tools,
     })
 }
+
+/// Binds `127.0.0.1:PORT` directly for standalone mode with zero web.sock and zero eager Node.
+pub async fn bind_standalone(
+    mut args: impl Iterator<Item = OsString>,
+    home: &Path,
+) -> Result<super::runtime::StandaloneBinding> {
+    let port: u16 = args
+        .next()
+        .and_then(|arg| arg.into_string().ok())
+        .ok_or("missing standalone web port")?
+        .parse()?;
+
+    let mut paired_controls = false;
+    for flag in args {
+        match flag.to_str() {
+            Some("--paired-controls-v1") if !paired_controls => paired_controls = true,
+            _ => return Err("unexpected standalone web option".into()),
+        }
+    }
+
+    let (search_bridge, updates) = if paired_controls {
+        private::controls(true, Some(Access::Restart)).await?
+    } else {
+        (None, None)
+    };
+
+    let listener = TcpListener::bind(("127.0.0.1", port)).await?;
+    let bound_port = listener.local_addr()?.port();
+
+    Ok(super::runtime::StandaloneBinding {
+        listener,
+        port: bound_port,
+        home: home.to_owned(),
+        search_bridge,
+        updates,
+    })
+}
