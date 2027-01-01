@@ -22,21 +22,51 @@ pub struct KnowledgeArtifact {
     pub title: String,
     pub body: String,
     pub status: String,
-    pub confidence: f64,
+    #[serde(deserialize_with = "deserialize_confidence")]
+    pub confidence: Value,
     #[serde(default)]
     pub source_interactions: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_revision: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_revisions: Option<HashMap<String, String>>,
-    #[serde(default)]
-    pub source_commits: Vec<Value>,
+    #[serde(default, deserialize_with = "deserialize_source_commits")]
+    pub source_commits: Value,
     #[serde(default)]
     pub updated_at: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub user_confirmed_notes: Option<Vec<Value>>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
+}
+
+fn deserialize_confidence<'de, D>(deserializer: D) -> Result<Value, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = Value::deserialize(deserializer)?;
+
+    match &value {
+        Value::String(label) if matches!(label.as_str(), "low" | "medium" | "high") => Ok(value),
+        Value::Number(num) if num.as_f64().is_some_and(f64::is_finite) => Ok(value),
+        _ => Err(serde::de::Error::custom(
+            "confidence must be low, medium, high, or a finite number",
+        )),
+    }
+}
+
+fn deserialize_source_commits<'de, D>(deserializer: D) -> Result<Value, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = Value::deserialize(deserializer)?;
+
+    match &value {
+        Value::Object(_) | Value::Array(_) => Ok(value),
+        _ => Err(serde::de::Error::custom(
+            "source_commits must be an object map or legacy array",
+        )),
+    }
 }
 
 /// Read-only snapshot of saved Knowledge findings (strictly distinct from Learning datasets).

@@ -542,7 +542,7 @@ async fn learning_routes_end_to_end_and_local_views_parity() {
         )
         .await
         .status,
-        StatusCode::SERVICE_UNAVAILABLE
+        StatusCode::ACCEPTED
     );
     assert_eq!(
         send(
@@ -575,7 +575,7 @@ async fn learning_routes_end_to_end_and_local_views_parity() {
         StatusCode::CONFLICT
     );
 
-    // Enable portable + codebase study -> controller unwired cleanly returns 503.
+    // Enable portable + codebase study -> KnowledgeEngine is wired end-to-end.
     let enable_opt_in = send(
         server.port,
         "PATCH",
@@ -586,6 +586,7 @@ async fn learning_routes_end_to_end_and_local_views_parity() {
     .await;
     assert_eq!(enable_opt_in.status, StatusCode::OK);
 
+    // Without a configured chat model runner, KnowledgeEngine returns 409 conflict.
     assert_eq!(
         send(
             server.port,
@@ -596,20 +597,17 @@ async fn learning_routes_end_to_end_and_local_views_parity() {
         )
         .await
         .status,
-        StatusCode::SERVICE_UNAVAILABLE
+        StatusCode::CONFLICT
     );
-    assert_eq!(
-        send(
-            server.port,
-            "GET",
-            "/api/learning/portable?format=json",
-            None,
-            None,
-        )
-        .await
-        .status,
-        StatusCode::SERVICE_UNAVAILABLE
-    );
+    let portable = send(
+        server.port,
+        "GET",
+        "/api/learning/portable?format=json",
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(portable.status, StatusCode::OK);
     assert_eq!(
         send(
             server.port,

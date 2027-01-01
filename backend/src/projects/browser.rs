@@ -7,6 +7,7 @@ use axum::response::{IntoResponse, Response};
 use axum::Router;
 use serde_json::{json, Value};
 use std::io;
+use std::path::PathBuf;
 use std::sync::{
     atomic::{AtomicU64, Ordering},
     Arc, Mutex,
@@ -72,6 +73,22 @@ impl ProjectRegistry {
 
     pub fn contains_project(&self, selected: Option<&str>) -> bool {
         self.selected_id(selected).flatten().is_some()
+    }
+
+    /// Returns the selected project's repository root paths without starting indexing.
+    pub fn project_roots(&self, selected: Option<&str>) -> Vec<PathBuf> {
+        let Ok(manager) = self.manager.try_lock() else {
+            return Vec::new();
+        };
+
+        let key = selected.unwrap_or(&manager.data.default_id);
+        manager
+            .data
+            .projects
+            .iter()
+            .find(|project| project.id == key)
+            .map(|project| project.roots.iter().map(|repo| repo.root.clone()).collect())
+            .unwrap_or_default()
     }
 
     /// Read a cited source without starting the project index.

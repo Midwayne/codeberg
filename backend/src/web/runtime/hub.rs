@@ -13,6 +13,7 @@ use codeberg_d::run_manager::ProjectRuns;
 use codeberg_d::schedules::{discover_pending_queues, ProjectScheduler};
 use codeberg_d::session_store::{SessionError, SessionStore, WriteGate};
 use codeberg_d::ProjectRegistry;
+use codeberg_learning::knowledge::KnowledgeEngine;
 use codeberg_learning::learning::LearningRuntime;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -155,7 +156,15 @@ impl RuntimeHub {
         );
 
         let canvas = CanvasService::new(canvas_dir, false);
-        let learning = Arc::new(LearningRuntime::new(learning_dir.clone()));
+        let project_roots = self.registry.project_roots(Some(project_id));
+        let knowledge = Arc::new(KnowledgeEngine::new(
+            learning_dir.clone(),
+            project_roots,
+            None,
+        ));
+        let learning = Arc::new(
+            LearningRuntime::new(learning_dir.clone()).with_knowledge_controller(knowledge),
+        );
 
         let ctx = Arc::new(ProjectContext {
             project_id: project_id.to_owned(),

@@ -1090,3 +1090,35 @@ fn export_dedup_unreadable_dreaming_receipt_and_multipage_usage_csv() {
     // 1 header + 30 data lines + trailing empty after final CRLF.
     assert_eq!(csv.split("\r\n").count(), 32);
 }
+
+#[test]
+fn canonical_knowledge_artifact_roundtrips_via_local_views() {
+    let temp = TempDir::new().unwrap();
+    let root = temp.path();
+
+    let meta = json!({
+        "id": "know-canonical",
+        "category": "flows",
+        "title": "Token refresh pipeline",
+        "status": "active",
+        "confidence": "high",
+        "source_interactions": ["int-9"],
+        "source_commits": { "repo": "abc123def456" },
+        "updated_at": "2027-01-01T12:00:00.000Z"
+    });
+    write_file(
+        &root.join("knowledge/flows/token-refresh.md"),
+        &format!(
+            "---\n{}\n---\n\nRefreshes tokens atomically.\n",
+            serde_json::to_string_pretty(&meta).unwrap()
+        ),
+    );
+
+    let findings = read_knowledge_findings(root).unwrap();
+    assert_eq!(findings.all.len(), 1);
+    assert_eq!(findings.all[0].confidence, json!("high"));
+    assert_eq!(
+        findings.all[0].source_commits,
+        json!({ "repo": "abc123def456" })
+    );
+}
