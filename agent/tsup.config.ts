@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 
 import { defineConfig } from 'tsup';
+import { promptCommandCatalog } from './src/core/hooks/catalog.js';
 
 export default defineConfig({
   entry: {
@@ -29,8 +30,21 @@ export default defineConfig({
   // would ignore the argument and attempt to own the public port.
   async onSuccess() {
     const bundle = await readFile('dist/web.js');
-    const sha256 = createHash('sha256').update(bundle).digest('hex');
+    const commands = JSON.stringify(promptCommandCatalog());
+    const manifest = {
+      socket: 1,
+      projects: 1,
+      catalog: 1,
+      writer: 1,
+      sha256: digest(bundle),
+      commandsSha256: digest(commands),
+    };
 
-    await writeFile('dist/web.protocol.json', JSON.stringify({ socket: 1, projects: 1, catalog: 1, writer: 1, sha256 }));
+    await writeFile('dist/web.commands.json', commands);
+    await writeFile('dist/web.protocol.json', JSON.stringify(manifest));
   },
 });
+
+function digest(content: string | Buffer): string {
+  return createHash('sha256').update(content).digest('hex');
+}

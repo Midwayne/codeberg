@@ -1,5 +1,6 @@
 """Compare command and metadata fallback across project selections."""
 
+import hashlib
 import json
 from contextlib import closing
 from http.client import HTTPConnection
@@ -56,9 +57,25 @@ def fallback(url, launcher):
             raise ValueError("command routing changed, revisit fallback ownership")
 
 
+def built_commands(root):
+    dist = root / "agent/dist"
+    manifest = json.loads((dist / "web.protocol.json").read_bytes())
+    commands = (dist / "web.commands.json").read_bytes()
+    bundle = (dist / "web.js").read_bytes()
+
+    if hashlib.sha256(bundle).hexdigest() != manifest["sha256"]:
+        raise ValueError("stale agent bundle")
+    if hashlib.sha256(commands).hexdigest() != manifest["commandsSha256"]:
+        raise ValueError("stale command catalog")
+
+    return json.loads(commands)
+
+
 def compare(args, *, catalog, credentials):
     launcher = args.launcher.resolve()
     root = args.root.resolve()
+    commands = built_commands(root) if args.built_commands else None
+
     with TemporaryDirectory() as temp:
         home = Path(temp)
         prepare(home, 1, 1)
@@ -70,6 +87,8 @@ def compare(args, *, catalog, credentials):
         with running(launcher, root, home, demo=False) as url:
             check_ports(url, launcher)
             direct = capture(url)
+            if args.built_commands and any(items != commands for items, _ in direct):
+                raise ValueError("built command catalog differs from agent")
 
         with application(launcher, root, home, None, config=config) as (url, process):
             check_ports(url, launcher, web_owner="codeberg-d")
@@ -85,7 +104,9 @@ def compare(args, *, catalog, credentials):
 
 
 if __name__ == "__main__":
-    args = stack_parser(__doc__).parse_args()
+    parser = stack_parser(__doc__)
+    parser.add_argument("--built-commands", action="store_true")
+    args = parser.parse_args()
     compare(args, catalog=False, credentials=False)
     compare(args, catalog=True, credentials=False)
     compare(args, catalog=True, credentials=True)
