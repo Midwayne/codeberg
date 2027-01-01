@@ -40,7 +40,11 @@ one private stdin handoff and filter both origins and tokens. Go retains
 worker supervision, downloads and restart decisions. Never retry a
 dispatched mutation through the proxy.
 
-Node still handles command completion, metadata, sessions, schedules,
+The isolated [command reader](../backend/docs/http.md#built-in-command-catalog)
+can serve the built-in command list for known projects. The shipped
+launcher leaves command completion with Node.
+
+Node still handles metadata, sessions, schedules,
 source citations, extension discovery, canvas edits, knowledge and
 learning. Startup restores managed search. Viewing Tools now checks its
 status without configuring it.

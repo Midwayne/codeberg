@@ -1,7 +1,7 @@
-use super::{models::CatalogFiles, source, text, JSON_HEADERS};
+use super::{commands::Commands, models::CatalogFiles, source, text, JSON_HEADERS};
 use axum::body::to_bytes;
 use axum::extract::Request;
-use axum::http::{Method, StatusCode};
+use axum::http::{HeaderMap, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use codeberg_d::ProjectRegistry;
@@ -62,33 +62,51 @@ pub(super) async fn route(request: &mut Request, deletions: &Deletions) -> Optio
             let files = request.extensions().get::<CatalogFiles>()?.clone();
             files.response(true).await
         }
-        (&Method::GET, path @ ("/api/project/status" | "/api/models")) if !deletions.active() => {
-            if path == "/api/models" && request.extensions().get::<CatalogFiles>().is_none() {
-                return None;
-            }
-
-            let headers = request.headers();
-            if headers.get_all("x-codeberg-project").iter().count() > 1 {
-                return Some(text(StatusCode::BAD_REQUEST, "invalid project selection"));
-            }
-
-            let selected = match headers.get("x-codeberg-project") {
-                Some(value) => Some(value.to_str().ok()?.to_owned()),
-                None => None,
+        (&Method::GET, path) if !deletions.active() => {
+            let operation = match path {
+                "/api/project/status" => ProjectRead::Status,
+                "/api/models" => {
+                    ProjectRead::Models(request.extensions().get::<CatalogFiles>()?.clone())
+                }
+                "/api/commands" => {
+                    ProjectRead::Commands(request.extensions().get::<Commands>()?.clone())
+                }
+                _ => return None,
             };
 
-            if path == "/api/models" {
-                let files = request.extensions().get::<CatalogFiles>()?.clone();
-                if !registry.contains_project(selected.as_deref()) {
-                    return None;
-                }
-
-                return files.response(false).await;
-            }
-
-            status(registry, selected).await
+            operation.respond(request.headers(), registry).await
         }
         _ => None,
+    }
+}
+
+enum ProjectRead {
+    Status,
+    Models(CatalogFiles),
+    Commands(Commands),
+}
+
+impl ProjectRead {
+    async fn respond(self, headers: &HeaderMap, registry: ProjectRegistry) -> Option<Response> {
+        if headers.get_all("x-codeberg-project").iter().count() > 1 {
+            return Some(text(StatusCode::BAD_REQUEST, "invalid project selection"));
+        }
+
+        let selected = match headers.get("x-codeberg-project") {
+            Some(value) => Some(value.to_str().ok()?),
+            None => None,
+        };
+
+        match self {
+            Self::Status => status(registry, selected.map(str::to_owned)).await,
+            Self::Models(files) if registry.contains_project(selected) => {
+                files.response(false).await
+            }
+            Self::Commands(commands) if registry.contains_project(selected) => {
+                Some(commands.response())
+            }
+            Self::Models(_) | Self::Commands(_) => None,
+        }
     }
 }
 

@@ -1573,3 +1573,32 @@ restore the old artifact set.
 
 The agent and UI check passed with 2305 tests, 23 skips, 12 lint
 tests and the existing Vite chunk warning. All 18 harness tests passed.
+
+## Direct command reads
+
+Parent 3eb89b99 exited before readiness on the additional option. Claim:
+the built-in list can be served byte-for-byte without Node for known
+projects while preserving proxy fallback. The first build borrowed the
+socket directory after moving the path. Loading the catalog before
+building the router fixed compilation.
+
+```sh
+make check
+cargo build --release --locked --all-features --bin codeberg-d
+python -m scripts.perf.runtime_command_reader "$CARGO_TARGET_DIR/release/codeberg-d"
+python -m scripts.perf.runtime_commands "$LAUNCHER" --root "$RELEASE_ROOT" --built-commands
+```
+
+Three Linux replays matched default and explicit selections even after
+replacing the snapshot on disk. A simulated pending deletion forced
+proxying and the local route returned after the refusal. Unknown projects,
+non-GETs, missing snapshots, symlinks, changed bytes, malformed JSON,
+empty catalogs, duplicate triggers and unexpected fields all deferred
+to an absent agent. The search port returned 404. Omitting the option
+restored proxy behavior. An additional run checked missing, truncated
+and duplicate digest arguments. No real project was deleted.
+
+Rust formatting, Clippy and 187 tests passed with one platform skip.
+All 18 harness tests and the three packaged fallback cases passed.
+No launcher selection, custom overrides or timing claim. Still need
+to measure skipped handler setup and the next submitted answer.
