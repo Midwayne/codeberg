@@ -3,10 +3,12 @@
 pub mod agent;
 pub mod budget;
 pub mod context;
+pub mod decisions;
 pub mod hooks;
 pub mod proactive;
 pub mod prompts;
 pub mod stream_v1;
+pub mod subagents;
 pub mod tasks;
 pub mod worklist;
 
