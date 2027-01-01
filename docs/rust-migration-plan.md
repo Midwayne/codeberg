@@ -1,9 +1,40 @@
 # Full Rust Migration & Documentation Cleanup Plan
 
-**Objective:** Eliminate Node.js from Codeberg's runtime completely — on Linux, macOS, and Windows — by migrating the remaining TypeScript execution engine (`agent/src/`, ~44.5k lines) into clean, modular, trait-driven Rust inside `codeberg-d`, retiring legacy Node/proxy/worker paths (`R5-3`), and removing ~240+ obsolete documentation and historical benchmark files.
+**Objective:** Eliminate Node.js from Codeberg's runtime completely — on Linux, macOS, and Windows — by migrating the remaining TypeScript execution engine (`agent/src/`, ~44.5k lines) into clean, modular, trait-driven Rust inside `codeberg-d`, delegating provider protocols to OSS **`genai`** and MCP protocols to official OSS **`rmcp`**, retiring legacy Node/proxy/worker paths (`R5-3`), and removing ~240+ obsolete documentation and historical benchmark files.
+
+**Integration branch:** `develop` (branched cleanly from `master` at `9f6e3890`). All phase PRs target `develop`; `develop` merges into `master` only after full end-to-end verification.
+
+**Current status & next up:** `M0-a` (doc/benchmark cleanup) and `M0-b` (Cargo workspace scaffolding + OSS `genai`/`rmcp` lock + golden UI Message Stream v1 fixtures) are verified and landed on `develop`. **Next up is Wave 1 parallel swarm execution:** `M1` (`crates/codeberg-llm` over `genai`), `M2-a` (UI Message Stream v1 encoder, context spilling & budgets), `M3-b` (native Rust `web` + `canvas` tools), and `M4-a` (`crates/codeberg-mcp` over `rmcp`).
 
 > [!NOTE]
 > **Runtime Node vs. Build-Time Frontend:** The browser SPA (`agent/web-ui/`, 660 React/TSX files) compiles to static HTML/JS/CSS (`dist/`) served directly by `codeberg-d`. End users and release packages will need **zero Node.js** at runtime. Only contributors and CI build the static SPA bundle (moving `agent/web-ui/` → `web-ui/` in M9).
+
+---
+
+## 0. Progress & Handoff Checklist
+
+**Status key:** `[ ]` planned, `[~]` in progress, `[x]` verified & merged to `develop`, `[!]` blocked.
+**Rule for every agent:** Before finishing a PR into `develop`, update the corresponding row(s) below with the PR number / commit SHA and verification result, and update the **Current status & next up** line above so the next agent can resume immediately.
+
+| ID | Phase / Deliverable | Where | Verify with | Status |
+|---|---|---|---|---|
+| `M0-a` | Prune obsolete docs & 226 historical benchmarks; update broken links; commit migration plan | `docs/`, `scripts/perf/fixtures/` | `python3 -m unittest discover -s scripts/perf`, `make launcher-check`, docs Vitest | `[x]` Verified & merged to `develop` (`024342a2`) |
+| `M0-b` | Cargo workspace (`backend` + 4 crates), lock OSS `genai` & `rmcp`, capture golden UI stream v1 fixtures | `Cargo.toml`, `crates/*`, `crates/codeberg-agent/tests/fixtures/` | `cargo fmt --all --check`, `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings`, `cargo test --locked --workspace --exclude codeberg-d` | `[x]` Verified & merged to `develop` |
+| `M1-a` | `codeberg-llm`: `LlmProvider` trait, `GenaiProvider` (`genai`), `models.yml` `ModelRegistry`, pricing, secret redactor | `crates/codeberg-llm/src/` | `cargo test -p codeberg-llm` + mock HTTP SSE tests | `[ ]` Queued (Wave 1) |
+| `M1-b` | `codeberg-llm`: Deterministic `DemoProvider` matching `agent/src/providers/demo/` | `crates/codeberg-llm/src/demo.rs` | `cargo test -p codeberg-llm` | `[ ]` Queued (Wave 1) |
+| `M2-a` | `codeberg-agent`: UI Message Stream v1 encoder, context spilling/paging/grep, request budgets, worklist, hooks | `crates/codeberg-agent/src/{stream_v1,context,budget,worklist,hooks}/` | Golden fixture parity + `reconstruct_assistant_message` round-trip | `[ ]` Queued (Wave 1) |
+| `M2-b` | `codeberg-agent`: Multi-step `AgentLoop`, parallel tool execution, liveness/stall timeouts, compaction, prompts, interactive UI, aux tasks | `crates/codeberg-agent/src/{agent,prompts,tasks}/` | Deterministic loop, compaction, cancellation & liveness tests | `[ ]` Queued (Wave 2) |
+| `M3-a` | In-process `CodeSearchBackend` trait & `codeberg-d` workspace/registry implementation (zero loopback HTTP) | `crates/codeberg-agent/src/tools/codebase/`, `backend/src/` | In-process `search_code`, `grep`, `find_symbol`, `search_bundle` tests | `[ ]` Queued (Wave 2) |
+| `M3-b` | Native Rust Web (`fetch_url` SSRF guard + HTML→MD, `web_search` SearXNG) & Canvas tools | `crates/codeberg-agent/src/tools/{web,canvas}/` | SSRF, redirect, SearXNG, HTML extraction & Canvas CRUD/lock tests | `[ ]` Queued (Wave 1) |
+| `M4-a` | `codeberg-mcp`: Official OSS `rmcp` client (stdio, Streamable HTTP, SSE), `dbmcp`, `mcp.json` hot-reload, server pool | `crates/codeberg-mcp/src/` | Mock stdio + HTTP/SSE MCP server integration tests | `[ ]` Queued (Wave 1) |
+| `M4-b` | Python `run_script` bidirectional JSON-RPC bridge & Python Browser Use stdio supervisor | `crates/codeberg-agent/src/tools/{script,browser}/` | Real Python `run_script` + mock browser-use worker lifecycle tests | `[ ]` Queued (Wave 2) |
+| `M5-a` | Scoped subagent execution (`explorer` & roles), parallel fan-out, progress streaming, transcripts | `crates/codeberg-agent/src/subagents/` | Subagent fan-out, progress, transcript & cancellation tests | `[ ]` Queued (Wave 2) |
+| `M5-b` | Multi-model Decision Router, catalog, schema validation, response cache & usage attribution | `crates/codeberg-agent/src/decisions/` | Decision routing, schema validation & cache tests | `[ ]` Queued (Wave 2) |
+| `M6-a` | `codeberg-learning`: Knowledge subsystem (codebase study, findings, watches, freshness, retrieval) | `crates/codeberg-learning/src/knowledge/` | Study, deduplication, commit-only freshness & retrieval tests | `[ ]` Queued (Wave 3) |
+| `M6-b` | `codeberg-learning`: Learning subsystem (feedback, durable queue, extraction, dreaming, evals, JSONL export) & full HTTP routes | `crates/codeberg-learning/src/learning/`, `backend/src/web/runtime/learning.rs` | On-disk TS schema parity + full HTTP CRUD/eval/export tests | `[ ]` Queued (Wave 3) |
+| `M7` | Native cutover (`NativeRustBackend` default, `CODEBERG_EXECUTION_ENGINE=node` rollback) & zero-Node lifecycle + latency/RSS benchmarks | `backend/src/web/runtime/` | `make check`, `make launcher-check`, E2E zero-Node + 5-trial benchmarks | `[ ]` Queued (Wave 4) |
+| `M8` | Cross-platform Windows native parity (`platform/{unix,windows}.rs`, remove `cfg!(unix)` barriers, Windows CI) | `backend/src/platform/`, `.github/workflows/ci.yml` | Linux, macOS & Windows CI green | `[ ]` Queued (Wave 4) |
+| `M9` | Retire Node runtime (`agent/src/`, `--agent-worker`, `backend/src/execution/`, Node bundling in dist & launcher), move `agent/web-ui` → `web-ui`, final docs & changelog | Repo-wide | `make check`, `make launcher-check`, `web-ui` check, `make dist` (zero Node), full CI | `[ ]` Queued (Wave 5) |
 
 ---
 
