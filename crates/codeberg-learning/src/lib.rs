@@ -17,15 +17,7 @@ pub use settings::{
 pub use traits::{KnowledgeController, PortablePack};
 
 /// Knowledge domain: codebase study, findings, watches, dreaming, portable packs, and retrieval.
-pub mod knowledge {
-    use serde::{Deserialize, Serialize};
-
-    /// Scope for codebase knowledge retrieval and freshness tracking.
-    #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-    pub struct KnowledgeScope {
-        pub project_id: String,
-    }
-}
+pub mod knowledge;
 
 /// Learning domain: feedback, durable jobs, trajectory datasets, review, and evaluations.
 pub mod learning {
