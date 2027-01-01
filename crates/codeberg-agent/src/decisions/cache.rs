@@ -16,6 +16,9 @@ pub const DEFAULT_CACHE_TTL: Duration = Duration::from_secs(60);
 /// Default maximum cached entries retained per scope.
 pub const DEFAULT_CACHE_MAX_ENTRIES: usize = 32;
 
+/// Default maximum distinct scopes retained before LRU scope eviction.
+pub const DEFAULT_CACHE_MAX_SCOPES: usize = 256;
+
 /// Controls whether calls lacking both `run_id` and `chat_id` participate in caching.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CacheScopePolicy {
@@ -43,6 +46,7 @@ struct CacheEntry {
 struct CacheInner {
     scopes: HashMap<String, HashMap<String, CacheEntry>>,
     order: HashMap<String, Vec<String>>,
+    scope_order: Vec<String>,
     hits: u64,
     misses: u64,
 }
@@ -52,6 +56,7 @@ struct CacheInner {
 pub struct DecisionCache {
     ttl: Duration,
     max_entries: usize,
+    max_scopes: usize,
     policy: CacheScopePolicy,
     inner: Mutex<CacheInner>,
 }
@@ -68,15 +73,31 @@ impl DecisionCache {
         Self {
             ttl,
             max_entries: max_entries.max(1),
+            max_scopes: DEFAULT_CACHE_MAX_SCOPES,
             policy: CacheScopePolicy::default(),
             inner: Mutex::new(CacheInner::default()),
         }
+    }
+
+    /// Overrides the maximum number of live scopes retained before LRU eviction.
+    pub fn with_max_scopes(mut self, max_scopes: usize) -> Self {
+        self.max_scopes = max_scopes.max(1);
+        self
     }
 
     /// Sets the scoping policy for calls missing `run_id` and `chat_id`.
     pub fn with_scope_policy(mut self, policy: CacheScopePolicy) -> Self {
         self.policy = policy;
         self
+    }
+
+    /// Returns the number of currently retained scopes.
+    pub fn scope_count(&self) -> usize {
+        self.inner
+            .lock()
+            .expect("decision cache mutex poisoned")
+            .scopes
+            .len()
     }
 
     /// Resolves the cache scope key for a call context, or `None` when caching is bypassed.
@@ -110,6 +131,7 @@ impl DecisionCache {
         if hit.is_some() {
             inner.hits += 1;
             touch_key(&mut inner, scope, key);
+            touch_scope(&mut inner, scope);
         } else {
             inner.misses += 1;
         }
@@ -117,15 +139,17 @@ impl DecisionCache {
         hit
     }
 
-    /// Stores `result` inside `scope`, evicting the oldest entry if full.
+    /// Stores `result` inside `scope`, sweeping expired scopes and enforcing LRU limits.
     pub fn insert(&self, scope: &str, key: &str, result: DecisionResult) {
-        let expires_at = Instant::now() + self.ttl;
+        let now = Instant::now();
+        let expires_at = now + self.ttl;
         let mut inner = self.inner.lock().expect("decision cache mutex poisoned");
-        prune_expired(&mut inner, scope, Instant::now());
+        sweep_expired_scopes(&mut inner, now);
 
         let map = inner.scopes.entry(scope.to_owned()).or_default();
         map.insert(key.to_owned(), CacheEntry { expires_at, result });
         touch_key(&mut inner, scope, key);
+        touch_scope(&mut inner, scope);
 
         while inner
             .scopes
@@ -148,6 +172,8 @@ impl DecisionCache {
                 break;
             }
         }
+
+        evict_excess_scopes(&mut inner, self.max_scopes);
     }
 
     /// Returns cumulative hit/miss counters.
@@ -187,6 +213,14 @@ pub fn decision_fingerprint(
     hex::encode(digest)
 }
 
+fn sweep_expired_scopes(inner: &mut CacheInner, now: Instant) {
+    let scope_names: Vec<String> = inner.scopes.keys().cloned().collect();
+
+    for scope in scope_names {
+        prune_expired(inner, &scope, now);
+    }
+}
+
 fn prune_expired(inner: &mut CacheInner, scope: &str, now: Instant) {
     let Some(map) = inner.scopes.get_mut(scope) else {
         return;
@@ -202,8 +236,40 @@ fn prune_expired(inner: &mut CacheInner, scope: &str, now: Instant) {
         map.remove(key);
     }
 
+    let is_empty = map.is_empty();
+
     if let Some(ord) = inner.order.get_mut(scope) {
         ord.retain(|key| !expired.contains(key));
+    }
+
+    if is_empty {
+        remove_scope(inner, scope);
+    }
+}
+
+fn remove_scope(inner: &mut CacheInner, scope: &str) {
+    inner.scopes.remove(scope);
+    inner.order.remove(scope);
+    inner.scope_order.retain(|existing| existing != scope);
+}
+
+fn touch_scope(inner: &mut CacheInner, scope: &str) {
+    if let Some(pos) = inner.scope_order.iter().position(|s| s == scope) {
+        inner.scope_order.remove(pos);
+    }
+
+    inner.scope_order.push(scope.to_owned());
+}
+
+fn evict_excess_scopes(inner: &mut CacheInner, max_scopes: usize) {
+    while inner.scopes.len() > max_scopes {
+        if inner.scope_order.is_empty() {
+            break;
+        }
+
+        let oldest = inner.scope_order.remove(0);
+        inner.scopes.remove(&oldest);
+        inner.order.remove(&oldest);
     }
 }
 

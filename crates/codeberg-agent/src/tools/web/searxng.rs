@@ -61,9 +61,19 @@ impl SearxngProvider {
     pub fn new(base_url: impl Into<String>, timeout_ms: u64) -> Result<Self, WebError> {
         let base_url = base_url.into().trim().trim_end_matches('/').to_owned();
 
-        let _ = Url::parse(&base_url).map_err(|_| WebError::InvalidUrl {
+        let parsed = Url::parse(&base_url).map_err(|_| WebError::InvalidUrl {
             raw: base_url.clone(),
         })?;
+
+        if !matches!(parsed.scheme(), "http" | "https") {
+            return Err(WebError::UnsupportedScheme {
+                scheme: format!("{}:", parsed.scheme()),
+            });
+        }
+
+        if parsed.host_str().is_none() {
+            return Err(WebError::InvalidUrl { raw: base_url });
+        }
 
         let client = Client::builder()
             .redirect(Policy::none())

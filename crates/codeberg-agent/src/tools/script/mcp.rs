@@ -16,6 +16,7 @@ const BACKGROUND_CONTROLS: &[&str] = &[
     "cancel_scheduled_run",
     "load_mcp_tools",
     "batch",
+    "batch_lookup",
 ];
 
 /// Dynamic provider returning loaded MCP tools currently callable from `run_script`.
@@ -24,6 +25,16 @@ pub trait ScriptMcpProvider: Send + Sync {
     /// Returns sorted namespaced MCP tool names that are loaded and either read-only
     /// or owned by a trusted server.
     async fn script_mcp_names(&self, project_key: &str) -> Vec<String>;
+
+    /// Scoped variant isolating loaded MCP tool names to optional `scope_id`.
+    async fn script_mcp_names_for_scope(
+        &self,
+        project_key: &str,
+        scope_id: Option<&str>,
+    ) -> Vec<String> {
+        let _ = scope_id;
+        self.script_mcp_names(project_key).await
+    }
 }
 
 /// Returns `true` when a non-MCP tool may be called from `run_script`.

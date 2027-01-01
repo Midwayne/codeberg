@@ -24,6 +24,8 @@ use super::validation::validate_request;
 /// Default per-call timeout matching `agent/src/core/decisions/client.ts` (15 seconds).
 pub const DEFAULT_DECISION_TIMEOUT: Duration = Duration::from_secs(15);
 
+type EnvLookup = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
+
 /// Coordinates catalog lookup, validation, file reading, caching, provider calls, and attribution.
 pub struct DecisionRouter {
     catalog: DecisionCatalog,
@@ -32,6 +34,7 @@ pub struct DecisionRouter {
     efficiency: Arc<DecisionEfficiencyTracker>,
     file_reader: Option<Arc<dyn DecisionFileReader>>,
     usage_sink: Option<Arc<dyn DecisionUsageSink>>,
+    env_lookup: Option<EnvLookup>,
     timeout: Duration,
     max_tokens: Option<u32>,
 }
@@ -46,6 +49,7 @@ impl DecisionRouter {
             efficiency: Arc::new(DecisionEfficiencyTracker::new()),
             file_reader: None,
             usage_sink: None,
+            env_lookup: None,
             timeout: DEFAULT_DECISION_TIMEOUT,
             max_tokens: None,
         }
@@ -63,6 +67,15 @@ impl DecisionRouter {
 
     pub fn with_usage_sink(mut self, sink: Arc<dyn DecisionUsageSink>) -> Self {
         self.usage_sink = Some(sink);
+        self
+    }
+
+    /// Overrides environment variable lookup for decision API keys (defaults to `std::env::var`).
+    pub fn with_env_lookup<F>(mut self, lookup: F) -> Self
+    where
+        F: Fn(&str) -> Option<String> + Send + Sync + 'static,
+    {
+        self.env_lookup = Some(Arc::new(lookup));
         self
     }
 
@@ -88,7 +101,7 @@ impl DecisionRouter {
         &self.efficiency
     }
 
-    /// Executes a validated decision request against the resolved model via `LlmProvider`.
+    /// Executes a validated decision request against the resolved model.
     pub async fn execute(
         &self,
         input: DecisionToolInput,
@@ -128,6 +141,7 @@ impl DecisionRouter {
             }
         }
 
+        let api_key = self.lookup_api_key(&model.api_key_env);
         let started = Instant::now();
         let result = call_provider(ProviderCall {
             catalog: &self.catalog,
@@ -137,6 +151,7 @@ impl DecisionRouter {
             extra_schema: input.response_schema.as_ref(),
             timeout: self.timeout,
             max_tokens: self.max_tokens,
+            api_key,
             ctx,
         })
         .await?;
@@ -231,5 +246,18 @@ impl DecisionRouter {
         };
 
         let _ = sink.record(record).await;
+    }
+
+    fn lookup_api_key(&self, env_name: &str) -> Option<String> {
+        if env_name.trim().is_empty() {
+            return None;
+        }
+
+        match &self.env_lookup {
+            Some(lookup) => lookup(env_name),
+            None => std::env::var(env_name).ok(),
+        }
+        .map(|val| val.trim().to_owned())
+        .filter(|val| !val.is_empty())
     }
 }

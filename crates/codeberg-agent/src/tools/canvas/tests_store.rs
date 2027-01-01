@@ -280,6 +280,10 @@ fn tool_execution_enforces_revision_conflict_retry_limit() {
     );
     assert_eq!(added["revision"], 1);
 
+    let missing_rev = execute_canvas_tool(&store, "retry1", "clear", &json!({}), &mut recovery);
+    assert_eq!(missing_rev["code"], "CANVAS_REVISION_REQUIRED");
+    assert_eq!(missing_rev["applied"], false);
+
     let r1 = execute_canvas_tool(
         &store,
         "retry1",
@@ -307,5 +311,45 @@ fn tool_execution_enforces_revision_conflict_retry_limit() {
         &mut recovery,
     );
     assert_eq!(r3["retryable"], false);
-    assert!(recovery.mutation_problem(Some(1)).is_some());
+
+    let r4 = execute_canvas_tool(
+        &store,
+        "retry1",
+        "clear",
+        &json!({ "revision": 1 }),
+        &mut recovery,
+    );
+    assert_eq!(r4["code"], "CANVAS_RETRY_LIMIT");
+    assert_eq!(r4["applied"], false);
+}
+
+#[test]
+fn chat_scoped_list_ignores_other_chats_without_conflict() {
+    let dir = tempdir().unwrap();
+    let store = CanvasStore::new(dir.path().to_path_buf(), "/canvas", true);
+
+    let chat_a = store.for_chat("alpha").unwrap();
+    let chat_b = store.for_chat("beta").unwrap();
+    chat_a.ensure().unwrap();
+    chat_b.ensure().unwrap();
+
+    let listed_a = chat_a.list().unwrap();
+    assert_eq!(listed_a.len(), 1);
+    assert_eq!(listed_a[0]["name"], "chat-alpha");
+
+    let listed_all = store.list().unwrap();
+    assert_eq!(listed_all.len(), 2);
+}
+
+#[cfg(unix)]
+#[test]
+fn canvas_lock_rejects_symlinked_root_directory() {
+    let holder = tempdir().unwrap();
+    let target = tempdir().unwrap();
+    let link_root = holder.path().join("canvas-link");
+    symlink(target.path(), &link_root).unwrap();
+
+    let store = CanvasStore::new(link_root, "/canvas", true);
+    assert!(store.configure(true).is_err());
+    assert!(!target.path().join(".write-lock").exists());
 }

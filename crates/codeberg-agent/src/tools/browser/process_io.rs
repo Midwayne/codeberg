@@ -1,5 +1,9 @@
 //! Low-level worker command construction, bounded line reading, and process-group signaling.
 
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
+#[cfg(not(unix))]
+use std::process::Stdio;
 use tokio::io::AsyncReadExt;
 use tokio::process::{Child, ChildStdout, Command};
 
@@ -8,6 +12,8 @@ use super::error::BrowserError;
 use super::worker::BROWSER_WORKER;
 
 const MAX_WORKER_LINE_BYTES: usize = 1_000_000;
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 pub(super) fn build_command(config: &BrowserConfig) -> Command {
     if let Some(parts) = config.worker_command.as_ref().filter(|p| !p.is_empty()) {
@@ -89,9 +95,45 @@ pub(super) async fn signal_group(child: &mut Child, pid: Option<u32>, force_kill
     }
 
     #[cfg(not(unix))]
-    let _ = pid;
+    if let Some(raw_pid) = pid {
+        let mut kill_cmd = Command::new("taskkill");
+        kill_cmd
+            .args(["/PID", &raw_pid.to_string(), "/T", "/F"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+
+        #[cfg(windows)]
+        kill_cmd.creation_flags(CREATE_NO_WINDOW);
+
+        let _ = kill_cmd.status().await;
+    }
 
     if force_kill {
         let _ = child.kill().await;
+    }
+}
+
+pub(super) fn kill_group_sync(pid: Option<u32>) {
+    #[cfg(unix)]
+    if let Some(raw_pid) = pid {
+        if let Some(target) = rustix::process::Pid::from_raw(raw_pid as i32) {
+            let _ = rustix::process::kill_process_group(target, rustix::process::Signal::KILL);
+        }
+    }
+
+    #[cfg(not(unix))]
+    if let Some(raw_pid) = pid {
+        let mut kill_cmd = std::process::Command::new("taskkill");
+        kill_cmd
+            .args(["/PID", &raw_pid.to_string(), "/T", "/F"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+
+        #[cfg(windows)]
+        kill_cmd.creation_flags(CREATE_NO_WINDOW);
+
+        let _ = kill_cmd.spawn();
     }
 }

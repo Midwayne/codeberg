@@ -290,3 +290,96 @@ async fn script_spills_large_stdout_and_supports_output_to_file() {
     assert!(output["output_bytes"].as_u64().unwrap() > 2000);
     assert!(output["output_preview"].as_str().unwrap().contains("alpha"));
 }
+
+struct HangingReadTool {
+    cancelled: Arc<std::sync::atomic::AtomicBool>,
+    done_notify: Arc<tokio::sync::Notify>,
+}
+
+#[async_trait]
+impl ToolExecutor for HangingReadTool {
+    fn spec(&self) -> ToolSpec {
+        ToolSpec {
+            name: "slow_read".to_string(),
+            description: "Blocks until cancelled".to_string(),
+            input_schema: json!({ "type": "object" }),
+            read_only: true,
+            title: None,
+        }
+    }
+
+    async fn execute(&self, _args: Value, ctx: &ToolCallContext) -> ToolOutcome {
+        ctx.cancel.cancelled().await;
+        self.cancelled
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        self.done_notify.notify_waiters();
+        ToolOutcome::error("cancelled", "cancelled")
+    }
+}
+
+#[tokio::test]
+async fn script_excludes_batch_lookup_cancels_in_flight_rpcs_on_timeout_and_caps_lines() {
+    let rpc_cancelled = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let done_notify = Arc::new(tokio::sync::Notify::new());
+    let mut registry = ToolRegistry::new();
+    registry.register(Arc::new(EchoTool {
+        name: "batch_lookup",
+        read_only: true,
+    }));
+    registry.register(Arc::new(HangingReadTool {
+        cancelled: Arc::clone(&rpc_cancelled),
+        done_notify: Arc::clone(&done_notify),
+    }));
+
+    let tool = ScriptTool::new(ScriptConfig::new("python3"), registry);
+
+    let check_names = tool
+        .execute(
+            json!({ "code": "import json; print(json.dumps(list(TOOL_NAMES)))" }),
+            &make_ctx(None, CancellationToken::new()),
+        )
+        .await;
+    let ToolOutcome::Ok { output, .. } = check_names else {
+        panic!("expected ok, got {check_names:?}");
+    };
+    let names: Value = serde_json::from_str(output["output"].as_str().unwrap().trim()).unwrap();
+    assert_eq!(names, json!(["slow_read"]));
+
+    let notified = done_notify.notified();
+    let timed_out = tool
+        .execute(
+            json!({
+                "code": "call('slow_read')",
+                "timeout_seconds": 2
+            }),
+            &make_ctx(None, CancellationToken::new()),
+        )
+        .await;
+    let ToolOutcome::Ok { output, .. } = timed_out else {
+        panic!("expected timed out ok, got {timed_out:?}");
+    };
+    assert_eq!(output["timed_out"], true, "output={output}");
+    assert_eq!(output["tool_calls"], 1, "output={output}");
+
+    if !rpc_cancelled.load(std::sync::atomic::Ordering::SeqCst) {
+        let _ = tokio::time::timeout(Duration::from_secs(2), notified).await;
+    }
+    assert!(
+        rpc_cancelled.load(std::sync::atomic::Ordering::SeqCst),
+        "expected RPC cancelled; output={output}"
+    );
+
+    let big_line = tool
+        .execute(
+            json!({
+                "code": "import os\nos.write(1, b'a' * (5 * 1024 * 1024) + b'\\nAFTER_BIG\\n')"
+            }),
+            &make_ctx(None, CancellationToken::new()),
+        )
+        .await;
+    let ToolOutcome::Ok { output, .. } = big_line else {
+        panic!("expected ok big_line, got {big_line:?}");
+    };
+    assert_eq!(output["exit_code"], 0);
+    assert!(output["output"].as_str().unwrap().contains("AFTER_BIG"));
+}

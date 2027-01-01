@@ -104,14 +104,28 @@ pub struct ElementInput {
     pub font_family: Option<String>,
     pub text_align: Option<String>,
     pub vertical_align: Option<String>,
+
+    #[serde(default, deserialize_with = "deserialize_nullable_opt_string")]
     pub start_arrowhead: Option<Option<String>>,
+
+    #[serde(default, deserialize_with = "deserialize_nullable_opt_string")]
     pub end_arrowhead: Option<Option<String>>,
+
     pub arrow_type: Option<String>,
     pub points: Option<Vec<Vec<f64>>>,
     pub closed: Option<bool>,
     pub svg: Option<String>,
     pub group_ids: Option<Vec<String>>,
     pub locked: Option<bool>,
+}
+
+fn deserialize_nullable_opt_string<'de, D>(
+    deserializer: D,
+) -> Result<Option<Option<String>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(Some(Option::<String>::deserialize(deserializer)?))
 }
 
 /// Scene-wide appearance defaults stored in Excalidraw `appState`.

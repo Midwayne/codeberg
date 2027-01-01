@@ -14,7 +14,7 @@ use super::search_bundle_output::{
     bound_bundle, interleave_hits, truncate_chars, BundleError, MAX_BUNDLE_HITS, MAX_ERROR_CHARS,
 };
 use super::search_bundle_plan::{search_bundle_spec, validate_plan, BundleQuery};
-use super::search_code::SearchHitSink;
+use super::search_code::{SearchHitSink, SearchMode};
 use super::timeout::{cancelled_outcome, run_with_timeout};
 use crate::tools::codebase_trait::CodeSearchBackend;
 use crate::tools::core::{ToolCallContext, ToolExecutor, ToolOutcome, ToolSpec};
@@ -22,7 +22,7 @@ use crate::tools::core::{ToolCallContext, ToolExecutor, ToolOutcome, ToolSpec};
 /// Experimental read-only parallel fan-out across up to four explicit repo/query pairs.
 pub struct SearchBundleTool {
     backend: Arc<dyn CodeSearchBackend>,
-    has_hybrid: bool,
+    mode: SearchMode,
     has_find_symbol: bool,
     has_get_chunk: bool,
     timeout: Option<Duration>,
@@ -39,9 +39,15 @@ impl SearchBundleTool {
         timeout: Option<Duration>,
         on_results: Option<SearchHitSink>,
     ) -> Self {
+        let mode = if has_hybrid {
+            SearchMode::Hybrid
+        } else {
+            SearchMode::Lexical
+        };
+
         Self {
             backend,
-            has_hybrid,
+            mode,
             has_find_symbol,
             has_get_chunk,
             timeout,
@@ -49,47 +55,61 @@ impl SearchBundleTool {
         }
     }
 
+    /// Overrides the retrieval strategy (`Hybrid`, `Dense`, or `Lexical`).
+    pub fn with_mode(mut self, mode: SearchMode) -> Self {
+        self.mode = mode;
+        self
+    }
+
     async fn run_one_search(
         &self,
         item: BundleQuery,
         cancel: CancellationToken,
     ) -> (Vec<SearchHit>, Option<BundleError>) {
-        let fetched = if self.has_hybrid {
-            let args = json!({ "repo": item.repo, "query": item.query, "k": MAX_BUNDLE_HITS });
+        let fetched = match self.mode {
+            SearchMode::Hybrid | SearchMode::Dense => {
+                let tool_name = match self.mode {
+                    SearchMode::Hybrid => "hybrid_search",
+                    SearchMode::Dense => "search",
+                    SearchMode::Lexical => unreachable!(),
+                };
+                let args = json!({ "repo": item.repo, "query": item.query, "k": MAX_BUNDLE_HITS });
 
-            self.backend
-                .call_tool("hybrid_search", args, cancel)
+                self.backend
+                    .call_tool(tool_name, args, cancel)
+                    .await
+                    .map(|result| {
+                        let value = unwrap_result_value(result);
+                        let mut hits = extract_hits(&value, Some(&item.repo));
+                        hits.truncate(MAX_BUNDLE_HITS);
+                        hits.retain(|hit| {
+                            hit.repo
+                                .as_deref()
+                                .is_none_or(|repo| repo == item.repo.as_str())
+                        });
+
+                        for hit in &mut hits {
+                            hit.repo = Some(item.repo.clone());
+                        }
+
+                        hits
+                    })
+            }
+            SearchMode::Lexical => {
+                run_lexical_fallback(
+                    &self.backend,
+                    LexicalQuery {
+                        query: &item.query,
+                        repo: Some(&item.repo),
+                        path_glob: None,
+                        kind: None,
+                        k: MAX_BUNDLE_HITS,
+                        has_find_symbol: self.has_find_symbol,
+                    },
+                    cancel,
+                )
                 .await
-                .map(|result| {
-                    let value = unwrap_result_value(result);
-                    let mut hits = extract_hits(&value, Some(&item.repo));
-                    hits.truncate(MAX_BUNDLE_HITS);
-                    hits.retain(|hit| {
-                        hit.repo
-                            .as_deref()
-                            .is_none_or(|repo| repo == item.repo.as_str())
-                    });
-
-                    for hit in &mut hits {
-                        hit.repo = Some(item.repo.clone());
-                    }
-
-                    hits
-                })
-        } else {
-            run_lexical_fallback(
-                &self.backend,
-                LexicalQuery {
-                    query: &item.query,
-                    repo: Some(&item.repo),
-                    path_glob: None,
-                    kind: None,
-                    k: MAX_BUNDLE_HITS,
-                    has_find_symbol: self.has_find_symbol,
-                },
-                cancel,
-            )
-            .await
+            }
         };
 
         match fetched {

@@ -34,7 +34,10 @@ pub fn attach_svg(
     let start_re = START_RE
         .get_or_init(|| Regex::new(r"(?i)^(<\?xml[^>]*>\s*)?<svg[\s>]").expect("svg start regex"));
     let forbidden_re = FORBIDDEN_RE.get_or_init(|| {
-        Regex::new(r"(?i)<script|javascript:|<foreignObject").expect("svg forbidden regex")
+        Regex::new(
+            r"(?i)<script|javascript:|<foreignObject|\bon[a-z]+\s*=|<(iframe|object|embed)\b",
+        )
+        .expect("svg forbidden regex")
     });
 
     if svg.len() > MAX_SVG_BYTES || !start_re.is_match(svg) || forbidden_re.is_match(svg) {

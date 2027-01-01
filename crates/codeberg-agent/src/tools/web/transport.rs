@@ -4,11 +4,14 @@ use super::error::WebError;
 use super::fetch::USER_AGENT;
 use super::ssrf::normalize_host;
 use async_trait::async_trait;
+use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use reqwest::header::{ACCEPT, CONTENT_TYPE, LOCATION, USER_AGENT as USER_AGENT_HEADER};
 use reqwest::redirect::Policy;
 use reqwest::Client;
 use std::future::Future;
+use std::io;
 use std::net::{IpAddr, SocketAddr};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::{timeout_at, Instant};
 use tokio_util::sync::CancellationToken;
@@ -45,7 +48,42 @@ pub trait HttpTransport: Send + Sync {
     ) -> Result<RawHttpResponse, WebError>;
 }
 
-/// Default `reqwest` transport enforcing `Policy::none()` and DNS address pinning.
+/// Strict DNS resolver returning only pre-validated addresses for the expected normalized host.
+pub(crate) struct PinnedDnsResolver {
+    expected_host: String,
+    addrs: Vec<SocketAddr>,
+}
+
+impl PinnedDnsResolver {
+    pub(crate) fn new(expected_host: String, addrs: Vec<SocketAddr>) -> Self {
+        Self {
+            expected_host,
+            addrs,
+        }
+    }
+}
+
+impl Resolve for PinnedDnsResolver {
+    fn resolve(&self, name: Name) -> Resolving {
+        let requested = normalize_host(name.as_str());
+        let expected = self.expected_host.clone();
+        let addrs = self.addrs.clone();
+
+        Box::pin(async move {
+            if requested != expected || addrs.is_empty() {
+                let err = io::Error::new(
+                    io::ErrorKind::PermissionDenied,
+                    format!("refusing unpinned DNS resolution for {requested}"),
+                );
+                return Err(Box::new(err) as Box<dyn std::error::Error + Send + Sync>);
+            }
+
+            Ok(Box::new(addrs.into_iter()) as Addrs)
+        })
+    }
+}
+
+/// Default `reqwest` transport enforcing `Policy::none()` and strict DNS address pinning.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct ReqwestTransport;
 
@@ -65,8 +103,9 @@ impl HttpTransport for ReqwestTransport {
         if let Some(raw_host) = url.host_str() {
             let host = normalize_host(raw_host);
 
-            if host.parse::<IpAddr>().is_err() && !addrs.is_empty() {
-                builder = builder.resolve_to_addrs(&host, addrs);
+            if host.parse::<IpAddr>().is_err() {
+                let resolver = Arc::new(PinnedDnsResolver::new(host, addrs.to_vec()));
+                builder = builder.dns_resolver(resolver);
             }
         }
 

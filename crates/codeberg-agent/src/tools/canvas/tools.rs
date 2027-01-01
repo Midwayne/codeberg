@@ -78,7 +78,7 @@ pub fn execute_canvas_tool(
     args: &Value,
     recovery: &mut CanvasRecovery,
 ) -> Value {
-    match run_canvas_op(store, chat_id, operation, args) {
+    match run_canvas_op(store, chat_id, operation, args, recovery) {
         Ok(value) => value,
         Err(CanvasError::RevisionConflict {
             expected_revision,
@@ -97,6 +97,7 @@ fn run_canvas_op(
     chat_id: &str,
     operation: &str,
     args: &Value,
+    recovery: &CanvasRecovery,
 ) -> Result<Value, CanvasError> {
     let scoped = store.for_chat(chat_id)?;
     scoped.require_enabled()?;
@@ -130,6 +131,10 @@ fn run_canvas_op(
 
     let mutation: Mutation = serde_json::from_value(args.clone())
         .map_err(|err| CanvasError::InvalidRequest(format!("Invalid canvas input: {err}")))?;
+
+    if let Some(problem) = recovery.mutation_problem(mutation.revision) {
+        return Ok(problem);
+    }
 
     let scene = scoped.change(operation, &mutation)?;
     let issues = find_issues(&scene.elements);

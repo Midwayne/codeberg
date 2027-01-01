@@ -11,6 +11,7 @@ use sha2::{Digest, Sha256};
 use crate::tools::core::ToolCallContext;
 
 use super::catalog::DecisionCatalog;
+use super::http_client::call_http_decision;
 use super::schema::decision_output_json_schema;
 use super::schema_validate::validate_value_against_schema;
 use super::types::{
@@ -31,10 +32,35 @@ pub(crate) struct ProviderCall<'a> {
     pub(crate) extra_schema: Option<&'a Value>,
     pub(crate) timeout: Duration,
     pub(crate) max_tokens: Option<u32>,
+    pub(crate) api_key: Option<String>,
     pub(crate) ctx: &'a ToolCallContext,
 }
 
 pub(crate) async fn call_provider(call: ProviderCall<'_>) -> Result<DecisionResult, DecisionError> {
+    if !call.model.endpoint.trim().is_empty() {
+        if let Some(api_key) = call.api_key.as_deref().filter(|k| !k.trim().is_empty()) {
+            let result = call_http_decision(
+                call.model,
+                api_key.trim(),
+                call.request,
+                call.timeout,
+                &call.ctx.cancel,
+            )
+            .await?;
+
+            if let Some(schema) = call.extra_schema {
+                let envelope = json!({ "answers": &result.answers });
+                validate_value_against_schema(&envelope, schema)?;
+            }
+
+            return Ok(result);
+        }
+    }
+
+    call_llm_fallback(call).await
+}
+
+async fn call_llm_fallback(call: ProviderCall<'_>) -> Result<DecisionResult, DecisionError> {
     let format = decision_output_json_schema(&call.request.questions);
     let user_payload = serde_json::to_string(&json!({
         "state": call.request.state,

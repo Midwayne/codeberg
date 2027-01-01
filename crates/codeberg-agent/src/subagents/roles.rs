@@ -155,8 +155,11 @@ pub fn derive_role_tools(
         .collect();
 
     let refs: Vec<&str> = allowed.iter().map(String::as_str).collect();
+    let mut scoped = candidate.subset(&refs);
 
-    candidate.subset(&refs)
+    super::tool_wrappers::wrap_subagent_tools(&mut scoped);
+
+    scoped
 }
 
 fn is_tool_permitted(

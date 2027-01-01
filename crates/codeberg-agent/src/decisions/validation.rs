@@ -155,7 +155,8 @@ pub fn validate_answer(
         }
     };
 
-    let probabilities = normalize_distribution(question, obj.get("probabilities"))?;
+    let raw_probabilities = obj.get("probabilities").filter(|v| !v.is_null());
+    let probabilities = normalize_distribution(question, raw_probabilities)?;
 
     match (question.kind, answer_type) {
         (DecisionQuestionType::Predicate, Some("predicate")) => {

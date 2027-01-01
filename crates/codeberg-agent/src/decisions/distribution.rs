@@ -15,7 +15,7 @@ pub fn normalize_distribution(
     question: &DecisionQuestion,
     raw: Option<&Value>,
 ) -> Result<Option<Vec<DecisionDistributionEntry>>, DecisionError> {
-    let Some(raw) = raw else {
+    let Some(raw) = raw.filter(|v| !v.is_null()) else {
         return Ok(None);
     };
 

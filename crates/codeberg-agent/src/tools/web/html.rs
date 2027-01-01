@@ -2,7 +2,7 @@
 
 use super::html_entities::{cap_text, decode_entities};
 use super::html_format::{
-    collapse_single_line, extract_pre_blocks, format_inline_and_blocks, restore_code_blocks,
+    collapse_single_line, extract_pre_blocks, format_inline_and_blocks, restore_placeholders,
 };
 use regex::Regex;
 use std::sync::OnceLock;
@@ -38,9 +38,9 @@ pub fn html_to_text(html: &str) -> ExtractedPage {
     body = isolate_main_content(&body);
 
     let (with_placeholders, code_blocks) = extract_pre_blocks(&body);
-    let formatted = format_inline_and_blocks(&with_placeholders);
+    let (formatted, links) = format_inline_and_blocks(&with_placeholders);
     let normalized = normalize_whitespace(&decode_entities(&formatted));
-    let text = restore_code_blocks(&normalized, &code_blocks)
+    let text = restore_placeholders(&normalized, &code_blocks, &links)
         .trim()
         .to_owned();
 

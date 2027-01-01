@@ -106,20 +106,29 @@ fn add_roles_labels_groups_arrows_and_layout_produce_valid_scene() {
 fn svg_media_embeds_rejects_scripts_and_prunes_on_delete() {
     let mut scene = Scene::empty("media", "2027-01-01T00:00:00.000Z");
 
-    let bad = mutate(
-        &mut scene,
-        "add",
-        &Mutation {
-            elements: Some(vec![ElementInput {
-                id: Some("xss".to_owned()),
-                kind: Some("image".to_owned()),
-                svg: Some("<svg><script>alert(1)</script></svg>".to_owned()),
-                ..ElementInput::default()
-            }]),
-            ..Mutation::default()
-        },
-    );
-    assert!(bad.is_err());
+    for evil in [
+        "<svg><script>alert(1)</script></svg>",
+        r#"<svg onload="alert(1)"><rect width="10" height="10"/></svg>"#,
+        r#"<svg><rect onclick = "alert(1)"/></svg>"#,
+        "<svg><iframe src=\"https://evil.test\"/></svg>",
+        "<svg><object data=\"x\"/></svg>",
+        "<svg><embed src=\"x\"/></svg>",
+    ] {
+        let bad = mutate(
+            &mut scene,
+            "add",
+            &Mutation {
+                elements: Some(vec![ElementInput {
+                    id: Some("xss".to_owned()),
+                    kind: Some("image".to_owned()),
+                    svg: Some(evil.to_owned()),
+                    ..ElementInput::default()
+                }]),
+                ..Mutation::default()
+            },
+        );
+        assert!(bad.is_err(), "expected SVG to be rejected: {evil}");
+    }
 
     mutate(
         &mut scene,
@@ -335,4 +344,42 @@ fn delete_cascades_to_attached_arrows_and_labels() {
         .collect();
 
     assert_eq!(live_ids, vec!["n2", "n2__label"]);
+}
+
+#[test]
+fn nullable_arrowhead_json_clears_arrowhead_without_touching_omitted_fields() {
+    let mut scene = Scene::empty("arrows", "2027-01-01T00:00:00.000Z");
+
+    mutate(
+        &mut scene,
+        "add",
+        &Mutation {
+            elements: Some(vec![ElementInput {
+                id: Some("a1".to_owned()),
+                kind: Some("arrow".to_owned()),
+                start_arrowhead: Some(Some("dot".to_owned())),
+                end_arrowhead: Some(Some("arrow".to_owned())),
+                ..ElementInput::default()
+            }]),
+            ..Mutation::default()
+        },
+    )
+    .unwrap();
+
+    let patch: Mutation = serde_json::from_value(serde_json::json!({
+        "elements": [{ "id": "a1", "endArrowhead": null }]
+    }))
+    .unwrap();
+
+    assert_eq!(patch.elements.as_ref().unwrap()[0].start_arrowhead, None);
+    assert_eq!(
+        patch.elements.as_ref().unwrap()[0].end_arrowhead,
+        Some(None)
+    );
+
+    mutate(&mut scene, "update", &patch).unwrap();
+
+    let arrow = &scene.elements[0];
+    assert_eq!(arrow.get("startArrowhead"), Some(&serde_json::json!("dot")));
+    assert_eq!(arrow.get("endArrowhead"), Some(&Value::Null));
 }

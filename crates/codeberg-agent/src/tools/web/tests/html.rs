@@ -90,3 +90,22 @@ fn enforces_max_chars_cap_on_unicode_boundaries() {
     let prefix = page.text.strip_suffix("\n\n[truncated]").unwrap();
     assert_eq!(prefix.chars().count(), DEFAULT_MAX_CHARS);
 }
+
+#[test]
+fn avoids_double_decoding_href_and_strips_nul_numeric_entities() {
+    let html = r#"
+      <main>
+        <p><a href="https://example.com/?a=1&amp;amp;b=2">A &amp; B</a></p>
+        <p>clean&#0;text&#x0;here&#0;CB_CODE_0&#0;</p>
+        <pre>secret_code</pre>
+      </main>
+    "#;
+
+    let page = html_to_text(html);
+
+    assert!(page
+        .text
+        .contains("[A & B](https://example.com/?a=1&amp;b=2)"));
+    assert!(!page.text.contains('\0'));
+    assert!(page.text.contains("cleantexthereCB_CODE_0"));
+}

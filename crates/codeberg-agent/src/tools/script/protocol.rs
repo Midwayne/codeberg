@@ -8,6 +8,7 @@ use codeberg_mcp::is_deferred_mcp_tool;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio::sync::Semaphore;
+use tokio_util::sync::CancellationToken;
 
 use super::config::MAX_SCRIPT_CALLS_IN_FLIGHT;
 use super::mcp::mcp_error_text;
@@ -93,24 +94,33 @@ pub struct ScriptDispatcher {
     registry: ToolRegistry,
     allowed: BTreeSet<String>,
     parent_ctx: ToolCallContext,
+    cancel: CancellationToken,
     gate: Arc<Semaphore>,
     calls: AtomicUsize,
 }
 
 impl ScriptDispatcher {
-    /// Creates a dispatcher limited to `allowed` tool names.
+    /// Creates a dispatcher limited to `allowed` tool names with a child cancellation token.
     pub fn new(
         registry: ToolRegistry,
         allowed: BTreeSet<String>,
         parent_ctx: ToolCallContext,
     ) -> Self {
+        let cancel = parent_ctx.cancel.child_token();
+
         Self {
             registry,
             allowed,
             parent_ctx,
+            cancel,
             gate: Arc::new(Semaphore::new(MAX_SCRIPT_CALLS_IN_FLIGHT)),
             calls: AtomicUsize::new(0),
         }
+    }
+
+    /// Cancels all in-flight RPC tool calls initiated by this script run.
+    pub fn cancel(&self) {
+        self.cancel.cancel();
     }
 
     /// Returns total allowed tool invocations dispatched by this script run.
@@ -120,6 +130,10 @@ impl ScriptDispatcher {
 
     /// Executes one tool request, returning an error reply if disallowed or failing.
     pub async fn dispatch(&self, request: ScriptRequest) -> ScriptReply {
+        if self.cancel.is_cancelled() {
+            return ScriptReply::err(request.id, "script execution cancelled");
+        }
+
         if !self.allowed.contains(&request.tool) {
             return ScriptReply::err(request.id, unavailable_message(&request.tool));
         }
@@ -132,6 +146,7 @@ impl ScriptDispatcher {
 
         let mut call_ctx = self.parent_ctx.clone();
         call_ctx.tool_call_id = format!("{}:script:{seq}", self.parent_ctx.tool_call_id);
+        call_ctx.cancel = self.cancel.clone();
 
         match self
             .registry

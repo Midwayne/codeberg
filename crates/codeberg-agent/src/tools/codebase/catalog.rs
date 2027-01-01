@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use super::spill::present_result;
 use super::timeout::run_with_timeout;
-use crate::tools::codebase_trait::CodeSearchBackend;
+use crate::tools::codebase_trait::{CodeSearchBackend, CodeSearchResult};
 use crate::tools::core::{ToolCallContext, ToolExecutor, ToolOutcome, ToolSpec};
 
 /// Tools omitted from the direct catalog because higher-level tools wrap them.
@@ -69,14 +69,14 @@ impl ToolExecutor for BackendToolExecutor {
                     Err(err) => return ToolOutcome::error(err.code, err.message),
                 };
 
-                let outcome =
-                    present_result(&name, &call_args, result, ctx, spill_enabled, None).await;
-
-                if let (Some(sink), ToolOutcome::Ok { output, .. }) = (on_result, &outcome) {
-                    sink(&name, output);
+                if let Some(sink) = on_result {
+                    let raw = match &result {
+                        CodeSearchResult::Value(val) | CodeSearchResult::Spill(val) => val,
+                    };
+                    sink(&name, raw);
                 }
 
-                outcome
+                present_result(&name, &call_args, result, ctx, spill_enabled, None).await
             },
         )
         .await

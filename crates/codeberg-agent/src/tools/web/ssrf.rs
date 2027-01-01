@@ -29,20 +29,27 @@ impl HostResolver for SystemResolver {
     }
 }
 
-/// Return true when an IPv4 address is loopback, unspecified, private, link-local, or reserved.
+/// Return true when an IPv4 address is loopback, unspecified, private, CGNAT, link-local,
+/// documentation, benchmarking, or reserved.
 pub fn is_private_ipv4(ip: Ipv4Addr) -> bool {
-    let [a, b, _, _] = ip.octets();
+    let [a, b, c, _] = ip.octets();
 
     a == 0
         || a == 10
+        || (a == 100 && (64..=127).contains(&b))
         || a == 127
         || (a == 169 && b == 254)
         || (a == 172 && (16..=31).contains(&b))
+        || (a == 192 && b == 0 && (c == 0 || c == 2))
         || (a == 192 && b == 168)
+        || (a == 198 && (18..=19).contains(&b))
+        || (a == 198 && b == 51 && c == 100)
+        || (a == 203 && b == 0 && c == 113)
         || a >= 224
 }
 
 /// Return true when an IPv6 address is loopback, unspecified, link-local, ULA, multicast,
+/// translation/tunneling (NAT64, 6to4, Teredo, IPv4-translated), discard-only,
 /// IPv4-mapped private, or IPv4-compatible private.
 pub fn is_private_ipv6(ip: Ipv6Addr) -> bool {
     if ip.is_loopback() || ip.is_unspecified() || ip.is_multicast() {
@@ -57,6 +64,18 @@ pub fn is_private_ipv6(ip: Ipv6Addr) -> bool {
 
     // Link-local fe80::/10 and unique-local fc00::/7.
     if (segs[0] & 0xffc0) == 0xfe80 || (segs[0] & 0xfe00) == 0xfc00 {
+        return true;
+    }
+
+    // Discard-only 100::/64, NAT64 64:ff9b::/96 and 64:ff9b:1::/48,
+    // 6to4 2002::/16, Teredo 2001::/32, and IPv4-translated ::ffff:0:0:0/96.
+    if segs[..4] == [0x0100, 0, 0, 0]
+        || segs[..6] == [0x0064, 0xff9b, 0, 0, 0, 0]
+        || segs[..3] == [0x0064, 0xff9b, 0x0001]
+        || segs[0] == 0x2002
+        || (segs[0] == 0x2001 && segs[1] == 0x0000)
+        || segs[..6] == [0, 0, 0, 0, 0xffff, 0]
+    {
         return true;
     }
 

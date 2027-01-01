@@ -1,22 +1,58 @@
-//! Draft-07 subset JSON Schema validator used for decision inputs and outputs.
+//! Draft-07 JSON Schema validator used for decision inputs and outputs.
 
-use serde_json::{Map, Number, Value};
+use serde_json::{Map, Value};
 
+use super::schema_keywords::{
+    resolve_local_ref, schema_err, validate_array, validate_number, validate_object,
+    validate_string, validate_type,
+};
 use super::types::DecisionError;
 
-/// Validates a JSON value against a subset of JSON Schema Draft-07 keywords.
+const MAX_SCHEMA_DEPTH: usize = 64;
+
+/// Validates a JSON value against JSON Schema Draft-07 keywords.
 pub fn validate_value_against_schema(value: &Value, schema: &Value) -> Result<(), DecisionError> {
-    validate_node(value, schema, "$")
+    validate_node(value, schema, schema, "$", 0)
 }
 
-fn validate_node(value: &Value, schema: &Value, path: &str) -> Result<(), DecisionError> {
-    let Some(obj) = schema.as_object() else {
-        return Ok(());
-    };
+pub(super) fn validate_node(
+    value: &Value,
+    schema: &Value,
+    root: &Value,
+    path: &str,
+    depth: usize,
+) -> Result<(), DecisionError> {
+    if depth > MAX_SCHEMA_DEPTH {
+        return Err(schema_err(path, "schema nesting/$ref depth limit exceeded"));
+    }
 
-    if let Some(expected_type) = obj.get("type").and_then(Value::as_str) {
-        if !matches_type(value, expected_type) {
-            return Err(schema_err(path, format!("expected type {expected_type}")));
+    match schema {
+        Value::Bool(true) => Ok(()),
+        Value::Bool(false) => Err(schema_err(path, "value rejected by false schema")),
+        Value::Object(obj) => validate_object_schema(value, obj, root, path, depth),
+        _ => Err(schema_err(path, "schema must be an object or boolean")),
+    }
+}
+
+fn validate_object_schema(
+    value: &Value,
+    obj: &Map<String, Value>,
+    root: &Value,
+    path: &str,
+    depth: usize,
+) -> Result<(), DecisionError> {
+    if let Some(ref_str) = obj.get("$ref").and_then(Value::as_str) {
+        let target = resolve_local_ref(root, ref_str, path)?;
+        return validate_node(value, target, root, path, depth + 1);
+    }
+
+    if let Some(type_decl) = obj.get("type") {
+        validate_type(value, type_decl, path)?;
+    }
+
+    if let Some(const_val) = obj.get("const") {
+        if value != const_val {
+            return Err(schema_err(path, "value does not match const"));
         }
     }
 
@@ -29,126 +65,81 @@ fn validate_node(value: &Value, schema: &Value, path: &str) -> Result<(), Decisi
     match value {
         Value::String(s) => validate_string(s, obj, path)?,
         Value::Number(n) => validate_number(n, obj, path)?,
-        Value::Array(arr) => validate_array(arr, obj, path)?,
-        Value::Object(map) => validate_object(map, obj, path)?,
+        Value::Array(arr) => validate_array(arr, obj, root, path, depth)?,
+        Value::Object(map) => validate_object(map, obj, root, path, depth)?,
         Value::Bool(_) | Value::Null => {}
     }
 
-    Ok(())
-}
-
-fn validate_string(value: &str, obj: &Map<String, Value>, path: &str) -> Result<(), DecisionError> {
-    let len = value.chars().count() as u64;
-
-    if let Some(min) = obj.get("minLength").and_then(Value::as_u64) {
-        if len < min {
-            return Err(schema_err(path, format!("length {len} < minLength {min}")));
-        }
-    }
-
-    if let Some(max) = obj.get("maxLength").and_then(Value::as_u64) {
-        if len > max {
-            return Err(schema_err(path, format!("length {len} > maxLength {max}")));
-        }
-    }
+    validate_combinators(value, obj, root, path, depth)?;
+    validate_conditional(value, obj, root, path, depth)?;
 
     Ok(())
 }
 
-fn validate_number(
-    value: &Number,
+fn validate_combinators(
+    value: &Value,
     obj: &Map<String, Value>,
+    root: &Value,
     path: &str,
+    depth: usize,
 ) -> Result<(), DecisionError> {
-    let Some(num) = value.as_f64() else {
-        return Err(schema_err(path, "number is not representable"));
+    if let Some(all_of) = obj.get("allOf").and_then(Value::as_array) {
+        for sub in all_of {
+            validate_node(value, sub, root, path, depth + 1)?;
+        }
+    }
+
+    if let Some(any_of) = obj.get("anyOf").and_then(Value::as_array) {
+        let matched = any_of
+            .iter()
+            .any(|sub| validate_node(value, sub, root, path, depth + 1).is_ok());
+
+        if !matched {
+            return Err(schema_err(path, "value matched none of anyOf schemas"));
+        }
+    }
+
+    if let Some(one_of) = obj.get("oneOf").and_then(Value::as_array) {
+        let matches = one_of
+            .iter()
+            .filter(|sub| validate_node(value, sub, root, path, depth + 1).is_ok())
+            .count();
+
+        if matches != 1 {
+            return Err(schema_err(
+                path,
+                format!("value matched {matches} oneOf schemas (expected 1)"),
+            ));
+        }
+    }
+
+    if let Some(not_schema) = obj.get("not") {
+        if validate_node(value, not_schema, root, path, depth + 1).is_ok() {
+            return Err(schema_err(path, "value matched disallowed 'not' schema"));
+        }
+    }
+
+    Ok(())
+}
+
+fn validate_conditional(
+    value: &Value,
+    obj: &Map<String, Value>,
+    root: &Value,
+    path: &str,
+    depth: usize,
+) -> Result<(), DecisionError> {
+    let Some(if_schema) = obj.get("if") else {
+        return Ok(());
     };
 
-    if let Some(min) = obj.get("minimum").and_then(Value::as_f64) {
-        if num < min {
-            return Err(schema_err(path, format!("value {num} < minimum {min}")));
+    if validate_node(value, if_schema, root, path, depth + 1).is_ok() {
+        if let Some(then_schema) = obj.get("then") {
+            validate_node(value, then_schema, root, path, depth + 1)?;
         }
-    }
-
-    if let Some(max) = obj.get("maximum").and_then(Value::as_f64) {
-        if num > max {
-            return Err(schema_err(path, format!("value {num} > maximum {max}")));
-        }
+    } else if let Some(else_schema) = obj.get("else") {
+        validate_node(value, else_schema, root, path, depth + 1)?;
     }
 
     Ok(())
-}
-
-fn validate_array(
-    arr: &[Value],
-    obj: &Map<String, Value>,
-    path: &str,
-) -> Result<(), DecisionError> {
-    let len = arr.len() as u64;
-
-    if let Some(min) = obj.get("minItems").and_then(Value::as_u64) {
-        if len < min {
-            return Err(schema_err(path, format!("items {len} < minItems {min}")));
-        }
-    }
-
-    if let Some(max) = obj.get("maxItems").and_then(Value::as_u64) {
-        if len > max {
-            return Err(schema_err(path, format!("items {len} > maxItems {max}")));
-        }
-    }
-
-    if let Some(item_schema) = obj.get("items") {
-        for (idx, item) in arr.iter().enumerate() {
-            validate_node(item, item_schema, &format!("{path}[{idx}]"))?;
-        }
-    }
-
-    Ok(())
-}
-
-fn validate_object(
-    map: &Map<String, Value>,
-    obj: &Map<String, Value>,
-    path: &str,
-) -> Result<(), DecisionError> {
-    if let Some(required) = obj.get("required").and_then(Value::as_array) {
-        for req in required.iter().filter_map(Value::as_str) {
-            if !map.contains_key(req) {
-                return Err(schema_err(path, format!("missing required field '{req}'")));
-            }
-        }
-    }
-
-    let properties = obj.get("properties").and_then(Value::as_object);
-    let forbid_extra = obj.get("additionalProperties") == Some(&Value::Bool(false));
-
-    for (key, val) in map {
-        match properties.and_then(|p| p.get(key)) {
-            Some(prop_schema) => validate_node(val, prop_schema, &format!("{path}.{key}"))?,
-            None if forbid_extra => {
-                return Err(schema_err(path, format!("unexpected field '{key}'")));
-            }
-            None => {}
-        }
-    }
-
-    Ok(())
-}
-
-fn matches_type(value: &Value, expected: &str) -> bool {
-    match expected {
-        "object" => value.is_object(),
-        "array" => value.is_array(),
-        "string" => value.is_string(),
-        "number" => value.is_number(),
-        "integer" => value.is_i64() || value.is_u64(),
-        "boolean" => value.is_boolean(),
-        "null" => value.is_null(),
-        _ => true,
-    }
-}
-
-fn schema_err(path: &str, msg: impl Into<String>) -> DecisionError {
-    DecisionError::SchemaInvalid(format!("{path}: {}", msg.into()))
 }

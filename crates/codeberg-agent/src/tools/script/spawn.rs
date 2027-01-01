@@ -1,6 +1,8 @@
 //! Subprocess spawn, environment isolation, error types, and process-group kill for `run_script`.
 
 use std::io;
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::process::Stdio;
 
@@ -10,6 +12,8 @@ use tokio::process::{Child, Command};
 use super::prelude::SCRIPT_PRELUDE;
 
 const KEEP_ENV_KEYS: &[&str] = &["PATH", "SYSTEMROOT", "LANG", "LC_ALL"];
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// Errors raised while spawning or supervising the Python child process.
 #[derive(Debug, Error)]
@@ -54,7 +58,8 @@ pub(super) fn spawn_python(
         .env_clear()
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
 
     for key in KEEP_ENV_KEYS {
         if let Some(value) = std::env::var_os(key) {
@@ -82,7 +87,7 @@ pub(super) fn spawn_python(
     })
 }
 
-/// Terminates the Python child process and its process group.
+/// Terminates the Python child process and its full process group / tree.
 pub(super) async fn kill_tree(child: &mut Child, pid: Option<u32>) {
     #[cfg(unix)]
     if let Some(raw_pid) = pid {
@@ -92,7 +97,19 @@ pub(super) async fn kill_tree(child: &mut Child, pid: Option<u32>) {
     }
 
     #[cfg(not(unix))]
-    let _ = pid;
+    if let Some(raw_pid) = pid {
+        let mut kill_cmd = Command::new("taskkill");
+        kill_cmd
+            .args(["/PID", &raw_pid.to_string(), "/T", "/F"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+
+        #[cfg(windows)]
+        kill_cmd.creation_flags(CREATE_NO_WINDOW);
+
+        let _ = kill_cmd.status().await;
+    }
 
     let _ = child.kill().await;
 }

@@ -59,8 +59,11 @@ impl BrowserConfig {
             model: model.into(),
             vision: false,
             has_vision: false,
-            headless: true,
-            uv_bin: "uv".to_string(),
+            headless: browser_headless_enabled(|key| std::env::var(key).ok()),
+            uv_bin: std::env::var("CODEBERG_BROWSER_UV")
+                .ok()
+                .filter(|v| !v.trim().is_empty())
+                .unwrap_or_else(|| "uv".to_string()),
             settings_path: None,
             worker_command: None,
             env: BTreeMap::new(),
@@ -133,7 +136,16 @@ where
     env_enabled(lookup("CODEBERG_BROWSER_VISION").as_deref())
 }
 
-/// Builds an isolated environment containing only runtime vars and the active provider key.
+/// Returns `true` when headless browser mode is explicitly enabled via `CODEBERG_BROWSER_HEADLESS`.
+pub fn browser_headless_enabled<F>(lookup: F) -> bool
+where
+    F: Fn(&str) -> Option<String>,
+{
+    env_enabled(lookup("CODEBERG_BROWSER_HEADLESS").as_deref())
+}
+
+/// Builds an isolated environment containing only allowed runtime vars and the active provider key
+/// from `source_env`, without falling back to global process environment variables.
 pub fn worker_environment(
     source_env: &BTreeMap<String, String>,
     provider: &str,
@@ -141,12 +153,8 @@ pub fn worker_environment(
     let mut out = BTreeMap::new();
 
     for key in ALLOWED_WORKER_ENV {
-        if let Some(value) = source_env
-            .get(*key)
-            .cloned()
-            .or_else(|| std::env::var(*key).ok())
-        {
-            out.insert((*key).to_string(), value);
+        if let Some(value) = source_env.get(*key) {
+            out.insert((*key).to_string(), value.clone());
         }
     }
 
@@ -158,12 +166,8 @@ pub fn worker_environment(
     };
 
     if let Some(key) = provider_key {
-        if let Some(value) = source_env
-            .get(key)
-            .cloned()
-            .or_else(|| std::env::var(key).ok())
-        {
-            out.insert(key.to_string(), value);
+        if let Some(value) = source_env.get(key) {
+            out.insert(key.to_string(), value.clone());
         }
     }
 

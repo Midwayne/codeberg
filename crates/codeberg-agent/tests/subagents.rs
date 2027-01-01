@@ -337,10 +337,18 @@ async fn parallel_fan_out_runs_concurrently_preserves_order_and_streams_progress
 
     let mut progress_chunks = Vec::new();
     while let Some(chunk) = rx.recv().await {
-        if let UiStreamChunk::Data { kind, data, .. } = chunk {
-            if kind == "subagent-progress" {
-                progress_chunks.push(data);
-            }
+        if let UiStreamChunk::ToolOutputAvailable {
+            tool_call_id,
+            output,
+            provider_executed,
+            preliminary,
+            ..
+        } = chunk
+        {
+            assert_eq!(tool_call_id, "call-parallel");
+            assert_eq!(provider_executed, None);
+            assert_eq!(preliminary, Some(true));
+            progress_chunks.push(output);
         }
     }
 
@@ -623,7 +631,8 @@ async fn cancellation_propagates_and_settles_interrupted_progress_and_previews()
     };
     let runtime = Arc::new(SubagentRuntime::new(config, driver, ToolRegistry::new()));
     let tools = subagent_tools(Arc::clone(&runtime));
-    assert_eq!(tools.len(), 3);
+    let tool_names: Vec<String> = tools.iter().map(|t| t.spec().name).collect();
+    assert_eq!(tool_names, vec!["run_subagents", "message_subagent"]);
 
     let (tx, mut rx) = mpsc::channel(64);
     let cancel = CancellationToken::new();
@@ -661,10 +670,16 @@ async fn cancellation_propagates_and_settles_interrupted_progress_and_previews()
 
     let mut last_results = Vec::new();
     while let Some(chunk) = rx.recv().await {
-        if let UiStreamChunk::Data { kind, data, .. } = chunk {
-            if kind == "subagent-progress" {
-                last_results = data["results"].as_array().cloned().unwrap_or_default();
-            }
+        if let UiStreamChunk::ToolOutputAvailable {
+            tool_call_id,
+            output,
+            preliminary,
+            ..
+        } = chunk
+        {
+            assert_eq!(tool_call_id, "call-cancel");
+            assert_eq!(preliminary, Some(true));
+            last_results = output["results"].as_array().cloned().unwrap_or_default();
         }
     }
 
@@ -722,4 +737,159 @@ async fn cancellation_propagates_and_settles_interrupted_progress_and_previews()
     assert_eq!(salvaged["results"][1]["status"], "failed");
     assert_eq!(salvaged["results"][1]["error"], INTERRUPTED_REPORT_ERROR);
     assert!(salvaged["results"][1].get("activity").is_none());
+}
+
+struct BarrierReadTool {
+    name: &'static str,
+    barrier: Arc<Barrier>,
+}
+
+#[async_trait]
+impl ToolExecutor for BarrierReadTool {
+    fn spec(&self) -> ToolSpec {
+        ToolSpec {
+            name: self.name.to_owned(),
+            description: "concurrent read tool".to_owned(),
+            input_schema: json!({ "type": "object" }),
+            read_only: true,
+            title: None,
+        }
+    }
+
+    async fn execute(&self, args: Value, _ctx: &ToolCallContext) -> ToolOutcome {
+        self.barrier.wait().await;
+        ToolOutcome::ok(json!({ "tool": self.name, "args": args }))
+    }
+}
+
+#[tokio::test]
+async fn agent_type_enum_validation_schedule_wrapper_scoped_mcp_and_concurrent_reads() {
+    let mut catalog = RoleCatalog::new();
+    catalog.register(RoleSpec {
+        role: SubagentRole::Custom("auditor".to_owned()),
+        system_preamble: "Audit.".to_owned(),
+        read_only: true,
+        allowed_tools: None,
+        denied_tools: Vec::new(),
+    });
+
+    let calls = Arc::new(AtomicUsize::new(0));
+    let mut base = ToolRegistry::new();
+    base.register(StubTool::new("schedule_run", false, Arc::clone(&calls)));
+    base.register(StubTool::new("load_mcp_tools", true, Arc::clone(&calls)));
+    base.register(StubTool::new("mcp_jira_search", true, Arc::clone(&calls)));
+    base.register(StubTool::new(
+        "mcp_jira_create_issue",
+        false,
+        Arc::clone(&calls),
+    ));
+
+    let worker_tools = derive_role_tools(&SubagentRole::Worker, &catalog, &base, 1, 1);
+    let ctx = ToolCallContext::minimal("call-sched", CancellationToken::new());
+    let rejected = worker_tools
+        .execute(
+            "schedule_run",
+            json!({ "after_tool_call_id": "tc-1", "prompt": "hi" }),
+            &ctx,
+        )
+        .await;
+    assert!(matches!(
+        rejected,
+        ToolOutcome::Error { ref code, .. } if code == "invalid_schedule_input"
+    ));
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+
+    let allowed = worker_tools
+        .execute("schedule_run", json!({ "delay_seconds": 60 }), &ctx)
+        .await;
+    assert!(!allowed.is_error());
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+    let barrier = Arc::new(Barrier::new(2));
+    base.register(Arc::new(BarrierReadTool {
+        name: "read_a",
+        barrier: Arc::clone(&barrier),
+    }));
+    base.register(Arc::new(BarrierReadTool {
+        name: "read_b",
+        barrier: Arc::clone(&barrier),
+    }));
+
+    let provider = Arc::new(ScriptedProvider::new(vec![
+        ModelResponse {
+            content: vec![ContentBlock::ToolCall {
+                id: "tc-load".into(),
+                name: "load_mcp_tools".into(),
+                arguments: json!({ "names": ["mcp_jira_search", "mcp_jira_create_issue"] }),
+                thought_signatures: Vec::new(),
+            }],
+            finish_reason: FinishReason::ToolCalls,
+            usage: None,
+        },
+        ModelResponse {
+            content: vec![
+                ContentBlock::ToolCall {
+                    id: "tc-r1".into(),
+                    name: "read_a".into(),
+                    arguments: json!({ "k": 1 }),
+                    thought_signatures: Vec::new(),
+                },
+                ContentBlock::ToolCall {
+                    id: "tc-r2".into(),
+                    name: "read_b".into(),
+                    arguments: json!({ "k": 2 }),
+                    thought_signatures: Vec::new(),
+                },
+            ],
+            finish_reason: FinishReason::ToolCalls,
+            usage: None,
+        },
+        text_response("done", 10, 5),
+    ]));
+
+    let driver = Arc::new(LlmSubagentDriver::new(provider.clone(), dummy_target()));
+    let runtime = Arc::new(
+        SubagentRuntime::new(SubagentConfig::default(), driver, base).with_role_catalog(catalog),
+    );
+    let tool = RunSubagentsTool::new(runtime);
+
+    let spec = tool.spec();
+    let role_enum =
+        &spec.input_schema["properties"]["tasks"]["items"]["properties"]["agent_type"]["enum"];
+    assert_eq!(role_enum, &json!(["auditor", "explorer", "worker"]));
+
+    let unknown_role = tool
+        .execute(
+            json!({
+                "tasks": [{ "description": "bad", "prompt": "hi", "agent_type": "ghost" }]
+            }),
+            &ctx,
+        )
+        .await;
+    assert!(matches!(
+        unknown_role,
+        ToolOutcome::Error { ref code, .. } if code == "invalid_subagent_input"
+    ));
+
+    let outcome = tokio::time::timeout(
+        Duration::from_secs(5),
+        tool.execute(
+            json!({
+                "tasks": [{ "description": "explore", "prompt": "check", "agent_type": "explorer" }]
+            }),
+            &ctx,
+        ),
+    )
+    .await
+    .expect("read-only tool batch must run concurrently without deadlocking on barrier");
+
+    assert!(!outcome.is_error());
+
+    let reqs = provider.captured_requests();
+    assert_eq!(reqs.len(), 3);
+    let step1_tools: Vec<&str> = reqs[0].tools.iter().map(|t| t.name.as_str()).collect();
+    let step2_tools: Vec<&str> = reqs[1].tools.iter().map(|t| t.name.as_str()).collect();
+    assert!(!step1_tools.contains(&"mcp_jira_search"));
+    assert!(step2_tools.contains(&"mcp_jira_search"));
+    assert!(!step2_tools.contains(&"mcp_jira_create_issue"));
 }

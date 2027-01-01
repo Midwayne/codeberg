@@ -1,5 +1,6 @@
 //! Managed Browser Use child-process handle communicating over stdio JSONL.
 
+use std::io;
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -13,10 +14,12 @@ use tokio_util::sync::CancellationToken;
 
 use super::config::{worker_environment, BrowserConfig};
 use super::error::BrowserError;
-use super::process_io::{build_command, read_one_line, signal_group};
+use super::process_io::{build_command, kill_group_sync, read_one_line, signal_group};
 use super::protocol::{parse_worker_result, WorkerResult};
 
 const GRACEFUL_CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
+const MISSING_UV_MESSAGE: &str =
+    "Browser Use could not start. Install uv, or set CODEBERG_BROWSER_UV to its executable.";
 
 struct WorkerIo {
     child: Child,
@@ -27,13 +30,39 @@ struct WorkerIo {
     closed: bool,
 }
 
+struct BusyGuard<'a> {
+    flag: &'a AtomicBool,
+}
+
+impl Drop for BusyGuard<'_> {
+    fn drop(&mut self) {
+        self.flag.store(false, Ordering::Release);
+    }
+}
+
 /// One on-demand Python browser-use worker retaining browser state across JSONL turns.
 pub(crate) struct BrowserWorker {
     provider: String,
     model: String,
     headless: bool,
     busy: AtomicBool,
+    close_token: CancellationToken,
     io: Mutex<WorkerIo>,
+}
+
+impl Drop for BrowserWorker {
+    fn drop(&mut self) {
+        self.close_token.cancel();
+
+        if let Ok(mut io) = self.io.try_lock() {
+            if !io.closed {
+                io.closed = true;
+                io.stdin.take();
+                kill_group_sync(io.pid);
+                let _ = io.child.start_kill();
+            }
+        }
+    }
 }
 
 impl BrowserWorker {
@@ -44,14 +73,19 @@ impl BrowserWorker {
             .envs(worker_environment(&config.env, &config.provider))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null());
+            .stderr(Stdio::null())
+            .kill_on_drop(true);
 
         #[cfg(unix)]
         cmd.process_group(0);
 
-        let mut child = cmd
-            .spawn()
-            .map_err(|err| BrowserError::SpawnFailed(err.to_string()))?;
+        let mut child = cmd.spawn().map_err(|err| {
+            if err.kind() == io::ErrorKind::NotFound && config.worker_command.is_none() {
+                BrowserError::SpawnFailed(MISSING_UV_MESSAGE.to_owned())
+            } else {
+                BrowserError::SpawnFailed(err.to_string())
+            }
+        })?;
         let pid = child.id();
         let stdin = child.stdin.take();
         let stdout = child.stdout.take();
@@ -61,6 +95,7 @@ impl BrowserWorker {
             model: config.model.clone(),
             headless: config.headless,
             busy: AtomicBool::new(false),
+            close_token: CancellationToken::new(),
             io: Mutex::new(WorkerIo {
                 child,
                 stdin,
@@ -83,7 +118,7 @@ impl BrowserWorker {
         vision: bool,
         cancel: &CancellationToken,
     ) -> Result<WorkerResult, BrowserError> {
-        if cancel.is_cancelled() {
+        if cancel.is_cancelled() || self.close_token.is_cancelled() {
             return Err(BrowserError::Cancelled);
         }
 
@@ -95,13 +130,14 @@ impl BrowserWorker {
             return Err(BrowserError::SessionBusy);
         }
 
-        let outcome = self.execute_locked(task, keep_open, vision, cancel).await;
-        self.busy.store(false, Ordering::Release);
+        let _guard = BusyGuard { flag: &self.busy };
 
-        outcome
+        self.execute_locked(task, keep_open, vision, cancel).await
     }
 
     pub(crate) async fn close(&self) {
+        self.close_token.cancel();
+
         let mut io = self.io.lock().await;
 
         if io.closed {
@@ -134,7 +170,7 @@ impl BrowserWorker {
     ) -> Result<WorkerResult, BrowserError> {
         let mut io = self.io.lock().await;
 
-        if io.closed {
+        if io.closed || self.close_token.is_cancelled() {
             return Err(BrowserError::SessionUnavailable);
         }
 
@@ -164,16 +200,13 @@ impl BrowserWorker {
         let mut buffer = std::mem::take(&mut io.buffer);
 
         let read_result = tokio::select! {
+            biased;
             _ = cancel.cancelled() => {
-                let pid = io.pid;
-                io.closed = true;
-                io.stdin.take();
-                signal_group(&mut io.child, pid, false).await;
-                let exited = tokio::time::timeout(Duration::from_millis(500), io.child.wait()).await;
-                if exited.is_err() {
-                    signal_group(&mut io.child, pid, true).await;
-                    let _ = io.child.wait().await;
-                }
+                abort_worker(&mut io).await;
+                return Err(BrowserError::Cancelled);
+            }
+            _ = self.close_token.cancelled() => {
+                abort_worker(&mut io).await;
                 return Err(BrowserError::Cancelled);
             }
             res = read_one_line(&mut stdout, &mut buffer) => res,
@@ -192,5 +225,19 @@ impl BrowserWorker {
                 Err(err)
             }
         }
+    }
+}
+
+async fn abort_worker(io: &mut WorkerIo) {
+    let pid = io.pid;
+    io.closed = true;
+    io.stdin.take();
+    signal_group(&mut io.child, pid, false).await;
+
+    let exited = tokio::time::timeout(Duration::from_millis(500), io.child.wait()).await;
+
+    if exited.is_err() {
+        signal_group(&mut io.child, pid, true).await;
+        let _ = io.child.wait().await;
     }
 }
