@@ -32,6 +32,11 @@ and response status. Node applies its route-specific authorization and
 origin checks. Streaming bodies flow in both directions. A disconnected
 browser closes the private connection. Use the existing run ID to reconnect.
 
+When a reconnect identifies a run whose journal and initial chat snapshot
+are being saved, status and stream reads wait for those writes. A discarded
+admission returns 404 for status and 204 for the stream. On success, both
+readers use the admitted run ID and the stream honors the requested cursor.
+
 An invalid host, tunnel or unsupported connection option returns HTTP 400
 with code `invalid_web_request`. A missing private service or failure before
 response headers returns HTTP 503 with code `web_unavailable`. Both errors

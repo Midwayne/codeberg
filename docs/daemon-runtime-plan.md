@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R2-5j.** This is the working tracker for the migration.
+part of the baseline. **Next up is R2-5k.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -165,8 +165,9 @@ Keep JSON and explicitly converted SQLite homes as independent fixtures.
 | R2-5f | Exclude overlapping project recovery and run admission | Offline Rust comparison | Race independent readers of the same stopped project and release the gate on failure without selecting a live writer. | [~] Codex · [Offline recovery exclusion](benchmarks/daemon-runtime/R2-5/README.md#offline-recovery-exclusion) against `004c97a3`. [#275](https://github.com/Midwayne/codeberg/pull/275) on develop, awaiting review |
 | R2-5g | Bind settled retry identity and cursor reads | Offline Rust journal comparison | Reject concurrent recovery and return a suffix only for a matching full or compact request. | [~] Codex · [Settled retry under recovery exclusion](benchmarks/daemon-runtime/R2-5/README.md#settled-retry-under-recovery-exclusion) against `4f321968`. [#276](https://github.com/Midwayne/codeberg/pull/276) on develop, awaiting review |
 | R2-5h | Recover a second interruption without duplicate events | Node run journals | Restore a pending checkpoint after the restart notice was synced and verify unchanged cursors and tool outcomes. | [~] Codex · [Repeated interruption during recovery](benchmarks/daemon-runtime/R2-5/README.md#repeated-interruption-during-recovery) against `31eb7049`. [#277](https://github.com/Midwayne/codeberg/pull/277) on develop, awaiting review |
-| R2-5i | Release journals after recovery write failures | Node run recovery | Force a failed checkpoint replacement after event sync and verify immediate handle closure. | [~] Codex · [Journal closure after a failed checkpoint](benchmarks/daemon-runtime/R2-5/README.md#journal-closure-after-a-failed-checkpoint) against `a217472c`. Awaiting review |
-| R2-5j | Wait for initial saves before exposing a run | Node admission and reconnect routes | Hold initial publication and race status and stream reads against success or rollback in both stores. | [ ] Next |
+| R2-5i | Release journals after recovery write failures | Node run recovery | Force a failed checkpoint replacement after event sync and verify immediate handle closure. | [~] Codex · [Journal closure after a failed checkpoint](benchmarks/daemon-runtime/R2-5/README.md#journal-closure-after-a-failed-checkpoint) against `a217472c`. [#278](https://github.com/Midwayne/codeberg/pull/278) on develop, awaiting review |
+| R2-5j | Wait for initial saves before exposing a run | Node admission and reconnect routes | Hold initial publication and race status and stream reads against success or rollback in both stores. | [~] Codex · [Reconnect during admission](benchmarks/daemon-runtime/R2-5/README.md#reconnect-during-admission) against `d934ddf8`. Awaiting review |
+| R2-5k | Honor Stop during initial publication | Node admission and execution | Require zero generator calls and replay the recorded abort after stopping a pending save. | [ ] Next |
 
 ## R3 — idle work and remaining local operations
 
@@ -577,6 +578,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R2-5g [~] | Codex · parent `4f321968` | Bind settled retries and cursor reads under the project lock | [Settled retry under recovery exclusion](benchmarks/daemon-runtime/R2-5/README.md#settled-retry-under-recovery-exclusion) | 20 identity decisions, 24 suffixes and 12 conflicts matched. 190 Rust tests, one macOS skip, 18 harness passed | Offline only. Active subscriptions stay on Node | Revert combined retry reader and cursor option. Next R2-5h |
 | R2-5h [~] | Codex · parent `31eb7049` | Prevent duplicate interruption notices after a second restart | [Repeated interruption during recovery](benchmarks/daemon-runtime/R2-5/README.md#repeated-interruption-during-recovery) | Four packaged cases, 2308 tests with 23 skips, 12 lint tests and 18 harness passed | Existing entries remain intact for cursor stability | Restore unconditional publication. Next R2-5i |
 | R2-5i [~] | Codex · parent `a217472c` | Release recovery journal handles when checkpoint replacement fails | [Journal closure after a failed checkpoint](benchmarks/daemon-runtime/R2-5/README.md#journal-closure-after-a-failed-checkpoint) | 2309 tests and 23 skips, 12 lint tests, 18 harness passed | Failed writes still reject and preserve synced events | Revert the finally block. Next R2-5j |
+| R2-5j [~] | Codex · parent `d934ddf8` | Wait for the initial journal and chat saves before reconnecting | [Reconnect during admission](benchmarks/daemon-runtime/R2-5/README.md#reconnect-during-admission) | Eight reconnect cases, four admission runs and four retry runs passed. 2310 tests, 23 skips, 12 lint and 18 harness passed | Readers wait on the initial save. Node retains ownership | Revert the admission helper and lookup changes. Next R2-5k |
 
 ### Per-change handoff
 
