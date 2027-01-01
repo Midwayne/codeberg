@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -173,7 +174,7 @@ func validateRelease(ctx context.Context, release string) error {
 func missingReleaseFile(release string) string {
 	for _, name := range releaseExecutables {
 		info, err := os.Stat(filepath.Join(release, name))
-		if err != nil || !info.Mode().IsRegular() || info.Mode()&0o111 == 0 {
+		if err != nil || !info.Mode().IsRegular() || (runtime.GOOS != "windows" && info.Mode()&0o111 == 0) {
 			return name
 		}
 	}

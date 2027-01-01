@@ -25,8 +25,10 @@ const (
 // Lock a sentinel file inside home via LockFileEx so multiple launchers cannot
 // share the same home directory on Windows. Closing the file releases the lock.
 func lockRuntimeHome(home string) (*os.File, error) {
-	if err := os.MkdirAll(home, 0o700); err != nil {
-		return nil, fmt.Errorf("create Codeberg home: %w", err)
+	if info, err := os.Stat(home); err != nil || !info.IsDir() {
+		if err := os.MkdirAll(home, 0o700); err != nil {
+			return nil, fmt.Errorf("create Codeberg home: %w", err)
+		}
 	}
 
 	lockPath := filepath.Join(home, ".home.lock")

@@ -13,15 +13,16 @@ func TestHomeLockExcludesSameHomeAndAllowsIndependentHomes(t *testing.T) {
 	home := filepath.Join(root, "new")
 	secondPath := home
 
+	owner, err := lockRuntimeHome(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = owner.Close() })
+
 	alias := filepath.Join(root, "alias")
 	if err := os.Symlink(home, alias); err == nil {
 		secondPath = alias
 	} else if runtime.GOOS != "windows" {
-		t.Fatal(err)
-	}
-
-	owner, err := lockRuntimeHome(home)
-	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -43,5 +44,5 @@ func TestHomeLockExcludesSameHomeAndAllowsIndependentHomes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	restarted.Close()
+	t.Cleanup(func() { _ = restarted.Close() })
 }
