@@ -60,11 +60,9 @@ pub fn grep_context(store: &ContextStore, input: &GrepInput) -> String {
     };
 
     let target = input.path.as_deref().unwrap_or(".");
-    let files = collect_files(store, target);
-
-    if files.is_empty() {
+    let Some(files) = collect_files(store, target) else {
         return "error: path not found or not allowed".to_owned();
-    }
+    };
 
     let limit = clamp_int(input.limit, 40, 100);
     let output_room = MAX_CONTEXT_CHARS

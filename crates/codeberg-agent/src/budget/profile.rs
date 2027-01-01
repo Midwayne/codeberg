@@ -84,6 +84,46 @@ pub fn profile_for(spec: &str) -> ModelProfile {
     }
 }
 
+/// Resolve a `ModelProfile` applying `CODEBERG_CONTEXT_WINDOW` and `CODEBERG_CONTEXT_BUDGET`.
+pub fn profile_for_env<F>(spec: &str, env: F) -> ModelProfile
+where
+    F: Fn(&str) -> Option<String>,
+{
+    let mut profile = profile_for(spec);
+
+    if let Some(window) = positive_tokens(env("CODEBERG_CONTEXT_WINDOW").as_deref()) {
+        profile.context_window = window;
+    }
+
+    if let Some(budget) = positive_tokens(env("CODEBERG_CONTEXT_BUDGET").as_deref()) {
+        profile.working_window = Some(budget);
+    }
+
+    profile
+}
+
+fn positive_tokens(raw: Option<&str>) -> Option<usize> {
+    let trimmed = raw?.trim();
+
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    let parsed: f64 = trimmed.parse().ok()?;
+
+    if !parsed.is_finite() || parsed <= 0.0 {
+        return None;
+    }
+
+    let floored = parsed.floor();
+
+    if floored < 1.0 || floored > (usize::MAX as f64) {
+        return None;
+    }
+
+    Some(floored as usize)
+}
+
 /// Working token window capped by `working_window`.
 pub fn budget_window(profile: &ModelProfile) -> usize {
     profile

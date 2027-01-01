@@ -18,6 +18,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
 
+pub use budget::{RequestCheckpoint, RequestCheckpoints};
+pub use context::publish_skills;
 pub use tools::{
     CodeSearchBackend, CodeSearchCatalog, CodeSearchError, CodeSearchResult, ToolCallContext,
     ToolExecutor, ToolOutcome, ToolRegistry, ToolSpec,

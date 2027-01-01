@@ -43,19 +43,23 @@ pub(crate) fn from_budget_messages(
 fn from_budget_part(part: &BudgetPart) -> Option<ContentBlock> {
     match part {
         BudgetPart::Text { text } => Some(ContentBlock::Text { text: text.clone() }),
-        BudgetPart::Reasoning { text } => Some(ContentBlock::Reasoning {
+        BudgetPart::Reasoning { text, signature } => Some(ContentBlock::Reasoning {
             text: text.clone(),
-            signature: None,
+            signature: signature.clone(),
         }),
+        BudgetPart::RedactedReasoning { data } => {
+            Some(ContentBlock::RedactedReasoning { data: data.clone() })
+        }
         BudgetPart::ToolCall {
             tool_call_id,
             tool_name,
             input,
+            thought_signatures,
         } => Some(ContentBlock::ToolCall {
             id: tool_call_id.clone(),
             name: tool_name.clone(),
             arguments: input.clone(),
-            thought_signatures: Vec::new(),
+            thought_signatures: thought_signatures.clone(),
         }),
         BudgetPart::ToolResult {
             tool_call_id,

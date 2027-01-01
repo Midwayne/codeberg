@@ -24,7 +24,10 @@ pub use compaction::{prepare_compacted_request, to_budget_request, CompactionCon
 pub use deadline::{open_live_stream, LiveModelStream};
 pub use error::AgentLoopError;
 pub use evidence::{dedupe_hits, EvidenceHit, EvidenceLedger, DEFAULT_LEDGER_MAX};
-pub use history::{bound_transcript, summarize_within_window, SUMMARY_INPUT_CHARS};
+pub use history::{
+    bound_transcript, summarize_within_window, summarize_within_window_with_timeout,
+    SUMMARY_INPUT_CHARS, SUMMARY_TIMEOUT_SECS,
+};
 pub use liveness::{
     is_output_event, model_liveness_from_env, ModelLiveness, DEFAULT_IDLE_TIMEOUT_MS,
     DEFAULT_REQUEST_TIMEOUT_MS, DEFAULT_RETRY_BASE_MS, DEFAULT_TIMEOUT_RETRIES,
@@ -32,8 +35,8 @@ pub use liveness::{
 };
 pub use loop_runner::AgentLoop;
 pub use options::{
-    tool_timeout_from_env, AgentLoopConfig, TurnOptions, DEFAULT_MAX_TOOL_CONCURRENCY,
-    DEFAULT_SEARCH_K, DEFAULT_TOOL_TIMEOUT_MS,
+    tool_timeout_from_env, ActiveToolsFilter, AgentLoopConfig, ContextReportHook, TurnOptions,
+    DEFAULT_MAX_TOOL_CONCURRENCY, DEFAULT_SEARCH_K, DEFAULT_TOOL_TIMEOUT_MS,
 };
 pub use parallel_tools::{execute_tool_batch, ExecutedToolCall, PendingToolCall, ToolBatchOptions};
 pub use results::{

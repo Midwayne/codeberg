@@ -227,4 +227,56 @@ fn hooks_parse_commands_expose_catalog_and_preserve_non_text_parts() {
     assert!(rewritten[1].text().contains("why is login slow"));
     assert_eq!(rewritten[1].parts.len(), 2);
     assert_eq!(rewritten[1].parts[1], attachment);
+
+    let solo = apply_prompt_hooks_to_text("/solo trace request lifecycle", &hooks);
+    assert!(solo.contains("run_subagents"));
+    assert!(solo.contains("message_subagent"));
+    assert!(!solo.contains("spawn_subagent"));
+    assert!(!solo.contains("message_agent"));
+}
+
+#[tokio::test]
+async fn worklist_store_serializes_concurrent_updates_across_separate_instances() {
+    let dir = tempdir().unwrap();
+    let alt_path = dir.path().join(".");
+    let mut handles = Vec::new();
+
+    for i in 0..20 {
+        let base = if i % 2 == 0 {
+            dir.path().to_path_buf()
+        } else {
+            alt_path.clone()
+        };
+
+        handles.push(tokio::spawn(async move {
+            let store = WorklistStore::for_session(&base, "shared-chat").unwrap();
+            handle_worklist_add(
+                &store,
+                &[NewEntry {
+                    text: format!("concurrent-finding-{i}"),
+                    tags: None,
+                }],
+                None,
+            )
+            .await
+            .unwrap();
+        }));
+    }
+
+    for handle in handles {
+        handle.await.unwrap();
+    }
+
+    let final_store = WorklistStore::for_session(dir.path(), "shared-chat").unwrap();
+    let read = handle_worklist_read(&final_store, &ReadInput::default())
+        .await
+        .unwrap();
+    assert_eq!(read.entries.len(), 20);
+
+    let leftovers: Vec<_> = std::fs::read_dir(dir.path().join(".worklists"))
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+        .collect();
+    assert!(leftovers.is_empty());
 }

@@ -5,6 +5,8 @@ mod grep_walk;
 mod limits;
 mod path;
 mod read;
+mod safe_io;
+mod skills;
 mod spill;
 mod store;
 mod tail;
@@ -21,6 +23,7 @@ pub use limits::{
 };
 pub use path::ContextError;
 pub use read::{read_context, ReadInput};
+pub use skills::{publish_skills, MAX_INLINE_SKILLS};
 pub use spill::{
     is_spill_preview, is_terminal_tool, present_tool_output, record_terminal, spill_if_large,
     spill_preview, spill_result_count,

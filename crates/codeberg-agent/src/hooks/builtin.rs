@@ -1,6 +1,7 @@
 //! Built-in prompt hooks matching `agent/src/core/hooks/{enhance,plain,solo}.ts`.
 
 use super::types::{parse_slash_command, PromptCommand, PromptHook, PromptHookInput};
+use crate::subagents::{MESSAGE_SUBAGENT_TOOL, RUN_SUBAGENTS_TOOL};
 
 /// `/enhance <request>` turns a rough request into a coding-agent brief.
 pub struct EnhanceHook;
@@ -145,7 +146,7 @@ impl PromptHook for SoloHook {
         }
 
         Some(format!(
-            "You are running Codeberg's /solo prompt hook.\n\nGoal: answer the request below yourself, as the main agent, with a thorough and complete response. Do not call spawn_subagent or message_agent for this message.\n\nRequest:\n{}\n\nWork without stopping to ask:\n- Pick the most likely reading when ambiguous, note what you chose, and carry on.\n- Read-only aggregate database queries with an explicit time range may run without asking; writes still require explicit approval.",
+            "You are running Codeberg's /solo prompt hook.\n\nGoal: answer the request below yourself, as the main agent, with a thorough and complete response. Do not call {RUN_SUBAGENTS_TOOL} or {MESSAGE_SUBAGENT_TOOL} for this message.\n\nRequest:\n{}\n\nWork without stopping to ask:\n- Pick the most likely reading when ambiguous, note what you chose, and carry on.\n- Read-only aggregate database queries with an explicit time range may run without asking; writes still require explicit approval.",
             parsed.args
         ))
     }

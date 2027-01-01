@@ -47,7 +47,8 @@ pub fn estimate_message(message: &BudgetMessage) -> usize {
 /// Estimate tokens for one message part without message framing overhead.
 pub fn part_tokens(part: &BudgetPart) -> usize {
     match part {
-        BudgetPart::Text { text } | BudgetPart::Reasoning { text } => estimate_tokens(text) + 2,
+        BudgetPart::Text { text } | BudgetPart::Reasoning { text, .. } => estimate_tokens(text) + 2,
+        BudgetPart::RedactedReasoning { data } => estimate_tokens(data) + 2,
         BudgetPart::ToolCall {
             tool_name, input, ..
         } => estimate_tokens(&format!("{tool_name}{}", canonical_json(input))) + 8,

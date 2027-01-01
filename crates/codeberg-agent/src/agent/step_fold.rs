@@ -47,16 +47,25 @@ impl StreamFold {
                 sink.on_chunk(chunk).await;
             }
             ModelEvent::ReasoningDelta { id, delta } => {
+                if !self.reasoning_buffers.contains_key(&id) {
+                    self.reasoning_buffers.insert(id.clone(), String::new());
+                    sink.on_chunk(UiStreamChunk::ReasoningStart {
+                        id: id.clone(),
+                        provider_metadata: None,
+                    })
+                    .await;
+                }
+
                 self.reasoning_buffers
                     .entry(id.clone())
                     .or_default()
                     .push_str(&delta);
-                let chunk = UiStreamChunk::ReasoningDelta {
+                sink.on_chunk(UiStreamChunk::ReasoningDelta {
                     id,
                     delta,
                     provider_metadata: None,
-                };
-                sink.on_chunk(chunk).await;
+                })
+                .await;
             }
             ModelEvent::ReasoningEnd { id, signature } => {
                 let text = self.reasoning_buffers.remove(&id).unwrap_or_default();
@@ -67,30 +76,58 @@ impl StreamFold {
             }
             ModelEvent::TextStart { id } => {
                 self.text_buffers.entry(id.clone()).or_default();
-                let chunk = UiStreamChunk::TextStart {
+                sink.on_chunk(UiStreamChunk::TextStart {
                     id,
                     provider_metadata: None,
-                };
-                sink.on_chunk(chunk).await;
+                })
+                .await;
             }
             ModelEvent::TextDelta { id, delta } => {
+                if !self.text_buffers.contains_key(&id) {
+                    self.text_buffers.insert(id.clone(), String::new());
+                    sink.on_chunk(UiStreamChunk::TextStart {
+                        id: id.clone(),
+                        provider_metadata: None,
+                    })
+                    .await;
+                }
+
                 self.full_text.push_str(&delta);
                 self.text_buffers
                     .entry(id.clone())
                     .or_default()
                     .push_str(&delta);
-                let chunk = UiStreamChunk::TextDelta {
+                sink.on_chunk(UiStreamChunk::TextDelta {
                     id,
                     delta,
                     provider_metadata: None,
-                };
-                sink.on_chunk(chunk).await;
+                })
+                .await;
             }
             ModelEvent::TextEnd { id } => {
                 let text = self.text_buffers.remove(&id).unwrap_or_default();
                 self.push_text(id, text, sink).await;
             }
-            ModelEvent::ToolCallStart { .. } | ModelEvent::ToolCallDelta { .. } => {}
+            ModelEvent::ToolCallStart { id, name } => {
+                sink.on_chunk(UiStreamChunk::ToolInputStart {
+                    tool_call_id: id,
+                    tool_name: name,
+                    input_encoding: None,
+                    title: None,
+                    tool_metadata: None,
+                    dynamic: None,
+                    provider_executed: None,
+                    provider_metadata: None,
+                })
+                .await;
+            }
+            ModelEvent::ToolCallDelta { id, delta } => {
+                sink.on_chunk(UiStreamChunk::ToolInputDelta {
+                    tool_call_id: id,
+                    input_text_delta: delta,
+                })
+                .await;
+            }
             ModelEvent::ToolCallEnd {
                 id,
                 name,

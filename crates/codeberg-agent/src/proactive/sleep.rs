@@ -82,14 +82,11 @@ pub fn evaluate_proactive_sleep(
         };
     }
 
-    let (spent, nudges_used) = tracker.begin_wait(requested_ids);
-    let left = cfg.max_output_tokens.saturating_sub(spent);
-
-    if left == 0 || nudges_used >= MAX_NUDGES {
+    let Some((nudge, left)) = tracker.try_nudge(requested_ids, cfg.max_output_tokens, MAX_NUDGES)
+    else {
         return ProactiveSleepDecision::Sleep;
-    }
+    };
 
-    let nudge = tracker.record_nudge(requested_ids);
     let hint = NUDGES[(nudge - 1) % NUDGES.len()];
     let message = format!(
         "Not sleeping yet: job {} is still running. {hint} Normal tool permissions apply. Call sleep_agent again when you have nothing useful left to do.",

@@ -1,8 +1,9 @@
 //! Model request assembly and budget-compaction overflow retry loop.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
-use codeberg_llm::{LlmProvider, Message, ModelRequest, ModelTarget, ReasoningEffort};
+use codeberg_llm::{LlmProvider, Message, ModelRequest, ModelTarget};
 use tokio_util::sync::CancellationToken;
 
 use crate::agent::compaction::{prepare_compacted_request, CompactionContext};
@@ -12,8 +13,10 @@ use crate::agent::options::{AgentLoopConfig, TurnOptions};
 use crate::agent::step::StepContext;
 use crate::agent::turn_budget::final_step_messages;
 use crate::budget::{estimate_request, request_limits, BudgetRequest, BudgetRole, ModelProfile};
-use crate::prompts::{cached_instructions, with_conversation_cache, with_tier_reminder};
-use crate::tools::ToolRegistry;
+use crate::prompts::{
+    cached_instructions, request_cache_options, with_conversation_cache, with_tier_reminder,
+};
+use crate::tools::{ToolRegistry, ToolSpec};
 
 const OVERFLOW_SHRINK: &[f64] = &[0.7, 0.5, 0.35];
 
@@ -36,28 +39,40 @@ pub(crate) fn build_model_request(
         cached_instructions(&turn.stable_system, &config.profile, &turn.dynamic_system)
     };
 
-    let tool_defs = if final_step {
+    let active_specs = if final_step {
         Vec::new()
     } else {
-        tools.llm_definitions()
+        let all_specs = tools.specs();
+
+        match &config.active_tools_filter {
+            Some(filter) => filter(&all_specs),
+            None => all_specs,
+        }
     };
 
-    let reasoning_effort = match config.reasoning_effort {
-        Some(ReasoningEffort::Max) => None,
-        other => other,
+    let tool_defs = active_specs
+        .iter()
+        .map(ToolSpec::to_llm_definition)
+        .collect();
+    let tool_names: Vec<&str> = active_specs.iter().map(|spec| spec.name.as_str()).collect();
+    let cache_seed: Cow<'_, str> = match config.cache_key_seed.as_deref() {
+        Some(seed) if !seed.is_empty() => Cow::Owned(format!("{seed}|{}", turn.stable_system)),
+        _ => Cow::Borrowed(turn.stable_system.as_str()),
     };
+    let prompt_cache_key = request_cache_options(&cache_seed, &tool_names, &config.profile)
+        .map(|opts| opts.prompt_cache_key);
 
     ModelRequest {
         target: config.target.clone(),
         system,
         messages: cached_messages,
         tools: tool_defs,
-        reasoning_effort,
+        reasoning_effort: config.reasoning_effort,
         max_tokens: config.max_output_tokens,
         temperature: config.temperature,
         response_format: None,
         cache_control: None,
-        prompt_cache_key: None,
+        prompt_cache_key,
     }
 }
 
@@ -82,6 +97,7 @@ pub(crate) async fn open_with_budget_retry(
             summary_provider,
             summary_target,
             context_store: ctx.config.context_store.as_deref(),
+            checkpoints: ctx.checkpoints,
             usage: &calibrator,
         };
 
@@ -98,7 +114,11 @@ pub(crate) async fn open_with_budget_retry(
         .await
         {
             Ok(stream) => return Ok((stream, prepared_budget)),
-            Err(err) if err.is_context_overflow() && !cancel.is_cancelled() => {
+            Err(err)
+                if err.is_context_overflow()
+                    && ctx.config.context_store.is_some()
+                    && !cancel.is_cancelled() =>
+            {
                 let Some(shrink) = shrinks.next() else {
                     return Err(err);
                 };

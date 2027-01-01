@@ -1,16 +1,19 @@
 //! Scoped `.context/` file store preventing path traversal and symlink escapes.
 
-use std::fs::{self, OpenOptions};
-use std::io::{ErrorKind, Write};
+use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::RwLock;
 
 use chrono::Utc;
-use tokio::io::AsyncWriteExt;
 
 use super::limits::{content_hash, safe_segment};
 use super::path::prepare_write_path;
 pub use super::path::ContextError;
+use super::safe_io::{is_symlink_or_reparse, open_write_nofollow, WriteOpenMode};
+
+static ATOMIC_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// On-disk dynamic context store for history transcripts, spilled tool output, and logs.
 pub struct ContextStore {
@@ -23,7 +26,14 @@ impl ContextStore {
     /// Create `root` if needed and open a scoped context store anchored there.
     pub fn open(root: impl AsRef<Path>) -> Result<Self, ContextError> {
         let root_path = root.as_ref().to_path_buf();
-        fs::create_dir_all(&root_path)?;
+
+        if let Ok(meta) = fs::symlink_metadata(&root_path) {
+            if is_symlink_or_reparse(&meta) || !meta.is_dir() {
+                return Err(ContextError::PathDenied(root_path.display().to_string()));
+            }
+        } else {
+            fs::create_dir_all(&root_path)?;
+        }
 
         Ok(Self {
             root: root_path,
@@ -89,9 +99,41 @@ impl ContextStore {
     /// Write `body` to a validated relative path strictly inside the context root.
     pub async fn write_rel(&self, rel: &str, body: &str) -> Result<PathBuf, ContextError> {
         let abs = prepare_write_path(&self.root, rel)?;
-        let mut file = tokio::fs::File::create(&abs).await?;
-        file.write_all(body.as_bytes()).await?;
-        file.flush().await?;
+        let mut file = open_write_nofollow(&abs, WriteOpenMode::Truncate)?
+            .ok_or_else(|| ContextError::PathDenied(rel.to_owned()))?;
+        file.write_all(body.as_bytes())?;
+        file.flush()?;
+
+        Ok(abs)
+    }
+
+    /// Atomically write `body` to a validated relative path via a sibling temp file and rename.
+    pub(crate) async fn write_rel_atomic(
+        &self,
+        rel: &str,
+        body: &str,
+    ) -> Result<PathBuf, ContextError> {
+        let abs = prepare_write_path(&self.root, rel)?;
+        let parent = abs
+            .parent()
+            .ok_or_else(|| ContextError::InvalidPath(rel.to_owned()))?;
+        let seq = ATOMIC_SEQ.fetch_add(1, Ordering::Relaxed);
+        let tmp = parent.join(format!(".tmp.{}.{seq}", std::process::id()));
+
+        let write_res = (|| -> Result<(), ContextError> {
+            let mut file = open_write_nofollow(&tmp, WriteOpenMode::CreateNew)?
+                .ok_or_else(|| ContextError::PathDenied(rel.to_owned()))?;
+            file.write_all(body.as_bytes())?;
+            file.flush()?;
+            drop(file);
+            fs::rename(&tmp, &abs)?;
+            Ok(())
+        })();
+
+        if let Err(err) = write_res {
+            let _ = fs::remove_file(&tmp);
+            return Err(err);
+        }
 
         Ok(abs)
     }
@@ -116,26 +158,22 @@ impl ContextStore {
         );
         let abs = prepare_write_path(&self.root, &rel)?;
 
-        let created = match OpenOptions::new().write(true).create_new(true).open(&abs) {
-            Ok(mut file) => {
+        let created = match open_write_nofollow(&abs, WriteOpenMode::CreateNew)? {
+            Some(mut file) => {
                 file.write_all(body.as_bytes())?;
                 file.flush()?;
                 true
             }
-            Err(err) if err.kind() == ErrorKind::AlreadyExists => false,
-            Err(err) => return Err(ContextError::Io(err)),
+            None => false,
         };
 
         if created {
             let index_path = prepare_write_path(&self.root, "tools/INDEX.txt")?;
-            let mut index_file = tokio::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(index_path)
-                .await?;
+            let mut index_file = open_write_nofollow(&index_path, WriteOpenMode::Append)?
+                .ok_or_else(|| ContextError::PathDenied("tools/INDEX.txt".to_owned()))?;
             let line = format!("{tool_name}\t{}\n", abs.display());
-            index_file.write_all(line.as_bytes()).await?;
-            index_file.flush().await?;
+            index_file.write_all(line.as_bytes())?;
+            index_file.flush()?;
         }
 
         Ok(abs)
@@ -163,13 +201,10 @@ impl ContextStore {
             Utc::now().to_rfc3339()
         );
 
-        let mut file = tokio::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&abs)
-            .await?;
-        file.write_all(entry.as_bytes()).await?;
-        file.flush().await?;
+        let mut file = open_write_nofollow(&abs, WriteOpenMode::Append)?
+            .ok_or(ContextError::PathDenied(rel))?;
+        file.write_all(entry.as_bytes())?;
+        file.flush()?;
 
         Ok(abs)
     }

@@ -105,10 +105,7 @@ impl ProactiveTracker {
 
     /// Opens or updates a proactive wait record and returns `(tokens_spent, nudges_used)`.
     pub fn begin_wait(&self, job_ids: &[String]) -> (usize, usize) {
-        let mut sorted = job_ids.to_vec();
-        sorted.sort();
-        let key = sorted.join("\n");
-
+        let key = wait_key(job_ids);
         let mut guard = self.state.lock().expect("proactive tracker lock poisoned");
         let output_tokens = guard.output_tokens;
         let step_tokens = guard.step_tokens;
@@ -129,10 +126,7 @@ impl ProactiveTracker {
 
     /// Increments the nudge count for `job_ids` and returns the new 1-based nudge number.
     pub fn record_nudge(&self, job_ids: &[String]) -> usize {
-        let mut sorted = job_ids.to_vec();
-        sorted.sort();
-        let key = sorted.join("\n");
-
+        let key = wait_key(job_ids);
         let mut guard = self.state.lock().expect("proactive tracker lock poisoned");
         let output_tokens = guard.output_tokens;
         let wait = guard.waits.entry(key).or_insert_with(|| ProactiveWait {
@@ -144,4 +138,46 @@ impl ProactiveTracker {
         wait.nudges += 1;
         wait.nudges
     }
+
+    /// Atomically checks budget/nudge limits for `job_ids` and increments nudges when permitted.
+    ///
+    /// Returns `Some((nudge_number, tokens_left))` when a nudge was granted, or `None` once
+    /// either `max_output_tokens` or `max_nudges` has been exhausted.
+    pub fn try_nudge(
+        &self,
+        job_ids: &[String],
+        max_output_tokens: usize,
+        max_nudges: usize,
+    ) -> Option<(usize, usize)> {
+        let key = wait_key(job_ids);
+        let mut guard = self.state.lock().expect("proactive tracker lock poisoned");
+        let output_tokens = guard.output_tokens;
+        let step_tokens = guard.step_tokens;
+        let wait = guard.waits.entry(key).or_insert_with(|| ProactiveWait {
+            start_tokens: output_tokens,
+            nudges: 0,
+            opening: true,
+        });
+
+        let spent = if wait.opening {
+            0
+        } else {
+            (output_tokens + step_tokens).saturating_sub(wait.start_tokens)
+        };
+        let left = max_output_tokens.saturating_sub(spent);
+
+        if left == 0 || wait.nudges >= max_nudges {
+            return None;
+        }
+
+        wait.nudges += 1;
+
+        Some((wait.nudges, left))
+    }
+}
+
+fn wait_key(job_ids: &[String]) -> String {
+    let mut sorted = job_ids.to_vec();
+    sorted.sort();
+    sorted.join("\n")
 }

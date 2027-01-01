@@ -3,9 +3,11 @@ use std::fs;
 use std::os::unix::fs::symlink;
 
 use codeberg_agent::context::{
-    grep_context, is_spill_preview, present_tool_output, read_context, spill_if_large,
-    spill_result_count, tail_context, ContextStore, GrepInput, MAX_REGEX_GROUP_DEPTH, SPILL_CHARS,
+    grep_context, is_spill_preview, present_tool_output, publish_skills, read_context,
+    spill_if_large, spill_result_count, tail_context, ContextStore, GrepInput, MAX_INLINE_SKILLS,
+    MAX_REGEX_GROUP_DEPTH, SPILL_CHARS,
 };
+use codeberg_agent::prompts::SkillSummary;
 use serde_json::json;
 use tempfile::tempdir;
 
@@ -218,4 +220,95 @@ async fn rejects_traversal_sibling_prefixes_symlinks_and_binary_files() {
         read_context(&store, "blob.bin", None, None, None),
         "error: file is unreadable or too large"
     );
+}
+
+#[tokio::test]
+async fn rejects_nested_symlink_dir_creation_internal_write_symlinks_and_handles_empty_dir_grep() {
+    let dir = tempdir().unwrap();
+    let ctx_root = dir.path().join("ctx");
+    let outside = dir.path().join("outside");
+    fs::create_dir_all(&outside).unwrap();
+
+    let store = ContextStore::open(&ctx_root).unwrap();
+
+    // Empty allowed directory returns "no matches", not path-not-found error.
+    let empty_dir = ctx_root.join("empty_sub");
+    fs::create_dir_all(&empty_dir).unwrap();
+    let empty_res = grep_context(
+        &store,
+        &GrepInput {
+            pattern: "anything".into(),
+            path: Some("empty_sub".into()),
+            literal: Some(true),
+            limit: None,
+        },
+    );
+    assert_eq!(empty_res, "no matches");
+
+    #[cfg(unix)]
+    {
+        // Symlinked directory must NOT allow create_dir inside outside target.
+        let ext_link = ctx_root.join("ext_link");
+        symlink(&outside, &ext_link).unwrap();
+        assert!(store
+            .write_rel("ext_link/nested/escape.txt", "pwn")
+            .await
+            .is_err());
+        assert!(!outside.join("nested").exists());
+
+        // Even an internal symlink pointing inside ctx_root must be rejected on write.
+        let internal = store.write_rel("real.txt", "original").await.unwrap();
+        let internal_link = ctx_root.join("inner_link.txt");
+        symlink(&internal, &internal_link).unwrap();
+        assert!(store
+            .write_rel("inner_link.txt", "overwritten")
+            .await
+            .is_err());
+        assert_eq!(fs::read_to_string(&internal).unwrap(), "original");
+
+        // grep_context skips symlinks inside the tree rather than following them.
+        let grep_hits = grep_context(
+            &store,
+            &GrepInput {
+                pattern: "original".into(),
+                path: Some(".".into()),
+                literal: Some(true),
+                limit: None,
+            },
+        );
+        assert_eq!(grep_hits.lines().count(), 1);
+        assert!(grep_hits.contains("real.txt"));
+        assert!(!grep_hits.contains("inner_link.txt"));
+    }
+}
+
+#[tokio::test]
+async fn publish_skills_allows_directories_and_writes_index_only_when_exceeding_30() {
+    let dir = tempdir().unwrap();
+    let store = ContextStore::open(dir.path().join("ctx")).unwrap();
+
+    let mut skills = Vec::new();
+    for i in 0..=MAX_INLINE_SKILLS {
+        let skill_dir = dir.path().join(format!("skill-{i:02}"));
+        fs::create_dir_all(&skill_dir).unwrap();
+        let skill_file = skill_dir.join("SKILL.md");
+        fs::write(&skill_file, format!("# Skill {i}\ninstructions")).unwrap();
+        skills.push(SkillSummary {
+            name: format!("skill-{i:02}"),
+            description: format!("Description {i}"),
+            file: skill_file.to_string_lossy().into_owned(),
+        });
+    }
+
+    // 31 skills (> 30): allows all dirs and creates skills/INDEX.md.
+    publish_skills(&store, &skills).await.unwrap();
+    let index_content = read_context(&store, "skills/INDEX.md", Some(1), Some(200), None);
+    assert!(index_content.contains("skill-00"));
+    assert!(index_content.contains("skill-30"));
+    assert!(read_context(&store, &skills[30].file, None, None, None).contains("# Skill 30"));
+
+    // <= 30 skills: removes stale skills/INDEX.md while still allowing skill directories.
+    publish_skills(&store, &skills[..2]).await.unwrap();
+    assert!(!store.root().join("skills/INDEX.md").exists());
+    assert!(read_context(&store, &skills[0].file, None, None, None).contains("# Skill 0"));
 }

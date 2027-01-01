@@ -1,7 +1,9 @@
 //! Serialized in-memory or atomic file-backed working-list storage.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, LazyLock, Weak};
 
 use tokio::io::AsyncWriteExt;
 use tokio::sync::Mutex;
@@ -9,6 +11,9 @@ use tokio::sync::Mutex;
 use super::types::{empty_worklist, WorklistData, WorklistError};
 
 static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+static FILE_LOCKS: LazyLock<std::sync::Mutex<HashMap<PathBuf, Weak<Mutex<()>>>>> =
+    LazyLock::new(|| std::sync::Mutex::new(HashMap::new()));
 
 /// Validate a session ID so worklist paths can never escape `.worklists/`.
 pub fn is_valid_session_id(id: &str) -> bool {
@@ -22,20 +27,20 @@ pub fn is_valid_session_id(id: &str) -> bool {
 }
 
 enum Backend {
-    Memory(WorklistData),
-    File(PathBuf),
+    Memory(Mutex<WorklistData>),
+    File { path: PathBuf, lock: Arc<Mutex<()>> },
 }
 
 /// Async mutex-serialized working list supporting both memory and atomic JSON persistence.
 pub struct WorklistStore {
-    backend: Mutex<Backend>,
+    backend: Backend,
 }
 
 impl WorklistStore {
     /// Create an isolated in-memory working list (used for ephemeral terminal runs).
     pub fn in_memory() -> Self {
         Self {
-            backend: Mutex::new(Backend::Memory(empty_worklist())),
+            backend: Backend::Memory(Mutex::new(empty_worklist())),
         }
     }
 
@@ -50,21 +55,25 @@ impl WorklistStore {
             ));
         }
 
-        let path = sessions_dir
-            .as_ref()
-            .join(".worklists")
-            .join(format!("{session_id}.json"));
+        let base = std::fs::canonicalize(sessions_dir.as_ref())
+            .unwrap_or_else(|_| sessions_dir.as_ref().to_path_buf());
+        let path = base.join(".worklists").join(format!("{session_id}.json"));
+        let lock = shared_file_lock(&path);
 
         Ok(Self {
-            backend: Mutex::new(Backend::File(path)),
+            backend: Backend::File { path, lock },
         })
     }
 
     /// Read the current working list snapshot.
     pub async fn read(&self) -> Result<WorklistData, WorklistError> {
-        let guard = self.backend.lock().await;
-
-        load_locked(&guard).await
+        match &self.backend {
+            Backend::Memory(slot) => Ok(slot.lock().await.clone()),
+            Backend::File { path, lock } => {
+                let _guard = lock.lock().await;
+                read_file_worklist(path).await
+            }
+        }
     }
 
     /// Atomically apply `mutate` under the store lock and persist any changes.
@@ -72,36 +81,64 @@ impl WorklistStore {
     where
         F: FnOnce(&mut WorklistData) -> Result<T, WorklistError>,
     {
-        let mut guard = self.backend.lock().await;
-        let mut data = load_locked(&guard).await?;
-        let output = mutate(&mut data)?;
-
-        save_locked(&mut guard, &data).await?;
-
-        Ok(output)
-    }
-}
-
-async fn load_locked(backend: &Backend) -> Result<WorklistData, WorklistError> {
-    match backend {
-        Backend::Memory(data) => Ok(data.clone()),
-        Backend::File(path) => match tokio::fs::read_to_string(path).await {
-            Ok(raw) => parse_worklist(&raw),
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(empty_worklist()),
-            Err(err) => Err(WorklistError::Storage(format!(
-                "Cannot read the working list: {err}"
-            ))),
-        },
-    }
-}
-
-async fn save_locked(backend: &mut Backend, data: &WorklistData) -> Result<(), WorklistError> {
-    match backend {
-        Backend::Memory(slot) => {
-            *slot = data.clone();
-            Ok(())
+        match &self.backend {
+            Backend::Memory(slot) => {
+                let mut guard = slot.lock().await;
+                let mut next = guard.clone();
+                let output = mutate(&mut next)?;
+                *guard = next;
+                Ok(output)
+            }
+            Backend::File { path, lock } => {
+                let _guard = lock.lock().await;
+                let mut data = read_file_worklist(path).await?;
+                let output = mutate(&mut data)?;
+                write_atomic(path, &data).await?;
+                Ok(output)
+            }
         }
-        Backend::File(path) => write_atomic(path, data).await,
+    }
+}
+
+fn shared_file_lock(path: &Path) -> Arc<Mutex<()>> {
+    let key = canonical_lock_key(path);
+    let mut map = FILE_LOCKS
+        .lock()
+        .expect("worklist file-lock registry poisoned");
+
+    map.retain(|_, weak| weak.strong_count() > 0);
+
+    if let Some(existing) = map.get(&key).and_then(Weak::upgrade) {
+        return existing;
+    }
+
+    let lock = Arc::new(Mutex::new(()));
+    map.insert(key, Arc::downgrade(&lock));
+
+    lock
+}
+
+fn canonical_lock_key(path: &Path) -> PathBuf {
+    if let Ok(real) = std::fs::canonicalize(path) {
+        return real;
+    }
+
+    if let (Some(parent), Some(name)) = (path.parent(), path.file_name()) {
+        if let Ok(real_parent) = std::fs::canonicalize(parent) {
+            return real_parent.join(name);
+        }
+    }
+
+    path.to_path_buf()
+}
+
+async fn read_file_worklist(path: &Path) -> Result<WorklistData, WorklistError> {
+    match tokio::fs::read_to_string(path).await {
+        Ok(raw) => parse_worklist(&raw),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(empty_worklist()),
+        Err(err) => Err(WorklistError::Storage(format!(
+            "Cannot read the working list: {err}"
+        ))),
     }
 }
 
@@ -141,19 +178,30 @@ async fn write_atomic(path: &Path, data: &WorklistData) -> Result<(), WorklistEr
     );
     let tmp_path = parent.join(tmp_name);
 
-    let mut file = tokio::fs::File::create(&tmp_path)
-        .await
-        .map_err(|err| WorklistError::Storage(format!("Cannot write working list: {err}")))?;
-    file.write_all(json.as_bytes())
-        .await
-        .map_err(|err| WorklistError::Storage(format!("Cannot write working list: {err}")))?;
-    file.flush()
-        .await
-        .map_err(|err| WorklistError::Storage(format!("Cannot flush working list: {err}")))?;
+    let write_result: Result<(), WorklistError> = async {
+        let mut file = tokio::fs::File::create(&tmp_path)
+            .await
+            .map_err(|err| WorklistError::Storage(format!("Cannot write working list: {err}")))?;
+        file.write_all(json.as_bytes())
+            .await
+            .map_err(|err| WorklistError::Storage(format!("Cannot write working list: {err}")))?;
+        file.flush()
+            .await
+            .map_err(|err| WorklistError::Storage(format!("Cannot flush working list: {err}")))?;
+        drop(file);
 
-    tokio::fs::rename(&tmp_path, path)
-        .await
-        .map_err(|err| WorklistError::Storage(format!("Cannot commit working list: {err}")))?;
+        tokio::fs::rename(&tmp_path, path)
+            .await
+            .map_err(|err| WorklistError::Storage(format!("Cannot commit working list: {err}")))?;
+
+        Ok(())
+    }
+    .await;
+
+    if let Err(err) = write_result {
+        let _ = tokio::fs::remove_file(&tmp_path).await;
+        return Err(err);
+    }
 
     Ok(())
 }

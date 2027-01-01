@@ -1,6 +1,11 @@
 //! History bounding and summarization matching `agent/src/core/agent/summary.ts`.
 
-use codeberg_llm::{ContentBlock, LlmProvider, Message, ModelRequest, ModelTarget, SystemBlock};
+use std::time::Duration;
+
+use codeberg_llm::{
+    ContentBlock, FinishReason, LlmError, LlmProvider, Message, ModelRequest, ModelTarget,
+    SystemBlock,
+};
 use tokio_util::sync::CancellationToken;
 
 use crate::agent::error::AgentLoopError;
@@ -9,6 +14,9 @@ use crate::prompts::HISTORY_SUMMARY_SYSTEM;
 
 /// Maximum transcript characters sent to the summarization model.
 pub const SUMMARY_INPUT_CHARS: usize = 80_000;
+
+/// Default per-attempt timeout for history summarization calls (120 seconds).
+pub const SUMMARY_TIMEOUT_SECS: u64 = 120;
 
 const SUMMARY_MAX_OUTPUT: usize = 2_000;
 const SUMMARY_TAIL_CAP: usize = 24_000;
@@ -48,7 +56,8 @@ pub fn bound_transcript(full: &str, max_chars: usize) -> String {
 /// Summarizes an archived transcript within `summary_profile`'s context window.
 ///
 /// Retries with progressively smaller head/tail slices when the provider reports
-/// a context-window overflow.
+/// a context-window overflow, rejects incomplete finishes, and bounds each call
+/// with `SUMMARY_TIMEOUT_SECS`.
 pub async fn summarize_within_window(
     provider: &dyn LlmProvider,
     target: &ModelTarget,
@@ -56,6 +65,31 @@ pub async fn summarize_within_window(
     summary_profile: &ModelProfile,
     transcript: &str,
     output_limit: Option<usize>,
+    cancel: &CancellationToken,
+) -> Result<String, AgentLoopError> {
+    summarize_within_window_with_timeout(
+        provider,
+        target,
+        chat_profile,
+        summary_profile,
+        transcript,
+        output_limit,
+        Duration::from_secs(SUMMARY_TIMEOUT_SECS),
+        cancel,
+    )
+    .await
+}
+
+/// Summarizes an archived transcript with an explicit per-attempt `timeout`.
+#[allow(clippy::too_many_arguments)]
+pub async fn summarize_within_window_with_timeout(
+    provider: &dyn LlmProvider,
+    target: &ModelTarget,
+    chat_profile: &ModelProfile,
+    summary_profile: &ModelProfile,
+    transcript: &str,
+    output_limit: Option<usize>,
+    timeout: Duration,
     cancel: &CancellationToken,
 ) -> Result<String, AgentLoopError> {
     let requested_limit = output_limit.unwrap_or(SUMMARY_MAX_OUTPUT);
@@ -98,8 +132,32 @@ pub async fn summarize_within_window(
             prompt_cache_key: None,
         };
 
-        match provider.generate(request, cancel.clone()).await {
+        let attempt_cancel = cancel.child_token();
+        let generated = tokio::select! {
+            biased;
+            () = cancel.cancelled() => {
+                attempt_cancel.cancel();
+                return Err(AgentLoopError::Cancelled);
+            }
+            res = tokio::time::timeout(timeout, provider.generate(request, attempt_cancel.clone())) => res,
+        };
+
+        let response_res = match generated {
+            Ok(res) => res,
+            Err(_) => {
+                attempt_cancel.cancel();
+                return Err(AgentLoopError::RequestTimeout {
+                    request_ms: timeout.as_millis() as u64,
+                });
+            }
+        };
+
+        match response_res {
             Ok(response) => {
+                if response.finish_reason != FinishReason::Stop {
+                    return Err(AgentLoopError::IncompleteSummary);
+                }
+
                 let text = extract_text(&response.content);
 
                 if text.trim().is_empty() {
@@ -108,6 +166,7 @@ pub async fn summarize_within_window(
 
                 return Ok(text);
             }
+            Err(LlmError::Cancelled) => return Err(AgentLoopError::Cancelled),
             Err(err) => {
                 let wrapped = AgentLoopError::Llm(err);
 

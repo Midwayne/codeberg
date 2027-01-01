@@ -11,13 +11,14 @@ use crate::agent::error::AgentLoopError;
 use crate::agent::evidence::EvidenceLedger;
 use crate::agent::loop_emit::{emit_tool_results, finalize_turn};
 use crate::agent::options::{AgentLoopConfig, TurnOptions};
-use crate::agent::parallel_tools::{execute_tool_batch, ToolBatchOptions};
+use crate::agent::parallel_tools::{execute_tool_batch, ExecutedToolCall, ToolBatchOptions};
 use crate::agent::results::{AgentEventSink, AgentRunResult, StepUsage, ToolObservation};
 use crate::agent::step::{run_step, StepContext};
 use crate::agent::turn_budget::is_final_step;
-use crate::budget::RequestUsage;
+use crate::budget::{RequestCheckpoints, RequestUsage};
 use crate::stream_v1::UiStreamChunk;
-use crate::tools::ToolRegistry;
+use crate::subagents::SUBAGENT_TOOL_NAMES;
+use crate::tools::{ToolOutcome, ToolRegistry};
 
 /// Multi-step agent loop executing against any `LlmProvider` and `ToolRegistry`.
 pub struct AgentLoop {
@@ -25,6 +26,7 @@ pub struct AgentLoop {
     tools: ToolRegistry,
     config: AgentLoopConfig,
     usage_calibrator: Arc<Mutex<RequestUsage>>,
+    checkpoints: Option<Arc<RequestCheckpoints>>,
     ledger: Arc<Mutex<EvidenceLedger>>,
 }
 
@@ -35,11 +37,20 @@ impl AgentLoop {
         tools: ToolRegistry,
         config: AgentLoopConfig,
     ) -> Self {
+        let checkpoints = config.context_store.as_ref().map(|store| {
+            let policy = format!(
+                "{}|{}|{:?}",
+                config.profile.provider, config.profile.model_id, config.profile.working_window
+            );
+            Arc::new(RequestCheckpoints::new(Arc::clone(store), &policy))
+        });
+
         Self {
             provider,
             tools,
             config,
             usage_calibrator: Arc::new(Mutex::new(RequestUsage::default())),
+            checkpoints,
             ledger: Arc::new(Mutex::new(EvidenceLedger::default())),
         }
     }
@@ -107,6 +118,7 @@ impl AgentLoop {
                 config: &self.config,
                 turn: &turn,
                 usage_calibrator: &self.usage_calibrator,
+                checkpoints: self.checkpoints.as_deref(),
                 sink,
             };
 
@@ -146,9 +158,8 @@ impl AgentLoop {
                 break;
             }
 
-            let has_tools = !step.tool_calls.is_empty()
-                && step.finish_reason == FinishReason::ToolCalls
-                && !is_final_step(step_number, self.config.max_steps);
+            let has_tools =
+                !step.tool_calls.is_empty() && !is_final_step(step_number, self.config.max_steps);
 
             if !has_tools {
                 sink.on_chunk(UiStreamChunk::FinishStep).await;
@@ -169,11 +180,17 @@ impl AgentLoop {
 
             let executed =
                 execute_tool_batch(&self.tools, step.tool_calls, &batch_opts, &cancel).await;
+            let ended_by_sleep = sleep_ended_turn(&executed);
+
             emit_tool_results(executed, &mut messages, &mut tool_observations, sink).await;
             sink.on_chunk(UiStreamChunk::FinishStep).await;
 
             if cancel.is_cancelled() {
                 cancelled = true;
+                break;
+            }
+
+            if ended_by_sleep {
                 break;
             }
         }
@@ -194,4 +211,25 @@ impl AgentLoop {
         )
         .await)
     }
+}
+
+fn sleep_ended_turn(executed: &[ExecutedToolCall]) -> bool {
+    let slept = executed.iter().any(|entry| {
+        entry.call.name == "sleep_agent"
+            && matches!(
+                &entry.outcome,
+                ToolOutcome::Ok { output, .. }
+                    if output.get("sleeping").and_then(serde_json::Value::as_bool) == Some(true)
+            )
+    });
+
+    if !slept {
+        return false;
+    }
+
+    let ran_subagents = executed
+        .iter()
+        .any(|entry| SUBAGENT_TOOL_NAMES.contains(&entry.call.name.as_str()));
+
+    !ran_subagents
 }

@@ -58,9 +58,13 @@ pub struct ContextCounts {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ContextUsageReport {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cache_read: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cache_write: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output: Option<usize>,
 }
 
