@@ -90,9 +90,47 @@ fn send_sigterm(pid: u32) {
         .status();
 }
 
-fn collect_process_table() -> (HashMap<u32, Vec<u32>>, HashMap<u32, String>) {
+fn is_node_binary(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    let lower = lower.strip_suffix(" (deleted)").unwrap_or(&lower);
+    let base = Path::new(lower)
+        .file_name()
+        .and_then(|part| part.to_str())
+        .unwrap_or(lower);
+
+    if matches!(base, "node" | "nodejs") {
+        return true;
+    }
+
+    base.strip_prefix("node").is_some_and(|suffix| {
+        !suffix.is_empty() && suffix.bytes().all(|b| b.is_ascii_digit() || b == b'.')
+    })
+}
+
+fn proc_is_node(proc_dir: &Path, status_name: &str) -> bool {
+    if is_node_binary(status_name) {
+        return true;
+    }
+
+    if let Ok(exe) = fs::read_link(proc_dir.join("exe")) {
+        if exe.to_str().is_some_and(is_node_binary) {
+            return true;
+        }
+    }
+
+    if let Ok(cmdline) = fs::read(proc_dir.join("cmdline")) {
+        let argv0 = cmdline.split(|&b| b == 0).next().unwrap_or_default();
+        if std::str::from_utf8(argv0).is_ok_and(is_node_binary) {
+            return true;
+        }
+    }
+
+    false
+}
+
+fn collect_process_table() -> (HashMap<u32, Vec<u32>>, HashSet<u32>) {
     let mut children_by_ppid: HashMap<u32, Vec<u32>> = HashMap::new();
-    let mut comm_by_pid: HashMap<u32, String> = HashMap::new();
+    let mut node_pids: HashSet<u32> = HashSet::new();
 
     if let Ok(entries) = fs::read_dir("/proc") {
         for entry in entries.flatten() {
@@ -102,36 +140,48 @@ fn collect_process_table() -> (HashMap<u32, Vec<u32>>, HashMap<u32, String>) {
             let Ok(pid) = name.parse::<u32>() else {
                 continue;
             };
-            let Ok(status) = fs::read_to_string(entry.path().join("status")) else {
+            let proc_dir = entry.path();
+            let Ok(status) = fs::read_to_string(proc_dir.join("status")) else {
                 continue;
             };
 
             let mut proc_name = String::new();
             let mut ppid = 0u32;
+            let mut is_zombie = false;
+
             for line in status.lines() {
                 if let Some(rest) = line.strip_prefix("Name:") {
                     proc_name = rest.trim().to_owned();
+                } else if let Some(rest) = line.strip_prefix("State:") {
+                    is_zombie = rest.trim_start().starts_with('Z');
                 } else if let Some(rest) = line.strip_prefix("PPid:") {
                     ppid = rest.trim().parse().unwrap_or(0);
                 }
             }
 
+            if is_zombie {
+                continue;
+            }
+
             children_by_ppid.entry(ppid).or_default().push(pid);
-            comm_by_pid.insert(pid, proc_name);
+
+            if proc_is_node(&proc_dir, &proc_name) {
+                node_pids.insert(pid);
+            }
         }
 
-        return (children_by_ppid, comm_by_pid);
+        return (children_by_ppid, node_pids);
     }
 
     let Ok(output) = Command::new("ps")
         .args(["-axo", "pid=,ppid=,comm="])
         .output()
     else {
-        return (children_by_ppid, comm_by_pid);
+        return (children_by_ppid, node_pids);
     };
 
     if !output.status.success() {
-        return (children_by_ppid, comm_by_pid);
+        return (children_by_ppid, node_pids);
     }
 
     for line in String::from_utf8_lossy(&output.stdout).lines() {
@@ -146,22 +196,19 @@ fn collect_process_table() -> (HashMap<u32, Vec<u32>>, HashMap<u32, String>) {
             continue;
         };
 
-        let proc_name = Path::new(comm)
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or(comm)
-            .to_owned();
-
         children_by_ppid.entry(ppid).or_default().push(pid);
-        comm_by_pid.insert(pid, proc_name);
+
+        if is_node_binary(comm) {
+            node_pids.insert(pid);
+        }
     }
 
-    (children_by_ppid, comm_by_pid)
+    (children_by_ppid, node_pids)
 }
 
-/// Returns all descendant PIDs of `root_pid` whose command name is `node`.
+/// Returns all descendant PIDs of `root_pid` that run a Node binary.
 fn node_descendants(root_pid: u32) -> Vec<u32> {
-    let (children_by_ppid, comm_by_pid) = collect_process_table();
+    let (children_by_ppid, node_pids) = collect_process_table();
 
     let mut visited = HashSet::new();
     let mut stack = vec![root_pid];
@@ -171,7 +218,7 @@ fn node_descendants(root_pid: u32) -> Vec<u32> {
         if let Some(children) = children_by_ppid.get(&current) {
             for &child in children {
                 if visited.insert(child) {
-                    if comm_by_pid.get(&child).map(String::as_str) == Some("node") {
+                    if node_pids.contains(&child) {
                         nodes.push(child);
                     }
                     stack.push(child);
@@ -510,7 +557,7 @@ async fn chat_lazy_spawn_sse_persistence_reconnect_stop_and_idle_reclaim_json_an
             &format!("repo\t{}", repo.display()),
             &[
                 ("CODEBERG_SESSION_BACKEND", backend),
-                ("CODEBERG_EXECUTION_IDLE_MS", "700"),
+                ("CODEBERG_EXECUTION_IDLE_MS", "1200"),
                 ("CODEBERG_DEMO_DELAY_MS", "0"),
             ],
             None,
