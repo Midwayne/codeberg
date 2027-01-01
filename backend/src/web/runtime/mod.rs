@@ -30,7 +30,7 @@ mod views;
 mod yaml_parser;
 
 #[cfg(test)]
-mod tests;
+mod runtime_test;
 
 pub(crate) use hub::RuntimeHub;
 

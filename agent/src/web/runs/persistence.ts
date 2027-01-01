@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { readUIMessageStream, type UIMessage, type UIMessageChunk } from 'ai';
 import { titleFromMessages } from '../../core/title.js';
 import type { LearningService } from '../../core/learning/service.js';
@@ -51,9 +52,14 @@ async function runMessages(run: SearchRun): Promise<UIMessage[]> {
   return messages;
 }
 
-/** Same result as comparing the whole histories as JSON, without building two chat-sized strings. */
+/** Strip undefined keys and ignore object key order when comparing stored and reconstructed messages. */
 function sameMessages(a: UIMessage[], b: UIMessage[]): boolean {
-  return a.length === b.length && a.every((message, index) => JSON.stringify(message) === JSON.stringify(b[index]));
+  return a.length === b.length
+    && a.every((message, index) => isDeepStrictEqual(jsonValue(message), jsonValue(b[index])));
+}
+
+function jsonValue(value: unknown): unknown {
+  return JSON.parse(JSON.stringify(value));
 }
 
 /**

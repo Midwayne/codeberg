@@ -138,7 +138,7 @@ Keep these stores off the search listener.
 | Handler GET, POST | `/api/settings/cleanup` | Preview retention or JSON guard deletion across project stores with write exclusion | R2-3 |
 | Handler GET | `/api/source` | Resolve cited file and line via scoped daemon tools, source read | R3-3 |
 | Handler GET, PUT, POST | `/api/settings/canvas` (GET/PUT), `/api/canvas/scene` (GET/POST) | Local origin, JSON guard writes. Settings and enabled scene, ETag, revision and file access | R3-4 |
-| Handler POST | `/api/themes/generate` | JSON guard, keys, SDK, chat usage | R3-4 + Node R4 |
+| Handler GET, PUT, POST | `/api/settings/themes` (GET/PUT), `/api/themes/generate` (POST) | Saved theme reads/writes in Rust; generation needs JSON guard, keys, SDK, chat usage | R3-4 + Node R4 |
 
 ### Knowledge and learning
 
@@ -153,6 +153,7 @@ collects reviewed examples for training and evaluation.
 |---|---|---|
 | GET, PUT | `/api/learning/settings` | Read settings or JSON guard update and reconcile jobs |
 | GET | `/api/learning/status` | Read activity, job or queue counts |
+| GET | `/api/learning/knowledge` | Read saved source-backed Knowledge findings without starting Node |
 | GET, POST | `/api/learning/feedback` | Read ratings or load chat, record session and rating when history capture is enabled |
 | GET, POST | `/api/learning/review` (GET), `/api/learning/review/:id` | Read dashboard or candidate, record training, evaluation or dismissal decision if enabled |
 | GET | `/api/learning/evaluations`, `/api/learning/evaluations/:id` | Read jobs and reports. Review or reconciliation triggers execution |

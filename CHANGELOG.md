@@ -8,6 +8,7 @@ are in the git history.
 
 ### Added
 
+- Unix users can try a standalone Rust web runtime (`CODEBERG_WEB_RUNTIME=standalone`) that serves the app and local views without starting Node until model work runs, and reclaims idle workers automatically.
 - Unix users can try an experimental Rust web listener while Node continues to serve the app.
 - Chat answers can include interactive charts, tables, forms and code search results.
 - Local search retrieves matching code excerpts in one request.
@@ -73,6 +74,7 @@ are in the git history.
 
 ### Fixed
 
+- Switching back from standalone mode with SQLite chat storage preserves saved chat timestamps on startup.
 - Stopping a chat while its initial save is still in progress no longer calls the model.
 - Reconnecting after an initial chat save fails no longer leaves the answer waiting indefinitely.
 - Restarting during chat recovery no longer repeats the interruption notice.

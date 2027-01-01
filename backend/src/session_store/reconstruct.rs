@@ -176,8 +176,5 @@ pub async fn save_run_session(
 }
 
 fn same_messages(a: &[Value], b: &[Value]) -> bool {
-    a.len() == b.len()
-        && a.iter().zip(b.iter()).all(|(left, right)| {
-            serde_json::to_string(left).ok() == serde_json::to_string(right).ok()
-        })
+    a.len() == b.len() && a.iter().zip(b.iter()).all(|(left, right)| left == right)
 }
