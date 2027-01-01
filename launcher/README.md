@@ -62,10 +62,11 @@ instead of installing them, until the installer runs for the latest release.
 
 Source checkouts and other layouts are never changed automatically: the UI and
 terminal show the update command instead. Development builds without a stamped
-stable version skip the check. The browser server reaches the launcher through a
-private loopback bridge whose random token is passed only in its environment;
-the server removes it from its own environment at startup, so tools and MCP
-servers it starts never see it.
+stable version skip the check. When started with `--paired-controls-v1`, the
+browser server reaches the launcher's search and update bridges over private
+loopback ports whose random tokens are handed off once on stdin as a small JSON
+object (not via environment variables), so tools and MCP servers it starts
+never see them.
 
 ## Install from source (developer workflow)
 
@@ -195,10 +196,11 @@ Config is resolved from four layers, **highest precedence first**:
    [`launcher/internal/config/config.example`](internal/config/config.example) for every supported key.
 4. built-in defaults
 
-The launcher splits these back into the two scopes the components read —
-**daemon scope** (`CBERG_MODEL` embedding model, `CBERG_INDEX_PATH`,
-port) and **agent scope** (`CODEBERG_MODEL` LLM, `CODEBERG_DAEMON_URL`, API keys) — and injects each into the right child process.
-The daemon never receives the LLM key.
+The launcher assembles **daemon-scope** settings (`CBERG_MODEL` embedding model,
+`CBERG_INDEX_PATH`, `CODEBERG_HTTP_PORT`, etc.) and **agent-scope** settings
+(`CODEBERG_MODEL` LLM, `CODEBERG_WEB_PORT`, tool switches, provider API keys)
+and merges them via `StandaloneDaemonEnv` into the single `codeberg-d`
+standalone process.
 
 To switch chat and background-learning models without restarting, define
 [`~/.codeberg/models.yml`](../web-ui/src/docs/content/models.md) and use the browser's top-right

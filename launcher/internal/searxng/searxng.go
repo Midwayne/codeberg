@@ -16,9 +16,10 @@ package searxng
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"time"
+
+	"codeberg.org/codeberg/launcher/internal/deps"
 )
 
 const repoURL = "https://github.com/searxng/searxng.git"
@@ -49,16 +50,11 @@ func layoutFor(home string) layout {
 	}
 }
 
-func (l layout) python() string { return filepath.Join(l.venv, "bin", "python") }
+func (l layout) python() string { return deps.VenvPython(l.venv) }
 
 // hostPython finds a system python to build the venv from.
 func hostPython() (string, bool) {
-	for _, name := range []string{"python3", "python"} {
-		if p, err := exec.LookPath(name); err == nil {
-			return p, true
-		}
-	}
-	return "", false
+	return deps.PythonBin()
 }
 
 // Available reports whether SearXNG could be installed here (a host python exists).

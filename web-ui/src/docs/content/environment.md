@@ -59,7 +59,6 @@ See [Models and credentials](/docs/models).
 | Variable | Default | Changes |
 | --- | --- | --- |
 | `CODEBERG_CONTEXT_WINDOW` | Inferred | The model's hard window, when it cannot be inferred. |
-| `CODEBERG_SUMMARY_CONTEXT_WINDOW` | Inferred | Window of a separate CLI summary model. |
 | `CODEBERG_CONTEXT_BUDGET` | `200000` | Working ceiling, capped by the window. |
 | `CODEBERG_MODEL_TIER` | `standard` | `light` for models without a catalog `tier`. See [Tune a model](/docs/models#tune-a-model-for-smaller-budgets). |
 | `CODEBERG_TOOL_BATCH` | Off | Offer `batch` to models that return one call at a time. Up to eight independent lookups can run together. Compatible daemon lookups share a request and keep separate timeouts. |
@@ -177,8 +176,7 @@ Browser Use calls are not counted in Usage. `CODEBERG_WEB_USE=false` also turns 
 | `CODEBERG_SKIP_DEP_INSTALL` | Launcher | `1` checks prerequisites without installing. |
 | `ONNXRUNTIME_ROOT` | Source builds | Prefix containing the ONNX Runtime shared library under `lib`. |
 | `CODEBERG_WEB_ROOT` | Browser listener | Public UI build directory. Set it to an empty string for the embedded chat page. The built-in guide needs the full UI. |
-| `PORT` | Agent server | Fallback when `CODEBERG_WEB_PORT` is unset. |
-| `CODEBERG_LOG_DIR` | Launcher, agent server | Log directory. |
+| `CODEBERG_LOG_DIR` | Launcher, daemon | Log directory. |
 | `CODEBERG_ROOTS` | Daemon, agent | `key<TAB>absolute-path` lines; normally generated. |
 | `CBERG_EMBED_BACKEND` | Backend | `onnx`, `mlx`, `gemma-mlx`, `llama`, or `sentence-transformers`. |
 | `CBERG_EMBED_WORKER`, `CBERG_EMBED_PYTHON` | Embedding worker | Worker script and its Python. |

@@ -91,7 +91,7 @@ Codeberg runs the browser UI server, agent execution, MCP client, and index in o
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| Daemon lacks `web_standalone` capability | `codeberg-d` is older than the launcher | Update all components together (`codeberg update` or rebuild from source). |
+| Daemon lacks `web_standalone` capability | `codeberg-d` is older than the launcher | Update all components together by re-running the installer (`install.sh`) or `./launcher/update.sh` from a source checkout. |
 | Missing web UI assets | `web-ui/dist` is missing or `CODEBERG_WEB_ROOT` points at an empty directory | Re-run the installer (or `make build-web-ui` in a source checkout), or unset `CODEBERG_WEB_ROOT`. |
 | Backend exits unexpectedly | The browser listener stopped; any in-flight answer was interrupted | Review any partial reply before resubmitting (tools are never replayed automatically), inspect `logs/daemon.log`, and restart Codeberg. |
 
@@ -140,7 +140,7 @@ Usually a newer retry of the question is unrated, or no learning model is set in
 
 | Folder (in Codeberg home) | Logs |
 | --- | --- |
-| `logs/` | `daemon.log`, `web.log`, `searxng.log` |
+| `logs/` | `daemon.log` (daemon API and browser server), `searxng.log` |
 | `projects/<id>/logs/` | `indexer.log`, `agent.log`, learning logs |
 
 Remove keys and private source before sharing logs. Do not delete storage under a running app.

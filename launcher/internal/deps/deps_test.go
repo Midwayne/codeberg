@@ -72,3 +72,43 @@ func TestPythonBinMissing(t *testing.T) {
 		t.Fatal("expected no python found on an empty PATH")
 	}
 }
+
+func TestVenvPythonForOS(t *testing.T) {
+	venv := filepath.Join("tmp", "venv")
+
+	if got, want := venvPythonForOS("windows", venv), filepath.Join(venv, "Scripts", "python.exe"); got != want {
+		t.Fatalf("windows venv python = %q; want %q", got, want)
+	}
+
+	for _, goos := range []string{"linux", "darwin"} {
+		if got, want := venvPythonForOS(goos, venv), filepath.Join(venv, "bin", "python"); got != want {
+			t.Fatalf("%s venv python = %q; want %q", goos, got, want)
+		}
+	}
+
+	if got, want := VenvPython(venv), venvPythonForOS(runtime.GOOS, venv); got != want {
+		t.Fatalf("VenvPython() = %q; want %q", got, want)
+	}
+}
+
+func TestPythonBinFallsBackToPython(t *testing.T) {
+	dir := t.TempDir()
+	name := "python"
+	script := "#!/bin/sh\nexit 0\n"
+	if runtime.GOOS == "windows" {
+		name = "python.cmd"
+		script = "@echo off\r\nexit /b 0\r\n"
+	}
+
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("PATH", dir)
+
+	got, ok := PythonBin()
+	if !ok || got != path {
+		t.Fatalf("PythonBin() = %q, %v; want %q, true", got, ok, path)
+	}
+}

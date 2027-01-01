@@ -6,7 +6,33 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 )
+
+// VenvPython returns the Python interpreter path inside a virtual environment.
+func VenvPython(venv string) string {
+	return venvPythonForOS(runtime.GOOS, venv)
+}
+
+func venvPythonForOS(goos, venv string) string {
+	if goos == "windows" {
+		return filepath.Join(venv, "Scripts", "python.exe")
+	}
+
+	return filepath.Join(venv, "bin", "python")
+}
+
+// PythonBin locates a system python3 (preferred) or python interpreter on PATH.
+func PythonBin() (string, bool) {
+	for _, name := range []string{"python3", "python"} {
+		if p, err := exec.LookPath(name); err == nil {
+			return p, true
+		}
+	}
+
+	return "", false
+}
 
 // EnsurePython makes sure a python3 **with a working pip** is available for the
 // SearXNG web-search backend, auto-installing what's missing via the host
@@ -28,7 +54,7 @@ func EnsurePython(w io.Writer) error {
 
 // ensurePythonBin returns the python interpreter, installing one if needed.
 func ensurePythonBin(w io.Writer, pm *pkgManager, skipInstall bool) (string, error) {
-	if py, ok := pythonBin(); ok {
+	if py, ok := PythonBin(); ok {
 		return py, nil
 	}
 
@@ -49,7 +75,7 @@ func ensurePythonBin(w io.Writer, pm *pkgManager, skipInstall bool) (string, err
 		return "", fmt.Errorf("python3 install failed: %w", err)
 	}
 
-	py, ok := pythonBin()
+	py, ok := PythonBin()
 	if !ok {
 		return "", errors.New("python3 still not detected after install")
 	}
@@ -86,14 +112,9 @@ func ensurePip(w io.Writer, pm *pkgManager, skipInstall bool, py string) error {
 	return nil
 }
 
-// pythonBin locates a system python3 (preferred) or python interpreter.
+// pythonBin is kept as an unexported alias for existing package tests.
 func pythonBin() (string, bool) {
-	for _, name := range []string{"python3", "python"} {
-		if p, err := exec.LookPath(name); err == nil {
-			return p, true
-		}
-	}
-	return "", false
+	return PythonBin()
 }
 
 // hasPip reports whether py's pip module is usable — the actual thing a venv

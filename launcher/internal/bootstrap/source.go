@@ -45,7 +45,9 @@ func buildSource(c *config.Config, force bool) error {
 	// Skip the check when nothing needs (re)building: an up-to-date tree already
 	// proved the toolchain works, so don't gate a plain run on it.
 	if anyNeeded(components) {
-		if err := ensureBuildDeps(os.Stderr, c.Vector && c.EmbedBackend == "onnx"); err != nil {
+		needONNX := c.Vector && c.EmbedBackend == "onnx"
+		needWebUI := needsTarget(components, "build-web-ui")
+		if err := ensureBuildDeps(os.Stderr, needONNX, needWebUI); err != nil {
 			return err
 		}
 	}
@@ -87,6 +89,16 @@ func buildIfNeeded(c *config.Config, comp component) error {
 func anyNeeded(components []component) bool {
 	for _, comp := range components {
 		if comp.needed {
+			return true
+		}
+	}
+
+	return false
+}
+
+func needsTarget(components []component, target string) bool {
+	for _, comp := range components {
+		if comp.target == target && comp.needed {
 			return true
 		}
 	}

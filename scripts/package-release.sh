@@ -30,6 +30,9 @@ if rg_bin="$(command -v rg 2>/dev/null)"; then
     if [[ -f "$rg_license" ]]; then
         cp "$rg_license" "$dist/licenses/ripgrep.txt"
     fi
+else
+    echo 'Missing required ripgrep (rg) on PATH' >&2
+    exit 1
 fi
 
 # Older updaters check for an executable at this path before switching releases.

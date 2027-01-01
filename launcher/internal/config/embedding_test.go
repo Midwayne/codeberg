@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"codeberg.org/codeberg/launcher/internal/deps"
 )
 
 func TestEmbeddingGemmaWorkerEnvironmentAndIndex(t *testing.T) {
@@ -24,7 +26,7 @@ func TestEmbeddingGemmaWorkerEnvironmentAndIndex(t *testing.T) {
 		KeyEmbedModel:        filepath.Join(home, "models", "embeddinggemma-2"),
 		KeyIndexPath:         filepath.Join(home, "custom.usearch.embeddinggemma-2"),
 		"CBERG_EMBED_WORKER": filepath.Join(dist, "scripts", "embedding_worker.py"),
-		"CBERG_EMBED_PYTHON": filepath.Join(home, "embeddinggemma-venv", "bin", "python"),
+		"CBERG_EMBED_PYTHON": deps.VenvPython(filepath.Join(home, "embeddinggemma-venv")),
 	} {
 		if env[key] != want {
 			t.Errorf("%s = %q, want %q", key, env[key], want)

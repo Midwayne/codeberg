@@ -358,14 +358,15 @@ directly with `Dir` set to the repo root. Therefore:
 
 ## Agent integration
 
-The TypeScript agent bridges daemon tools via `daemonToolSource`, but **hides**
-the daemon `search` tool because the built-in `search_code` tool already wraps
-`GET /search` with a compact result shape and evidence-ledger capture. All
-other advertised daemon tools are available to the model automatically. When the
-daemon omits `search`, the agent omits `search_code` and `search_bundle` and uses
-lexical search guidance. No readiness wait is needed to choose the tool list.
-
-See [agent/README.md](../../agent/README.md) for the recommended search workflow.
+The native Rust agent runtime (`codeberg-agent`) bridges daemon tools in process
+via `build_codebase_tools` / `build_codebase_tools_from_catalog` against a
+`CodeSearchBackend`, and **hides** the raw daemon `search` tool because the
+built-in `search_code` tool wraps `hybrid_search` or `search` (falling back to
+lexical search when embeddings are unavailable) with a compact result shape,
+bounded top-hit chunk expansion, and evidence capture. All other advertised
+daemon tools are wrapped automatically alongside `search_code`, `batch_lookup`,
+`repo_map` (when `repos` is advertised), and optional `search_bundle`. No
+readiness wait is needed to choose the tool list.
 
 ### Optional search expansion
 
@@ -409,9 +410,11 @@ requirements. Missing credentials list environment variable names only.
 Malformed YAML reports a parser code and location. Malformed saved JSON
 reports a repair instruction, even if a second provider lacks credentials.
 
-`GET /api/models` follows project admission. It returns available models and
-resolved selections, or HTTP 500 on configuration failure without parser
-excerpts. Unknown saved fields stay on disk. Model updates are validated and
+`GET /api/models` works even when zero projects are configured. It returns
+available models and resolved selections, HTTP 503 when no providers in
+`models.yml` are available with the current credentials, or HTTP 400 on
+invalid configuration or malformed `model-settings.json` (without parser
+excerpts). Unknown saved fields stay on disk. Model updates are validated and
 written directly in Rust via `PUT /api/models`.
 
 ## Paired launcher controls

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"codeberg.org/codeberg/launcher/internal/bootstrap"
@@ -27,11 +28,11 @@ func cmdRun(args []string) error {
 		return err
 	}
 
-	home, err := lockRuntimeHome(c.Home)
+	closeHome, err := lockHome(c.Home)
 	if err != nil {
 		return err
 	}
-	defer home.Close()
+	defer closeHome()
 
 	term := console.New(os.Stderr, console.Interactive(os.Stderr) && !c.Verbose)
 	fmt.Fprintf(term, "Codeberg %s\n\n", version)
@@ -61,7 +62,7 @@ func cmdRun(args []string) error {
 	err = run.Run(c, term, run.Updates{URL: bridge.URL, Token: bridge.Token,
 		Restart: updates.Restarts(), Restarted: consumeRestartMarker()})
 	if errors.Is(err, run.ErrRestart) {
-		return restartInto(updates, bridge, term, args)
+		return restartInto(updates, bridge, term, closeHome, args)
 	}
 
 	return err
@@ -69,6 +70,26 @@ func cmdRun(args []string) error {
 
 // updateInterval is how often a long-running session looks for a release.
 const updateInterval = 6 * time.Hour
+
+// restartExec is replaced in tests to verify restart ordering without execing.
+var restartExec = func(updates *update.Manager, args []string) error {
+	return updates.Exec(args)
+}
+
+// lockHome acquires the exclusive runtime home lock and returns an idempotent
+// closer safe to invoke explicitly before an update restart and again via defer.
+func lockHome(dir string) (func(), error) {
+	home, err := lockRuntimeHome(dir)
+	if err != nil {
+		return nil, err
+	}
+
+	var once sync.Once
+
+	return func() {
+		once.Do(func() { _ = home.Close() })
+	}, nil
+}
 
 // consumeRestartMarker reports whether an in-app restart started this
 // launcher, and clears the marker so the processes it starts do not inherit it.
@@ -102,7 +123,13 @@ func startUpdates(c *config.Config, term *console.Terminal) (*update.Manager, *c
 // restartInto replaces this launcher with the updated release. Everything
 // this run started has already stopped. The version is read after Close, so
 // the message names the release Exec starts.
-func restartInto(updates *update.Manager, bridge *control.Server, term *console.Terminal, args []string) error {
+func restartInto(
+	updates *update.Manager,
+	bridge *control.Server,
+	term *console.Terminal,
+	releaseHome func(),
+	args []string,
+) error {
 	bridge.Close()
 	updates.Close()
 
@@ -111,10 +138,17 @@ func restartInto(updates *update.Manager, bridge *control.Server, term *console.
 		return nil
 	}
 
+	// Release the runtime home lock before spawning or execing the replacement
+	// so Windows (where execReplace spawns a child process) can acquire
+	// `<home>/.home.lock` without deadlocking against the parent launcher.
+	if releaseHome != nil {
+		releaseHome()
+	}
+
 	installed := updates.Installed()
 	fmt.Fprintf(term, "\n› restarting into Codeberg %s…\n\n", installed)
 
-	return fmt.Errorf("restart into %s failed: %w (run codeberg again)", installed, updates.Exec(args))
+	return fmt.Errorf("restart into %s failed: %w (run codeberg again)", installed, restartExec(updates, args))
 }
 
 // writeStarterFiles creates template config files on first run so there is an
