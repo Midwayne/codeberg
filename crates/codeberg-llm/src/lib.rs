@@ -1,49 +1,51 @@
 //! LLM provider abstraction backed by the OSS `genai` crate, offline `DemoProvider`,
 //! and unified `models.yml` catalog resolution.
 
-use serde::{Deserialize, Serialize};
-use thiserror::Error;
+pub mod demo;
+pub mod demo_answer;
+pub mod demo_prompts;
+pub mod error;
+pub mod events;
+pub mod genai_adapter;
+pub mod pricing;
+pub mod provider;
+pub mod registry;
+pub mod registry_types;
+pub mod target;
+pub mod target_resolver;
+pub mod types;
 
-/// Stable error codes returned by LLM provider operations.
-#[derive(Debug, Error)]
-pub enum LlmError {
-    #[error("provider configuration error: {0}")]
-    Configuration(String),
+mod demo_script;
+mod demo_stream;
+mod genai_parts;
+mod genai_request;
+mod genai_stream;
+mod genai_stream_tools;
+mod registry_decisions;
+mod registry_model;
+mod registry_overrides;
+mod registry_provider;
+mod target_auth;
 
-    #[error("provider request failed: {0}")]
-    Provider(String),
-
-    #[error("request cancelled")]
-    Cancelled,
-}
-
-impl From<genai::Error> for LlmError {
-    fn from(error: genai::Error) -> Self {
-        Self::Provider(error.to_string())
-    }
-}
-
-/// Token usage accounting returned for a model call or step.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TokenUsage {
-    pub input_tokens: u64,
-    pub output_tokens: u64,
-    pub cache_read_tokens: u64,
-    pub cache_write_tokens: u64,
-}
-
-/// Normalized stop reason matching AI SDK UI Message Stream v1.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum FinishReason {
-    Stop,
-    Length,
-    ToolCalls,
-    ContentFilter,
-    Error,
-    Other,
-}
+pub use demo::DemoProvider;
+pub use error::{classify_genai_error, sanitize_error_message, LlmError};
+pub use events::{
+    FinishReason, JsonSchemaFormat, ModelEvent, ModelRequest, ModelResponse, TokenUsage,
+    ToolDefinition,
+};
+pub use genai_adapter::GenaiProvider;
+pub use pricing::{estimate_cost_usd, estimate_optional_cost_usd, parse_pricing, ModelPricing};
+pub use provider::{collect_stream, LlmProvider, ModelEventStream};
+pub use registry::ModelRegistry;
+pub use registry_types::{
+    CatalogModel, DecisionApi, DecisionModelEntry, ModelInput, ModelOverrides, ModelTier,
+    ProviderEntry,
+};
+pub use target_resolver::{normalize_base_url, resolve_target, ClientCacheKey, ResolvedTarget};
+pub use types::{
+    AdapterPreference, CacheControl, ContentBlock, Message, ModelTarget, ReasoningEffort, Role,
+    SystemBlock,
+};
 
 /// Builds a default `genai::Client` for upstream provider calls.
 pub fn default_genai_client() -> Result<genai::Client, LlmError> {
