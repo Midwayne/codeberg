@@ -6,6 +6,8 @@ pub mod hooks;
 pub mod stream_v1;
 pub mod worklist;
 
+pub mod tools;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
