@@ -1680,3 +1680,39 @@ Median cumulative CPU sum was 1380 vs 1320 ms and summed end RSS
 passed. No shift exceeded the unchanged spread. This does not explain
 the earlier regression or clear the gate. Retain proxy routing. The
 replay is optional and changes no serving path.
+
+## Commands with saved Knowledge
+
+Repeat the command timing isolation on 72428446 with one synthetic
+Knowledge finding and a real watched directory. The added option was
+absent on the parent. Check for delayed watcher startup and first
+submission costs outside the maximum absolute unchanged difference.
+
+```sh
+python -m scripts.perf.runtime_command_deferral "$LAUNCHER" --root "$RELEASE_ROOT" --populated
+python -m scripts.perf.runtime_command_deferral "$LAUNCHER" --root "$RELEASE_ROOT" --populated --defer
+```
+
+Same Linux host, builds and procedure as the empty trial. Five alternating
+[control](commands/populated-control.json) and
+[comparison](commands/populated-comparison.json) pairs. Medians in ms.
+
+| Metric | Early commands | Deferred | Paired change | Largest absolute control change |
+|---|---:|---:|---:|---:|
+| Submit to text | 146.23 | 229.63 | +81.43 | 69.68 |
+| Submit to saved | 187.37 | 321.76 | +134.39 | 77.04 |
+| Launch to text | 957.70 | 865.05 | −4.01 | 434.42 |
+| Launch to saved | 1004.20 | 963.94 | −7.34 | 416.53 |
+| Repeat text | 47.04 | 56.95 | +13.72 | 9.96 |
+| Repeat saved | 81.14 | 88.18 | +17.72 | 29.75 |
+
+All 15 early requests established the watch before submit. None of
+the five deferred launches did. All ended with one live watch,
+byte-identical findings and two verified answers. Median cumulative
+CPU sums were 1410 vs 1370 ms and summed end RSS 141656064 vs 139771904
+bytes. All 18 harness tests passed.
+
+Keep direct commands gated. Every comparison pair regressed on first
+save. First and repeat text also exceeded control variation. The watch
+marker shows setup moved, but does not isolate its cost. Trace individual
+startup steps before changing their order. Omit the fixture to roll back.
