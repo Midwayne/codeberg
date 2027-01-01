@@ -224,3 +224,35 @@ restores the leak on failed writes.
 The parent also failed in the checkout. All 2309 agent and UI tests,
 12 lint tests and 18 harness tests passed with 23 skips and the existing
 Vite chunk warning.
+
+## Reconnect during admission
+
+Parent d934ddf8. A status or stream lookup by request ID must never
+expose a run discarded during its initial writes. Preserve the same
+stream and run ID on success. Keep a different chat readable during
+the wait. No writer or performance change.
+
+```sh
+make agent-check
+python -m scripts.perf.runtime_admission_read "$LAUNCHER" --root "$RELEASE_ROOT"
+python -m scripts.perf.runtime_admission "$LAUNCHER" --root "$RELEASE_ROOT"
+python -m scripts.perf.runtime_retry_compare "$LAUNCHER" --root "$RELEASE_ROOT"
+python -m unittest discover -s scripts/perf
+```
+
+The parent returned the discarded object during a failed chat save
+and HTTP 200 for a pending journal that failed publication. The
+initial test used a promise helper outside the TypeScript target.
+The revised test uses a standard promise.
+
+In a fresh Linux fixture hold the first journal rename until both
+requests reach Node. Fail that rename and require 404 for status,
+204 with no events for the stream and a complete retry. Separately
+release it successfully and compare run IDs and every event. Both
+paths passed on both listeners and both stores, including the Rust
+proxy. All four duplicate-admission and four settled-retry comparisons
+passed. A waiting reader now depends on the original writes finishing.
+Revert the admission helper and lookup changes to restore early access.
+
+Agent and UI checks passed with 2310 tests, 23 skips, 12 lint tests and
+the existing Vite chunk warning. All 18 harness tests passed.

@@ -1,9 +1,9 @@
 import { closeBrowserSessions } from '../../core/browser/sessions.js';
-import { hash } from '../../core/message-fingerprint.js';
 import { join } from 'node:path';
 import type { WebSessionStore } from '../sessions/store.js';
 import { isValidSessionId } from '../sessions/records.js';
 import { executeRun, type RunServices } from './execution.js';
+import { admittedRun, beginAdmission, requestFingerprint, runId, type ActiveRun } from './admission.js';
 import { RunJournal } from './journal.js';
 import { recoverInterruptedRun } from './recovery.js';
 import { saveRunSession } from './persistence.js';
@@ -21,7 +21,7 @@ import { RunTitles } from './titling.js';
 export class SearchRuns {
   readonly schedules: RunScheduler;
   readonly background: BackgroundJobs;
-  private readonly active = new Map<string, SearchRun>();
+  private readonly active = new Map<string, ActiveRun>();
   private readonly admissions = new Map<string, Promise<unknown>>();
   private readonly loading = new Map<string, Promise<SearchRun | undefined>>();
   private readonly stops = new RunStops();
@@ -64,18 +64,18 @@ export class SearchRuns {
     if (!id || !isValidSessionId(chatId) || !isValidSessionId(id)) return undefined;
 
     const live = this.active.get(chatId);
-    if (live?.record.id === id) return live;
+    if (live?.record.id === id) return admittedRun(live);
 
     return this.load(join(this.sessions.dir, '.runs', chatId, id));
   }
 
   findRequest(chatId: string, requestId: string): Promise<SearchRun | undefined> {
-    return this.find(chatId, hash(`${chatId}:${requestId}`).slice(0, 32));
+    return this.find(chatId, runId(chatId, requestId));
   }
 
   activeRequest(chatId: string, requestId: string): SearchRun | undefined {
     const run = this.active.get(chatId);
-    return run?.record.requestId === requestId ? run : undefined;
+    return run?.record.requestId === requestId && !run.admission ? run : undefined;
   }
 
   stream(run: SearchRun, after = 0) {
@@ -114,10 +114,8 @@ export class SearchRuns {
       throw new RunError(400, 'invalid chat or request id');
     }
 
-    const id = hash(`${input.chatId}:${input.requestId}`).slice(0, 32);
-    // A compact request is fingerprinted as sent, so a retried request finds its run before history is rebuilt.
-    const sent = input.history ? [input.messages, input.trigger, input.history] : [input.messages, input.trigger];
-    const fingerprint = hash(JSON.stringify(sent));
+    const id = runId(input.chatId, input.requestId);
+    const fingerprint = requestFingerprint(input);
     const existing = await this.find(input.chatId, id);
     if (existing) {
       if (existing.record.fingerprint !== fingerprint) throw new RunError(409, 'request id reused with different messages');
@@ -129,21 +127,18 @@ export class SearchRuns {
     await restoreHistory(this.sessions, input);
     await validateHistory(this.sessions, input);
     this.stops.check(id);
-    const journal = new RunJournal(join(this.sessions.dir, '.runs', input.chatId, id));
-    const run: SearchRun = { record: { ...input, id, fingerprint, status: 'running', createdAt: Date.now() },
-      journal, events: [], tools: [], controller: new AbortController(), listeners: new Set(), done: Promise.resolve() };
+
+    const run = beginAdmission(this.sessions, input, id, fingerprint);
     this.active.set(input.chatId, run);
+
     try {
-      await journal.create(run.record);
-      await this.sessions.upsert({ id: input.chatId, messages: input.messages, serverRunId: id });
+      await run.admission;
     } catch (error) {
-      try {
-        await journal.discard();
-      } finally {
-        this.active.delete(input.chatId);
-      }
+      this.active.delete(input.chatId);
       throw error;
     }
+
+    delete run.admission;
     run.done = withRunScope(this, run,
       () => executeRun(run, this.generate, this.sessions, { ...this.options, titles: this.titles })).catch((error) => {
       run.record.status = 'failed';

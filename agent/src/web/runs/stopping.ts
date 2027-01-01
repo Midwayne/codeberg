@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { runId } from './admission.js';
 import type { SearchRuns } from './manager.js';
 import { RunError } from './types.js';
 
@@ -13,7 +13,7 @@ export class RunStops {
   async stop(runs: Pick<SearchRuns, 'find'>, admission: Promise<unknown> | undefined,
     chatId: string, id: string, byRequest: boolean): Promise<void> {
     if (byRequest) {
-      id = createHash('sha256').update(`${chatId}:${id}`).digest('hex').slice(0, 32);
+      id = runId(chatId, id);
       this.requested.add(id);
     }
 
