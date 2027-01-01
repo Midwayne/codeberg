@@ -1,17 +1,45 @@
-//! Native Rust agent runtime: UI Message Stream v1, multi-step loop, context engine, and tools.
+//! Native Rust agent runtime: UI Message Stream v1, context engine, request budgeting, worklist, and prompt hooks.
+
+pub mod budget;
+pub mod context;
+pub mod hooks;
+pub mod stream_v1;
+pub mod worklist;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
 
-/// Errors returned by agent execution or stream encoding.
+/// Errors returned by agent execution, stream encoding, or core runtime modules.
 #[derive(Debug, Error)]
 pub enum AgentError {
     #[error("invalid stream chunk: {0}")]
     InvalidStreamChunk(String),
 
+    #[error("context error: {0}")]
+    Context(#[from] context::ContextError),
+
+    #[error("budget error: {0}")]
+    Budget(#[from] budget::BudgetError),
+
+    #[error("worklist error: {0}")]
+    Worklist(#[from] worklist::WorklistError),
+
     #[error("agent execution cancelled")]
     Cancelled,
+}
+
+impl AgentError {
+    /// Stable machine-readable error code surfaced to the model and UI.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::InvalidStreamChunk(_) => "invalid_stream_chunk",
+            Self::Context(err) => err.code(),
+            Self::Budget(err) => err.code(),
+            Self::Worklist(err) => err.code(),
+            Self::Cancelled => "cancelled",
+        }
+    }
 }
 
 /// Minimal envelope used to validate captured UI Message Stream v1 wire chunks.
