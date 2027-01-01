@@ -13,7 +13,7 @@ use super::types::{
     is_valid_session_id, now_rfc3339, AttemptRecord, FeedbackRecord, LearningEvent, FEEDBACK_LABELS,
 };
 
-pub use super::session_capture::record_session;
+pub use super::session_capture::{record_session, record_session_with_parent};
 
 /// Input payload for recording feedback against an assistant message.
 #[derive(Debug, Clone)]

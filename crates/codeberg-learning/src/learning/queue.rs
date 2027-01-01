@@ -7,16 +7,19 @@ use chrono::{DateTime, Duration, Utc};
 use serde_json::{json, Value};
 
 use crate::error::LearningError;
+use crate::settings::read_settings;
 
 use super::queue_builders::{
     build_failed_job, build_pending_job, is_due, requeue_if_rerun, retain_existing,
 };
+use super::queue_policy::is_job_enabled_by_settings;
 use super::queue_recovery::{fmt_time, recover_after_outage, recover_expired};
 use super::queue_storage::{find_job, list_jobs, remove_if_exists, transition, write_job};
 use super::queue_types::{
     is_transient_failure, FailureCategory, JobKind, JobStatus, LearningJob, QueueCounts,
     DEFAULT_LEASE_MS, MAX_ATTEMPTS,
 };
+use super::redact::redact_str;
 use super::types::stable_id;
 
 /// Options controlling idempotent enqueue and rerun semantics.
@@ -94,6 +97,21 @@ impl DurableJobQueue {
         paused: bool,
         now: DateTime<Utc>,
     ) -> Result<Option<LearningJob>, LearningError> {
+        self.claim_matching(paused, now, |job| {
+            kind_filter.is_none_or(|kind| job.kind == kind)
+        })
+    }
+
+    /// Claims the next due pending job satisfying `predicate` at `now`, returning `None` when paused.
+    pub fn claim_matching<F>(
+        &self,
+        paused: bool,
+        now: DateTime<Utc>,
+        mut predicate: F,
+    ) -> Result<Option<LearningJob>, LearningError>
+    where
+        F: FnMut(&LearningJob) -> bool,
+    {
         if paused {
             return Ok(None);
         }
@@ -101,7 +119,7 @@ impl DurableJobQueue {
         let _guard = self.lock_queue()?;
 
         for job in list_jobs(&self.root, JobStatus::Pending)? {
-            if kind_filter.is_some_and(|k| job.kind != k) || !is_due(&job, now) {
+            if !is_due(&job, now) || !predicate(&job) {
                 continue;
             }
 
@@ -227,21 +245,43 @@ impl DurableJobQueue {
 
     /// Returns the `GET /api/learning/status` payload matching `local_views::learning::status`.
     pub fn status_snapshot(&self, job_id: Option<&str>) -> Result<Value, LearningError> {
+        self.status_snapshot_with_worker(job_id, false)
+    }
+
+    /// Returns the `GET /api/learning/status` payload augmented with live worker processing state.
+    pub fn status_snapshot_with_worker(
+        &self,
+        job_id: Option<&str>,
+        worker_processing: bool,
+    ) -> Result<Value, LearningError> {
         if let Some(id) = job_id {
-            let Some(job) = self.get(id)? else {
+            let Some(mut job) = self.get(id)? else {
                 return Ok(Value::Null);
             };
+
+            job.last_error = job.last_error.map(|err| redact_str(&err));
+
             return serde_json::to_value(job)
                 .map_err(|err| LearningError::Storage(err.to_string()));
         }
 
+        let settings = read_settings(&self.root)?;
+        let now = Utc::now();
         let pending = self.list(JobStatus::Pending)?;
         let processing = self.list(JobStatus::Processing)?;
         let completed = self.list(JobStatus::Completed)?;
         let failed = self.list(JobStatus::Failed)?;
-        let mut active = Vec::with_capacity(pending.len() + processing.len());
-        active.extend(pending.iter().cloned());
-        active.extend(processing.iter().cloned());
+
+        let active_pending = pending
+            .iter()
+            .filter(|job| is_due(job, now) && is_job_enabled_by_settings(job, &settings))
+            .count();
+        let active_processing = processing
+            .iter()
+            .filter(|job| is_job_enabled_by_settings(job, &settings))
+            .count();
+        let active = active_pending + active_processing;
+        let working = worker_processing || !processing.is_empty();
 
         Ok(json!({
             "pending": pending.len(),
@@ -249,7 +289,7 @@ impl DurableJobQueue {
             "completed": completed.len(),
             "failed": failed.len(),
             "active": active,
-            "working": !active.is_empty(),
+            "working": working,
         }))
     }
 

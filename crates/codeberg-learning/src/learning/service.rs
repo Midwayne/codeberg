@@ -7,15 +7,16 @@ use codeberg_llm::{LlmProvider, ModelTarget};
 use serde_json::{json, Value};
 
 use crate::error::LearningError;
+use crate::knowledge::{KnowledgeStore, PortableStore};
 use crate::settings::{apply_settings_patch, read_settings, write_settings, LearningSettings};
 use crate::traits::KnowledgeController;
 
 use super::dataset::DatasetStore;
 use super::dataset_types::{DatasetBucket, Provenance};
 use super::evals::EvaluationStore;
-use super::events::EventStore;
+use super::events::{interaction_history, EventStore};
 use super::feedback::{
-    conversation_feedback, feedback_for_message, record_session, FeedbackSubmission,
+    conversation_feedback, feedback_for_message, record_session_with_parent, FeedbackSubmission,
 };
 use super::queue::{DurableJobQueue, EnqueueOptions};
 use super::queue_types::{learning_enabled_from_env, JobKind};
@@ -102,13 +103,23 @@ impl LearningRuntime {
         read_settings(&self.root)
     }
 
-    /// Strictly validates and persists a partial JSON settings patch.
+    /// Strictly validates and persists a partial JSON settings patch, applying opt-out side effects.
     pub fn update_settings(&self, patch: &Value) -> Result<LearningSettings, LearningError> {
         let current = read_settings(&self.root)?;
         validate_settings_patch(&current, patch)?;
 
         let next = apply_settings_patch(&current, patch)?;
         write_settings(&self.root, &next)?;
+
+        if !(next.enabled && next.portable) {
+            PortableStore::new(&self.root).remove_pack()?;
+        }
+
+        if !(next.enabled && next.codebase_learnings) {
+            if let Some(controller) = &self.knowledge {
+                controller.cancel_study();
+            }
+        }
 
         Ok(next)
     }
@@ -120,6 +131,17 @@ impl LearningRuntime {
         messages: &[Value],
         repositories: &[RepositoryVersion],
     ) -> Result<(), LearningError> {
+        self.record_session_with_parent(conversation_id, messages, repositories, None)
+    }
+
+    /// Syncs new assistant attempts from a saved session, linking initial turns to `parent_id`.
+    pub fn record_session_with_parent(
+        &self,
+        conversation_id: &str,
+        messages: &[Value],
+        repositories: &[RepositoryVersion],
+        parent_id: Option<&str>,
+    ) -> Result<(), LearningError> {
         if !self.env_enabled {
             return Ok(());
         }
@@ -130,7 +152,13 @@ impl LearningRuntime {
             return Ok(());
         }
 
-        record_session(&self.events, conversation_id, messages, repositories)?;
+        record_session_with_parent(
+            &self.events,
+            conversation_id,
+            messages,
+            repositories,
+            parent_id,
+        )?;
         Ok(())
     }
 
@@ -153,9 +181,17 @@ impl LearningRuntime {
         let (feedback, interaction_id) = feedback_for_message(&self.events, submission)?;
         self.enqueue_feedback_jobs(&settings, &interaction_id, submission.reason.as_deref());
 
+        let events = self.events.read_events()?;
+        let history = interaction_history(&events, &interaction_id);
+        let any_captured = history.feedback.iter().any(captures_knowledge);
+
+        if any_captured && !captures_knowledge(&feedback) {
+            let _ = KnowledgeStore::new(&self.root).invalidate_interaction(&interaction_id);
+        }
+
         let mut payload = json!({ "feedback": feedback });
 
-        if settings.knowledge && settings.knowledge_capture && captures_knowledge(&feedback) {
+        if settings.knowledge && settings.knowledge_capture && any_captured {
             let opts = EnqueueOptions {
                 requeue_completed: true,
                 source_refresh: false,
@@ -217,8 +253,25 @@ impl LearningRuntime {
                 oracle,
             )?,
             _ => {
-                self.datasets
-                    .promote(id, DatasetBucket::Eval, Provenance::UserConfirmed, oracle)?
+                let promoted = self.datasets.promote(
+                    id,
+                    DatasetBucket::Eval,
+                    Provenance::UserConfirmed,
+                    oracle,
+                )?;
+
+                if settings.enabled && settings.datasets && settings.evals {
+                    let _ = self.queue.enqueue(
+                        JobKind::EvaluateOutput,
+                        &promoted.id,
+                        EnqueueOptions {
+                            requeue_completed: true,
+                            source_refresh: false,
+                        },
+                    );
+                }
+
+                promoted
             }
         };
 

@@ -81,6 +81,24 @@ pub fn redact_json(value: &Value) -> Value {
 fn is_sensitive_key(key: &str) -> bool {
     let lower = key.to_ascii_lowercase();
 
+    if matches!(
+        lower.as_str(),
+        "retrieved_tokens"
+            | "input_tokens"
+            | "output_tokens"
+            | "token_usage"
+            | "retrievedtokens"
+            | "inputtokens"
+            | "outputtokens"
+            | "tokenusage"
+            | "prompt_tokens"
+            | "completion_tokens"
+            | "reasoning_tokens"
+            | "total_tokens"
+    ) {
+        return false;
+    }
+
     SENSITIVE_KEY_PARTS.iter().any(|part| lower.contains(part))
         || lower.contains("private_key")
         || lower.contains("private-key")

@@ -1,12 +1,14 @@
-//! Git revision capture and commit/path freshness verification for Knowledge artifacts.
+//! Git revision capture, commit/path freshness verification, and dreaming projection.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use crate::error::LearningError;
+use crate::knowledge::dreaming::DreamingStore;
+use crate::knowledge::dreaming_projection::{project_dreaming, DreamingStatus};
 use crate::knowledge::freshness_source::{
-    build_freshness, collect_artifact_repos, diff_changed_paths, fileless_user_artifact, find_repo,
-    git_output, repo_basename,
+    build_freshness, collect_artifact_repos, diff_changed_paths, diff_changed_paths_sync,
+    fileless_user_artifact, find_repo, git_nonempty_output, repo_basename,
 };
 use crate::knowledge::store::{artifact_revision, KnowledgeStore};
 use crate::knowledge::types::{
@@ -29,8 +31,8 @@ pub async fn capture_repositories(roots: &[PathBuf]) -> Vec<RepositoryVersion> {
     let mut versions = Vec::with_capacity(roots.len());
 
     for root in roots {
-        let branch = git_output(root, &["rev-parse", "--abbrev-ref", "HEAD"]).await;
-        let commit = git_output(root, &["rev-parse", "HEAD"]).await;
+        let branch = git_nonempty_output(root, &["rev-parse", "--abbrev-ref", "HEAD"]).await;
+        let commit = git_nonempty_output(root, &["rev-parse", "HEAD"]).await;
 
         versions.push(RepositoryVersion {
             path: root.to_string_lossy().into_owned(),
@@ -56,70 +58,69 @@ pub fn capture_source_commits(repos: &[RepositoryVersion]) -> BTreeMap<String, S
 }
 
 /// Checks commit-only freshness for `artifact` against current repository HEAD commits.
-///
-/// If cited `source_refs` exist and a repository commit advanced, checks `git diff --name-only`
-/// so commits touching only unrelated files keep the artifact fresh.
 pub async fn check_commit_freshness(
     artifact: &KnowledgeArtifact,
     repos: &[RepositoryVersion],
 ) -> FreshnessCheck {
-    let mut changed_repos = Vec::new();
-    let mut changed_paths = Vec::new();
     let cited_repos = collect_artifact_repos(artifact);
 
-    if cited_repos.is_empty() && fileless_user_artifact(artifact) {
-        return build_freshness(true, repos, changed_repos, changed_paths);
+    if cited_repos.is_empty() {
+        let fresh = fileless_user_artifact(artifact);
+        return build_freshness(fresh, repos, Vec::new(), Vec::new());
     }
+
+    let mut changed_repos = Vec::new();
+    let mut changed_paths = Vec::new();
 
     for name in &cited_repos {
-        let Some(repo) = find_repo(repos, name) else {
-            changed_repos.push(name.clone());
+        let Some((repo, recorded, current, refs)) = repo_diff_needed(artifact, repos, name) else {
             continue;
         };
 
-        let Some(recorded) = artifact.source_commits.get(name) else {
-            if repo.commit.is_some() {
-                changed_repos.push(name.clone());
-            }
-
-            continue;
-        };
-
-        let Some(current) = repo.commit.as_deref() else {
-            changed_repos.push(name.clone());
-            continue;
-        };
-
-        if recorded == current {
-            continue;
-        }
-
-        let refs_for_repo: Vec<&str> = artifact
-            .source_refs
-            .as_deref()
-            .unwrap_or(&[])
-            .iter()
-            .filter(|r| repo_basename(&r.repo) == name.as_str() || r.repo == repo.path)
-            .map(|r| r.path.as_str())
-            .collect();
-
-        if refs_for_repo.is_empty() {
+        if refs.is_empty() {
             changed_repos.push(name.clone());
             continue;
         }
 
-        match diff_changed_paths(Path::new(&repo.path), recorded, current).await {
-            Some(diff_set) => {
-                for cited in refs_for_repo {
-                    if diff_set.contains(cited) {
-                        changed_paths.push(format!("{name}:{cited}"));
-                    }
-                }
-            }
-            None => changed_repos.push(name.clone()),
-        }
+        let diff = diff_changed_paths(Path::new(&repo.path), recorded, current).await;
+        record_diff_changes(name, &refs, diff, &mut changed_repos, &mut changed_paths);
     }
 
+    record_missing_repos(artifact, repos, &cited_repos, &mut changed_repos);
+    let fresh = changed_repos.is_empty() && changed_paths.is_empty();
+    build_freshness(fresh, repos, changed_repos, changed_paths)
+}
+
+/// Synchronous commit-only freshness check for blocking local views.
+pub fn check_commit_freshness_sync(
+    artifact: &KnowledgeArtifact,
+    repos: &[RepositoryVersion],
+) -> FreshnessCheck {
+    let cited_repos = collect_artifact_repos(artifact);
+
+    if cited_repos.is_empty() {
+        let fresh = fileless_user_artifact(artifact);
+        return build_freshness(fresh, repos, Vec::new(), Vec::new());
+    }
+
+    let mut changed_repos = Vec::new();
+    let mut changed_paths = Vec::new();
+
+    for name in &cited_repos {
+        let Some((repo, recorded, current, refs)) = repo_diff_needed(artifact, repos, name) else {
+            continue;
+        };
+
+        if refs.is_empty() {
+            changed_repos.push(name.clone());
+            continue;
+        }
+
+        let diff = diff_changed_paths_sync(Path::new(&repo.path), recorded, current);
+        record_diff_changes(name, &refs, diff, &mut changed_repos, &mut changed_paths);
+    }
+
+    record_missing_repos(artifact, repos, &cited_repos, &mut changed_repos);
     let fresh = changed_repos.is_empty() && changed_paths.is_empty();
     build_freshness(fresh, repos, changed_repos, changed_paths)
 }
@@ -130,27 +131,15 @@ pub async fn is_artifact_fresh(
     repos: &[RepositoryVersion],
     feedback_revisions: &HashMap<String, String>,
 ) -> bool {
-    if artifact.status != KnowledgeStatus::Active || artifact.source_interactions.is_empty() {
-        return false;
-    }
-
-    let feedback_ok = artifact.source_interactions.iter().all(|id| {
-        let recorded = artifact_revision(artifact, id);
-
-        feedback_revisions
-            .get(id)
-            .is_some_and(|current| recorded.is_some_and(|rec| rec == current))
-    });
-
-    if !feedback_ok {
+    if !is_feedback_fresh(artifact, feedback_revisions) {
         return false;
     }
 
     check_commit_freshness(artifact, repos).await.fresh
 }
 
-/// Filters fresh artifacts and strips unverified `user_confirmed_notes` from body and metadata.
-pub async fn current_verified_artifacts(
+/// Filters `artifacts` by feedback revision parity and commit freshness (without projecting dreaming).
+pub async fn fresh_knowledge_artifacts(
     store: &KnowledgeStore,
     artifacts: &[KnowledgeArtifact],
     repos: &[RepositoryVersion],
@@ -160,11 +149,32 @@ pub async fn current_verified_artifacts(
 
     for artifact in artifacts {
         if is_artifact_fresh(artifact, repos, &revisions).await {
-            fresh.push(strip_user_notes(artifact));
+            fresh.push(artifact.clone());
         }
     }
 
     Ok(fresh)
+}
+
+/// Applies all `applied` dreaming reports onto base knowledge artifacts using current freshness.
+pub async fn projected_knowledge_artifacts(
+    store: &KnowledgeStore,
+    repos: &[RepositoryVersion],
+) -> Result<Vec<KnowledgeArtifact>, LearningError> {
+    let artifacts = store.list()?;
+    project_artifacts_with_dreaming(store, &artifacts, repos).await
+}
+
+/// Projects applied dreaming reports, filters fresh artifacts, and strips unverified user notes.
+pub async fn current_verified_artifacts(
+    store: &KnowledgeStore,
+    artifacts: &[KnowledgeArtifact],
+    repos: &[RepositoryVersion],
+) -> Result<Vec<KnowledgeArtifact>, LearningError> {
+    let projected = project_artifacts_with_dreaming(store, artifacts, repos).await?;
+    let fresh = fresh_knowledge_artifacts(store, &projected, repos).await?;
+
+    Ok(fresh.iter().map(strip_user_notes).collect())
 }
 
 /// Checks active artifacts against `repos`, persisting `needs_verification` on stale ones.
@@ -189,4 +199,107 @@ pub async fn mark_stale_artifacts(
     }
 
     Ok(stale_ids)
+}
+
+async fn project_artifacts_with_dreaming(
+    store: &KnowledgeStore,
+    artifacts: &[KnowledgeArtifact],
+    repos: &[RepositoryVersion],
+) -> Result<Vec<KnowledgeArtifact>, LearningError> {
+    let reports = DreamingStore::new(store.root()).list()?;
+
+    if !reports
+        .iter()
+        .any(|report| report.status == DreamingStatus::Applied)
+    {
+        return Ok(artifacts.to_vec());
+    }
+
+    let base_fresh = fresh_knowledge_artifacts(store, artifacts, repos).await?;
+    let fresh_ids: BTreeSet<String> = base_fresh.into_iter().map(|a| a.id).collect();
+    let (projected, _) = project_dreaming(artifacts, &reports, &fresh_ids);
+
+    Ok(projected)
+}
+
+fn is_feedback_fresh(
+    artifact: &KnowledgeArtifact,
+    feedback_revisions: &HashMap<String, String>,
+) -> bool {
+    if artifact.status != KnowledgeStatus::Active || artifact.source_interactions.is_empty() {
+        return false;
+    }
+
+    artifact.source_interactions.iter().all(|id| {
+        let recorded = artifact_revision(artifact, id);
+
+        feedback_revisions
+            .get(id)
+            .is_some_and(|current| recorded.is_some_and(|rec| rec == current))
+    })
+}
+
+fn repo_diff_needed<'a>(
+    artifact: &'a KnowledgeArtifact,
+    repos: &'a [RepositoryVersion],
+    name: &str,
+) -> Option<(&'a RepositoryVersion, &'a str, &'a str, Vec<&'a str>)> {
+    let repo = find_repo(repos, name)?;
+    let recorded = artifact.source_commits.get(name)?.as_str();
+    let current = repo.commit.as_deref()?;
+
+    if recorded == current {
+        return None;
+    }
+
+    let refs: Vec<&str> = artifact
+        .source_refs
+        .as_deref()
+        .unwrap_or(&[])
+        .iter()
+        .filter(|r| repo_basename(&r.repo) == name || r.repo == repo.path)
+        .map(|r| r.path.as_str())
+        .collect();
+
+    Some((repo, recorded, current, refs))
+}
+
+fn record_missing_repos(
+    artifact: &KnowledgeArtifact,
+    repos: &[RepositoryVersion],
+    cited_repos: &[String],
+    changed_repos: &mut Vec<String>,
+) {
+    for name in cited_repos {
+        let Some(repo) = find_repo(repos, name) else {
+            changed_repos.push(name.clone());
+            continue;
+        };
+
+        let recorded = artifact.source_commits.get(name);
+        let current = repo.commit.as_deref();
+
+        if recorded.is_none() && current.is_some() || recorded.is_some() && current.is_none() {
+            changed_repos.push(name.clone());
+        }
+    }
+}
+
+fn record_diff_changes(
+    name: &str,
+    refs: &[&str],
+    diff: Option<HashSet<String>>,
+    changed_repos: &mut Vec<String>,
+    changed_paths: &mut Vec<String>,
+) {
+    match diff {
+        Some(diff_set) => {
+            for cited in refs {
+                if diff_set.contains(*cited) {
+                    changed_paths.push(format!("{name}:{cited}"));
+                }
+            }
+        }
+        None => changed_repos.push(name.to_owned()),
+    }
 }

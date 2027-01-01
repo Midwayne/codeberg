@@ -23,6 +23,17 @@ pub fn record_session(
     messages: &[Value],
     repositories: &[RepositoryVersion],
 ) -> Result<Vec<AttemptRecord>, LearningError> {
+    record_session_with_parent(store, conversation_id, messages, repositories, None)
+}
+
+/// Captures any new assistant answers from a saved session, linking initial turns to `parent_id`.
+pub fn record_session_with_parent(
+    store: &EventStore,
+    conversation_id: &str,
+    messages: &[Value],
+    repositories: &[RepositoryVersion],
+    parent_id: Option<&str>,
+) -> Result<Vec<AttemptRecord>, LearningError> {
     let events = store.read_events()?;
     let mut existing: HashSet<String> = events
         .iter()
@@ -34,7 +45,10 @@ pub fn record_session(
 
     let feedback = effective_feedback(&events);
     let mut interaction_id = String::new();
-    let mut parent_interaction: Option<String> = None;
+    let mut parent_interaction: Option<String> = parent_id
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .map(str::to_owned);
     let mut previous_attempt: Option<String> = None;
     let mut last_user: Option<&Value> = None;
     let mut recorded = Vec::new();
@@ -52,7 +66,10 @@ pub fn record_session(
                 && (prior_rating.is_some_and(|r| r < 3) || starts_with_correction(query.trim()));
 
             if !continues {
-                parent_interaction = (!interaction_id.is_empty()).then(|| interaction_id.clone());
+                if !interaction_id.is_empty() {
+                    parent_interaction = Some(interaction_id.clone());
+                }
+
                 let msg_id = message.get("id").and_then(Value::as_str).unwrap_or("");
                 interaction_id = stable_id("interaction", &[conversation_id, msg_id]);
             }

@@ -34,4 +34,7 @@ pub trait KnowledgeController: Send + Sync {
 
     /// Exports the portable memory pack in `markdown` or `json` format.
     async fn export_portable(&self, format: &str) -> Result<PortablePack, LearningError>;
+
+    /// Cancels any active background codebase study (called on opt-out or shutdown).
+    fn cancel_study(&self) {}
 }

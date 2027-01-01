@@ -1,14 +1,13 @@
 //! Markdown-with-JSON-frontmatter parsing, serialization, and atomic writes for Knowledge files.
 
-use std::fs;
 use std::io::Write;
-use std::path::{Component, Path};
+use std::path::Path;
 
 use serde_json::{Map, Value};
 use tempfile::NamedTempFile;
 
 use crate::error::LearningError;
-use crate::io::resolve_contained_path;
+use crate::io::{ensure_parent_dir, read_bytes_optional, resolve_contained_path};
 use crate::knowledge::types::KnowledgeArtifact;
 
 /// Validates a lowercase-kebab-case artifact slug safe for use as a `.md` filename stem.
@@ -95,44 +94,14 @@ pub fn write_text_atomic(root: &Path, rel: &Path, content: &str) -> Result<(), L
 
 /// Reads optional UTF-8 text beneath `root/rel`, rejecting symlinks and traversal.
 pub fn read_text_optional(root: &Path, rel: &Path) -> Result<Option<String>, LearningError> {
-    let target = resolve_contained_path(root, rel)?;
+    let Some(bytes) = read_bytes_optional(root, rel)? else {
+        return Ok(None);
+    };
 
-    match fs::read_to_string(&target) {
-        Ok(text) => Ok(Some(text)),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(err) => Err(LearningError::Storage(err.to_string())),
-    }
-}
+    let text = String::from_utf8(bytes)
+        .map_err(|err| LearningError::Storage(format!("invalid UTF-8 text: {err}")))?;
 
-fn ensure_parent_dir(root: &Path, target: &Path) -> Result<std::path::PathBuf, LearningError> {
-    let parent = target
-        .parent()
-        .ok_or_else(|| LearningError::InvalidInput("missing parent directory".into()))?;
-
-    let rel_parent = parent
-        .strip_prefix(root)
-        .map_err(|_| LearningError::InvalidInput("path escapes learning root".into()))?;
-
-    let mut current = root.to_path_buf();
-    fs::create_dir_all(&current).map_err(|err| LearningError::Storage(err.to_string()))?;
-
-    for component in rel_parent.components() {
-        if let Component::Normal(part) = component {
-            current.push(part);
-
-            if let Ok(meta) = fs::symlink_metadata(&current) {
-                if meta.file_type().is_symlink() {
-                    return Err(LearningError::InvalidInput(
-                        "symlinks are not allowed inside the learning directory".into(),
-                    ));
-                }
-            } else {
-                fs::create_dir(&current).map_err(|err| LearningError::Storage(err.to_string()))?;
-            }
-        }
-    }
-
-    Ok(current)
+    Ok(Some(text))
 }
 
 fn is_slug_byte(byte: u8) -> bool {

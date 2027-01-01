@@ -8,7 +8,7 @@ use chrono::Utc;
 use serde_json::Value;
 
 use crate::error::LearningError;
-use crate::io::{read_json_optional, resolve_contained_path};
+use crate::io::{read_bytes_optional, resolve_contained_path};
 use crate::knowledge::artifact_io::write_text_atomic;
 use crate::knowledge::dreaming_io::{read_latest_receipt, write_json_immutable};
 use crate::knowledge::dreaming_ops::{
@@ -70,7 +70,11 @@ impl DreamingStore {
         Self::validate_id(id)?;
         let rel = PathBuf::from("dreaming").join(format!("{id}.json"));
 
-        let Some(mut report) = read_json_optional::<DreamingReport>(&self.root, &rel)? else {
+        let Some(bytes) = read_bytes_optional(&self.root, &rel)? else {
+            return Ok(None);
+        };
+
+        let Ok(mut report) = serde_json::from_slice::<DreamingReport>(&bytes) else {
             return Ok(None);
         };
 

@@ -1,6 +1,8 @@
 //! Retry policy constants, failure classification, and `CODEBERG_LEARNING_USE` parsing.
 
-use super::queue_types::FailureCategory;
+use crate::settings::{DatasetKindsSettings, KnowledgeCategoriesSettings, LearningSettings};
+
+use super::queue_types::{FailureCategory, JobKind, LearningJob};
 
 pub const DEFAULT_LEASE_MS: u64 = 10 * 60_000;
 pub const BACKOFF_MS: [u64; 5] = [
@@ -13,6 +15,51 @@ pub const BACKOFF_MS: [u64; 5] = [
 pub const MAX_ATTEMPTS: u32 = 5;
 pub const OUTAGE_COOLDOWN_MS: u64 = 60 * 60_000;
 pub const MAX_RETRY_CYCLES: u32 = 5;
+
+/// Returns true when `settings` allow executing `job`.
+pub fn is_job_enabled_by_settings(job: &LearningJob, settings: &LearningSettings) -> bool {
+    if !settings.enabled {
+        return false;
+    }
+
+    match job.kind {
+        JobKind::EvaluateOutput => settings.datasets && settings.evals,
+        JobKind::ExtractProfile => settings.profile,
+        JobKind::SyncPortable => settings.portable,
+        JobKind::RewritePortable => settings.portable && settings.knowledge,
+        JobKind::ExtractDataset => settings.datasets && any_dataset_kind_enabled(&settings.kinds),
+        JobKind::ConsolidateKnowledge => {
+            let daily = job.interaction_id.starts_with("dream-daily-");
+            settings.knowledge
+                && any_knowledge_category_enabled(&settings.categories)
+                && (!daily || settings.dreaming)
+        }
+        JobKind::ExtractKnowledge => {
+            let capture_allowed = if job.source_refresh {
+                settings.knowledge_refresh
+            } else {
+                settings.knowledge_capture
+            };
+
+            settings.knowledge
+                && any_knowledge_category_enabled(&settings.categories)
+                && capture_allowed
+        }
+    }
+}
+
+fn any_knowledge_category_enabled(cats: &KnowledgeCategoriesSettings) -> bool {
+    cats.services || cats.flows || cats.concepts || cats.debugging || cats.procedures
+}
+
+fn any_dataset_kind_enabled(kinds: &DatasetKindsSettings) -> bool {
+    kinds.retrieval
+        || kinds.sft
+        || kinds.preferences
+        || kinds.rlvr
+        || kinds.hard_negatives
+        || kinds.hard_negative_candidates
+}
 
 /// Returns true for external outage categories eligible for cool-down retries.
 pub fn is_outage(category: Option<FailureCategory>) -> bool {

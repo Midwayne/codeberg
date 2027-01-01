@@ -76,7 +76,9 @@ pub fn validate_claims(
 
 /// Renders structured claims into canonical Markdown sections matching `claims.ts`.
 pub fn render_knowledge_body(claims: &[KnowledgeClaim]) -> String {
-    let first = &claims[0];
+    let Some(first) = claims.first() else {
+        return String::new();
+    };
     let first_citations = format_citations(&first.evidence);
     let evidence_lines = claims
         .iter()
