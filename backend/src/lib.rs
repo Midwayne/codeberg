@@ -12,6 +12,8 @@ pub mod managed_search;
 mod model_catalog;
 mod projects;
 #[cfg(unix)]
+pub mod run_manager;
+#[cfg(unix)]
 pub mod run_replay;
 pub mod schedules;
 #[cfg(unix)]
