@@ -4,6 +4,7 @@ mod api;
 mod control_client;
 mod control_input;
 mod embeddings;
+pub mod execution;
 mod index;
 pub mod managed_search;
 mod model_catalog;
