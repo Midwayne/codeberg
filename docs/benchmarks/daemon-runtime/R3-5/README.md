@@ -1469,3 +1469,55 @@ remains off in the shipped launcher. Agent cancellation is still needed
 for browser shutdown.
 
 Rust formatting, Clippy and 187 tests passed with one platform skip.
+
+## Paired control reads
+
+Claim on 17227439: the median paired reduction for 200 consecutive
+Tools and update status pairs exceeds the largest repeated-launch
+difference. Compare the unchanged development launcher with a scratch
+build selecting the combined protocol. Only GETs, disabled search,
+unsupported development updates and one scripted answer per home.
+No update checks, installations, restarts or browser workers.
+
+Use the [packaged setup](#packaged-tools-cost) with 17227439 in place
+of c90bd6f2, including VERSION in the candidate archive and the current
+release binary and rebuilt agent. Use its Linux host, toolchains, warm
+caches, synthetic homes and scratch manifest. Apply the launcher patch
+and [reader patch](tools-reader/reader.patch) in order. Replace the
+benchmark commands with these from the checkout.
+
+```sh
+python -m scripts.perf.runtime_paired_bench "$scratch/base/codeberg" --root "$scratch/root"
+paired="$PWD/docs/benchmarks/daemon-runtime/R3-5/paired/paired.patch"
+(cd "$scratch/candidate" && git apply --unidiff-zero "$paired" && make launcher-check)
+(cd "$scratch/candidate/launcher" && go build -o ../codeberg ./cmd/codeberg)
+python -m scripts.perf.runtime_paired_bench "$scratch/base/codeberg" --root "$scratch/root" --candidate "$scratch/candidate/codeberg"
+```
+
+The reader-only scratch launcher failed the new environment test because
+it still supplied update controls to Node. The first candidate exceeded
+the Go file limit. Extracting negotiation restored size lint. Vet, Go
+tests, patch application and 17 harness checks passed. Each candidate
+launch checked the child environments for both controls and repeated
+both reads with Node suspended after the scripted answer. All matched.
+
+Five alternating pairs for the [control](paired/baseline.json) and
+[comparison](paired/comparison.json). Medians in ms, with differences
+computed within each pair before taking the median.
+
+| Metric | Default | Combined | Paired change | Largest absolute control change |
+|---|---:|---:|---:|---:|
+| Browser handoff | 647.68 | 723.68 | +150.16 | 213.77 |
+| Initial read pair | 20.53 | 2.74 | −17.79 | 18.55 |
+| Submit to text | 243.74 | 204.58 | −12.63 | 71.40 |
+| Launch to text | 972.89 | 903.89 | −76.16 | 238.19 |
+| Submit to saved | 293.47 | 259.17 | +10.36 | 115.68 |
+| 200 read pairs | 1047.94 | 315.94 | −671.84 | 341.72 |
+
+All five batches improved. Median process CPU sum during the batch
+was 1080 vs 240 ms and median summed end RSS 156323840 vs 149835776
+bytes. Neither resource metric was a decision threshold. Only repeated
+reads cleared the timing threshold. Keep this experiment separate
+from shipped negotiation. Node still starts, and the candidate does
+not establish startup, first-answer or live upgrade safety. Use the
+base launcher and original manifest to return to local ownership.

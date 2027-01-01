@@ -1,0 +1,340 @@
+{
+  "control": false,
+  "reads": 200,
+  "samples": [
+    {
+      "build": "A",
+      "pair": 0,
+      "ms": {
+        "handoff": 647.68,
+        "status": 25.66,
+        "submit_text": 171.22,
+        "launch_text": 844.56,
+        "submit_saved": 225.8,
+        "batch": 1272.71
+      },
+      "processes": [
+        {
+          "name": "codeberg",
+          "cpu_ms": 130,
+          "rss_bytes": 11636736
+        },
+        {
+          "name": "codeberg-d",
+          "cpu_ms": 200,
+          "rss_bytes": 19206144
+        },
+        {
+          "name": "MainThread",
+          "cpu_ms": 930,
+          "rss_bytes": 124178432
+        }
+      ]
+    },
+    {
+      "build": "B",
+      "pair": 0,
+      "ms": {
+        "handoff": 545.75,
+        "status": 2.44,
+        "submit_text": 204.58,
+        "launch_text": 752.77,
+        "submit_saved": 259.17,
+        "batch": 303.48
+      },
+      "processes": [
+        {
+          "name": "codeberg",
+          "cpu_ms": 90,
+          "rss_bytes": 12148736
+        },
+        {
+          "name": "codeberg-d",
+          "cpu_ms": 130,
+          "rss_bytes": 19288064
+        },
+        {
+          "name": "MainThread",
+          "cpu_ms": 0,
+          "rss_bytes": 117256192
+        }
+      ]
+    },
+    {
+      "build": "B",
+      "pair": 1,
+      "ms": {
+        "handoff": 723.68,
+        "status": 3.14,
+        "submit_text": 154.69,
+        "launch_text": 881.52,
+        "submit_saved": 216.88,
+        "batch": 315.94
+      },
+      "processes": [
+        {
+          "name": "codeberg",
+          "cpu_ms": 80,
+          "rss_bytes": 12070912
+        },
+        {
+          "name": "codeberg-d",
+          "cpu_ms": 130,
+          "rss_bytes": 19447808
+        },
+        {
+          "name": "MainThread",
+          "cpu_ms": 0,
+          "rss_bytes": 118317056
+        }
+      ]
+    },
+    {
+      "build": "A",
+      "pair": 1,
+      "ms": {
+        "handoff": 519.66,
+        "status": 14.01,
+        "submit_text": 289.82,
+        "launch_text": 823.5,
+        "submit_saved": 335.66,
+        "batch": 987.78
+      },
+      "processes": [
+        {
+          "name": "codeberg",
+          "cpu_ms": 100,
+          "rss_bytes": 11653120
+        },
+        {
+          "name": "codeberg-d",
+          "cpu_ms": 150,
+          "rss_bytes": 19165184
+        },
+        {
+          "name": "MainThread",
+          "cpu_ms": 750,
+          "rss_bytes": 125952000
+        }
+      ]
+    },
+    {
+      "build": "A",
+      "pair": 2,
+      "ms": {
+        "handoff": 729.46,
+        "status": 20.53,
+        "submit_text": 222.89,
+        "launch_text": 972.89,
+        "submit_saved": 287.89,
+        "batch": 1047.94
+      },
+      "processes": [
+        {
+          "name": "codeberg",
+          "cpu_ms": 130,
+          "rss_bytes": 11657216
+        },
+        {
+          "name": "codeberg-d",
+          "cpu_ms": 170,
+          "rss_bytes": 19152896
+        },
+        {
+          "name": "MainThread",
+          "cpu_ms": 790,
+          "rss_bytes": 124878848
+        }
+      ]
+    },
+    {
+      "build": "B",
+      "pair": 2,
+      "ms": {
+        "handoff": 935.87,
+        "status": 2.74,
+        "submit_text": 210.26,
+        "launch_text": 1148.87,
+        "submit_saved": 298.25,
+        "batch": 446.74
+      },
+      "processes": [
+        {
+          "name": "codeberg",
+          "cpu_ms": 150,
+          "rss_bytes": 12070912
+        },
+        {
+          "name": "codeberg-d",
+          "cpu_ms": 190,
+          "rss_bytes": 19304448
+        },
+        {
+          "name": "MainThread",
+          "cpu_ms": 0,
+          "rss_bytes": 115412992
+        }
+      ]
+    },
+    {
+      "build": "B",
+      "pair": 3,
+      "ms": {
+        "handoff": 706.03,
+        "status": 2.61,
+        "submit_text": 240.73,
+        "launch_text": 949.37,
+        "submit_saved": 330.87,
+        "batch": 723.7
+      },
+      "processes": [
+        {
+          "name": "codeberg",
+          "cpu_ms": 220,
+          "rss_bytes": 12095488
+        },
+        {
+          "name": "codeberg-d",
+          "cpu_ms": 220,
+          "rss_bytes": 19152896
+        },
+        {
+          "name": "MainThread",
+          "cpu_ms": 220,
+          "rss_bytes": 118927360
+        }
+      ]
+    },
+    {
+      "build": "A",
+      "pair": 3,
+      "ms": {
+        "handoff": 964.22,
+        "status": 63.04,
+        "submit_text": 243.74,
+        "launch_text": 1271.01,
+        "submit_saved": 293.47,
+        "batch": 827.07
+      },
+      "processes": [
+        {
+          "name": "codeberg",
+          "cpu_ms": 90,
+          "rss_bytes": 11735040
+        },
+        {
+          "name": "codeberg-d",
+          "cpu_ms": 110,
+          "rss_bytes": 19275776
+        },
+        {
+          "name": "MainThread",
+          "cpu_ms": 670,
+          "rss_bytes": 125313024
+        }
+      ]
+    },
+    {
+      "build": "A",
+      "pair": 4,
+      "ms": {
+        "handoff": 574.42,
+        "status": 18.63,
+        "submit_text": 386.99,
+        "launch_text": 980.05,
+        "submit_saved": 446.95,
+        "batch": 1050.97
+      },
+      "processes": [
+        {
+          "name": "codeberg",
+          "cpu_ms": 120,
+          "rss_bytes": 11685888
+        },
+        {
+          "name": "codeberg-d",
+          "cpu_ms": 160,
+          "rss_bytes": 19197952
+        },
+        {
+          "name": "MainThread",
+          "cpu_ms": 800,
+          "rss_bytes": 126115840
+        }
+      ]
+    },
+    {
+      "build": "B",
+      "pair": 4,
+      "ms": {
+        "handoff": 724.58,
+        "status": 2.92,
+        "submit_text": 176.39,
+        "launch_text": 903.89,
+        "submit_saved": 254.02,
+        "batch": 304.83
+      },
+      "processes": [
+        {
+          "name": "codeberg",
+          "cpu_ms": 110,
+          "rss_bytes": 12763136
+        },
+        {
+          "name": "codeberg-d",
+          "cpu_ms": 130,
+          "rss_bytes": 19202048
+        },
+        {
+          "name": "MainThread",
+          "cpu_ms": 0,
+          "rss_bytes": 119025664
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "handoff": {
+      "A_median": 647.68,
+      "B_median": 723.68,
+      "delta_median": 150.16,
+      "absolute_delta_median": 204.02,
+      "absolute_delta_max": 258.19
+    },
+    "status": {
+      "A_median": 20.53,
+      "B_median": 2.74,
+      "delta_median": -17.79,
+      "absolute_delta_median": 17.79,
+      "absolute_delta_max": 60.43
+    },
+    "submit_text": {
+      "A_median": 243.74,
+      "B_median": 204.58,
+      "delta_median": -12.63,
+      "absolute_delta_median": 33.36,
+      "absolute_delta_max": 210.6
+    },
+    "launch_text": {
+      "A_median": 972.89,
+      "B_median": 903.89,
+      "delta_median": -76.16,
+      "absolute_delta_median": 91.79,
+      "absolute_delta_max": 321.64
+    },
+    "submit_saved": {
+      "A_median": 293.47,
+      "B_median": 259.17,
+      "delta_median": 10.36,
+      "absolute_delta_median": 37.4,
+      "absolute_delta_max": 192.93
+    },
+    "batch": {
+      "A_median": 1047.94,
+      "B_median": 315.94,
+      "delta_median": -671.84,
+      "absolute_delta_median": 671.84,
+      "absolute_delta_max": 969.23
+    }
+  }
+}
