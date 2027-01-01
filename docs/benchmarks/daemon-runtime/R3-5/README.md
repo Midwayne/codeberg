@@ -1716,3 +1716,39 @@ Keep direct commands gated. Every comparison pair regressed on first
 save. First and repeat text also exceeded control variation. The watch
 marker shows setup moved, but does not isolate its cost. Trace individual
 startup steps before changing their order. Omit the fixture to roll back.
+
+## Populated command setup
+
+Parent cfb36512 produced no timing file, so the trace replay failed as
+expected. Use the preceding populated fixture and a disposable copy of
+the same Linux release stack. Apply only the existing
+[learning trace](../R3-3/registry/learning.patch) to the copied sources.
+Keep the original step order and collect durations only.
+
+```sh
+patch="$PWD/docs/benchmarks/daemon-runtime/R3-3/registry/learning.patch"
+(cd "$TRACE" && git apply "$patch")
+npm run typecheck --prefix "$TRACE/agent"
+npm run build --prefix "$TRACE/agent"
+python -m scripts.perf.runtime_command_deferral "$LAUNCHER" --root "$TRACE" --populated --trace-learning
+python -m scripts.perf.runtime_command_deferral "$LAUNCHER" --root "$TRACE" --populated --trace-learning --defer
+```
+
+Five alternating [control](commands/trace-control.json) and
+[comparison](commands/trace-comparison.json) pairs yielded 13 finite
+intervals per launch. Medians in ms for the comparison follow.
+
+| Interval | Early commands | Deferred |
+|---|---:|---:|
+| Knowledge refresh including source reconciliation | 33.21 | 28.74 |
+| Layout | 3.87 | 3.81 |
+| Queue reconciliation | 1.39 | 1.16 |
+| Evaluation refresh | 1.15 | 1.11 |
+| Final watcher synchronization | 1.03 | 0.95 |
+| Sum of all steps per launch | 45.83 | 44.64 |
+
+The scan also led both control groups at 28.96 and 29.38 ms.
+All 40 answers, 20 unchanged findings, watcher checks, trace typecheck,
+build and 18 harness tests passed. These intervals do not explain the
+entire first-answer regression. Keep routing gated. Use the ordinary
+bundle without the trace option to roll back.
