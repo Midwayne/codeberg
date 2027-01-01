@@ -5,8 +5,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 
 	"codeberg.org/codeberg/launcher/internal/config"
+	"codeberg.org/codeberg/launcher/internal/deps"
 	"codeberg.org/codeberg/launcher/internal/embedding"
 )
 
@@ -68,7 +70,7 @@ func modelReady(c *config.Config) bool {
 	case "mlx", "gemma-mlx", "sentence-transformers":
 		model, _ := embedding.Lookup(c.Embedding)
 		tokenizer := filepath.Join(filepath.Dir(c.EmbedModel), "tokenizer.json")
-		python := filepath.Join(model.VenvPath(c.Home), "bin", "python")
+		python := deps.VenvPython(model.VenvPath(c.Home))
 
 		return exists(tokenizer) && exists(python)
 	default:
@@ -84,9 +86,14 @@ func prepareWorkerModel(c *config.Config, root string) error {
 		return err
 	}
 
+	py, ok := deps.PythonBin()
+	if !ok {
+		return fmt.Errorf("python3 or python not found on PATH — install Python 3 (with venv and pip) to prepare %s", c.Embedding)
+	}
+
 	step("preparing embedding model " + c.Embedding)
 	script := filepath.Join(root, "scripts", "embedding_setup.py")
-	cmd := exec.Command("python3", script, c.Embedding, model.HuggingFace, c.EmbedModel, model.VenvPath(c.Home))
+	cmd := exec.Command(py, script, c.Embedding, model.HuggingFace, c.EmbedModel, model.VenvPath(c.Home))
 
 	if err := runToStderr(cmd); err != nil {
 		return fmt.Errorf("embedding setup: %w", err)
@@ -105,8 +112,10 @@ func prepareWorkerModel(c *config.Config, root string) error {
 func fetchONNXModel(c *config.Config, root string) error {
 	step("downloading embedding model (jina-embeddings-v2-base-code, ~160MB)")
 
-	cmd := exec.Command(filepath.Join(root, "scripts", "fetch-model.sh"), filepath.Dir(c.EmbedModel))
-	cmd.Dir = root
+	cmd, err := fetchONNXCommand(runtime.GOOS, root, filepath.Dir(c.EmbedModel), exec.LookPath)
+	if err != nil {
+		return err
+	}
 
 	if err := runToStderr(cmd); err != nil {
 		return fmt.Errorf("fetch-model.sh failed: %w", err)
@@ -117,6 +126,35 @@ func fetchONNXModel(c *config.Config, root string) error {
 	}
 
 	return nil
+}
+
+func fetchONNXCommand(
+	goos, root, destDir string,
+	lookPath func(string) (string, error),
+) (*exec.Cmd, error) {
+	script := filepath.Join(root, "scripts", "fetch-model.sh")
+	if goos != "windows" {
+		cmd := exec.Command(script, destDir)
+		cmd.Dir = root
+
+		return cmd, nil
+	}
+
+	for _, shell := range []string{"sh", "bash"} {
+		if bin, err := lookPath(shell); err == nil {
+			cmd := exec.Command(bin, script, destDir)
+			cmd.Dir = root
+
+			return cmd, nil
+		}
+	}
+
+	return nil, fmt.Errorf(
+		"cannot run fetch-model.sh on Windows without sh or bash on PATH; "+
+			"install Git Bash, download jina-embeddings-v2-base-code into %s, "+
+			"or use `codeberg --embedding embeddinggemma-2` / `codeberg --no-vector`",
+		destDir,
+	)
 }
 
 // runToStderr runs cmd with both output streams on stderr, keeping stdout

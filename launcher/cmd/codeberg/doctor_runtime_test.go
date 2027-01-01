@@ -55,3 +55,25 @@ func TestReportWebRuntimeShowsStandaloneCapabilityAndFlagsOldDaemon(t *testing.T
 		t.Fatalf("expected missing daemon failure:\n%s", got)
 	}
 }
+
+func TestWriteToolchainsNotesBuildTimeNpm(t *testing.T) {
+	emptyDir := t.TempDir()
+	t.Setenv("PATH", emptyDir)
+
+	var out bytes.Buffer
+	writeToolchains(&out)
+	if got := out.String(); !strings.Contains(got, "npm") || !strings.Contains(got, "build time only") {
+		t.Fatalf("expected advisory build-time npm note when missing:\n%s", got)
+	}
+
+	fakeNpm := filepath.Join(emptyDir, "npm")
+	if err := os.WriteFile(fakeNpm, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	out.Reset()
+	writeToolchains(&out)
+	if got := out.String(); !strings.Contains(got, "✓ npm") || !strings.Contains(got, "build-time only") {
+		t.Fatalf("expected present build-time npm confirmation:\n%s", got)
+	}
+}

@@ -15,26 +15,32 @@ func reportRuntime(c *config.Config) {
 	if _, prebuilt := c.ResolveRoot(); prebuilt {
 		fmt.Println("Prebuilt runtime (build tools and Node.js are not required)")
 	} else {
-		reportToolchains()
+		writeToolchains(os.Stdout)
 	}
 
 	writeWebRuntimeReport(os.Stdout, c)
 }
 
-func reportToolchains() {
-	fmt.Println("Toolchains:")
+func writeToolchains(w io.Writer) {
+	fmt.Fprintln(w, "Toolchains:")
 	for _, tool := range []string{"go", "make", "cargo", "git"} {
 		if path, err := exec.LookPath(tool); err == nil {
-			fmt.Printf("  ✓ %-12s %s\n", tool, path)
+			fmt.Fprintf(w, "  ✓ %-12s %s\n", tool, path)
 		} else {
-			fmt.Printf("  ✘ %-12s not found — `codeberg build` auto-installs it (brew/apt)\n", tool)
+			fmt.Fprintf(w, "  ✘ %-12s not found — `codeberg build` auto-installs it (brew/apt)\n", tool)
 		}
 	}
 
-	if deps.OnnxPresent() {
-		fmt.Println("  ✓ onnxruntime installed (vector embeddings available)")
+	if path, err := exec.LookPath("npm"); err == nil {
+		fmt.Fprintf(w, "  ✓ %-12s %s (build-time only for web-ui/dist)\n", "npm", path)
 	} else {
-		fmt.Println("  • onnxruntime not found — needed only for ONNX embedding models")
+		fmt.Fprintf(w, "  • %-12s not found — needed at build time only to compile web-ui/dist (Node.js >=22)\n", "npm")
+	}
+
+	if deps.OnnxPresent() {
+		fmt.Fprintln(w, "  ✓ onnxruntime installed (vector embeddings available)")
+	} else {
+		fmt.Fprintln(w, "  • onnxruntime not found — needed only for ONNX embedding models")
 	}
 }
 

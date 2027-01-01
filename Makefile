@@ -146,11 +146,12 @@ run-web: build-daemon
 	@test -f $(WEB_UI)/dist/index.html || $(MAKE) build-web-ui
 	@$(call load_env,$(DAEMON_ENV)); \
 	echo "› codeberg-d --web-standalone-v1  web=:$${CODEBERG_WEB_PORT:-48088}"; \
-	CODEBERG_WEB_ROOT="$${CODEBERG_WEB_ROOT:-$(WEB_UI)/dist}" \
-	exec "$(BIN)/codeberg-d" --web-standalone-v1
+	CODEBERG_WEB_ROOT="$${CODEBERG_WEB_ROOT:-$(ROOT)/web-ui/dist}" \
+	exec "$(BIN)/codeberg-d" --web-standalone-v1 "$${CODEBERG_WEB_PORT:-48088}"
 
-# Daemon + Vite hot reload, with the scripted `demo` model instead of an LLM,
-# in a separate home (build/demo-home) and ports (48190–48192).
+# Pure-Rust standalone server serving web-ui/dist (pass ARGS=--dev-ui for Vite
+# hot reload), with the scripted `demo` model instead of an LLM, in a separate
+# home (build/demo-home) and ports (48190–48192).
 demo:
 	./scripts/demo.sh $(ARGS)
 

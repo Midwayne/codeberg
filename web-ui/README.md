@@ -10,9 +10,11 @@ served directly as static files by the Rust backend (`codeberg-d`).
 
 ## Development
 
-For UI work without an API key, run `make demo` from the repository root. It starts
-the backend with a scripted demo model and this Vite dev server on
-http://127.0.0.1:48190. See [Demo agent for UI work](../docs/development.md#demo-agent-for-ui-work).
+For UI work without an API key, run `make demo` from the repository root to start
+`codeberg-d --web-standalone-v1` serving static `web-ui/dist` with the scripted
+demo model on http://127.0.0.1:48190, or run `make demo ARGS=--dev-ui` to also
+start this Vite dev server with hot reload on http://127.0.0.1:48190. See
+[Demo agent for UI work](../docs/development.md#demo-agent-for-ui-work).
 
 ```sh
 # Terminal 1 — pure-Rust backend + API
@@ -35,9 +37,10 @@ npm run test
 npm run lint
 ```
 
-`codeberg-d --web-standalone-v1` serves `web-ui/dist` by default
-(`CODEBERG_WEB_ROOT`). The launcher and `make dist` bundle `web-ui/dist` into
-`libexec/web-ui/dist`.
+Running `codeberg-d --web-standalone-v1 <port>` directly requires setting
+`CODEBERG_WEB_ROOT` explicitly (for example `CODEBERG_WEB_ROOT=web-ui/dist`) to
+serve the built SPA; `make run-web` and the launcher set it automatically, and
+`make dist` bundles `web-ui/dist` into `libexec/web-ui/dist`.
 
 ## Code quality
 

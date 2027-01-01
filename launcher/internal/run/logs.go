@@ -10,7 +10,6 @@ import (
 type sessionLogs struct {
 	daemon  *os.File
 	searxng *os.File
-	web     *os.File
 }
 
 func openLogs(home string) (*sessionLogs, error) {
@@ -22,7 +21,6 @@ func openLogs(home string) (*sessionLogs, error) {
 	}{
 		{"daemon.log", &logs.daemon},
 		{"searxng.log", &logs.searxng},
-		{"web.log", &logs.web},
 	}
 
 	for _, target := range targets {
@@ -38,7 +36,7 @@ func openLogs(home string) (*sessionLogs, error) {
 }
 
 func (l *sessionLogs) Close() {
-	for _, file := range []*os.File{l.daemon, l.searxng, l.web} {
+	for _, file := range []*os.File{l.daemon, l.searxng} {
 		if file != nil {
 			file.Close()
 		}

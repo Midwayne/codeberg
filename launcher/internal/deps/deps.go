@@ -30,8 +30,8 @@ type requirement struct {
 	note     string      // extra guidance when we can't auto-install it
 }
 
-// requirements lists everything `make build-daemon` needs.
-func requirements(onnx bool) []requirement {
+// requirements lists everything a source checkout build needs.
+func requirements(onnx, webUI bool) []requirement {
 	deps := []requirement{
 		{label: "git", check: hasBin("git"), brewPkg: "git", aptPkg: "git",
 			note: "needed for repository tools"},
@@ -43,6 +43,17 @@ func requirements(onnx bool) []requirement {
 		// Distribution Go (apt's golang-go) is usually older than go.mod requires, so it is not installed from apt.
 		{label: "go", check: hasSupportedGo, brewPkg: "go",
 			note: "Go >=" + requiredGo + " — https://go.dev/dl/ (distribution packages are usually older)"},
+	}
+
+	if webUI {
+		// Node.js/npm are build-time only to compile web-ui/dist in a source
+		// checkout; distribution apt packages are often older than Node 22.
+		deps = append(deps, requirement{
+			label:   "npm",
+			check:   hasBin("npm"),
+			brewPkg: "node",
+			note:    "build-time only to compile web-ui/dist (Node.js >=22 — https://nodejs.org); not required at runtime or for prebuilt installs",
+		})
 	}
 
 	if onnx {
@@ -60,12 +71,12 @@ func requirements(onnx bool) []requirement {
 // is set, installs the missing ones through the host package manager. It fails
 // only when a *required* dependency is still absent afterward; optional ones
 // (the ONNX runtime) merely warn.
-func Ensure(w io.Writer, onnx bool) error {
+func Ensure(w io.Writer, onnx, webUI bool) error {
 	pm := detectPkgManager()
 	autoInstall := pm != nil && !truthy(os.Getenv("CODEBERG_SKIP_DEP_INSTALL"))
 
 	var blocking []requirement
-	for _, r := range requirements(onnx) {
+	for _, r := range requirements(onnx, webUI) {
 		if r.check() {
 			continue
 		}

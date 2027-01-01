@@ -8,7 +8,6 @@ are in the git history.
 
 ### Added
 
-- Unix users can try an experimental Rust web listener while Node continues to serve the app.
 - Chat answers can include interactive charts, tables, forms and code search results.
 - Local search retrieves matching code excerpts in one request.
 - Saved chats can use an optional local SQLite store with indexed text search.
@@ -21,6 +20,7 @@ are in the git history.
 
 - The Rust backend now runs chat, tools, MCP connections, Knowledge, Learning, and the browser server directly without Node.js at runtime.
 - Release packages no longer bundle Node.js, making downloads smaller and removing Node runtime setup.
+- Upgrading from a pre-Rust release requires a one-time terminal reinstall using the installer (`install.sh`) instead of in-app auto-update.
 - Codeberg supports native Windows execution without Unix-only barriers.
 - Knowledge watches use project paths directly, and empty Knowledge and evaluation scans skip Git checks.
 - The chat list refreshes faster in projects with many saved conversations.
@@ -78,7 +78,6 @@ are in the git history.
 
 ### Fixed
 
-- Switching back from standalone mode with SQLite chat storage preserves saved chat timestamps on startup.
 - Stopping a chat while its initial save is still in progress no longer calls the model.
 - Reconnecting after an initial chat save fails no longer leaves the answer waiting indefinitely.
 - Restarting during chat recovery no longer repeats the interruption notice.
@@ -88,7 +87,7 @@ are in the git history.
 - Codeberg blocks project deletion while file reads finish after a tab closes.
 - Closing a tab stops pending source reads between file chunks.
 - Workspace details load before you configure a chat model.
-- Codeberg now shuts down if the experimental Rust web listener exits unexpectedly.
+- Codeberg now shuts down if the browser server exits unexpectedly.
 - Canvas previews refresh when switching between projects with matching chat IDs and revisions.
 - Opening Tools checks web search status without starting or stopping the search service.
 - Closing a browser tab cancels pending skill reads in Settings.
@@ -100,7 +99,7 @@ are in the git history.
 - Failed JSON chat deletions now keep attachments and run history intact.
 - Model configuration errors no longer display source lines from malformed files.
 - Saving model choices preserves extra settings from newer versions.
-- Experimental Rust mode checks for conflicting model saves before replacing settings.
+- Model settings updates check for conflicting saves before replacing settings.
 
 - Local worker verification failures now explain how to recover without exposing command output.
 - Usage reports open even when a month contains hundreds of thousands of requests.
