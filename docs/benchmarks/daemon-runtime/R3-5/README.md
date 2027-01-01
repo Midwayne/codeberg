@@ -1270,3 +1270,35 @@ back to proxy reads. The temporary launcher is outside the product.
 
 The shipped and patched launcher checks, all 17 harness tests and
 one 100-read verification of each earlier benchmark passed.
+
+## Browser Tools changes
+
+Compare the same 14 browser requests against the agent proxy and
+the opt-in direct handler on separate scratch homes. Both use the
+same type of Rust owner. The daemon at `326df5fd` supported the
+proxied cases and refused startup with the new option.
+
+```sh
+make check
+cargo build --release --locked --all-features --bin codeberg-d
+python -m scripts.perf.runtime_tools_mutations "$CARGO_TARGET_DIR/release/codeberg-d" agent/dist/web.js
+```
+
+The agent and UI must already be built. Remove the private command
+socket in the direct run so a silent proxy cannot pass. Compare
+statuses, content types, response bodies, search calls and saved bytes.
+The cases include foreign origin, wrong method, absent or incorrect
+media type, invalid JSON, invalid preferences, the exact 4 KiB boundary,
+oversize input, a nested action name, partial changes and shutdown.
+Removing the callback socket at the end yields a 503 with the switch
+durably off in both runs. The first 13 comparisons passed before the
+callback-loss case was added.
+
+This flag makes no change to normal launches. It still requires Node
+for browser cleanup. Remove just the mutation option on restart to
+return PUT to the agent. No performance or lazy startup claim.
+
+Three independent 14-case comparisons passed. Rust checks passed with
+187 tests and one platform skip. All 17 harness tests, both listener
+suites, update disconnect, direct reads and both paired ordering
+cases passed alongside the paired startup and shutdown replay.
