@@ -329,6 +329,7 @@ fn spawn_standalone(
         .env("CODEBERG_ROOTS", roots)
         .env("CODEBERG_HTTP_PORT", "0")
         .env("CODEBERG_VECTOR", "OFF")
+        .env("CODEBERG_EXECUTION_ENGINE", "node")
         .env("CODEBERG_DEMO_AGENT", "1")
         .env("CODEBERG_NODE_BIN", find_node())
         .env(

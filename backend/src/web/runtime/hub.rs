@@ -1,20 +1,24 @@
 //! Lazy per-project runtime hub, pending schedule discovery, and graceful shutdown.
+use super::bridges::native_exec::{NativeCodebaseStudyRunner, NativeRunExecutor};
 use super::bridges::{RunsScheduleDispatcher, StoreSessionHook, SupervisorRunExecutor};
-use super::config::StandaloneEnv;
+use super::config::{ExecutionEngine, StandaloneEnv};
 use super::controls::StandaloneTools;
 use crate::web::update::BrowserUpdates;
 use axum::body::{to_bytes, Body};
 use axum::http::Request;
 use axum::Router;
+use codeberg_agent::tools::mcp_bridge::McpBridge;
 use codeberg_d::execution::{ExecutionConfig, ExecutionSupervisor};
 use codeberg_d::local_views::canvas::CanvasService;
 use codeberg_d::managed_search::SearchBridge;
-use codeberg_d::run_manager::ProjectRuns;
+use codeberg_d::run_manager::{ProjectRuns, RunExecutor};
 use codeberg_d::schedules::{discover_pending_queues, ProjectScheduler};
 use codeberg_d::session_store::{SessionError, SessionStore, WriteGate};
 use codeberg_d::ProjectRegistry;
-use codeberg_learning::knowledge::KnowledgeEngine;
+use codeberg_learning::knowledge::{CodebaseStudyRunner, KnowledgeEngine};
 use codeberg_learning::learning::LearningRuntime;
+use codeberg_llm::GenaiProvider;
+use codeberg_mcp::McpPool;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -37,13 +41,16 @@ pub(crate) struct ProjectContext {
     pub learning: Arc<LearningRuntime>,
 }
 
-/// Top-level standalone runtime state managing lazy projects and the single execution supervisor.
+/// Top-level standalone runtime state managing lazy projects and execution engines.
 pub(crate) struct RuntimeHub {
     pub home: PathBuf,
     pub daemon_url: String,
     pub registry: ProjectRegistry,
     pub daemon_app: Router,
     pub supervisor: ExecutionSupervisor,
+    pub mcp_pool: Arc<McpPool>,
+    pub mcp_bridge: Arc<McpBridge>,
+    pub shared_genai: Arc<GenaiProvider>,
     pub env: StandaloneEnv,
     pub tools: StandaloneTools,
     pub(super) updates: Option<BrowserUpdates>,
@@ -68,6 +75,9 @@ impl RuntimeHub {
     ) -> Arc<Self> {
         let tools = StandaloneTools::new(&home, search_bridge);
         let supervisor = ExecutionSupervisor::new(exec_config);
+        let mcp_pool = Arc::new(McpPool::new());
+        let mcp_bridge = Arc::new(McpBridge::new(Arc::clone(&mcp_pool), ""));
+        let shared_genai = Arc::new(GenaiProvider::new());
 
         Arc::new(Self {
             home,
@@ -75,6 +85,9 @@ impl RuntimeHub {
             registry,
             daemon_app,
             supervisor,
+            mcp_pool,
+            mcp_bridge,
+            shared_genai,
             env,
             tools,
             updates,
@@ -128,15 +141,55 @@ impl RuntimeHub {
                 .is_some_and(|runs| runs.busy())
         });
 
-        let hook = Arc::new(StoreSessionHook::new(store.clone(), gate.clone()));
-        let executor = Arc::new(SupervisorRunExecutor::new(
-            project_id.to_owned(),
-            self.home.clone(),
-            self.daemon_url.clone(),
-            self.supervisor.clone(),
-            Arc::clone(&self.failed_usage_writes),
-            self.env.execution_configured,
+        let project_roots = self.registry.project_roots(Some(project_id));
+        let study_runner: Option<Arc<dyn CodebaseStudyRunner>> = match self.env.execution_engine {
+            ExecutionEngine::Native => Some(Arc::new(NativeCodebaseStudyRunner::new(
+                project_id.to_owned(),
+                self.home.clone(),
+                self.env.clone(),
+                self.registry.clone(),
+                Arc::clone(&self.shared_genai),
+                Arc::clone(&self.failed_usage_writes),
+            ))),
+            ExecutionEngine::Node => None,
+        };
+        let knowledge = Arc::new(KnowledgeEngine::new(
+            learning_dir.clone(),
+            project_roots,
+            study_runner,
         ));
+        let learning = Arc::new(
+            LearningRuntime::new(learning_dir.clone()).with_knowledge_controller(knowledge),
+        );
+
+        let hook = Arc::new(StoreSessionHook::new(store.clone(), gate.clone()));
+        let executor: Arc<dyn RunExecutor> = match self.env.execution_engine {
+            ExecutionEngine::Native => Arc::new(NativeRunExecutor {
+                project_id: project_id.to_owned(),
+                project_dir: project_dir.clone(),
+                sessions_dir: sessions_dir.clone(),
+                learning_dir: learning_dir.clone(),
+                home: self.home.clone(),
+                daemon_url: self.daemon_url.clone(),
+                env: self.env.clone(),
+                registry: self.registry.clone(),
+                store: store.clone(),
+                learning: Arc::clone(&learning),
+                mcp_pool: Arc::clone(&self.mcp_pool),
+                mcp_bridge: Arc::clone(&self.mcp_bridge),
+                shared_genai: Arc::clone(&self.shared_genai),
+                failed_usage_writes: Arc::clone(&self.failed_usage_writes),
+            }),
+            ExecutionEngine::Node => Arc::new(SupervisorRunExecutor::new(
+                project_id.to_owned(),
+                self.home.clone(),
+                self.daemon_url.clone(),
+                self.supervisor.clone(),
+                Arc::clone(&self.failed_usage_writes),
+                self.env.execution_configured,
+            )),
+        };
+
         let runs = Arc::new(ProjectRuns::with_session_hook(
             sessions_dir.clone(),
             executor,
@@ -156,15 +209,6 @@ impl RuntimeHub {
         );
 
         let canvas = CanvasService::new(canvas_dir, false);
-        let project_roots = self.registry.project_roots(Some(project_id));
-        let knowledge = Arc::new(KnowledgeEngine::new(
-            learning_dir.clone(),
-            project_roots,
-            None,
-        ));
-        let learning = Arc::new(
-            LearningRuntime::new(learning_dir.clone()).with_knowledge_controller(knowledge),
-        );
 
         let ctx = Arc::new(ProjectContext {
             project_id: project_id.to_owned(),
@@ -239,7 +283,7 @@ impl RuntimeHub {
         }
     }
 
-    /// Gracefully closes every active project scheduler and run manager, then drains Node.
+    /// Gracefully closes schedulers, run managers, MCP pools, and any Node worker.
     pub(crate) async fn shutdown(&self) {
         let contexts: Vec<Arc<ProjectContext>> = {
             let mut map = self.projects.lock().await;
@@ -254,6 +298,7 @@ impl RuntimeHub {
             ctx.runs.close().await;
         }
 
+        self.mcp_pool.shutdown_all().await;
         let _ = self.supervisor.shutdown().await;
     }
 }

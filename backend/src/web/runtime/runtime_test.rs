@@ -2,7 +2,7 @@
 #[path = "../../../tests/common/mod.rs"]
 mod test_common;
 
-use super::config::{ProviderPresence, StandaloneEnv};
+use super::config::{ExecutionEngine, ProviderPresence, StandaloneEnv};
 use super::{router, RuntimeHub};
 use axum::body::{to_bytes, Body};
 use axum::http::{header, Request, StatusCode};
@@ -60,6 +60,7 @@ fn build_test_hub(
         web_root: None,
         store_mode,
         demo_mode: true,
+        execution_engine: ExecutionEngine::Node,
         default_model: None,
         providers: ProviderPresence {
             demo: true,
@@ -364,6 +365,107 @@ async fn rejects_cross_origin_invalid_host_and_unknown_project() {
             .status(),
         StatusCode::BAD_REQUEST
     );
+
+    hub.shutdown().await;
+}
+
+#[test]
+fn execution_engine_defaults_to_native_and_parses_node_rollback() {
+    assert_eq!(ExecutionEngine::parse(None), ExecutionEngine::Native);
+    assert_eq!(ExecutionEngine::parse(Some("")), ExecutionEngine::Native);
+    assert_eq!(
+        ExecutionEngine::parse(Some("native")),
+        ExecutionEngine::Native
+    );
+    assert_eq!(
+        ExecutionEngine::parse(Some("unknown")),
+        ExecutionEngine::Native
+    );
+    assert_eq!(ExecutionEngine::parse(Some("node")), ExecutionEngine::Node);
+    assert_eq!(
+        ExecutionEngine::parse(Some(" NODE ")),
+        ExecutionEngine::Node
+    );
+}
+
+#[tokio::test]
+async fn native_chat_leaves_supervisor_completely_cold() {
+    let temp = tempfile::tempdir().unwrap();
+    let repo = temp.path().join("repo");
+    let home = temp.path().join("home");
+    fs::create_dir_all(&repo).unwrap();
+    fs::write(repo.join("sample.rs"), "pub fn cold_native_needle() {}\n").unwrap();
+
+    let roots = format!("repo\t{}", repo.display());
+    let (app, registry) =
+        codeberg_d::startup_with_registry(&home, &roots, None).expect("startup registry");
+    let app = codeberg_d::monitor(app, &home).expect("monitor");
+
+    let exec = ExecutionConfig::new(
+        PathBuf::from("/nonexistent/node"),
+        PathBuf::from("/nonexistent/bundle.js"),
+        home.clone(),
+    );
+    let env = StandaloneEnv {
+        web_root: None,
+        store_mode: StoreMode::Json,
+        demo_mode: true,
+        execution_engine: ExecutionEngine::Native,
+        default_model: None,
+        providers: ProviderPresence {
+            demo: true,
+            ..Default::default()
+        },
+        extensions_env: BTreeMap::new(),
+        user_home: home.clone(),
+        execution_configured: false,
+    };
+
+    let hub = RuntimeHub::new(
+        home,
+        "http://127.0.0.1:1".to_owned(),
+        registry,
+        app,
+        env,
+        exec,
+        None,
+        None,
+    );
+    let web = router(Arc::clone(&hub), PORT);
+
+    let resp = web
+        .oneshot(json_req(
+            "POST",
+            "/api/chat",
+            json!({
+                "id": "native-cold",
+                "requestId": "req-1",
+                "messages": [{
+                    "id": "u1",
+                    "role": "user",
+                    "parts": [{ "type": "text", "text": "find cold_native_needle" }]
+                }]
+            }),
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = timeout(
+        Duration::from_secs(15),
+        to_bytes(resp.into_body(), 1024 * 1024),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let text = String::from_utf8(body.to_vec()).unwrap();
+    assert!(text.contains("data: [DONE]\n\n"));
+    assert!(text.contains("cold_native_needle"));
+
+    let snap = hub.supervisor.snapshot();
+    assert_eq!(snap.worker_pid, None);
+    assert_eq!(snap.active_turns, 0);
+    assert_eq!(snap.reclaimed_count, 0);
 
     hub.shutdown().await;
 }

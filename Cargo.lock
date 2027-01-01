@@ -368,6 +368,8 @@ dependencies = [
  "axum",
  "codeberg-agent",
  "codeberg-learning",
+ "codeberg-llm",
+ "codeberg-mcp",
  "globset",
  "grep-regex",
  "grep-searcher",

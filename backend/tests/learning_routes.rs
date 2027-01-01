@@ -586,19 +586,17 @@ async fn learning_routes_end_to_end_and_local_views_parity() {
     .await;
     assert_eq!(enable_opt_in.status, StatusCode::OK);
 
-    // Without a configured chat model runner, KnowledgeEngine returns 409 conflict.
-    assert_eq!(
-        send(
-            server.port,
-            "POST",
-            "/api/learning/codebase",
-            Some(&origin),
-            None,
-        )
-        .await
-        .status,
-        StatusCode::CONFLICT
-    );
+    // With the default native engine and CODEBERG_DEMO_AGENT=1, KnowledgeEngine runs the study runner.
+    let study = send(
+        server.port,
+        "POST",
+        "/api/learning/codebase",
+        Some(&origin),
+        None,
+    )
+    .await;
+    assert_eq!(study.status, StatusCode::ACCEPTED);
+    assert_eq!(study.json()["status"], "ready");
     let portable = send(
         server.port,
         "GET",
