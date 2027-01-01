@@ -76,3 +76,33 @@ impl Metadata {
         })
     }
 }
+
+#[cfg(test)]
+mod recovery_tests {
+    use super::{json_recovery, sqlite_recovery};
+    use std::fs::File;
+    use std::io::ErrorKind;
+    use tempfile::tempdir;
+
+    #[test]
+    fn admission_excludes_both_recovery_formats_before_store_access() {
+        let project = tempdir().unwrap();
+        let other = tempdir().unwrap();
+
+        let admission = File::open(project.path()).unwrap();
+        admission.try_lock().unwrap();
+
+        assert!(json_recovery(other.path()).unwrap().is_empty());
+        let error = json_recovery(project.path()).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::WouldBlock);
+
+        let error = sqlite_recovery(project.path()).unwrap_err();
+        let error = error.downcast_ref::<std::io::Error>().unwrap();
+        assert_eq!(error.kind(), ErrorKind::WouldBlock);
+
+        drop(admission);
+        assert!(sqlite_recovery(project.path()).is_err());
+        assert!(json_recovery(project.path()).unwrap().is_empty());
+        File::open(project.path()).unwrap().try_lock().unwrap();
+    }
+}

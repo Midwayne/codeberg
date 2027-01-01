@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R2-5f.** This is the working tracker for the migration.
+part of the baseline. **Next up is R2-5g.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -162,7 +162,8 @@ Keep JSON and explicitly converted SQLite homes as independent fixtures.
 | R2-5c | Compare SQLite recovery selection in Rust | Worker session metadata | Require a journal check for linked runs without a trusted saved marker. Compare with the existing worker and handle missing records. | [~] Codex · [SQLite recovery selection](benchmarks/daemon-runtime/R2-5/README.md#sqlite-recovery-selection) against `0d7aa331`. [#157](https://github.com/Midwayne/codeberg/pull/157) on develop, awaiting review |
 | R2-5d | Measure legacy upgrade and warm restart separately | Release recovery harness | Measure first and subsequent launches on isolated legacy and current snapshots, with read counts and transcript comparisons. | [~] Codex · [restart measurements](benchmarks/daemon-runtime/R2-5/restarts/README.md) against `227589fe`. [#158](https://github.com/Midwayne/codeberg/pull/158) on develop, awaiting review |
 | R2-5e | Gate project recovery and revisit R2-3 and R2-4 writers | Session and run runtime | Require transcript and timestamp parity, active admission exclusion, verified rollback and measured benefit before changing ownership. | [!] Codex · [project recovery gate](benchmarks/daemon-runtime/R2-5/README.md#project-recovery-gate) against `cc51f2aa`. Retain Node for active runs. [#159](https://github.com/Midwayne/codeberg/pull/159) on develop, awaiting review |
-| R2-5f | Exclude overlapping project recovery and run admission | Offline Rust comparison | Race independent readers of the same stopped project and release the gate on failure without selecting a live writer. | [ ] Next |
+| R2-5f | Exclude overlapping project recovery and run admission | Offline Rust comparison | Race independent readers of the same stopped project and release the gate on failure without selecting a live writer. | [~] Codex · [Offline recovery exclusion](benchmarks/daemon-runtime/R2-5/README.md#offline-recovery-exclusion) against `004c97a3`. Awaiting review |
+| R2-5g | Bind settled retry identity and cursor reads | Offline Rust journal comparison | Reject concurrent recovery and return a suffix only for a matching full or compact request. | [ ] Next |
 
 ## R3 — idle work and remaining local operations
 
@@ -276,7 +277,7 @@ R2 admission before transferring any job that can create a run.
 | R3-5c5 | Check command deferral with Knowledge | Saved synthetic finding and source watcher | Verify one live watch and identical saved findings during the two-turn comparison. | [~] Codex · [Commands with saved Knowledge](benchmarks/daemon-runtime/R3-5/README.md#commands-with-saved-knowledge) against `72428446`. [#271](https://github.com/Midwayne/codeberg/pull/271) on develop, awaiting review |
 | R3-5c6 | Trace populated project setup | Isolated agent timing and two-turn fixture | Identify the longest setup intervals without reordering work. | [~] Codex · [Populated command setup](benchmarks/daemon-runtime/R3-5/README.md#populated-command-setup) against `cfb36512`. [#272](https://github.com/Midwayne/codeberg/pull/272) on develop, awaiting review |
 | R3-5c7 | Measure commit-only freshness checks | Web Knowledge refresh and Git process count | Keep branch metadata for full repository consumers and verify freshness on commit and file changes. | [~] Codex · [Commit-only freshness checks](benchmarks/daemon-runtime/R3-5/README.md#commit-only-freshness-checks) against `623e5477`. [#273](https://github.com/Midwayne/codeberg/pull/273) on develop, awaiting review |
-| R3-5c8 | Recheck populated command routing | Scratch launcher and saved finding | Compare direct and proxied command reads before two verified answers. | [~] Codex · [Populated command routing](benchmarks/daemon-runtime/R3-5/README.md#populated-command-routing) against `05de832b`. Awaiting review |
+| R3-5c8 | Recheck populated command routing | Scratch launcher and saved finding | Compare direct and proxied command reads before two verified answers. | [~] Codex · [Populated command routing](benchmarks/daemon-runtime/R3-5/README.md#populated-command-routing) against `05de832b`. [#274](https://github.com/Midwayne/codeberg/pull/274) on develop, awaiting review |
 | R3-5d | Keep metadata available before model setup | Web metadata and model selection | Compare direct and proxied title and capabilities with no credentials, configured models and invalid choices. | [~] Codex · [metadata during setup](benchmarks/daemon-runtime/R3-5/README.md#metadata-during-setup) against `b69bdd15`. [#199](https://github.com/Midwayne/codeberg/pull/199) on develop, awaiting review |
 
 ## R4 — start the agent on demand
@@ -569,6 +570,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R3-5c6 [~] | Codex · parent `cfb36512` | Trace populated project setup around command reads | [Populated command setup](benchmarks/daemon-runtime/R3-5/README.md#populated-command-setup) | Twenty complete traces, forty answers and 18 harness tests passed. Refresh led both groups | Keep routing gated | Use the ordinary bundle without tracing. Next R3-5c7 |
 | R3-5c7 [~] | Codex · parent `623e5477` | Skip branch lookups during web Knowledge freshness checks | [Commit-only freshness checks](benchmarks/daemon-runtime/R3-5/README.md#commit-only-freshness-checks) | Five pairs removed two Git processes each, 2307 tests with 23 skips and 18 harness passed | Process count only. Direct command selection stays gated | Omit the web source version provider. Next R3-5c8 |
 | R3-5c8 [~] | Codex · parent `05de832b` | Compare populated command routes after commit-only refresh | [Populated command routing](benchmarks/daemon-runtime/R3-5/README.md#populated-command-routing) | 18 harness tests and 40 saved answers passed | First text and save regressed beyond control spread. Keep proxy | Discard scratch launcher. Next R2-5f |
+| R2-5f [~] | Codex · parent `004c97a3` | Exclude cooperating admission during offline recovery | [Offline recovery exclusion](benchmarks/daemon-runtime/R2-5/README.md#offline-recovery-exclusion) | Four refusals, 18 selections, 188 Rust tests with one macOS skip and 18 harness tests passed | Advisory lock on stopped copies only. Node retains all writes | Revert the two selector guards. Next R2-5g |
 
 ### Per-change handoff
 

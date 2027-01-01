@@ -1,5 +1,5 @@
 use super::{summaries, Candidate, Metadata};
-use crate::session_files::{sqlite_database, sqlite_snapshot};
+use crate::session_files::{lock_session_directory, sqlite_database, sqlite_snapshot};
 use crate::session_metadata;
 use rusqlite::Connection;
 use serde_json::Value;
@@ -27,6 +27,8 @@ pub(crate) fn selected_rows(
 
 /// SQLite has no version-bound sidecar. Each linked run needs verification.
 pub fn sqlite_recovery(dir: &Path) -> Result<Vec<(String, String)>, Box<dyn std::error::Error>> {
+    let _gate = lock_session_directory(dir)?;
+
     let db = sqlite_snapshot(dir)?;
     let mut pending = Vec::new();
 

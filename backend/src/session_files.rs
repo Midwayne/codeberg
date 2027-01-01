@@ -20,6 +20,15 @@ pub(crate) fn directory(dir: &Path) -> io::Result<File> {
     )?))
 }
 
+/// Cooperating offline operations hold the session directory until they finish.
+/// This advisory lock cannot exclude a live Node writer or directory replacement.
+pub(crate) fn lock_session_directory(dir: &Path) -> io::Result<File> {
+    let folder = directory(dir)?;
+    folder.try_lock()?;
+
+    Ok(folder)
+}
+
 pub(crate) fn json_directory(dir: &Path) -> io::Result<File> {
     let folder = directory(dir)?;
 
