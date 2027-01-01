@@ -25,7 +25,13 @@ func (m *Manager) Handler() http.Handler {
 	})
 
 	mux.HandleFunc("POST /restart", func(w http.ResponseWriter, r *http.Request) {
-		switch err := m.RequestRestart(requestedVersion(r)); {
+		version, ok := requestedVersion(r)
+		if !ok {
+			http.Error(w, "Invalid update version request.", http.StatusBadRequest)
+			return
+		}
+
+		switch err := m.RequestRestart(version); {
 		case errors.Is(err, ErrNotReady):
 			http.Error(w, "No update is ready yet.", http.StatusConflict)
 		case errors.Is(err, ErrChanged):
@@ -38,16 +44,35 @@ func (m *Manager) Handler() http.Handler {
 	return mux
 }
 
-// requestedVersion is the version the page showed when Restart was clicked,
-// or "" when the request names none.
-func requestedVersion(r *http.Request) string {
-	var body struct {
-		Version string `json:"version"`
+// An empty request is supported by older clients. Never interpret a failed
+// read or invalid version as permission to restart into any ready release.
+func requestedVersion(r *http.Request) (string, bool) {
+	const limit = 4096
+	data, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
+	if err != nil || len(data) > limit {
+		return "", false
 	}
 
-	_ = json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body)
+	if len(data) == 0 {
+		return "", true
+	}
 
-	return body.Version
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(data, &fields) != nil || fields == nil {
+		return "", false
+	}
+
+	raw, found := fields["version"]
+	if !found {
+		return "", len(fields) == 0
+	}
+
+	var version *string
+	if json.Unmarshal(raw, &version) != nil || version == nil {
+		return "", false
+	}
+
+	return *version, true
 }
 
 func writeStatus(w http.ResponseWriter, code int, status Status) {
