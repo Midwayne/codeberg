@@ -1011,3 +1011,40 @@ fn write_gate_coordinates_ordinary_writes_cleanup_resources_and_active_searches(
     assert!(!gate.busy());
     let _final_write = gate.try_acquire_write().unwrap();
 }
+
+#[tokio::test]
+async fn sqlite_open_allows_symlinked_ancestor_but_rejects_symlinked_db_file() {
+    let home = tempdir().unwrap();
+    let real = home.path().join("real");
+    let store_dir = real.join("store");
+    let alias = home.path().join("alias");
+    fs::create_dir_all(&store_dir).unwrap();
+    symlink(&real, &alias).unwrap();
+
+    let store = SessionStore::open_sqlite(alias.join("store")).unwrap();
+    let saved = store
+        .upsert(UpsertInput {
+            id: "ancestor_chat".into(),
+            title: Some("Ancestor symlink".into()),
+            messages: vec![user_msg("u1", "hello")],
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+
+    let loaded = store.load("ancestor_chat").await.unwrap().unwrap();
+    assert_eq!(loaded, saved);
+
+    let symlinked_file_dir = home.path().join("db-symlink");
+    fs::create_dir(&symlinked_file_dir).unwrap();
+    symlink(
+        store_dir.join("sessions.sqlite"),
+        symlinked_file_dir.join("sessions.sqlite"),
+    )
+    .unwrap();
+
+    assert!(matches!(
+        SessionStore::open_sqlite(symlinked_file_dir),
+        Err(SessionError::Symlink(_))
+    ));
+}

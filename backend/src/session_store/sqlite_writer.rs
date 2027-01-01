@@ -30,6 +30,7 @@ pub struct SqliteSessionBackend {
 impl SqliteSessionBackend {
     pub fn open(dir: PathBuf) -> Result<Self, SessionError> {
         let _folder = ensure_root_dir(&dir)?;
+        let canonical_dir = fs::canonicalize(&dir)?;
 
         for name in [
             "sessions.sqlite",
@@ -37,7 +38,7 @@ impl SqliteSessionBackend {
             "sessions.sqlite-shm",
             "sessions.sqlite-journal",
         ] {
-            match fs::symlink_metadata(dir.join(name)) {
+            match fs::symlink_metadata(canonical_dir.join(name)) {
                 Ok(meta) if meta.file_type().is_symlink() => {
                     return Err(SessionError::Symlink(format!(
                         "refusing to open symlinked SQLite file '{name}'"
@@ -53,7 +54,7 @@ impl SqliteSessionBackend {
             | OpenFlags::SQLITE_OPEN_CREATE
             | OpenFlags::SQLITE_OPEN_NOFOLLOW;
 
-        let conn = Connection::open_with_flags(dir.join("sessions.sqlite"), flags)?;
+        let conn = Connection::open_with_flags(canonical_dir.join("sessions.sqlite"), flags)?;
         conn.busy_timeout(Duration::from_secs(5))?;
         conn.execute_batch(SCHEMA_SQL)?;
 

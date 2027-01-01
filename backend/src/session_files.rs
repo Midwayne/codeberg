@@ -72,7 +72,7 @@ fn sqlite_path(dir: &Path) -> Result<PathBuf, Box<dyn std::error::Error>> {
         }
     }
 
-    Ok(dir.join("sessions.sqlite"))
+    Ok(fs::canonicalize(dir)?.join("sessions.sqlite"))
 }
 
 const READ_ONLY: OpenFlags =

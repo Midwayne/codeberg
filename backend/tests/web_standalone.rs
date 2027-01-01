@@ -1,5 +1,7 @@
 #![cfg(unix)]
 
+mod common;
+
 use axum::body::{to_bytes, Body};
 use axum::http::{header, HeaderMap, Request, StatusCode};
 use axum::routing::{get, post};
@@ -31,42 +33,6 @@ fn find_node() -> PathBuf {
         .expect("locate node");
     assert!(out.status.success(), "node must be installed on PATH");
     PathBuf::from(String::from_utf8(out.stdout).unwrap().trim())
-}
-
-fn find_execution_bundle() -> PathBuf {
-    if let Some(path) = std::env::var_os("CODEBERG_EXECUTION_SCRIPT") {
-        let candidate = PathBuf::from(path);
-        if candidate.exists() {
-            return candidate;
-        }
-    }
-
-    let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("repo root")
-        .to_path_buf();
-    let local = repo_root.join("agent/dist/execution.js");
-    if local.exists() {
-        return local;
-    }
-
-    if let Ok(dot_git) = fs::read_to_string(repo_root.join(".git")) {
-        if let Some(gitdir) = dot_git.trim().strip_prefix("gitdir:") {
-            let main_git = PathBuf::from(gitdir.trim());
-            if let Some(main_root) = main_git
-                .parent()
-                .and_then(Path::parent)
-                .and_then(Path::parent)
-            {
-                let shared = main_root.join("agent/dist/execution.js");
-                if shared.exists() {
-                    return shared;
-                }
-            }
-        }
-    }
-
-    panic!("missing built agent/dist/execution.js");
 }
 
 struct DaemonGuard {
@@ -124,40 +90,78 @@ fn send_sigterm(pid: u32) {
         .status();
 }
 
-/// Returns all descendant PIDs of `root_pid` whose command name is `node`.
-fn node_descendants(root_pid: u32) -> Vec<u32> {
+fn collect_process_table() -> (HashMap<u32, Vec<u32>>, HashMap<u32, String>) {
     let mut children_by_ppid: HashMap<u32, Vec<u32>> = HashMap::new();
     let mut comm_by_pid: HashMap<u32, String> = HashMap::new();
 
-    let Ok(entries) = fs::read_dir("/proc") else {
-        return Vec::new();
+    if let Ok(entries) = fs::read_dir("/proc") {
+        for entry in entries.flatten() {
+            let Ok(name) = entry.file_name().into_string() else {
+                continue;
+            };
+            let Ok(pid) = name.parse::<u32>() else {
+                continue;
+            };
+            let Ok(status) = fs::read_to_string(entry.path().join("status")) else {
+                continue;
+            };
+
+            let mut proc_name = String::new();
+            let mut ppid = 0u32;
+            for line in status.lines() {
+                if let Some(rest) = line.strip_prefix("Name:") {
+                    proc_name = rest.trim().to_owned();
+                } else if let Some(rest) = line.strip_prefix("PPid:") {
+                    ppid = rest.trim().parse().unwrap_or(0);
+                }
+            }
+
+            children_by_ppid.entry(ppid).or_default().push(pid);
+            comm_by_pid.insert(pid, proc_name);
+        }
+
+        return (children_by_ppid, comm_by_pid);
+    }
+
+    let Ok(output) = Command::new("ps")
+        .args(["-axo", "pid=,ppid=,comm="])
+        .output()
+    else {
+        return (children_by_ppid, comm_by_pid);
     };
 
-    for entry in entries.flatten() {
-        let Ok(name) = entry.file_name().into_string() else {
-            continue;
-        };
-        let Ok(pid) = name.parse::<u32>() else {
+    if !output.status.success() {
+        return (children_by_ppid, comm_by_pid);
+    }
+
+    for line in String::from_utf8_lossy(&output.stdout).lines() {
+        let mut parts = line.split_whitespace();
+        let (Some(pid_str), Some(ppid_str), Some(comm)) =
+            (parts.next(), parts.next(), parts.next())
+        else {
             continue;
         };
 
-        let Ok(status) = fs::read_to_string(entry.path().join("status")) else {
+        let (Ok(pid), Ok(ppid)) = (pid_str.parse::<u32>(), ppid_str.parse::<u32>()) else {
             continue;
         };
 
-        let mut proc_name = String::new();
-        let mut ppid = 0u32;
-        for line in status.lines() {
-            if let Some(rest) = line.strip_prefix("Name:") {
-                proc_name = rest.trim().to_owned();
-            } else if let Some(rest) = line.strip_prefix("PPid:") {
-                ppid = rest.trim().parse().unwrap_or(0);
-            }
-        }
+        let proc_name = Path::new(comm)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or(comm)
+            .to_owned();
 
         children_by_ppid.entry(ppid).or_default().push(pid);
         comm_by_pid.insert(pid, proc_name);
     }
+
+    (children_by_ppid, comm_by_pid)
+}
+
+/// Returns all descendant PIDs of `root_pid` whose command name is `node`.
+fn node_descendants(root_pid: u32) -> Vec<u32> {
+    let (children_by_ppid, comm_by_pid) = collect_process_table();
 
     let mut visited = HashSet::new();
     let mut stack = vec![root_pid];
@@ -280,7 +284,10 @@ fn spawn_standalone(
         .env("CODEBERG_VECTOR", "OFF")
         .env("CODEBERG_DEMO_AGENT", "1")
         .env("CODEBERG_NODE_BIN", find_node())
-        .env("CODEBERG_EXECUTION_SCRIPT", find_execution_bundle())
+        .env(
+            "CODEBERG_EXECUTION_SCRIPT",
+            common::resolve_execution_bundle(),
+        )
         .env_remove("CODEBERG_DAEMON_URL")
         .stdout(Stdio::null())
         .stderr(Stdio::null());

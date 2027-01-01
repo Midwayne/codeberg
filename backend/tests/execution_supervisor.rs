@@ -1,5 +1,7 @@
 #![cfg(unix)]
 
+mod common;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -15,13 +17,6 @@ use tokio::time::{sleep, timeout};
 
 const TEST_TIMEOUT: Duration = Duration::from_secs(15);
 
-fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("backend dir has repo parent")
-        .to_path_buf()
-}
-
 fn node_bin() -> PathBuf {
     let output = Command::new("which")
         .arg("node")
@@ -32,19 +27,12 @@ fn node_bin() -> PathBuf {
     PathBuf::from(String::from_utf8(output.stdout).unwrap().trim())
 }
 
-fn execution_bundle() -> PathBuf {
-    let bundle = repo_root().join("agent/dist/execution.js");
-    assert!(
-        bundle.exists(),
-        "missing built execution bundle at {}; run npm run build --prefix agent",
-        bundle.display()
-    );
-
-    bundle
-}
-
 fn demo_config(home: &Path, idle_timeout: Duration, max_restarts: usize) -> ExecutionConfig {
-    let mut config = ExecutionConfig::new(node_bin(), execution_bundle(), home.to_path_buf());
+    let mut config = ExecutionConfig::new(
+        node_bin(),
+        common::resolve_execution_bundle(),
+        home.to_path_buf(),
+    );
     config.idle_timeout = idle_timeout;
     config.startup_timeout = Duration::from_secs(10);
     config.shutdown_timeout = Duration::from_secs(5);

@@ -4,7 +4,7 @@ use codeberg_d::sidebar::{json_recovery, sqlite_recovery};
 use rusqlite::{params, Connection};
 use serde_json::json;
 use std::fs;
-use std::os::unix::fs::MetadataExt;
+use std::os::unix::fs::{symlink, MetadataExt};
 
 #[test]
 fn skips_only_the_current_snapshot_with_a_matching_saved_run() {
@@ -106,4 +106,36 @@ fn offline_wal_snapshot_remains_untouched_and_pending_sidecars_block_selection()
 
     fs::write(dir.join("sessions.sqlite-wal"), b"pending").unwrap();
     assert!(sqlite_recovery(&dir).is_err());
+}
+
+#[test]
+fn sqlite_recovery_allows_symlinked_ancestor_but_rejects_symlinked_store_or_file() {
+    let home = tempfile::tempdir().unwrap();
+    let real = home.path().join("real");
+    let store = real.join("store");
+    let alias = home.path().join("alias");
+    fs::create_dir_all(&store).unwrap();
+    symlink(&real, &alias).unwrap();
+
+    let db = Connection::open(store.join("sessions.sqlite")).unwrap();
+    db.execute_batch(
+        "CREATE TABLE chats(id TEXT PRIMARY KEY, meta TEXT NOT NULL, updated INTEGER NOT NULL)",
+    )
+    .unwrap();
+    drop(db);
+
+    assert!(sqlite_recovery(&alias.join("store")).unwrap().is_empty());
+
+    let store_link = home.path().join("store-link");
+    symlink(&store, &store_link).unwrap();
+    assert!(sqlite_recovery(&store_link).is_err());
+
+    let file_link_dir = home.path().join("file-link-store");
+    fs::create_dir(&file_link_dir).unwrap();
+    symlink(
+        store.join("sessions.sqlite"),
+        file_link_dir.join("sessions.sqlite"),
+    )
+    .unwrap();
+    assert!(sqlite_recovery(&file_link_dir).is_err());
 }
