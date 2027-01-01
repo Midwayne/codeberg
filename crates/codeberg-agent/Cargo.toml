@@ -8,6 +8,9 @@ publish.workspace = true
 async-trait = "0.1"
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+codeberg-llm = { path = "../codeberg-llm" }
+codeberg-mcp = { path = "../codeberg-mcp" }
+futures = "0.3"
 hex = "0.4"
 regex = "1"
 reqwest = { version = "0.13", default-features = false, features = ["json", "native-tls", "stream"] }

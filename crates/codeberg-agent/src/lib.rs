@@ -12,6 +12,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
 
+pub use tools::{
+    CodeSearchBackend, CodeSearchCatalog, CodeSearchError, CodeSearchResult, ToolCallContext,
+    ToolExecutor, ToolOutcome, ToolRegistry, ToolSpec,
+};
+
 /// Errors returned by agent execution, stream encoding, or core runtime modules.
 #[derive(Debug, Error)]
 pub enum AgentError {
@@ -27,6 +32,12 @@ pub enum AgentError {
     #[error("worklist error: {0}")]
     Worklist(#[from] worklist::WorklistError),
 
+    #[error("llm error: {0}")]
+    Llm(#[from] codeberg_llm::LlmError),
+
+    #[error("mcp error: {0}")]
+    Mcp(#[from] codeberg_mcp::McpError),
+
     #[error("agent execution cancelled")]
     Cancelled,
 }
@@ -39,6 +50,8 @@ impl AgentError {
             Self::Context(err) => err.code(),
             Self::Budget(err) => err.code(),
             Self::Worklist(err) => err.code(),
+            Self::Llm(err) => err.code(),
+            Self::Mcp(err) => err.code(),
             Self::Cancelled => "cancelled",
         }
     }
