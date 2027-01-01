@@ -56,11 +56,11 @@ launcher flag `--web-standalone-v1 PORT [--paired-controls-v1]` binds
 and no eager Node web server. The existing `--web-socket-v1 PATH PORT` proxy
 mode remains unchanged for `CODEBERG_WEB_RUNTIME=rust`.
 
-Select standalone mode with `CODEBERG_WEB_RUNTIME=standalone` (the launcher
-also normalizes `daemon` and `lazy` to `standalone`; the default stays `node`
-while standalone mode is opt-in). Before taking ports, the launcher checks
-that `codeberg-d --capabilities` reports `"web_standalone": 1` and that
-`agent/dist/web.protocol.json` reports `"execution": 1` with a matching
+On Unix, `standalone` is the default mode (the launcher also normalizes
+`daemon` and `lazy` to `standalone`; Windows keeps `node` as the default, and
+Unix users can roll back with `CODEBERG_WEB_RUNTIME=node`). Before taking ports,
+the launcher checks that `codeberg-d --capabilities` reports `"web_standalone": 1`
+and that `agent/dist/web.protocol.json` reports `"execution": 1` with a matching
 `"executionSha256"` digest for `agent/dist/execution.js`.
 
 When `--paired-controls-v1` is passed, the daemon reads the version 1 paired
@@ -105,7 +105,7 @@ the SSE UI Message Stream v1 headers (`content-type: text/event-stream`,
 or `SIGINT`, the daemon closes active schedulers and runs and drains any live
 execution worker cleanly before exiting.
 
-To roll back, stop Codeberg, set `CODEBERG_WEB_RUNTIME=node` (or unset it),
+To roll back, stop Codeberg, set `CODEBERG_WEB_RUNTIME=node`,
 and start Codeberg again. JSON and SQLite chat stores and run journals remain
 compatible across `node`, `rust`, and `standalone` runtimes. See the
 [on-demand execution worker](agent-worker.md#on-demand-execution-worker) for

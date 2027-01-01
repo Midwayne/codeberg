@@ -87,7 +87,7 @@ A failed download or checksum keeps the previous version.
 
 ## Standalone web runtime fails to start or answer
 
-When `CODEBERG_WEB_RUNTIME=standalone` is enabled, the launcher checks daemon and agent compatibility before binding ports, and starts `agent/dist/execution.js` only when model work runs. Run `codeberg doctor` to inspect the active runtime mode, daemon capability, and worker bundle.
+In standalone mode (the default on Unix), the launcher checks daemon and agent compatibility before binding ports, and starts `agent/dist/execution.js` only when model work runs. Run `codeberg doctor` to inspect the active runtime mode, daemon capability, and worker bundle.
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
@@ -96,14 +96,14 @@ When `CODEBERG_WEB_RUNTIME=standalone` is enabled, the launcher checks daemon an
 | Execution worker fails to start or times out | `node` is missing from `PATH`, the worker failed its startup handshake, or the worker hit its crash restart limit | Run `codeberg doctor`, verify `node` is executable, inspect `logs/daemon.log`, and retry the prompt after fixing the environment. |
 | Daemon exits unexpectedly in standalone mode | The browser listener stopped; any in-flight answer was interrupted | Review any partial reply before resubmitting (tools are never replayed automatically), then restart Codeberg or roll back to `node` mode. |
 
-To return immediately to the default Node runtime without losing saved chats:
+To switch to the always-on Node runtime without losing saved chats:
 
 ```sh
 codeberg config set CODEBERG_WEB_RUNTIME=node
 codeberg
 ```
 
-If you exported `CODEBERG_WEB_RUNTIME=standalone` in your shell, unset it in that shell before restarting. See [Web runtime mode](/docs/configuration#web-runtime-mode) and [Switching web runtimes](/docs/storage#switching-web-runtimes).
+If you exported `CODEBERG_WEB_RUNTIME=standalone` (or `daemon`/`lazy`) in your shell, unset it or export `CODEBERG_WEB_RUNTIME=node` in that shell before restarting. See [Web runtime mode](/docs/configuration#web-runtime-mode) and [Switching web runtimes](/docs/storage#switching-web-runtimes).
 
 ## An update does not finish
 

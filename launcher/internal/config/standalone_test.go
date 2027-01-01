@@ -13,7 +13,7 @@ func TestNormalizeWebRuntimeAcceptsAliasesAndRejectsUnknown(t *testing.T) {
 		want  string
 		ok    bool
 	}{
-		{"", "node", true},
+		{"", DefaultWebRuntime(), true},
 		{"node", "node", true},
 		{" NODE ", "node", true},
 		{"rust", "rust", true},
@@ -30,9 +30,22 @@ func TestNormalizeWebRuntimeAcceptsAliasesAndRejectsUnknown(t *testing.T) {
 			t.Fatalf("NormalizeWebRuntime(%q) = (%q, %v); want (%q, %v)", tc.input, got, ok, tc.want, tc.ok)
 		}
 	}
+
+	for _, tc := range []struct {
+		goos string
+		want string
+	}{
+		{"linux", "standalone"},
+		{"darwin", "standalone"},
+		{"windows", "node"},
+	} {
+		if got := defaultWebRuntime(tc.goos); got != tc.want {
+			t.Fatalf("defaultWebRuntime(%q) = %q; want %q", tc.goos, got, tc.want)
+		}
+	}
 }
 
-func TestWebRuntimeDefaultsToNodeAndLoadsExecutionIdleMS(t *testing.T) {
+func TestWebRuntimeDefaultsToPlatformRuntimeAndLoadsExecutionIdleMS(t *testing.T) {
 	t.Setenv(KeyWebRuntime, "")
 	t.Setenv(KeyExecutionIdleMS, "")
 
@@ -47,8 +60,8 @@ func TestWebRuntimeDefaultsToNodeAndLoadsExecutionIdleMS(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if c.WebRuntime != "node" {
-		t.Fatalf("WebRuntime = %q; want node", c.WebRuntime)
+	if want := DefaultWebRuntime(); c.WebRuntime != want {
+		t.Fatalf("WebRuntime = %q; want %q", c.WebRuntime, want)
 	}
 
 	if c.ExecutionIdleMS != "45000" {

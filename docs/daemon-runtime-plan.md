@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R5-2 (switch default to standalone after R4-3/R4-4/R5-1 verification).** This is the working tracker for the migration.
+part of the baseline. **Next up is R5-3 (retire redundant legacy paths after a compatibility window).** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -308,7 +308,7 @@ serve all local operations independently.
 | ID | Change | Where | Done when | Status |
 |---|---|---|---|---|
 | R5-1 | Ship an opt-in packaged build | Installer, launcher, CI, in-app docs | Test Linux and macOS upgrades, supported Node versions, JSON, SQLite, disabled acceleration and standalone operation. Rehearse rollback on copies. | [~] Antigravity · Linux opt-in standalone build, doctor checks, docs, and rollback verified in [standalone runtime](benchmarks/daemon-runtime/R4-3/README.md) (`760236d`, `7322bd4`, `6d438e8`). macOS/Windows upgrade tests pending |
-| R5-2 | Change the default in its own PR | Launcher and release docs | Publish the full comparison against the original baseline and current parent. All local journeys pass without Node, foreground latency and recovery gates pass, rollback remains available. | [ ] |
+| R5-2 | Change the default in its own PR | Launcher and release docs | Publish the full comparison against the original baseline and current parent. All local journeys pass without Node, foreground latency and recovery gates pass, rollback remains available. | [~] Antigravity · Unix default switched to standalone (Windows keeps node; `CODEBERG_WEB_RUNTIME=node` rollback preserved). Empty-config zero-Node launch, first chat, rollback, and standalone suite verified in [standalone runtime](benchmarks/daemon-runtime/R4-3/README.md#default-switch-r5-2). Multi-trial R0-2 baseline and macOS/Windows upgrade matrix remain outside this run. |
 | R5-3 | Retire redundant paths individually | Old routes, workers, switches and docs | Record compatibility window and removal decision. Remaining supported versions and CLI have a tested path. No unused listeners, duplicate writers or undocumented fallback remain. | [ ] |
 
 ## Measurement protocol
@@ -588,6 +588,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R4-3a/R4-3b/R4-4 [~] | Antigravity · commit `e982c75` | Upgrade framed stdio worker, add Rust execution supervisor and race-safe idle reclamation | `backend/tests/execution_supervisor.rs` | 6/6 supervisor tests, 19/19 `src/execution/` tests, and `execution_probe --turns` passed | No HTTP listener in worker; no replay after crash | Revert `agent/src/execution/` and `backend/src/execution/`. Next Wave 2 |
 | R2-4/R2-5 [~] | Antigravity · commit `4ccdf70` | Implement Rust active run manager, admission, stop, and SSE live stream owner | `backend/tests/run_manager.rs` | 11/11 run-manager tests passed inside Wave 1 `make check` (`609f83f`) | Single owner for active runs and reconnect cursors | Revert `backend/src/run_manager/`. Next Wave 2 |
 | R4-3/R4-4/R5-1 [~] | Antigravity · parent `6d438e8` (`760236d`, `7322bd4`, `b279e22`) | Wire standalone Rust runtime, launcher capability negotiation, docs/harness, and fix SQLite rollback timestamp parity | [Standalone runtime](benchmarks/daemon-runtime/R4-3/README.md) | 20/20 zero-Node ops, cold/warm/post-idle turns, idle reclaim, and rollback passed on JSON and SQLite; 255 Rust (1 skip), 14 Go pkgs, 12 lint, 34 Vitest files (148 passed, 1 skipped), 25 harness tests, and 12/12 packaged replays passed | Opt-in Linux verified; macOS/Windows upgrade tests and R0-2 noise baseline remain outside this run | Set `CODEBERG_WEB_RUNTIME=node` to roll back. Next R5-2 |
+| R5-2 [~] | Antigravity · parent `97f21a9` | Default Unix launcher launches to standalone Rust runtime (Windows keeps node) and update config templates, docs, and changelog | [Default switch](benchmarks/daemon-runtime/R4-3/README.md#default-switch-r5-2) | `make launcher-check`, `go test -race` (14 pkgs), 7 docs Vitest files (35 passed), web-ui build, 25 harness tests, `runtime_standalone` (JSON/SQLite), and empty-config smoke launch + `node` rollback passed | Single Linux run; multi-trial R0-2 baseline and macOS/Windows upgrade tests remain outside this change | Set `CODEBERG_WEB_RUNTIME=node` to roll back; `rust` proxy remains available. Next R5-3 |
 
 ### Per-change handoff
 

@@ -39,30 +39,23 @@ Choose the home before launch with `codeberg --home /absolute/path` or by export
 | `CODEBERG_MCP_USE=false` | Ignore file-configured MCP servers. |
 | `CODEBERG_DBMCP_USE=true` | Enable the built-in database MCP. |
 | `CODEBERG_LEARNING_USE=false` | Turn off knowledge, history, feedback, and datasets. |
-| `CODEBERG_WEB_RUNTIME=standalone` | Opt in to the standalone Rust web listener with on-demand Node execution (Unix). |
+| `CODEBERG_WEB_RUNTIME=node` | Use the always-on Node browser server (default on Windows; rollback on Unix). |
 
 Every key is in [Environment variables](/docs/environment).
 
 ## Web runtime mode
 
-By default Codeberg runs the browser server in Node (`CODEBERG_WEB_RUNTIME=node`). On Unix you can opt into `standalone` mode so the Rust daemon owns the browser port and all local routes directly, starting Node only when model work runs.
+On Unix, Codeberg defaults to `standalone` mode: the Rust daemon owns the browser port and all local routes directly, starting Node only when model work runs. On Windows, Codeberg defaults to `node`.
 
 | Mode | Browser listener | When Node runs |
 | --- | --- | --- |
-| `node` (default) | Node web server | Always while Codeberg runs |
+| `standalone` (default on Unix) | Rust daemon directly | On demand for chats, due schedules, and theme generation; reclaimed when idle |
+| `node` (default on Windows / rollback) | Node web server | Always while Codeberg runs |
 | `rust` | Rust proxy over a private Unix socket | Always while Codeberg runs |
-| `standalone` | Rust daemon directly | On demand for chats, due schedules, and theme generation; reclaimed when idle |
-
-To opt in, stop Codeberg, save the setting, and start again:
-
-```sh
-codeberg config set CODEBERG_WEB_RUNTIME=standalone
-codeberg
-```
 
 In `standalone` mode, opening the app, reading these docs, managing projects, browsing or editing saved chats, searching chat history, viewing extensions, usage, saved knowledge, or learning review queues, and running daemon code search start zero Node processes. Once a model turn finishes and no turns remain active, Codeberg waits `CODEBERG_EXECUTION_IDLE_MS` milliseconds (default `300000`, five minutes) and shuts down the idle Node worker cleanly; the next prompt or due schedule starts a fresh worker automatically.
 
-To roll back to the default Node runtime at any time, stop Codeberg and switch back:
+To roll back to the always-on Node runtime on Unix, stop Codeberg, save the setting, and start again:
 
 ```sh
 codeberg config set CODEBERG_WEB_RUNTIME=node
@@ -72,10 +65,10 @@ codeberg
 Both JSON and SQLite chat stores stay compatible across all three modes, so switching back preserves saved chats, titles, pins, and history. See [Switching web runtimes](/docs/storage#switching-web-runtimes) and [Troubleshooting](/docs/troubleshooting#standalone-web-runtime-fails-to-start-or-answer).
 
 ::: details Prerequisites and tuning for standalone mode
-- Requires matching launcher, `codeberg-d` (with `web_standalone` support), and built agent payload (`agent/dist/execution.js`). Run `codeberg doctor` to check compatibility before switching.
+- Requires matching launcher, `codeberg-d` (with `web_standalone` support), and built agent payload (`agent/dist/execution.js`). Run `codeberg doctor` to check compatibility.
 - Set `CODEBERG_EXECUTION_IDLE_MS` to adjust idle worker reclamation (for example `60000` for one minute, or `0` to keep the worker running until Codeberg exits).
 - `CODEBERG_WEB_RUNTIME=daemon` and `CODEBERG_WEB_RUNTIME=lazy` are accepted as aliases for `standalone`.
-- On Windows, keep the default `node` runtime.
+- On Windows, Codeberg keeps the `node` runtime by default.
 :::
 
 ## Find commands and flags

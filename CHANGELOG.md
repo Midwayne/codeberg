@@ -8,7 +8,6 @@ are in the git history.
 
 ### Added
 
-- Unix users can try a standalone Rust web runtime (`CODEBERG_WEB_RUNTIME=standalone`) that serves the app and local views without starting Node until model work runs, and reclaims idle workers automatically.
 - Unix users can try an experimental Rust web listener while Node continues to serve the app.
 - Chat answers can include interactive charts, tables, forms and code search results.
 - Local search retrieves matching code excerpts in one request.
@@ -20,6 +19,7 @@ are in the git history.
 
 ### Changed
 
+- On Unix, Codeberg now serves the browser UI and local views directly from the Rust backend and starts Node only when model work runs, reclaiming idle workers automatically. Set `CODEBERG_WEB_RUNTIME=node` to use the always-on Node server instead.
 - Knowledge watches use project paths directly, and empty Knowledge and evaluation scans skip Git checks.
 - The chat list refreshes faster in projects with many saved conversations.
 - Large chat histories open faster by loading sidebar rows as you scroll.

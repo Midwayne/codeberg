@@ -80,3 +80,42 @@ macOS/Windows upgrade testing and multi-trial noise baselines against R0-2
 remain outside this single Linux run. Stop Codeberg and set
 `CODEBERG_WEB_RUNTIME=node` to roll back at any time; `rust` proxy mode also
 remains available.
+
+## Default switch (R5-2)
+
+In the follow-up R5-2 change, `DefaultWebRuntime()` in
+`launcher/internal/config/runtime.go` selects `standalone` when
+`CODEBERG_WEB_RUNTIME` is unset on Unix and keeps `node` on Windows (matching
+the `cfg!(unix)` guard on `web_standalone` in `backend/src/main.rs`). Explicit
+`CODEBERG_WEB_RUNTIME=node` rollback and `rust` proxy mode remain supported.
+
+Verification after rebuilding the launcher binary and `agent/web-ui/dist`:
+
+- `make launcher-check`: size-lint, vet, and tests passed across all `14` Go
+  packages.
+- `go test -C launcher -count=1 -race ./...`: all `14` packages passed with `0`
+  races.
+- Docs Vitest checks (`src/web/docs-examples.test.ts`,
+  `src/web/docs-reference.test.ts`, `web-ui/src/docs/`): `7` files, `35` passed.
+- `agent/web-ui`: lint, typecheck, and build passed.
+- `python3 -m unittest discover -s scripts/perf`: `25` passed (`0.205s`).
+- `python3 -m scripts.perf.runtime_standalone "$LAUNCHER" --root "$ROOT"`:
+  - `json`: `20` zero-Node ops, cold first token `1384.14 ms` (`first_event`
+    `627.67 ms`, `total` `2132.15 ms`), warm `818.55 ms` (PID reused), idle
+    reclaim `1484.66 ms`, post-idle `1314.98 ms` (PID recycled), rollback `ok`.
+  - `sqlite`: `20` zero-Node ops, cold first token `1309.76 ms` (`first_event`
+    `548.76 ms`, `total` `2059.11 ms`), warm `810.63 ms` (PID reused), idle
+    reclaim `1555.67 ms`, post-idle `1278.73 ms` (PID recycled), rollback `ok`.
+  - Medians: cold first token `1346.95 ms`, warm `814.59 ms`, post-idle
+    `1296.86 ms`, idle reclaim `1520.16 ms`.
+- Empty-config smoke launch (`CODEBERG_WEB_RUNTIME` unset, empty `config` file,
+  demo agent): `codeberg-d` owned both daemon and web ports with `0` Node
+  processes across `GET /`, `/api/projects`, `/api/sessions`, and `/api/setup`;
+  the first `POST /api/chat` returned SSE `x-codeberg-status: running` through
+  `finish` and spawned `1` `execution.js` child under `codeberg-d`; restarting
+  with `CODEBERG_WEB_RUNTIME=node` moved the web port back to `node` with an
+  identical saved session (`messages=2`, unchanged `updatedAt`).
+
+Multi-trial R0-2 noise baselines, macOS/Windows upgrade matrices, and R5-3
+(retiring legacy `node`/`rust` paths after a compatibility window) remain
+outside this change.

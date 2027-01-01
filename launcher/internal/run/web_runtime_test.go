@@ -13,11 +13,18 @@ import (
 )
 
 func TestWebRuntimeSelection(t *testing.T) {
-	for _, mode := range []string{"", "node"} {
-		runtime, err := prepareWeb(mode, config.Artifacts{})
-		if err != nil || runtime.socket != "" {
-			t.Fatalf("direct mode tried to require private artifacts: %v", err)
+	nodeRuntime, err := prepareWeb("node", config.Artifacts{})
+	if err != nil || nodeRuntime.socket != "" || nodeRuntime.standalone {
+		t.Fatalf("explicit node mode tried to require private artifacts: %+v %v", nodeRuntime, err)
+	}
+
+	if config.DefaultWebRuntime() == "standalone" {
+		if defaultRuntime, err := prepareWeb("", config.Artifacts{}); err == nil {
+			defaultRuntime.close()
+			t.Fatal("empty mode on Unix skipped standalone validation")
 		}
+	} else if defaultRuntime, err := prepareWeb("", config.Artifacts{}); err != nil || defaultRuntime.standalone {
+		t.Fatalf("empty mode on Windows failed to select direct node mode: %+v %v", defaultRuntime, err)
 	}
 
 	dir := t.TempDir()

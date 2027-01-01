@@ -128,7 +128,7 @@ type Config struct {
 	GitDir          string
 	Vector          bool
 	WebPort         string // browser port
-	WebRuntime      string // node (default), rust, or standalone
+	WebRuntime      string // standalone (default on Unix), node (default on Windows / rollback), or rust
 	ExecutionIdleMS string // idle timeout in ms for standalone execution worker
 	WebUse          bool   // agent web tools (web_search + fetch_url) enabled
 	LearningUse     bool   // learning storage, retrieval tools, and feedback enabled
