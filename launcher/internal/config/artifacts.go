@@ -8,9 +8,10 @@ import (
 // Artifacts are the on-disk products the launcher runs, under some root — a
 // source checkout's build tree or an installed dist dir laid out the same way.
 type Artifacts struct {
-	DaemonBin string // <root>/core/build/bin/codeberg-d
-	WebScript string // <root>/agent/dist/web.js (browser-UI server)
-	DbmcpBin  string // <root>/build/dbmcp (built-in multi-db MCP server; optional)
+	DaemonBin       string // <root>/core/build/bin/codeberg-d
+	WebScript       string // <root>/agent/dist/web.js (browser-UI server)
+	ExecutionScript string // <root>/agent/dist/execution.js (on-demand execution worker)
+	DbmcpBin        string // <root>/build/dbmcp (built-in multi-db MCP server; optional)
 }
 
 // LocateArtifacts returns the expected artifact paths under root (no existence
@@ -18,10 +19,13 @@ type Artifacts struct {
 // tree and a source checkout are interchangeable here.
 func LocateArtifacts(root string) Artifacts {
 	bin := filepath.Join(root, "core", "build", "bin")
+	agentDist := filepath.Join(root, "agent", "dist")
+
 	return Artifacts{
-		DaemonBin: filepath.Join(bin, "codeberg-d"),
-		WebScript: filepath.Join(root, "agent", "dist", "web.js"),
-		DbmcpBin:  filepath.Join(root, "build", "dbmcp"),
+		DaemonBin:       filepath.Join(bin, "codeberg-d"),
+		WebScript:       filepath.Join(agentDist, "web.js"),
+		ExecutionScript: filepath.Join(agentDist, "execution.js"),
+		DbmcpBin:        filepath.Join(root, "build", "dbmcp"),
 	}
 }
 

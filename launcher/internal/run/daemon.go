@@ -19,20 +19,22 @@ import (
 func startDaemon(bin, root string, c *config.Config, out io.Writer, web webRuntime) (*exec.Cmd, error) {
 	cmd := exec.Command(bin)
 	cmd.Dir = root
-	env := c.DaemonEnv()
 
-	if web.socket != "" {
-		cmd.Args = append(cmd.Args, socketFlag, web.socket, c.WebPort)
-		cmd.Args = append(cmd.Args, web.localFlags(c)...)
+	var (
+		env map[string]string
+		err error
+	)
 
-		if web.emptySetup(c) {
-			cmd.Args = append(cmd.Args, emptySetupFlag)
+	switch {
+	case web.standalone:
+		env, err = configureStandaloneDaemon(cmd, root, c, web)
+		if err != nil {
+			return nil, err
 		}
-
-		// An explicitly empty root requests the agent's embedded fallback.
-		if _, supplied := os.LookupEnv("CODEBERG_WEB_ROOT"); !supplied {
-			env["CODEBERG_WEB_ROOT"] = filepath.Join(root, "agent", "web-ui", "dist")
-		}
+	case web.socket != "":
+		env = configureSocketDaemon(cmd, root, c, web)
+	default:
+		env = c.DaemonEnv()
 	}
 
 	env["CODEBERG_RESOURCE_ROOT_PID"] = strconv.Itoa(os.Getpid())
@@ -51,6 +53,24 @@ func startDaemon(bin, root string, c *config.Config, out io.Writer, web webRunti
 	}
 
 	return cmd, nil
+}
+
+func configureSocketDaemon(cmd *exec.Cmd, root string, c *config.Config, web webRuntime) map[string]string {
+	env := c.DaemonEnv()
+
+	cmd.Args = append(cmd.Args, socketFlag, web.socket, c.WebPort)
+	cmd.Args = append(cmd.Args, web.localFlags(c)...)
+
+	if web.emptySetup(c) {
+		cmd.Args = append(cmd.Args, emptySetupFlag)
+	}
+
+	// An explicitly empty root requests the agent's embedded fallback.
+	if _, supplied := os.LookupEnv("CODEBERG_WEB_ROOT"); !supplied {
+		env["CODEBERG_WEB_ROOT"] = filepath.Join(root, "agent", "web-ui", "dist")
+	}
+
+	return env
 }
 
 // stopper returns the single, idempotent teardown: release the search

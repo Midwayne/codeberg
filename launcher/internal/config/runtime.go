@@ -4,7 +4,23 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 )
+
+// NormalizeWebRuntime maps a CODEBERG_WEB_RUNTIME setting onto its canonical
+// mode ("node", "rust", or "standalone"), reporting whether it is recognized.
+func NormalizeWebRuntime(mode string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case "", "node":
+		return "node", true
+	case "rust":
+		return "rust", true
+	case "standalone", "daemon", "lazy":
+		return "standalone", true
+	default:
+		return "", false
+	}
+}
 
 // NodeBinary prefers the shipped runtime, including when an older system Node
 // is installed. Source checkouts retain their existing PATH-based behavior.

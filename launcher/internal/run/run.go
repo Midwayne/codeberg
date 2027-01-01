@@ -13,6 +13,7 @@ import (
 
 	"codeberg.org/codeberg/launcher/internal/config"
 	"codeberg.org/codeberg/launcher/internal/console"
+	"codeberg.org/codeberg/launcher/internal/control"
 	"codeberg.org/codeberg/launcher/internal/deps"
 )
 
@@ -38,6 +39,7 @@ func Run(c *config.Config, term *console.Terminal, updates Updates) error {
 	}
 	defer web.close()
 
+	web.nodeBin = node
 	fe := frontEnd{node: node, root: root, script: artifacts.WebScript, web: web}
 
 	return runStack(c, term, updates, fe, artifacts.DaemonBin)
@@ -56,6 +58,11 @@ func runStack(c *config.Config, term *console.Terminal, updates Updates, fe fron
 	}
 	defer search.Close()
 
+	if fe.web.standalone {
+		fe.web.searchControl = control.Credentials{Address: search.URL, Token: search.Token}
+		fe.web.updateControl = control.Credentials{Address: updates.URL, Token: updates.Token}
+	}
+
 	// Daemon output goes to its log; verbose runs mirror it during startup.
 	progress := newStartupTee(logs.daemon, term, c.Verbose)
 	daemon, err := startDaemon(daemonBin, fe.root, c, progress, fe.web)
@@ -72,7 +79,7 @@ func runStack(c *config.Config, term *console.Terminal, updates Updates, fe fron
 		return err
 	}
 
-	if fe.web.socket != "" {
+	if fe.web.socket != "" || fe.web.standalone {
 		fe.listenerExited = daemonExited
 	}
 
@@ -91,8 +98,8 @@ func checkRunnable(c *config.Config, artifacts config.Artifacts) (node string, e
 		return "", fmt.Errorf("daemon binary missing (%s); run `codeberg build`", artifacts.DaemonBin)
 	}
 
-	if _, err := os.Stat(artifacts.WebScript); err != nil {
-		return "", fmt.Errorf("web UI server missing (%s); run `codeberg build`", artifacts.WebScript)
+	if err := checkAgentScript(c.WebRuntime, artifacts); err != nil {
+		return "", err
 	}
 
 	node, err = c.NodeBinary()
@@ -106,6 +113,23 @@ func checkRunnable(c *config.Config, artifacts config.Artifacts) (node string, e
 
 	// The index directory must exist before the daemon opens it.
 	return node, os.MkdirAll(filepath.Dir(c.IndexPath), 0o755)
+}
+
+func checkAgentScript(mode string, artifacts config.Artifacts) error {
+	if canonical, _ := config.NormalizeWebRuntime(mode); canonical == "standalone" {
+		if _, err := os.Stat(artifacts.ExecutionScript); err != nil {
+			return fmt.Errorf("execution worker missing (%s); run `codeberg build` or set %s=node",
+				artifacts.ExecutionScript, config.KeyWebRuntime)
+		}
+
+		return nil
+	}
+
+	if _, err := os.Stat(artifacts.WebScript); err != nil {
+		return fmt.Errorf("web UI server missing (%s); run `codeberg build`", artifacts.WebScript)
+	}
+
+	return nil
 }
 
 // watchExit returns a channel that closes once the process has exited.

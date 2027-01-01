@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"codeberg.org/codeberg/launcher/internal/config"
@@ -165,5 +166,107 @@ func TestPrivateWriterRequiresBothVersionsAndLocalCatalog(t *testing.T) {
 		if flags := negotiateWeb(agent, daemon).localFlags(c); !slices.Equal(flags, []string{projectsFlag}) {
 			t.Fatalf("writer selected without catalog support: %v", flags)
 		}
+	}
+}
+
+func TestStandaloneRuntimeSelectionAndValidation(t *testing.T) {
+	dir := t.TempDir()
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+
+	artifacts := config.Artifacts{
+		DaemonBin:       filepath.Join(dir, "codeberg-d"),
+		WebScript:       filepath.Join(dir, "web.js"),
+		ExecutionScript: filepath.Join(dir, "execution.js"),
+	}
+
+	write := func(path, value string) {
+		t.Helper()
+
+		if err := os.WriteFile(path, []byte(value), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	expectReject := func(mode, wantSubstr string) {
+		t.Helper()
+
+		runtime, err := prepareWeb(mode, artifacts)
+		if err == nil {
+			runtime.close()
+			t.Fatalf("prepareWeb(%q) succeeded unexpectedly", mode)
+		}
+
+		if wantSubstr != "" && !strings.Contains(err.Error(), wantSubstr) {
+			t.Fatalf("prepareWeb(%q) error = %q; want substring %q", mode, err.Error(), wantSubstr)
+		}
+	}
+
+	// Unknown mode must point users at the supported runtime modes.
+	expectReject("unknown", "standalone")
+
+	// Older daemon lacking web_standalone must fail with rollback guidance.
+	write(artifacts.WebScript, "web-current")
+	write(artifacts.ExecutionScript, "exec-current")
+	execDigest := fmt.Sprintf("%x", sha256.Sum256([]byte("exec-current")))
+	webDigest := fmt.Sprintf("%x", sha256.Sum256([]byte("web-current")))
+	validManifest := fmt.Sprintf(`{"socket":1,"execution":1,"sha256":%q,"executionSha256":%q}`, webDigest, execDigest)
+	write(filepath.Join(dir, "web.protocol.json"), validManifest)
+
+	write(artifacts.DaemonBin, "#!/bin/sh\n[ \"$1\" = --capabilities ] && echo '{\"web_socket\":1}'")
+	expectReject("standalone", "CODEBERG_WEB_RUNTIME=node")
+
+	write(artifacts.DaemonBin, "#!/bin/sh\n[ \"$1\" = --capabilities ] && echo '{}'")
+	expectReject("standalone", "CODEBERG_WEB_RUNTIME=node")
+
+	// Upgrade daemon to advertise web_standalone.
+	write(artifacts.DaemonBin, "#!/bin/sh\n[ \"$1\" = --capabilities ] && echo '{\"web_socket\":1,\"web_standalone\":1}'")
+
+	// Outdated agent manifest without execution capability must be rejected.
+	write(filepath.Join(dir, "web.protocol.json"), fmt.Sprintf(`{"socket":1,"sha256":%q}`, webDigest))
+	expectReject("standalone", "CODEBERG_WEB_RUNTIME=node")
+
+	// Wrong execution protocol version must be rejected.
+	write(filepath.Join(dir, "web.protocol.json"), fmt.Sprintf(`{"socket":1,"execution":2,"executionSha256":%q}`, execDigest))
+	expectReject("standalone", "CODEBERG_WEB_RUNTIME=node")
+
+	// Stale execution.js hash mismatch must be rejected.
+	write(filepath.Join(dir, "web.protocol.json"), validManifest)
+	write(artifacts.ExecutionScript, "exec-stale")
+	expectReject("standalone", "CODEBERG_WEB_RUNTIME=node")
+
+	// Missing execution.js must be rejected.
+	if err := os.Remove(artifacts.ExecutionScript); err != nil {
+		t.Fatal(err)
+	}
+	expectReject("standalone", "CODEBERG_WEB_RUNTIME=node")
+
+	// Valid execution.js + matching manifest + capable daemon succeeds for standalone and aliases.
+	write(artifacts.ExecutionScript, "exec-current")
+	for _, mode := range []string{"standalone", "daemon", "lazy"} {
+		runtime, err := prepareWeb(mode, artifacts)
+		if err != nil {
+			t.Fatalf("prepareWeb(%q) failed: %v", mode, err)
+		}
+
+		if !runtime.standalone || runtime.socket != "" {
+			t.Fatalf("prepareWeb(%q) = %+v; want standalone=true and empty socket", mode, runtime)
+		}
+
+		if runtime.executionScript != artifacts.ExecutionScript {
+			t.Fatalf("prepareWeb(%q) executionScript = %q; want %q", mode, runtime.executionScript, artifacts.ExecutionScript)
+		}
+
+		runtime.close()
+	}
+
+	// Standalone mode must NOT create any cb-* socket temp directory.
+	entries, err := os.ReadDir(tmp)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(entries) != 0 {
+		t.Fatalf("standalone mode created unexpected temp entries: %v", entries)
 	}
 }

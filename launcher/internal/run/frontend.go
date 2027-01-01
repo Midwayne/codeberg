@@ -73,6 +73,10 @@ func frontEndEnv(c *config.Config, search *searxng.ControlServer, updates Update
 // open) and runs the browser UI until it exits or a restart is requested.
 func serveBrowser(c *config.Config, term *console.Terminal, fe frontEnd, search *searxng.ControlServer,
 	logs *sessionLogs, updates Updates, stops stopRequests) error {
+	if fe.web.standalone {
+		return serveStandalone(c, term, fe, updates, stops)
+	}
+
 	fe.flags = fe.web.localFlags(c)
 	ready := func() { announceReady(term, c, !updates.Restarted) }
 	if fe.web.socket == "" {
@@ -115,60 +119,10 @@ func runFrontEnd(fe frontEnd, env map[string]string, logs *sessionLogs, restart 
 	return superviseFrontEnd(cmd, restart, stops, fe.listenerExited)
 }
 
-// stopOnTermination runs stop each time the launcher receives SIGTERM, or
-// SIGHUP because its terminal closed, so deferred cleanup still runs. SIGINT is
-// consumed and left to the foreground child. The returned end stops listening;
-// with ignore, the rest of a shutdown's teardown ignores those signals, such as
-// the second SIGHUP a closing terminal often sends. A restart passes false, so
-// the release it starts inherits the default dispositions.
-func stopOnTermination(stop func()) (end func(ignore bool)) {
-	handled := terminationSignals()
-	signals := make(chan os.Signal, 1)
-	signal.Notify(signals, append([]os.Signal{syscall.SIGINT}, handled...)...)
-
-	done := make(chan struct{})
-	go func() {
-		for {
-			select {
-			case s := <-signals:
-				// Ctrl-C stays with the browser server. A repeated SIGTERM
-				// or SIGHUP stops the browser server at once, but the
-				// launcher still tears down the daemon.
-				if s != syscall.SIGINT {
-					stop()
-				}
-			case <-done:
-				return
-			}
-		}
-	}()
-
-	return func(ignore bool) {
-		// Ignoring first leaves no moment with the default action.
-		if ignore {
-			signal.Ignore(handled...)
-		}
-
-		signal.Stop(signals)
-		close(done)
-	}
-}
-
-// terminationSignals are the signals that shut Codeberg down. SIGHUP is left
-// out when it is already ignored, as under nohup, so Codeberg keeps running
-// after the terminal closes.
-func terminationSignals() []os.Signal {
-	if signal.Ignored(syscall.SIGHUP) {
-		return []os.Signal{syscall.SIGTERM}
-	}
-
-	return []os.Signal{syscall.SIGTERM, syscall.SIGHUP}
-}
-
 // frontEndResult maps the browser UI's exit to the launcher's: being ended by
 // a signal (Ctrl-C) is a normal exit; other failures are surfaced.
 func frontEndResult(err error) error {
-	if err == nil || errors.Is(err, ErrRestart) {
+	if err == nil || errors.Is(err, ErrRestart) || errors.Is(err, errStandaloneExited) {
 		return err
 	}
 

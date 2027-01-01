@@ -1,17 +1,14 @@
 package run
 
 import (
-	"context"
-	"crypto/sha256"
-	"encoding/json"
 	"fmt"
 	"net"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"time"
 
 	"codeberg.org/codeberg/launcher/internal/config"
+	"codeberg.org/codeberg/launcher/internal/control"
 )
 
 const socketFlag = "--web-socket-v1"
@@ -21,11 +18,16 @@ const writerFlag = "--model-writer-v1"
 const emptySetupFlag = "--empty-setup-v1"
 
 type webRuntime struct {
-	socket   string
-	projects bool
-	setup    bool
-	catalog  bool
-	writer   bool
+	socket          string
+	standalone      bool
+	nodeBin         string
+	executionScript string
+	searchControl   control.Credentials
+	updateControl   control.Credentials
+	projects        bool
+	setup           bool
+	catalog         bool
+	writer          bool
 }
 
 // Never answer project reads from the local registry if the agent has
@@ -46,27 +48,35 @@ func (w webRuntime) localCatalog(c *config.Config) bool {
 // Check both executables before either can take a port or open project data.
 // An older Node bundle would ignore the extra argument and bind the web port.
 func prepareWeb(mode string, artifacts config.Artifacts) (webRuntime, error) {
-	var runtime webRuntime
+	canonical, ok := config.NormalizeWebRuntime(mode)
+	if !ok {
+		return webRuntime{}, fmt.Errorf("set %s to node, rust, or standalone", config.KeyWebRuntime)
+	}
 
-	switch mode {
-	case "", "node":
+	switch canonical {
+	case "node":
 		return webRuntime{}, nil
 	case "rust":
-		agent, ok := agentCapabilities(artifacts.WebScript)
-		if !ok {
-			return webRuntime{}, fmt.Errorf("Rust web mode needs a matching agent. Update it or set %s=node", config.KeyWebRuntime)
-		}
-
-		daemon, ok := daemonCapabilities(artifacts.DaemonBin)
-		if !ok {
-			return webRuntime{}, fmt.Errorf("Rust web mode needs a matching daemon and agent. Update both or set %s=node", config.KeyWebRuntime)
-		}
-
-		runtime = negotiateWeb(agent, daemon)
-
+		return prepareRustSocket(artifacts)
+	case "standalone":
+		return prepareStandalone(artifacts)
 	default:
-		return webRuntime{}, fmt.Errorf("set %s to node or rust", config.KeyWebRuntime)
+		return webRuntime{}, fmt.Errorf("set %s to node, rust, or standalone", config.KeyWebRuntime)
 	}
+}
+
+func prepareRustSocket(artifacts config.Artifacts) (webRuntime, error) {
+	agent, ok := agentCapabilities(artifacts.WebScript)
+	if !ok {
+		return webRuntime{}, fmt.Errorf("Rust web mode needs a matching agent. Update it or set %s=node", config.KeyWebRuntime)
+	}
+
+	daemon, ok := daemonCapabilities(artifacts.DaemonBin)
+	if !ok || daemon.Socket != 1 {
+		return webRuntime{}, fmt.Errorf("Rust web mode needs a matching daemon and agent. Update both or set %s=node", config.KeyWebRuntime)
+	}
+
+	runtime := negotiateWeb(agent, daemon)
 
 	dir, err := os.MkdirTemp("", "cb-")
 	if err != nil {
@@ -110,55 +120,6 @@ func (w webRuntime) localFlags(c *config.Config) []string {
 	}
 
 	return flags
-}
-
-type agentManifest struct {
-	Socket   int
-	Projects int
-	Catalog  int
-	Writer   int
-	SHA256   string
-}
-
-func agentCapabilities(script string) (agentManifest, bool) {
-	data, err := os.ReadFile(filepath.Join(filepath.Dir(script), "web.protocol.json"))
-	if err != nil {
-		return agentManifest{}, false
-	}
-
-	var manifest agentManifest
-
-	if json.Unmarshal(data, &manifest) != nil || manifest.Socket != 1 {
-		return agentManifest{}, false
-	}
-
-	bundle, err := os.ReadFile(script)
-	return manifest, err == nil && fmt.Sprintf("%x", sha256.Sum256(bundle)) == manifest.SHA256
-}
-
-type daemonManifest struct {
-	Socket     int `json:"web_socket"`
-	Projects   int `json:"web_projects"`
-	EmptySetup int `json:"web_empty_setup"`
-	Catalog    int `json:"web_catalog"`
-	Writer     int `json:"web_model_writer"`
-}
-
-func daemonCapabilities(daemon string) (daemonManifest, bool) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	probe := exec.CommandContext(ctx, daemon, "--capabilities")
-	probe.Env = mergeEnv(probe.Environ(), nil)
-	probe.WaitDelay = time.Second
-	data, err := probe.Output()
-
-	var caps daemonManifest
-	if err != nil || json.Unmarshal(data, &caps) != nil {
-		return daemonManifest{}, false
-	}
-
-	return caps, caps.Socket == 1
 }
 
 func (w webRuntime) close() {
