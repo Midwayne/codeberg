@@ -3,17 +3,17 @@
 use super::http_util::{json_ok, json_status, read_json_body, DEFAULT_BODY_LIMIT};
 use super::hub::ProjectContext;
 use super::learning::{
-    blocking_json, blocking_optional, knowledge_unavailable, map_learning_error,
-    require_learning_write,
+    blocking_json, knowledge_unavailable, map_learning_error, require_learning_write,
+    wake_learning_worker,
 };
 use crate::web::text;
 use axum::extract::Request;
 use axum::http::{header, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use codeberg_d::local_views::learning::{
-    read_codebase_study_status, read_dreaming_dashboard, read_dreaming_report,
-    read_knowledge_findings,
+    read_codebase_study_status, read_knowledge_findings_with_repos,
 };
+use codeberg_learning::knowledge::{capture_repositories, DreamingStatus};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -26,10 +26,7 @@ pub(super) async fn handle_dreaming(
 ) -> Response {
     if path == "/api/learning/dreaming" {
         return match *request.method() {
-            Method::GET => {
-                let root = ctx.learning_dir.clone();
-                blocking_json(move || read_dreaming_dashboard(&root)).await
-            }
+            Method::GET => get_dreaming_dashboard(ctx).await,
             Method::POST => post_dreaming_request(ctx, request).await,
             _ => text(StatusCode::METHOD_NOT_ALLOWED, "method not allowed"),
         };
@@ -45,17 +42,56 @@ pub(super) async fn handle_dreaming(
     }
 
     match *request.method() {
-        Method::GET => {
-            let root = ctx.learning_dir.clone();
-            blocking_optional(
-                move || read_dreaming_report(&root, &id),
-                "dreaming report not found",
-            )
-            .await
-        }
+        Method::GET => get_dreaming_report(ctx, &id).await,
         Method::POST => post_dreaming_decision(ctx, request, &id).await,
         _ => text(StatusCode::METHOD_NOT_ALLOWED, "method not allowed"),
     }
+}
+
+async fn get_dreaming_dashboard(ctx: &Arc<ProjectContext>) -> Response {
+    let settings = match ctx.learning.settings() {
+        Ok(settings) => settings,
+        Err(err) => return map_learning_error(err),
+    };
+    let repos = capture_repositories(&ctx.project_roots).await;
+
+    match ctx
+        .knowledge
+        .dreaming()
+        .dashboard(ctx.knowledge.store(), &repos, &settings)
+        .await
+    {
+        Ok(mut dash) => {
+            if let Some(obj) = dash.as_object_mut() {
+                let can_generate =
+                    settings.enabled && settings.knowledge && ctx.knowledge.has_learning_model();
+                obj.insert("canGenerate".to_owned(), Value::Bool(can_generate));
+            }
+            json_ok(dash)
+        }
+        Err(err) => map_learning_error(err),
+    }
+}
+
+async fn get_dreaming_report(ctx: &Arc<ProjectContext>, id: &str) -> Response {
+    let mut report = match ctx.knowledge.dreaming().get(id) {
+        Ok(Some(report)) => report,
+        Ok(None) => return text(StatusCode::NOT_FOUND, "dreaming report not found"),
+        Err(err) => return map_learning_error(err),
+    };
+
+    if report.status == DreamingStatus::Applied {
+        let repos = capture_repositories(&ctx.project_roots).await;
+        let in_effect = ctx
+            .knowledge
+            .dreaming()
+            .in_effect(ctx.knowledge.store(), &repos)
+            .await
+            .unwrap_or_default();
+        report.in_effect = Some(in_effect.contains(&report.id));
+    }
+
+    json_ok(report)
 }
 
 pub(super) async fn handle_codebase(ctx: &Arc<ProjectContext>, request: Request) -> Response {
@@ -69,7 +105,8 @@ pub(super) async fn handle_codebase(ctx: &Arc<ProjectContext>, request: Request)
             }
 
             let root = ctx.learning_dir.clone();
-            blocking_json(move || read_codebase_study_status(&root, true)).await
+            let available = ctx.knowledge.has_learning_model();
+            blocking_json(move || read_codebase_study_status(&root, available)).await
         }
         Method::POST => {
             if let Err(resp) = require_learning_write(&request, "study requests", false) {
@@ -106,8 +143,10 @@ pub(super) async fn handle_knowledge(ctx: &Arc<ProjectContext>, request: Request
     }
 
     let root = ctx.learning_dir.clone();
+    let repos = capture_repositories(&ctx.project_roots).await;
+
     blocking_json(move || {
-        let findings = read_knowledge_findings(&root)?;
+        let findings = read_knowledge_findings_with_repos(&root, Some(&repos))?;
         Ok(serde_json::to_value(findings).unwrap_or(Value::Null))
     })
     .await
@@ -199,7 +238,10 @@ async fn post_dreaming_request(ctx: &Arc<ProjectContext>, request: Request) -> R
     };
 
     match controller.request_dreaming().await {
-        Ok(value) => json_status(StatusCode::ACCEPTED, value),
+        Ok(value) => {
+            wake_learning_worker(ctx);
+            json_status(StatusCode::ACCEPTED, value)
+        }
         Err(err) => map_learning_error(err),
     }
 }

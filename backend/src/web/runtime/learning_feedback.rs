@@ -2,13 +2,18 @@
 
 use super::http_util::{api_error, json_status, read_json_body, DEFAULT_BODY_LIMIT};
 use super::hub::ProjectContext;
-use super::learning::{blocking_json, map_learning_error, require_learning_write};
+use super::learning::{
+    blocking_json, map_learning_error, require_learning_write, wake_learning_worker,
+};
 use crate::web::text;
 use axum::extract::Request;
 use axum::http::{Method, StatusCode};
 use axum::response::Response;
 use codeberg_d::local_views::learning::read_conversation_feedback;
-use codeberg_learning::learning::{is_valid_session_id, validate_feedback, FeedbackSubmission};
+use codeberg_learning::knowledge::capture_repositories;
+use codeberg_learning::learning::{
+    is_valid_session_id, validate_feedback, FeedbackSubmission, RepositoryVersion,
+};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -75,18 +80,32 @@ async fn post_feedback(ctx: &Arc<ProjectContext>, request: Request) -> Response 
         }
     };
 
+    let repos: Vec<RepositoryVersion> = capture_repositories(&ctx.project_roots)
+        .await
+        .into_iter()
+        .map(|repo| RepositoryVersion {
+            path: repo.path,
+            branch: repo.branch,
+            commit: repo.commit,
+        })
+        .collect();
+
     let learning = Arc::clone(&ctx.learning);
     let conv_id = session.id;
     let messages = session.messages;
+    let parent_id = session.parent_id;
 
     let result = tokio::task::spawn_blocking(move || {
-        learning.record_session(&conv_id, &messages, &[])?;
+        learning.record_session_with_parent(&conv_id, &messages, &repos, parent_id.as_deref())?;
         learning.submit_feedback(&submission)
     })
     .await;
 
     match result {
-        Ok(Ok(payload)) => json_status(StatusCode::CREATED, payload),
+        Ok(Ok(payload)) => {
+            wake_learning_worker(ctx);
+            json_status(StatusCode::CREATED, payload)
+        }
         Ok(Err(err)) => map_learning_error(err),
         Err(_) => api_error(
             StatusCode::INTERNAL_SERVER_ERROR,

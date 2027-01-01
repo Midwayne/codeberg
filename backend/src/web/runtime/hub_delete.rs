@@ -114,6 +114,11 @@ impl RuntimeHub {
             self.projects.lock().await.remove(id);
             ctx.scheduler.close().await;
             ctx.runs.close().await;
+            if let Some(worker) = &ctx.learning_worker {
+                worker.shutdown().await;
+            }
+            ctx.knowledge.cancel_study();
+            self.browsers.close_project(id).await;
         }
 
         let payload = serde_json::to_vec(&json!({ "mode": mode })).unwrap_or_default();

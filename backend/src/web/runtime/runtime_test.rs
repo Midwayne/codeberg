@@ -1,5 +1,5 @@
 //! In-process standalone router and RuntimeHub tests for the native Rust runtime.
-use super::config::{ProviderPresence, StandaloneEnv};
+use super::config::StandaloneEnv;
 use super::{router, RuntimeHub};
 use axum::body::{to_bytes, Body};
 use axum::http::{header, Request, StatusCode};
@@ -30,23 +30,11 @@ fn build_test_hub(
         store_mode,
         demo_mode: true,
         default_model: None,
-        providers: ProviderPresence {
-            demo: true,
-            ..Default::default()
-        },
         extensions_env: BTreeMap::new(),
         user_home: home.to_path_buf(),
     };
 
-    let hub = RuntimeHub::new(
-        home.to_path_buf(),
-        "http://127.0.0.1:1".to_owned(),
-        registry,
-        app,
-        env,
-        None,
-        None,
-    );
+    let hub = RuntimeHub::new(home.to_path_buf(), PORT, registry, app, env, None, None);
     let web = router(Arc::clone(&hub), PORT);
 
     (hub, web)
@@ -255,4 +243,150 @@ async fn native_chat_streams_and_finds_repo_needle() {
     assert!(text.contains("cold_native_needle"));
 
     hub.shutdown().await;
+}
+
+#[test]
+fn keyed_project_roots_reads_root_field_from_registry_catalog() {
+    let temp = tempfile::tempdir().unwrap();
+    let repo = temp.path().join("my-repo");
+    let home = temp.path().join("home");
+    fs::create_dir_all(&repo).unwrap();
+
+    let roots = format!("repo-key\t{}", repo.display());
+    let (_, registry) = codeberg_d::startup_with_registry(&home, &roots, None).unwrap();
+    let catalog = registry.browser_catalog().unwrap();
+    let project_id = catalog["defaultId"].as_str().unwrap();
+
+    let keyed = super::bridges::native_exec::tools::keyed_project_roots(&registry, project_id);
+    assert_eq!(keyed.len(), 1);
+    assert_eq!(keyed[0].0, "repo-key");
+    assert_eq!(
+        fs::canonicalize(&keyed[0].1).unwrap(),
+        fs::canonicalize(&repo).unwrap()
+    );
+}
+
+#[test]
+fn convert_messages_handles_multimodal_blocks_without_ssrf_and_splits_step_start() {
+    use codeberg_agent::hooks::HookMessage;
+    use codeberg_llm::{ContentBlock, Role};
+
+    let raw = vec![
+        json!({
+            "id": "u1",
+            "role": "user",
+            "parts": [
+                { "type": "text", "text": "inspect attachments" },
+                { "type": "file", "mediaType": "application/pdf", "url": "data:application/pdf;base64,JVBERg==" },
+                { "type": "file", "mediaType": "text/plain", "url": "data:text/plain;base64,aGVsbG8=" },
+                { "type": "file", "mediaType": "image/png", "url": "http://169.254.169.254/metadata" }
+            ]
+        }),
+        json!({
+            "id": "a1",
+            "role": "assistant",
+            "parts": [
+                { "type": "step-start" },
+                { "type": "text", "text": "step 1" },
+                {
+                    "type": "tool-grep",
+                    "toolCallId": "tc1",
+                    "input": { "pattern": "foo" },
+                    "state": "output-available",
+                    "output": { "matches": [] }
+                },
+                { "type": "step-start" },
+                {
+                    "type": "tool-read_file",
+                    "toolCallId": "tc2",
+                    "input": { "path": "a.rs" },
+                    "state": "input-available"
+                },
+                {
+                    "type": "tool-grep",
+                    "toolCallId": "tc3",
+                    "input": {},
+                    "state": "input-streaming"
+                },
+                { "type": "step-start" },
+                { "type": "text", "text": "final answer" }
+            ]
+        }),
+    ];
+
+    let rewritten = vec![HookMessage {
+        role: "assistant".to_owned(),
+        parts: Vec::new(),
+    }];
+    let converted =
+        super::bridges::native_exec::messages_convert::convert_messages(&raw, &rewritten);
+
+    assert_eq!(converted[0].role, Role::User);
+    assert!(converted[0].content.iter().any(|block| matches!(
+        block,
+        ContentBlock::Image { media_type, data_base64: Some(_), url: None }
+            if media_type == "application/pdf"
+    )));
+    assert!(converted[0]
+        .content
+        .iter()
+        .any(|block| matches!(block, ContentBlock::Text { text } if text == "hello")));
+    assert!(!converted[0]
+        .content
+        .iter()
+        .any(|block| matches!(block, ContentBlock::Image { url: Some(_), .. })));
+
+    // Assistant message splits cleanly across step-start boundaries and pairs incomplete tc2.
+    assert_eq!(converted.len(), 6);
+    assert_eq!(converted[1].role, Role::Assistant);
+    assert_eq!(converted[2].role, Role::Tool);
+    assert_eq!(converted[3].role, Role::Assistant);
+    assert_eq!(converted[4].role, Role::Tool);
+    assert_eq!(converted[5].role, Role::Assistant);
+
+    assert!(converted[4].content.iter().any(|block| matches!(
+        block,
+        ContentBlock::ToolResult { call_id, is_error: true, .. } if call_id == "tc2"
+    )));
+    assert!(!converted[3]
+        .content
+        .iter()
+        .any(|block| matches!(block, ContentBlock::ToolCall { id, .. } if id == "tc3")));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn usage_writer_refuses_symlinked_ledger_file() {
+    use std::os::unix::fs::symlink;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    let temp = tempfile::tempdir().unwrap();
+    let usage_dir = temp.path().join("usage");
+    let sentinel = temp.path().join("sentinel.txt");
+    fs::create_dir_all(&usage_dir).unwrap();
+    fs::write(&sentinel, "original").unwrap();
+
+    let now = time::OffsetDateTime::now_utc();
+    let ledger = usage_dir.join(format!(
+        "{:04}-{:02}.jsonl",
+        now.year(),
+        u8::from(now.month())
+    ));
+    symlink(&sentinel, &ledger).unwrap();
+
+    let failed = Arc::new(AtomicU64::new(0));
+    let metric = json!({
+        "timestamp": codeberg_d::schedules::now_unix_ms(),
+        "kind": "chat",
+        "key": "demo:agent",
+        "model": "demo:agent",
+        "inputTokens": 10,
+        "outputTokens": 5
+    });
+
+    super::bridges::native_exec::usage::record_usage(&usage_dir, metric, &failed);
+    tokio::time::sleep(Duration::from_millis(150)).await;
+
+    assert_eq!(fs::read_to_string(&sentinel).unwrap(), "original");
+    assert_eq!(failed.load(Ordering::Relaxed), 1);
 }

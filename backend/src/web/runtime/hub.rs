@@ -1,8 +1,7 @@
 //! Lazy per-project runtime hub, pending schedule discovery, and graceful shutdown.
-use super::bridges::native_exec::{NativeCodebaseStudyRunner, NativeRunExecutor};
-use super::bridges::{RunsScheduleDispatcher, StoreSessionHook};
 use super::config::StandaloneEnv;
-use super::controls::StandaloneTools;
+use super::controls::{BrowserHub, StandaloneTools};
+use super::hub_project::build_project_context;
 use crate::web::update::BrowserUpdates;
 use axum::body::{to_bytes, Body};
 use axum::http::Request;
@@ -10,19 +9,19 @@ use axum::Router;
 use codeberg_agent::tools::mcp_bridge::McpBridge;
 use codeberg_d::local_views::canvas::CanvasService;
 use codeberg_d::managed_search::SearchBridge;
-use codeberg_d::run_manager::{ProjectRuns, RunExecutor};
+use codeberg_d::run_manager::ProjectRuns;
 use codeberg_d::schedules::{discover_pending_queues, ProjectScheduler};
 use codeberg_d::session_store::{SessionError, SessionStore, WriteGate};
 use codeberg_d::ProjectRegistry;
-use codeberg_learning::knowledge::{CodebaseStudyRunner, KnowledgeEngine};
-use codeberg_learning::learning::LearningRuntime;
+use codeberg_learning::knowledge::KnowledgeEngine;
+use codeberg_learning::learning::{LearningRuntime, LearningWorker};
 use codeberg_llm::GenaiProvider;
 use codeberg_mcp::McpPool;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicU64;
-use std::sync::{Arc, Mutex as StdMutex, OnceLock, Weak};
+use std::sync::{Arc, Mutex as StdMutex};
 use tokio::sync::Mutex as AsyncMutex;
 use tower::ServiceExt;
 
@@ -30,24 +29,31 @@ use tower::ServiceExt;
 pub(crate) struct ProjectContext {
     pub project_id: String,
     pub project_dir: PathBuf,
+    pub project_roots: Vec<PathBuf>,
     pub sessions_dir: PathBuf,
     pub learning_dir: PathBuf,
+    pub home: PathBuf,
+    pub env: StandaloneEnv,
+    pub shared_genai: Arc<GenaiProvider>,
     pub store: SessionStore,
     pub gate: WriteGate,
     pub runs: Arc<ProjectRuns>,
     pub scheduler: Arc<ProjectScheduler>,
     pub canvas: CanvasService,
     pub learning: Arc<LearningRuntime>,
+    pub knowledge: Arc<KnowledgeEngine>,
+    pub learning_worker: Option<Arc<LearningWorker>>,
 }
 
 /// Top-level standalone runtime state managing lazy projects and native execution.
 pub(crate) struct RuntimeHub {
     pub home: PathBuf,
-    pub daemon_url: String,
+    pub web_port: u16,
     pub registry: ProjectRegistry,
     pub daemon_app: Router,
     pub mcp_pool: Arc<McpPool>,
     pub mcp_bridge: Arc<McpBridge>,
+    pub browsers: Arc<BrowserHub>,
     pub shared_genai: Arc<GenaiProvider>,
     pub env: StandaloneEnv,
     pub tools: StandaloneTools,
@@ -63,25 +69,30 @@ impl RuntimeHub {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn new(
         home: PathBuf,
-        daemon_url: String,
+        web_port: u16,
         registry: ProjectRegistry,
         daemon_app: Router,
         env: StandaloneEnv,
         search_bridge: Option<SearchBridge>,
         updates: Option<BrowserUpdates>,
     ) -> Arc<Self> {
-        let tools = StandaloneTools::new(&home, search_bridge);
+        let browsers = Arc::new(BrowserHub::new());
+        let tools = StandaloneTools::new(&home, search_bridge, Arc::clone(&browsers));
         let mcp_pool = Arc::new(McpPool::new());
-        let mcp_bridge = Arc::new(McpBridge::new(Arc::clone(&mcp_pool), ""));
+        let mcp_bridge = Arc::new(
+            McpBridge::new(Arc::clone(&mcp_pool), "")
+                .with_trusted_servers(trusted_script_mcp_servers()),
+        );
         let shared_genai = Arc::new(GenaiProvider::new());
 
         Arc::new(Self {
             home,
-            daemon_url,
+            web_port,
             registry,
             daemon_app,
             mcp_pool,
             mcp_bridge,
+            browsers,
             shared_genai,
             env,
             tools,
@@ -116,95 +127,12 @@ impl RuntimeHub {
         project_id: &str,
     ) -> Result<Arc<ProjectContext>, SessionError> {
         let mut map = self.projects.lock().await;
+
         if let Some(existing) = map.get(project_id) {
             return Ok(Arc::clone(existing));
         }
 
-        let project_dir = self.home.join("projects").join(project_id);
-        let sessions_dir = project_dir.join("web-sessions");
-        let learning_dir = project_dir.join("learning");
-        let canvas_dir = project_dir.join("canvas");
-
-        let store = SessionStore::open_with_mode(&sessions_dir, self.env.store_mode)?;
-
-        let runs_weak: Arc<OnceLock<Weak<ProjectRuns>>> = Arc::new(OnceLock::new());
-        let gate_weak = Arc::clone(&runs_weak);
-        let gate = WriteGate::with_searching(move || {
-            gate_weak
-                .get()
-                .and_then(Weak::upgrade)
-                .is_some_and(|runs| runs.busy())
-        });
-
-        let project_roots = self.registry.project_roots(Some(project_id));
-        let study_runner: Arc<dyn CodebaseStudyRunner> = Arc::new(NativeCodebaseStudyRunner::new(
-            project_id.to_owned(),
-            self.home.clone(),
-            self.env.clone(),
-            self.registry.clone(),
-            Arc::clone(&self.shared_genai),
-            Arc::clone(&self.failed_usage_writes),
-        ));
-        let knowledge = Arc::new(KnowledgeEngine::new(
-            learning_dir.clone(),
-            project_roots,
-            Some(study_runner),
-        ));
-        let learning = Arc::new(
-            LearningRuntime::new(learning_dir.clone()).with_knowledge_controller(knowledge),
-        );
-
-        let hook = Arc::new(StoreSessionHook::new(store.clone(), gate.clone()));
-        let executor: Arc<dyn RunExecutor> = Arc::new(NativeRunExecutor {
-            project_id: project_id.to_owned(),
-            project_dir: project_dir.clone(),
-            sessions_dir: sessions_dir.clone(),
-            learning_dir: learning_dir.clone(),
-            home: self.home.clone(),
-            daemon_url: self.daemon_url.clone(),
-            env: self.env.clone(),
-            registry: self.registry.clone(),
-            store: store.clone(),
-            learning: Arc::clone(&learning),
-            mcp_pool: Arc::clone(&self.mcp_pool),
-            mcp_bridge: Arc::clone(&self.mcp_bridge),
-            shared_genai: Arc::clone(&self.shared_genai),
-            failed_usage_writes: Arc::clone(&self.failed_usage_writes),
-        });
-
-        let runs = Arc::new(ProjectRuns::with_session_hook(
-            sessions_dir.clone(),
-            executor,
-            hook,
-        ));
-        let _ = runs_weak.set(Arc::downgrade(&runs));
-
-        let dispatcher = Arc::new(RunsScheduleDispatcher::new(
-            Arc::clone(&runs),
-            store.clone(),
-        ));
-        let sched_gate = gate.clone();
-        let scheduler = Arc::new(
-            ProjectScheduler::new(&sessions_dir, dispatcher).with_can_dispatch(Arc::new(
-                move || !sched_gate.cleanup_active() && !sched_gate.resources_busy(),
-            )),
-        );
-
-        let canvas = CanvasService::new(canvas_dir, false);
-
-        let ctx = Arc::new(ProjectContext {
-            project_id: project_id.to_owned(),
-            project_dir,
-            sessions_dir,
-            learning_dir,
-            store,
-            gate,
-            runs,
-            scheduler,
-            canvas,
-            learning,
-        });
-
+        let ctx = build_project_context(self, project_id)?;
         map.insert(project_id.to_owned(), Arc::clone(&ctx));
         Ok(ctx)
     }
@@ -237,6 +165,7 @@ impl RuntimeHub {
 
         let req = Request::get("/projects").body(Body::empty()).ok()?;
         let resp = self.daemon_app.clone().oneshot(req).await.ok()?;
+
         if !resp.status().is_success() {
             return None;
         }
@@ -260,12 +189,13 @@ impl RuntimeHub {
 
     pub(crate) fn enrich_project(&self, project: &mut Value) {
         let home = std::path::absolute(&self.home).unwrap_or_else(|_| self.home.clone());
+
         if let Some(id) = project.get("id").and_then(Value::as_str).map(str::to_owned) {
             project["configDirectory"] = json!(home.join("projects").join(id));
         }
     }
 
-    /// Gracefully closes schedulers, run managers, and MCP pools.
+    /// Gracefully closes schedulers, run managers, learning workers, browsers, and MCP pools.
     pub(crate) async fn shutdown(&self) {
         let contexts: Vec<Arc<ProjectContext>> = {
             let mut map = self.projects.lock().await;
@@ -280,6 +210,27 @@ impl RuntimeHub {
             ctx.runs.close().await;
         }
 
+        for ctx in &contexts {
+            if let Some(worker) = &ctx.learning_worker {
+                worker.shutdown().await;
+            }
+            ctx.knowledge.cancel_study();
+        }
+
+        self.browsers.shutdown_all().await;
         self.mcp_pool.shutdown_all().await;
     }
+}
+
+fn trusted_script_mcp_servers() -> Vec<String> {
+    std::env::var("CODEBERG_SCRIPT_MCP")
+        .ok()
+        .map(|raw| {
+            raw.split([',', ' ', '\t', '\n'])
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
 }

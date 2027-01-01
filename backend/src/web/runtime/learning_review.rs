@@ -97,7 +97,10 @@ async fn post_review_decision(ctx: &Arc<ProjectContext>, request: Request, id: S
             .await;
 
     match result {
-        Ok(Ok(value)) => json_status(StatusCode::CREATED, value),
+        Ok(Ok(value)) => {
+            super::learning::wake_learning_worker(ctx);
+            json_status(StatusCode::CREATED, value)
+        }
         Ok(Err(err)) => map_learning_error(err),
         Err(_) => api_error(
             StatusCode::INTERNAL_SERVER_ERROR,

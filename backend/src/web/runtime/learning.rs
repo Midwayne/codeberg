@@ -15,14 +15,20 @@ use crate::web::{accepts_json, text};
 use axum::extract::Request;
 use axum::http::{header, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
-use codeberg_d::local_views::learning::{export_dataset_jsonl, EXPORT_TYPES};
+use codeberg_d::local_views::learning::{
+    export_dataset_jsonl, export_knowledge_with_repos, EXPORT_TYPES,
+};
+use codeberg_learning::knowledge::capture_repositories;
 use codeberg_learning::LearningError;
 use serde_json::{json, Value};
-use std::path::PathBuf;
 use std::sync::Arc;
 use time::OffsetDateTime;
 
 pub(crate) async fn handle_learning(ctx: &Arc<ProjectContext>, request: Request) -> Response {
+    if !ctx.learning.env_enabled() {
+        return text(StatusCode::NOT_FOUND, "not found");
+    }
+
     let path = request.uri().path().to_owned();
     let params = query_params(request.uri());
 
@@ -72,7 +78,7 @@ pub(crate) async fn handle_learning(ctx: &Arc<ProjectContext>, request: Request)
         }
 
         let kind = params.get("type").map(String::as_str).unwrap_or("");
-        return handle_export(ctx.learning_dir.clone(), kind).await;
+        return handle_export(ctx, kind).await;
     }
 
     text(StatusCode::NOT_FOUND, "not found")
@@ -112,6 +118,12 @@ pub(super) fn knowledge_unavailable() -> Response {
     )
 }
 
+pub(super) fn wake_learning_worker(ctx: &ProjectContext) {
+    if let Some(worker) = &ctx.learning_worker {
+        worker.wake();
+    }
+}
+
 pub(super) async fn blocking_json<F>(work: F) -> Response
 where
     F: FnOnce() -> codeberg_d::local_views::LocalViewResult<Value> + Send + 'static,
@@ -143,7 +155,7 @@ where
     }
 }
 
-async fn handle_export(root: PathBuf, kind: &str) -> Response {
+async fn handle_export(ctx: &Arc<ProjectContext>, kind: &str) -> Response {
     if !EXPORT_TYPES.contains(&kind) {
         return text(
             StatusCode::BAD_REQUEST,
@@ -151,9 +163,18 @@ async fn handle_export(root: PathBuf, kind: &str) -> Response {
         );
     }
 
-    let kind_owned = kind.to_owned();
-    let result =
-        tokio::task::spawn_blocking(move || export_dataset_jsonl(&root, &kind_owned)).await;
+    let root = ctx.learning_dir.clone();
+    let result = if kind == "knowledge" {
+        let repos = capture_repositories(&ctx.project_roots).await;
+        tokio::task::spawn_blocking(move || {
+            let records = export_knowledge_with_repos(&root, Some(&repos))?;
+            format_jsonl(&records)
+        })
+        .await
+    } else {
+        let kind_owned = kind.to_owned();
+        tokio::task::spawn_blocking(move || export_dataset_jsonl(&root, &kind_owned)).await
+    };
 
     match result {
         Ok(Ok(body)) => {
@@ -181,4 +202,17 @@ async fn handle_export(root: PathBuf, kind: &str) -> Response {
             "Dataset export failed.",
         ),
     }
+}
+
+fn format_jsonl(records: &[Value]) -> codeberg_d::local_views::LocalViewResult<String> {
+    let mut out = String::new();
+
+    for record in records {
+        let line = serde_json::to_string(record)
+            .map_err(|err| codeberg_d::local_views::LocalViewError::unavailable(err.to_string()))?;
+        out.push_str(&line);
+        out.push('\n');
+    }
+
+    Ok(out)
 }
