@@ -70,10 +70,18 @@ pub(super) fn ensure_dir_nofollow(path: &Path) -> io::Result<Dir> {
 }
 
 pub(super) fn open_subdir_nofollow(parent: &Dir, name: &str) -> io::Result<Dir> {
-    openat(&parent.0, name, DIR_FLAGS, Mode::empty())
-        .map(File::from)
-        .map(Dir)
-        .map_err(io::Error::from)
+    match openat(&parent.0, name, DIR_FLAGS, Mode::empty()) {
+        Ok(fd) => Ok(Dir(File::from(fd))),
+        Err(rustix::io::Errno::NOTDIR)
+            if matches!(
+                statat(&parent.0, name, AtFlags::SYMLINK_NOFOLLOW),
+                Ok(stat) if FileType::from_raw_mode(stat.st_mode) == FileType::Symlink
+            ) =>
+        {
+            Err(symlink_error(name))
+        }
+        Err(error) => Err(io::Error::from(error)),
+    }
 }
 
 pub(super) fn ensure_subdir_nofollow(parent: &Dir, name: &str) -> io::Result<Dir> {
