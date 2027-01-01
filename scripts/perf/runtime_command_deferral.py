@@ -9,7 +9,7 @@ from .runtime_api import running
 from .runtime_bench import summarize
 from .runtime_citation_answer import answer, follow_up
 from .runtime_citation_bench import processes, usage
-from .runtime_citation_first import observe_finding
+from .runtime_citation_first import LEARNING_STEPS, observe_finding, setup_times
 from .runtime_citations import fixture
 from .runtime_command_bench import commands, verify
 from .runtime_commands import built_commands
@@ -76,6 +76,10 @@ def compare(args):
                 sample = trial(
                     launcher, root, Path(name), expected, late, args.populated
                 )
+                if args.trace_learning:
+                    timing = Path(name) / "learning-timing.jsonl"
+                    sample["steps"] = setup_times(timing, LEARNING_STEPS)
+
             rows.append(dict(build=build, pair=pair, deferred=late, **sample))
 
     return dict(control=not args.defer, samples=rows, summary=summarize(rows))
@@ -83,6 +87,7 @@ def compare(args):
 
 if __name__ == "__main__":
     parser = stack_parser(__doc__)
+    parser.add_argument("--trace-learning", action="store_true")
     parser.add_argument("--populated", action="store_true")
     parser.add_argument("--defer", action="store_true")
     print(json.dumps(compare(parser.parse_args()), indent=2))
