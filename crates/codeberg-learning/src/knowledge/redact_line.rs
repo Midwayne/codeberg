@@ -9,21 +9,49 @@ const HEADER_PREFIXES: [&str; 4] = [
 
 /// Redacts HTTP secret headers, secret key-value assignments, and known API token shapes.
 pub(crate) fn redact_line(line: &str) -> String {
-    let lower = line.to_ascii_lowercase();
-
-    for header in HEADER_PREFIXES {
-        if let Some(pos) = lower.find(header) {
-            if pos == 0 || !line.as_bytes()[pos - 1].is_ascii_alphanumeric() {
-                let prefix_end = pos + header.len();
-                let mut out = line[..prefix_end].to_owned();
-                out.push_str(" [REDACTED]");
-                return out;
-            }
-        }
+    if let Some((pos, header_len)) = find_earliest_header(line) {
+        let redacted_prefix = redact_tokens(&redact_assignments(&line[..pos]));
+        let header = &line[pos..pos + header_len];
+        return format!("{redacted_prefix}{header} [REDACTED]");
     }
 
     let with_assignments = redact_assignments(line);
     redact_tokens(&with_assignments)
+}
+
+/// Finds the earliest boundary-delimited secret HTTP header prefix in `line`.
+pub(crate) fn find_earliest_header(line: &str) -> Option<(usize, usize)> {
+    let lower = line.to_ascii_lowercase();
+    let bytes = line.as_bytes();
+    let mut best: Option<(usize, usize)> = None;
+
+    for header in HEADER_PREFIXES {
+        let mut search_from = 0usize;
+
+        while let Some(rel) = lower[search_from..].find(header) {
+            let pos = search_from + rel;
+            let at_boundary = pos == 0 || !bytes[pos - 1].is_ascii_alphanumeric();
+
+            if at_boundary {
+                let is_better = match best {
+                    None => true,
+                    Some((best_pos, best_len)) => {
+                        pos < best_pos || (pos == best_pos && header.len() > best_len)
+                    }
+                };
+
+                if is_better {
+                    best = Some((pos, header.len()));
+                }
+
+                break;
+            }
+
+            search_from = pos + 1;
+        }
+    }
+
+    best
 }
 
 fn redact_assignments(line: &str) -> String {

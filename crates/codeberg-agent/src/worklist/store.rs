@@ -55,8 +55,7 @@ impl WorklistStore {
             ));
         }
 
-        let base = std::fs::canonicalize(sessions_dir.as_ref())
-            .unwrap_or_else(|_| sessions_dir.as_ref().to_path_buf());
+        let base = canonical_lock_key(sessions_dir.as_ref());
         let path = base.join(".worklists").join(format!("{session_id}.json"));
         let lock = shared_file_lock(&path);
 
@@ -119,17 +118,36 @@ fn shared_file_lock(path: &Path) -> Arc<Mutex<()>> {
 }
 
 fn canonical_lock_key(path: &Path) -> PathBuf {
-    if let Ok(real) = std::fs::canonicalize(path) {
-        return real;
-    }
+    let mut cur = path;
+    let mut tail = Vec::new();
 
-    if let (Some(parent), Some(name)) = (path.parent(), path.file_name()) {
-        if let Ok(real_parent) = std::fs::canonicalize(parent) {
-            return real_parent.join(name);
+    loop {
+        if let Ok(real) = std::fs::canonicalize(cur) {
+            return tail
+                .into_iter()
+                .rev()
+                .fold(real, |acc, part| acc.join(part));
+        }
+
+        match (cur.parent(), cur.file_name()) {
+            (Some(parent), Some(name)) => {
+                tail.push(name.to_os_string());
+                cur = parent;
+            }
+            _ => {
+                if cur.as_os_str().is_empty() {
+                    if let Ok(real) = std::fs::canonicalize(".") {
+                        return tail
+                            .into_iter()
+                            .rev()
+                            .fold(real, |acc, part| acc.join(part));
+                    }
+                }
+
+                return path.to_path_buf();
+            }
         }
     }
-
-    path.to_path_buf()
 }
 
 async fn read_file_worklist(path: &Path) -> Result<WorklistData, WorklistError> {

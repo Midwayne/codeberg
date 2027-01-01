@@ -181,7 +181,7 @@ pub(super) fn validate_number(
         let quotient = num / divisor;
         let tolerance = 1e-9 * quotient.abs().max(1.0);
 
-        if (quotient - quotient.round()).abs() > tolerance {
+        if !quotient.is_finite() || (quotient - quotient.round()).abs() > tolerance {
             return Err(schema_err(
                 path,
                 format!("value {num} is not a multiple of {divisor}"),
@@ -198,6 +198,7 @@ pub(super) fn validate_array(
     root: &Value,
     path: &str,
     depth: usize,
+    remaining_steps: &mut usize,
 ) -> Result<(), DecisionError> {
     let len = arr.len() as u64;
 
@@ -229,6 +230,7 @@ pub(super) fn validate_array(
                 root,
                 &format!("{path}[{idx}]"),
                 depth + 1,
+                remaining_steps,
             )?;
         }
     }
@@ -242,6 +244,7 @@ pub(super) fn validate_object(
     root: &Value,
     path: &str,
     depth: usize,
+    remaining_steps: &mut usize,
 ) -> Result<(), DecisionError> {
     if let Some(required) = obj.get("required").and_then(Value::as_array) {
         for req in required.iter().filter_map(Value::as_str) {
@@ -258,15 +261,27 @@ pub(super) fn validate_object(
         let field_path = format!("{path}.{key}");
 
         match properties.and_then(|p| p.get(key)) {
-            Some(prop_schema) => validate_node(val, prop_schema, root, &field_path, depth + 1)?,
+            Some(prop_schema) => validate_node(
+                val,
+                prop_schema,
+                root,
+                &field_path,
+                depth + 1,
+                remaining_steps,
+            )?,
             None => match additional {
                 Some(Value::Bool(false)) => {
                     return Err(schema_err(path, format!("unexpected field '{key}'")));
                 }
                 Some(Value::Bool(true)) | None => {}
-                Some(extra_schema) => {
-                    validate_node(val, extra_schema, root, &field_path, depth + 1)?
-                }
+                Some(extra_schema) => validate_node(
+                    val,
+                    extra_schema,
+                    root,
+                    &field_path,
+                    depth + 1,
+                    remaining_steps,
+                )?,
             },
         }
     }

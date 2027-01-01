@@ -1,8 +1,6 @@
 //! Subprocess spawn, environment isolation, error types, and process-group kill for `run_script`.
 
 use std::io;
-#[cfg(windows)]
-use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::process::Stdio;
 

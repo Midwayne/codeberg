@@ -56,26 +56,33 @@ pub(super) async fn run_extract_knowledge(
         .map(|repo| repo.path.clone())
         .unwrap_or_default();
 
-    let mut source_refs = Vec::new();
-
-    for path in &attempt.files_inspected {
-        source_refs.push(SourceRef {
-            repo: default_repo.clone(),
-            path: path.clone(),
-            symbol: None,
-        });
-    }
+    let mut source_refs: Vec<SourceRef> = Vec::new();
 
     for hit in &attempt.evidence_used {
         let Some(hit_path) = hit.path.as_deref() else {
             continue;
         };
 
-        if !source_refs.iter().any(|item| item.path == hit_path) {
+        let hit_repo = hit.repo.clone().unwrap_or_else(|| default_repo.clone());
+
+        if !source_refs
+            .iter()
+            .any(|item| item.repo == hit_repo && item.path == hit_path && item.symbol == hit.symbol)
+        {
             source_refs.push(SourceRef {
-                repo: hit.repo.clone().unwrap_or_else(|| default_repo.clone()),
+                repo: hit_repo,
                 path: hit_path.to_owned(),
                 symbol: hit.symbol.clone(),
+            });
+        }
+    }
+
+    for path in &attempt.files_inspected {
+        if !source_refs.iter().any(|item| item.path == *path) {
+            source_refs.push(SourceRef {
+                repo: default_repo.clone(),
+                path: path.clone(),
+                symbol: None,
             });
         }
     }

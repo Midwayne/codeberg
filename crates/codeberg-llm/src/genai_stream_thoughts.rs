@@ -70,10 +70,13 @@ impl ThoughtTracker {
             return;
         };
 
+        let mut thought_index = 0usize;
+
         for part in content.parts() {
             match part {
                 ContentPart::ThoughtSignature(sig) => {
                     self.emit_standalone_signature(sig, pending, alloc_id);
+                    thought_index += 1;
                 }
                 ContentPart::Custom(custom)
                     if custom.data.get("type").and_then(|v| v.as_str())
@@ -82,7 +85,9 @@ impl ThoughtTracker {
                     if let Some(data) = custom.data.get("data").and_then(|v| v.as_str()) {
                         pending.push_back(Ok(ModelEvent::RedactedReasoning {
                             data: data.to_owned(),
+                            index: Some(thought_index),
                         }));
+                        thought_index += 1;
                     }
                 }
                 _ => {}

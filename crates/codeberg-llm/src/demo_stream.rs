@@ -132,7 +132,10 @@ fn expand_block(
             ));
         }
         ContentBlock::RedactedReasoning { data } => {
-            out.push_back((Ok(ModelEvent::RedactedReasoning { data }), Duration::ZERO));
+            out.push_back((
+                Ok(ModelEvent::RedactedReasoning { data, index: None }),
+                Duration::ZERO,
+            ));
         }
         ContentBlock::Image { .. } | ContentBlock::ToolResult { .. } => {}
     }

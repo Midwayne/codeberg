@@ -196,6 +196,7 @@ async fn non_compacted_and_compacted_steps_preserve_cache_control_signatures_and
             },
             ModelEvent::RedactedReasoning {
                 data: "opaque-redacted-blob".into(),
+                index: None,
             },
             ModelEvent::ToolCallEnd {
                 id: "tc1".into(),

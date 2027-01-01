@@ -3,7 +3,7 @@
 use std::borrow::Cow;
 use std::sync::Arc;
 
-use codeberg_llm::{LlmProvider, Message, ModelRequest, ModelTarget};
+use codeberg_llm::{CacheControl, LlmProvider, Message, ModelRequest, ModelTarget};
 use tokio_util::sync::CancellationToken;
 
 use crate::agent::compaction::{prepare_compacted_request, CompactionContext};
@@ -59,8 +59,9 @@ pub(crate) fn build_model_request(
         Some(seed) if !seed.is_empty() => Cow::Owned(format!("{seed}|{}", turn.stable_system)),
         _ => Cow::Borrowed(turn.stable_system.as_str()),
     };
-    let prompt_cache_key = request_cache_options(&cache_seed, &tool_names, &config.profile)
-        .map(|opts| opts.prompt_cache_key);
+    let cache_opts = request_cache_options(&cache_seed, &tool_names, &config.profile);
+    let cache_control = cache_opts.as_ref().map(|_| CacheControl::Ephemeral24h);
+    let prompt_cache_key = cache_opts.map(|opts| opts.prompt_cache_key);
 
     ModelRequest {
         target: config.target.clone(),
@@ -71,7 +72,7 @@ pub(crate) fn build_model_request(
         max_tokens: config.max_output_tokens,
         temperature: config.temperature,
         response_format: None,
-        cache_control: None,
+        cache_control,
         prompt_cache_key,
     }
 }

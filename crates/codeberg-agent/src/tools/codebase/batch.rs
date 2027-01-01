@@ -51,6 +51,14 @@ impl BatchTool {
 impl ToolExecutor for BatchTool {
     fn spec(&self) -> ToolSpec {
         let names = self.batchable_names();
+        let mut tool_prop = json!({
+            "type": "string",
+            "description": "tool name",
+        });
+
+        if !names.is_empty() {
+            tool_prop["enum"] = json!(names);
+        }
 
         ToolSpec {
             name: BATCH_TOOL.to_owned(),
@@ -74,11 +82,7 @@ impl ToolExecutor for BatchTool {
                             "additionalProperties": false,
                             "required": ["tool", "args"],
                             "properties": {
-                                "tool": {
-                                    "type": "string",
-                                    "enum": names,
-                                    "description": "tool name"
-                                },
+                                "tool": tool_prop,
                                 "args": {
                                     "type": "object",
                                     "additionalProperties": true,

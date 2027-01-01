@@ -75,17 +75,21 @@ pub fn into_model_event_stream(
                 }
                 None => {
                     state.flush_open_blocks();
+
+                    if state.adapter_kind == AdapterKind::Anthropic {
+                        state.flush_captured_thoughts(None);
+                    }
+
                     emit_remaining_tool_ends(
                         &mut state.open_tools,
                         &mut state.pending,
                         &mut state.thoughts.emitted_signatures,
                     );
-                    let next_id = &mut state.next_id;
-                    state
-                        .thoughts
-                        .flush_pending(&mut state.pending, &mut |prefix| {
-                            alloc_block_id(next_id, prefix)
-                        });
+
+                    if state.adapter_kind != AdapterKind::Anthropic {
+                        state.flush_captured_thoughts(None);
+                    }
+
                     state.done = true;
                 }
             }
@@ -165,6 +169,10 @@ impl StreamState {
     fn handle_end(&mut self, end: StreamEnd) {
         self.flush_open_blocks();
 
+        if self.adapter_kind == AdapterKind::Anthropic {
+            self.flush_captured_thoughts(end.captured_content.as_ref());
+        }
+
         if let Some(final_calls) = end.captured_tool_calls() {
             emit_tool_ends(
                 &mut self.open_tools,
@@ -180,16 +188,9 @@ impl StreamState {
             &mut self.thoughts.emitted_signatures,
         );
 
-        let next_id = &mut self.next_id;
-        self.thoughts.emit_captured_parts(
-            end.captured_content.as_ref(),
-            &mut self.pending,
-            &mut |prefix| alloc_block_id(next_id, prefix),
-        );
-        self.thoughts
-            .flush_pending(&mut self.pending, &mut |prefix| {
-                alloc_block_id(next_id, prefix)
-            });
+        if self.adapter_kind != AdapterKind::Anthropic {
+            self.flush_captured_thoughts(end.captured_content.as_ref());
+        }
 
         if let Some(usage) = end.captured_usage.as_ref().map(map_usage) {
             self.pending.push_back(Ok(ModelEvent::Usage(usage)));
@@ -197,6 +198,18 @@ impl StreamState {
 
         let reason = map_stop_reason(end.captured_stop_reason.as_ref());
         self.pending.push_back(Ok(ModelEvent::Finish { reason }));
+    }
+
+    fn flush_captured_thoughts(&mut self, captured: Option<&genai::chat::MessageContent>) {
+        let next_id = &mut self.next_id;
+        self.thoughts
+            .emit_captured_parts(captured, &mut self.pending, &mut |prefix| {
+                alloc_block_id(next_id, prefix)
+            });
+        self.thoughts
+            .flush_pending(&mut self.pending, &mut |prefix| {
+                alloc_block_id(next_id, prefix)
+            });
     }
 
     fn close_reasoning(&mut self) {

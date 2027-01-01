@@ -50,10 +50,15 @@ pub async fn prepare_compacted_request(
         return Ok((req.clone(), original_budget));
     };
 
-    let estimated = ctx.usage.estimate(&original_budget);
+    let restored = match ctx.checkpoints {
+        Some(checkpoints) => checkpoints.restore(&original_budget).await,
+        None => original_budget.clone(),
+    };
+
+    let estimated = ctx.usage.estimate(&restored);
     let decision = evaluate_compaction(estimated, target);
 
-    let cleared_budget = if matches!(
+    let mut budget_req = if matches!(
         decision,
         CompactionDecision::ClearEarlier
             | CompactionDecision::ClearCurrentTurn
@@ -66,20 +71,12 @@ pub async fn prepare_compacted_request(
             ..ClearOptions::default()
         };
 
-        clear_old_tool_results(&original_budget, store, &clear_opts).await?
+        clear_old_tool_results(&restored, store, &clear_opts).await?
     } else {
-        original_budget.clone()
+        restored.clone()
     };
 
-    let (to_cleared, to_original) = pair_cleared_tool_messages(&original_budget, &cleared_budget);
-
-    let mut budget_req = match ctx.checkpoints {
-        Some(checkpoints) => {
-            let restored = checkpoints.restore(&original_budget).await;
-            remap_tool_messages(&restored, &to_cleared)
-        }
-        None => cleared_budget,
-    };
+    let to_original = cleared_to_original_tool_messages(&restored, &budget_req);
 
     let post_clear = ctx.usage.estimate(&budget_req);
 
@@ -158,18 +155,14 @@ fn tool_message_key(msg: &BudgetMessage) -> Option<Vec<String>> {
     (!ids.is_empty()).then_some(ids)
 }
 
-fn pair_cleared_tool_messages(
+fn cleared_to_original_tool_messages(
     original: &BudgetRequest,
     cleared: &BudgetRequest,
-) -> (
-    HashMap<Vec<String>, BudgetMessage>,
-    HashMap<Vec<String>, BudgetMessage>,
-) {
-    let mut to_cleared = HashMap::new();
+) -> HashMap<Vec<String>, BudgetMessage> {
     let mut to_original = HashMap::new();
 
     if original.prompt.len() != cleared.prompt.len() {
-        return (to_cleared, to_original);
+        return to_original;
     }
 
     for (orig, clr) in original.prompt.iter().zip(cleared.prompt.iter()) {
@@ -178,12 +171,11 @@ fn pair_cleared_tool_messages(
         }
 
         if let Some(key) = tool_message_key(orig) {
-            to_cleared.insert(key.clone(), clr.clone());
             to_original.insert(key, orig.clone());
         }
     }
 
-    (to_cleared, to_original)
+    to_original
 }
 
 fn remap_tool_messages(
