@@ -44,7 +44,7 @@ impl PortableFormat {
 
 /// Ensures portable memory sharing is opted in, returning HTTP 409 `Conflict` otherwise.
 pub fn ensure_portable_active(settings: &LearningSettings) -> Result<(), LearningError> {
-    if settings.enabled && settings.knowledge && settings.portable {
+    if settings.enabled && settings.portable {
         Ok(())
     } else {
         Err(LearningError::Conflict(PORTABLE_DISABLED_MESSAGE.into()))

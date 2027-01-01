@@ -1,13 +1,14 @@
 //! Immutable dreaming receipt I/O and receipt-chain lookup helpers.
 
-use std::fs::{self, OpenOptions};
+use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
+use tempfile::NamedTempFile;
 
 use crate::error::LearningError;
-use crate::io::{read_json_optional, resolve_contained_path};
+use crate::io::{ensure_parent_dir, read_json_optional, resolve_contained_path};
 use crate::knowledge::dreaming_projection::{
     infer_receipt_status, DreamingReceipt, DreamingReport,
 };
@@ -20,32 +21,29 @@ pub(crate) fn write_json_immutable<T: serde::Serialize>(
     value: &T,
 ) -> Result<bool, LearningError> {
     let target = resolve_contained_path(root, rel)?;
-
-    if let Some(parent) = target.parent() {
-        fs::create_dir_all(parent).map_err(|err| LearningError::Storage(err.to_string()))?;
-    }
+    let parent = ensure_parent_dir(root, &target)?;
 
     let bytes =
         serde_json::to_vec_pretty(value).map_err(|err| LearningError::Storage(err.to_string()))?;
 
-    let mut file = match OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&target)
-    {
-        Ok(file) => file,
-        Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => return Ok(false),
-        Err(err) => return Err(LearningError::Storage(err.to_string())),
-    };
+    let mut temp =
+        NamedTempFile::new_in(&parent).map_err(|err| LearningError::Storage(err.to_string()))?;
 
-    file.write_all(&bytes)
-        .map_err(|err| LearningError::Storage(err.to_string()))?;
-    file.write_all(b"\n")
-        .map_err(|err| LearningError::Storage(err.to_string()))?;
-    file.sync_all()
+    temp.write_all(&bytes)
         .map_err(|err| LearningError::Storage(err.to_string()))?;
 
-    Ok(true)
+    temp.write_all(b"\n")
+        .map_err(|err| LearningError::Storage(err.to_string()))?;
+
+    temp.as_file()
+        .sync_all()
+        .map_err(|err| LearningError::Storage(err.to_string()))?;
+
+    match temp.persist_noclobber(&target) {
+        Ok(_) => Ok(true),
+        Err(err) if err.error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+        Err(err) => Err(LearningError::Storage(err.error.to_string())),
+    }
 }
 
 /// Reads the latest readable numbered receipt under `dreaming/<id>/`, safely inferring unreadable ones.

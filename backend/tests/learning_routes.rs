@@ -353,7 +353,8 @@ async fn learning_routes_end_to_end_and_local_views_parity() {
     assert_eq!(status_http.status, StatusCode::OK);
     let view_status = read_learning_status(&learning_dir, None).unwrap();
     assert_eq!(status_http.json(), view_status);
-    assert_eq!(view_status["working"], true);
+    assert!(view_status["active"].as_u64().unwrap() >= 1);
+    assert_eq!(view_status["working"], false);
 
     let single_job = send(
         server.port,
@@ -374,7 +375,7 @@ async fn learning_routes_end_to_end_and_local_views_parity() {
         None,
     )
     .await;
-    assert_eq!(activity.json()["working"], true);
+    assert_eq!(activity.json()["working"], false);
 
     // 4. Extract candidates via DatasetStore, verify review dashboard/detail/promote/dismiss parity.
     let events = EventStore::new(learning_dir.clone());
@@ -586,7 +587,7 @@ async fn learning_routes_end_to_end_and_local_views_parity() {
     .await;
     assert_eq!(enable_opt_in.status, StatusCode::OK);
 
-    // With the default native engine and CODEBERG_DEMO_AGENT=1, KnowledgeEngine runs the study runner.
+    // With the default native engine and CODEBERG_DEMO_AGENT=1, KnowledgeEngine starts study in background.
     let study = send(
         server.port,
         "POST",
@@ -596,7 +597,19 @@ async fn learning_routes_end_to_end_and_local_views_parity() {
     )
     .await;
     assert_eq!(study.status, StatusCode::ACCEPTED);
-    assert_eq!(study.json()["status"], "ready");
+    assert_eq!(study.json()["status"], "studying");
+
+    let mut final_study = Value::Null;
+    for _ in 0..400 {
+        let poll = send(server.port, "GET", "/api/learning/codebase", None, None).await;
+        assert_eq!(poll.status, StatusCode::OK);
+        final_study = poll.json();
+        if final_study["status"] == "ready" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert_eq!(final_study["status"], "ready");
     let portable = send(
         server.port,
         "GET",

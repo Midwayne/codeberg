@@ -44,6 +44,24 @@ pub fn redact_str(input: &str) -> String {
 fn is_sensitive_key(key: &str) -> bool {
     let lower = key.to_ascii_lowercase();
 
+    if matches!(
+        lower.as_str(),
+        "retrieved_tokens"
+            | "input_tokens"
+            | "output_tokens"
+            | "token_usage"
+            | "retrievedtokens"
+            | "inputtokens"
+            | "outputtokens"
+            | "tokenusage"
+            | "prompt_tokens"
+            | "completion_tokens"
+            | "reasoning_tokens"
+            | "total_tokens"
+    ) {
+        return false;
+    }
+
     [
         "api_key",
         "apikey",
@@ -69,6 +87,8 @@ fn redact_private_keys(input: &str) -> String {
     while let Some(start) = rest.find(PRIVATE_KEY_BEGIN) {
         out.push_str(&rest[..start]);
         let after_begin = &rest[start..];
+        let header_end = after_begin.find('\n').unwrap_or(after_begin.len());
+        let header = &after_begin[..header_end];
 
         if let Some(end_marker) = after_begin.find(PRIVATE_KEY_END) {
             let tail = &after_begin[end_marker..];
@@ -81,6 +101,11 @@ fn redact_private_keys(input: &str) -> String {
                 rest = &tail[close..];
                 continue;
             }
+        }
+
+        if header.contains("PRIVATE KEY-----") {
+            out.push_str("[REDACTED PRIVATE KEY]");
+            return out;
         }
 
         out.push_str(PRIVATE_KEY_BEGIN);

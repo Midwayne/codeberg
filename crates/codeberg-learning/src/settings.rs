@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::error::LearningError;
-use crate::io::{read_json_optional, write_json_atomic};
+use crate::io::{read_bytes_optional, write_json_atomic};
 
 /// Supported Knowledge artifact category directory names.
 pub const KNOWLEDGE_CATEGORIES: [&str; 5] =
@@ -109,8 +109,12 @@ impl Default for LearningSettings {
 
 /// Reads `<learning_root>/settings.json`, safely pausing (`enabled = false`) on corrupt files.
 pub fn read_settings(learning_root: &Path) -> Result<LearningSettings, LearningError> {
-    let Some(raw) = read_json_optional::<Value>(learning_root, Path::new("settings.json"))? else {
+    let Some(bytes) = read_bytes_optional(learning_root, Path::new("settings.json"))? else {
         return Ok(LearningSettings::default());
+    };
+
+    let Ok(raw) = serde_json::from_slice::<Value>(&bytes) else {
+        return Ok(paused_defaults());
     };
 
     let Some(raw_map) = raw.as_object() else {

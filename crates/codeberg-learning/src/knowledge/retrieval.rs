@@ -3,7 +3,9 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::error::LearningError;
-use crate::knowledge::freshness::{current_verified_artifacts, is_artifact_fresh};
+use crate::knowledge::freshness::{
+    fresh_knowledge_artifacts, is_artifact_fresh, projected_knowledge_artifacts,
+};
 use crate::knowledge::store::KnowledgeStore;
 use crate::knowledge::types::{
     strip_user_notes, KnowledgeArtifact, KnowledgeStatus, RepositoryVersion,
@@ -64,7 +66,7 @@ pub fn rank_knowledge(query: &str, artifacts: &[KnowledgeArtifact]) -> Vec<Knowl
         .collect()
 }
 
-/// Searches Knowledge artifacts respecting enabled categories and freshness rules.
+/// Searches Knowledge artifacts respecting enabled categories, dreaming projections, and freshness.
 ///
 /// Always strips unverified `user_confirmed_notes` when `include_unverified` is `false`.
 pub async fn search_knowledge(
@@ -79,24 +81,29 @@ pub async fn search_knowledge(
         return Ok(Vec::new());
     }
 
-    let all = store.list()?;
+    let projected = projected_knowledge_artifacts(store, repos).await?;
     let (pool, fresh_ids) = if include_unverified {
         let revisions = store.interaction_revisions()?;
         let mut ids = HashSet::new();
 
-        for artifact in &all {
+        for artifact in &projected {
             if is_artifact_fresh(artifact, repos, &revisions).await {
                 ids.insert(artifact.id.clone());
             }
         }
 
-        let visible = all
+        let visible = projected
             .into_iter()
             .filter(|a| a.status != KnowledgeStatus::Archived)
             .collect::<Vec<_>>();
         (visible, Some(ids))
     } else {
-        (current_verified_artifacts(store, &all, repos).await?, None)
+        let verified = fresh_knowledge_artifacts(store, &projected, repos)
+            .await?
+            .iter()
+            .map(strip_user_notes)
+            .collect();
+        (verified, None)
     };
 
     let filtered: Vec<KnowledgeArtifact> = pool

@@ -8,7 +8,7 @@ use serde::Serialize;
 use tempfile::NamedTempFile;
 
 use crate::error::LearningError;
-use crate::io::{read_json_optional, resolve_contained_path};
+use crate::io::{ensure_parent_dir, read_json_optional, resolve_contained_path};
 
 use super::dataset_types::{DatasetBucket, DatasetExample};
 
@@ -57,17 +57,13 @@ pub(super) fn write_json_immutable<T: Serialize>(
     value: &T,
 ) -> Result<bool, LearningError> {
     let target = resolve_contained_path(root, rel)?;
-    let parent = target
-        .parent()
-        .ok_or_else(|| LearningError::InvalidInput("missing dataset directory".into()))?;
-
-    fs::create_dir_all(parent).map_err(|err| LearningError::Storage(err.to_string()))?;
+    let parent = ensure_parent_dir(root, &target)?;
 
     let bytes =
         serde_json::to_vec_pretty(value).map_err(|err| LearningError::Storage(err.to_string()))?;
 
     let mut temp =
-        NamedTempFile::new_in(parent).map_err(|err| LearningError::Storage(err.to_string()))?;
+        NamedTempFile::new_in(&parent).map_err(|err| LearningError::Storage(err.to_string()))?;
 
     temp.write_all(&bytes)
         .map_err(|err| LearningError::Storage(err.to_string()))?;

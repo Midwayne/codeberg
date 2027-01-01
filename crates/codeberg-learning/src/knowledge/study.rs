@@ -1,10 +1,10 @@
 //! Codebase study orchestrator persisting `<root>/codebase-learnings.json`.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex as StdMutex};
 
 use chrono::Utc;
-use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 
 use crate::error::LearningError;
@@ -22,12 +22,18 @@ pub use crate::knowledge::study_types::{
 const MAX_STUDY_CONTEXT_CHARS: usize = 24_000;
 const STUDY_FILE: &str = "codebase-learnings.json";
 
-/// Orchestrates codebase study persistence, budget enforcement, and redacted errors.
+struct ActiveStudy {
+    seq: u64,
+    cancel: CancellationToken,
+}
+
+/// Orchestrates codebase study persistence, budget enforcement, cancellation, and redacted errors.
 pub struct CodebaseStudyService {
     root: PathBuf,
     roots: Vec<PathBuf>,
     runner: Option<Arc<dyn CodebaseStudyRunner>>,
-    studying: Arc<Mutex<bool>>,
+    active: Arc<StdMutex<Option<ActiveStudy>>>,
+    next_seq: Arc<AtomicU64>,
 }
 
 impl CodebaseStudyService {
@@ -40,7 +46,8 @@ impl CodebaseStudyService {
             root: root.into(),
             roots,
             runner,
-            studying: Arc::new(Mutex::new(false)),
+            active: Arc::new(StdMutex::new(None)),
+            next_seq: Arc::new(AtomicU64::new(0)),
         }
     }
 
@@ -48,13 +55,26 @@ impl CodebaseStudyService {
         self.runner.is_some()
     }
 
+    pub fn is_studying(&self) -> bool {
+        self.active.lock().is_ok_and(|guard| guard.is_some())
+    }
+
+    /// Cancels any active study pass immediately (safe to call on opt-out or shutdown).
+    pub fn cancel_study(&self) {
+        if let Ok(mut guard) = self.active.lock() {
+            if let Some(active) = guard.take() {
+                active.cancel.cancel();
+            }
+        }
+    }
+
     /// Reads the latest status, settling orphaned `studying` states and redacting errors.
     pub async fn status(&self) -> Result<CodebaseStudyStatus, LearningError> {
         let settings = read_settings(&self.root)?;
         let active = settings.enabled && settings.codebase_learnings;
-        let mut record = self.read_record()?;
+        let mut record = read_study_record(&self.root)?;
 
-        if !*self.studying.lock().await && record.status == CodebaseStudyState::Studying {
+        if !self.is_studying() && record.status == CodebaseStudyState::Studying {
             record.status = settled_state(&record);
         }
 
@@ -69,68 +89,58 @@ impl CodebaseStudyService {
         })
     }
 
-    /// Runs one study pass now, updating status transitions and preserving prior notes on failure.
+    /// Starts a study pass in the background and returns immediately with `status: Studying`.
+    ///
+    /// If a study pass is already active, returns the current status without starting a second run.
+    pub async fn start_study_background(&self) -> Result<CodebaseStudyStatus, LearningError> {
+        let runner = self.validate_ready()?;
+
+        let Some((seq, cancel, previous, studying_record)) =
+            self.begin_study(CancellationToken::new())?
+        else {
+            return self.status().await;
+        };
+
+        let root = self.root.clone();
+        let roots = self.roots.clone();
+        let active = Arc::clone(&self.active);
+        let next_seq = Arc::clone(&self.next_seq);
+
+        tokio::spawn(async move {
+            let _ =
+                finish_study(root, roots, runner, active, next_seq, seq, cancel, previous).await;
+        });
+
+        Ok(CodebaseStudyStatus {
+            record: studying_record,
+            available: true,
+            active: true,
+        })
+    }
+
+    /// Runs one study pass to completion, preserving prior notes on cancellation or failure.
     pub async fn run_study(
         &self,
         cancel: CancellationToken,
     ) -> Result<CodebaseStudyStatus, LearningError> {
-        let Some(runner) = &self.runner else {
-            return Err(LearningError::Conflict(
-                "Codebase studies need a configured model.".into(),
-            ));
+        let runner = self.validate_ready()?;
+
+        let Some((seq, linked_cancel, previous, _)) = self.begin_study(cancel.child_token())?
+        else {
+            return self.status().await;
         };
 
-        let settings = read_settings(&self.root)?;
-
-        if !settings.enabled || !settings.codebase_learnings {
-            return Err(LearningError::Conflict(
-                "Turn on Codebase learnings first.".into(),
-            ));
-        }
-
-        let previous = self.read_record()?;
-        *self.studying.lock().await = true;
-
-        let mut studying_record = previous.clone();
-        studying_record.status = CodebaseStudyState::Studying;
-        studying_record.updated_at = Utc::now().to_rfc3339();
-        studying_record.error = None;
-        self.write_record(&studying_record)?;
-
-        let budget = study_token_budget();
-        let repositories = capture_repositories(&self.roots).await;
-        let outcome = runner.study(budget, cancel.clone()).await;
-
-        *self.studying.lock().await = false;
-
-        match outcome {
-            Ok(result) if !cancel.is_cancelled() => {
-                let now = Utc::now().to_rfc3339();
-                self.write_record(&CodebaseLearningsRecord {
-                    status: CodebaseStudyState::Ready,
-                    updated_at: now.clone(),
-                    studied_at: Some(now),
-                    repositories: Some(repositories),
-                    notes: Some(result.notes),
-                    files: Some(result.files),
-                    output_tokens: Some(result.output_tokens),
-                    model: result.model,
-                    error: None,
-                })?;
-            }
-            Ok(_) | Err(LearningError::Cancelled) => {
-                let mut restored = previous;
-                restored.status = settled_state(&restored);
-                self.write_record(&restored)?;
-            }
-            Err(err) => {
-                let mut failed = previous;
-                failed.status = CodebaseStudyState::Failed;
-                failed.updated_at = Utc::now().to_rfc3339();
-                failed.error = Some(redact_error(&err.to_string()));
-                self.write_record(&failed)?;
-            }
-        }
+        finish_study(
+            self.root.clone(),
+            self.roots.clone(),
+            runner,
+            Arc::clone(&self.active),
+            Arc::clone(&self.next_seq),
+            seq,
+            linked_cancel,
+            previous,
+        )
+        .await?;
 
         self.status().await
     }
@@ -143,7 +153,7 @@ impl CodebaseStudyService {
             return Ok(String::new());
         }
 
-        let record = self.read_record()?;
+        let record = read_study_record(&self.root)?;
         let Some(notes) = record.notes.as_deref().filter(|text| !text.is_empty()) else {
             return Ok(String::new());
         };
@@ -181,13 +191,130 @@ impl CodebaseStudyService {
         ))
     }
 
-    fn read_record(&self) -> Result<CodebaseLearningsRecord, LearningError> {
-        Ok(read_json_optional(&self.root, Path::new(STUDY_FILE))?.unwrap_or_default())
+    fn validate_ready(&self) -> Result<Arc<dyn CodebaseStudyRunner>, LearningError> {
+        let Some(runner) = &self.runner else {
+            return Err(LearningError::Conflict(
+                "Codebase studies need a configured model.".into(),
+            ));
+        };
+
+        let settings = read_settings(&self.root)?;
+
+        if !settings.enabled || !settings.codebase_learnings {
+            return Err(LearningError::Conflict(
+                "Turn on Codebase learnings first.".into(),
+            ));
+        }
+
+        Ok(Arc::clone(runner))
     }
 
-    fn write_record(&self, record: &CodebaseLearningsRecord) -> Result<(), LearningError> {
-        write_json_atomic(&self.root, Path::new(STUDY_FILE), record)
+    fn begin_study(
+        &self,
+        cancel: CancellationToken,
+    ) -> Result<
+        Option<(
+            u64,
+            CancellationToken,
+            CodebaseLearningsRecord,
+            CodebaseLearningsRecord,
+        )>,
+        LearningError,
+    > {
+        let mut guard = self
+            .active
+            .lock()
+            .map_err(|_| LearningError::Storage("codebase study lock poisoned".into()))?;
+
+        if guard.is_some() {
+            return Ok(None);
+        }
+
+        let previous = read_study_record(&self.root)?;
+        let mut studying_record = previous.clone();
+        studying_record.status = CodebaseStudyState::Studying;
+        studying_record.updated_at = Utc::now().to_rfc3339();
+        studying_record.error = None;
+        write_study_record(&self.root, &studying_record)?;
+
+        let seq = self.next_seq.fetch_add(1, Ordering::AcqRel) + 1;
+        *guard = Some(ActiveStudy {
+            seq,
+            cancel: cancel.clone(),
+        });
+
+        Ok(Some((seq, cancel, previous, studying_record)))
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn finish_study(
+    root: PathBuf,
+    roots: Vec<PathBuf>,
+    runner: Arc<dyn CodebaseStudyRunner>,
+    active: Arc<StdMutex<Option<ActiveStudy>>>,
+    next_seq: Arc<AtomicU64>,
+    seq: u64,
+    cancel: CancellationToken,
+    previous: CodebaseLearningsRecord,
+) -> Result<(), LearningError> {
+    let budget = study_token_budget();
+    let repositories = capture_repositories(&roots).await;
+    let outcome = runner.study(budget, cancel.clone()).await;
+
+    let mut guard = active
+        .lock()
+        .map_err(|_| LearningError::Storage("codebase study lock poisoned".into()))?;
+
+    if guard.as_ref().is_some_and(|entry| entry.seq == seq) {
+        *guard = None;
+    }
+
+    if next_seq.load(Ordering::Acquire) != seq {
+        return Ok(());
+    }
+
+    match outcome {
+        Ok(result) if !cancel.is_cancelled() => {
+            let now = Utc::now().to_rfc3339();
+            write_study_record(
+                &root,
+                &CodebaseLearningsRecord {
+                    status: CodebaseStudyState::Ready,
+                    updated_at: now.clone(),
+                    studied_at: Some(now),
+                    repositories: Some(repositories),
+                    notes: Some(result.notes),
+                    files: Some(result.files),
+                    output_tokens: Some(result.output_tokens),
+                    model: result.model,
+                    error: None,
+                },
+            )?;
+        }
+        Ok(_) | Err(LearningError::Cancelled) => {
+            let mut restored = previous;
+            restored.status = settled_state(&restored);
+            write_study_record(&root, &restored)?;
+        }
+        Err(err) => {
+            let mut failed = previous;
+            failed.status = CodebaseStudyState::Failed;
+            failed.updated_at = Utc::now().to_rfc3339();
+            failed.error = Some(redact_error(&err.to_string()));
+            write_study_record(&root, &failed)?;
+        }
+    }
+
+    Ok(())
+}
+
+fn read_study_record(root: &Path) -> Result<CodebaseLearningsRecord, LearningError> {
+    Ok(read_json_optional(root, Path::new(STUDY_FILE))?.unwrap_or_default())
+}
+
+fn write_study_record(root: &Path, record: &CodebaseLearningsRecord) -> Result<(), LearningError> {
+    write_json_atomic(root, Path::new(STUDY_FILE), record)
 }
 
 fn settled_state(record: &CodebaseLearningsRecord) -> CodebaseStudyState {

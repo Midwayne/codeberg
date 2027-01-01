@@ -32,20 +32,33 @@ pub(crate) async fn diff_changed_paths(
     from: &str,
     to: &str,
 ) -> Option<HashSet<String>> {
-    let range = format!("{from}..{to}");
-    let output = git_output(repo, &["diff", "--name-only", &range]).await?;
+    if !is_safe_git_ref(from) || !is_safe_git_ref(to) {
+        return None;
+    }
 
-    Some(
-        output
-            .lines()
-            .map(str::trim)
-            .filter(|line| !line.is_empty())
-            .map(str::to_owned)
-            .collect(),
-    )
+    let range = format!("{from}..{to}");
+    let output = git_stdout(repo, &["diff", "--name-only", &range, "--"]).await?;
+
+    Some(parse_changed_paths(&output))
 }
 
-pub(crate) async fn git_output(cwd: &Path, args: &[&str]) -> Option<String> {
+pub(crate) fn diff_changed_paths_sync(
+    repo: &Path,
+    from: &str,
+    to: &str,
+) -> Option<HashSet<String>> {
+    if !is_safe_git_ref(from) || !is_safe_git_ref(to) {
+        return None;
+    }
+
+    let range = format!("{from}..{to}");
+    let output = git_stdout_sync(repo, &["diff", "--name-only", &range, "--"])?;
+
+    Some(parse_changed_paths(&output))
+}
+
+/// Runs `git` and returns raw UTF-8 stdout whenever exit status is 0 (including empty output).
+pub(crate) async fn git_stdout(cwd: &Path, args: &[&str]) -> Option<String> {
     let output = Command::new("git")
         .args(args)
         .current_dir(cwd)
@@ -57,10 +70,47 @@ pub(crate) async fn git_output(cwd: &Path, args: &[&str]) -> Option<String> {
         return None;
     }
 
-    let text = String::from_utf8(output.stdout).ok()?;
+    String::from_utf8(output.stdout).ok()
+}
+
+/// Runs `git` and returns trimmed stdout only when non-empty.
+pub(crate) async fn git_nonempty_output(cwd: &Path, args: &[&str]) -> Option<String> {
+    let text = git_stdout(cwd, args).await?;
     let trimmed = text.trim();
 
     (!trimmed.is_empty()).then(|| trimmed.to_owned())
+}
+
+fn git_stdout_sync(cwd: &Path, args: &[&str]) -> Option<String> {
+    let output = std::process::Command::new("git")
+        .args(args)
+        .current_dir(cwd)
+        .output()
+        .ok()?;
+
+    if !output.status.success() {
+        return None;
+    }
+
+    String::from_utf8(output.stdout).ok()
+}
+
+fn is_safe_git_ref(reference: &str) -> bool {
+    !reference.is_empty()
+        && !reference.starts_with('-')
+        && !reference.contains("..")
+        && reference
+            .bytes()
+            .all(|byte| !byte.is_ascii_control() && !byte.is_ascii_whitespace())
+}
+
+fn parse_changed_paths(output: &str) -> HashSet<String> {
+    output
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 pub(crate) fn find_repo<'a>(

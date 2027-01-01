@@ -51,11 +51,18 @@ pub(super) fn redact_bearer_tokens(input: &str) -> String {
     while i < input.len() {
         let at_boundary = i == 0 || !is_word_byte(input.as_bytes()[i - 1]);
 
-        if at_boundary && lower[i..].starts_with("bearer ") {
+        let is_bearer = at_boundary
+            && lower[i..].starts_with("bearer")
+            && input
+                .as_bytes()
+                .get(i + 6)
+                .is_some_and(|b| matches!(*b, b' ' | b'\t'));
+
+        if is_bearer {
             let after_word = i + 6;
             let ws_len = input[after_word..]
                 .bytes()
-                .take_while(|b| b.is_ascii_whitespace())
+                .take_while(|b| matches!(*b, b' ' | b'\t'))
                 .count();
             let tok_start = after_word + ws_len;
             let tok_len = input[tok_start..]

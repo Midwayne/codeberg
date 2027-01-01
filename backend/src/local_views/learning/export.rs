@@ -9,8 +9,9 @@ use super::export_dedup::same_task_family;
 use super::export_records::{
     chat_records, embedding_records, preference_records, retrieval_records,
 };
-use super::knowledge::read_knowledge_findings;
+use super::knowledge::read_knowledge_findings_with_repos;
 use super::review::proposed_files;
+use codeberg_learning::knowledge::RepositoryVersion;
 use indexmap::IndexMap;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -85,7 +86,15 @@ pub fn export_dataset_jsonl(learning_root: &Path, export_type: &str) -> LocalVie
 }
 
 fn export_knowledge(learning_root: &Path) -> LocalViewResult<Vec<Value>> {
-    let findings = read_knowledge_findings(learning_root)?;
+    export_knowledge_with_repos(learning_root, None)
+}
+
+/// Export verified Knowledge artifacts with dreaming projection and optional commit freshness.
+pub fn export_knowledge_with_repos(
+    learning_root: &Path,
+    repos: Option<&[RepositoryVersion]>,
+) -> LocalViewResult<Vec<Value>> {
+    let findings = read_knowledge_findings_with_repos(learning_root, repos)?;
 
     Ok(findings
         .fresh

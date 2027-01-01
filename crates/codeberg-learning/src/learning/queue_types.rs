@@ -102,7 +102,10 @@ pub struct LearningJob {
 
     pub created_at: String,
     pub updated_at: String,
+
+    #[serde(default)]
     pub attempt_count: u32,
+
     pub status: JobStatus,
 
     #[serde(default, skip_serializing_if = "Option::is_none")]

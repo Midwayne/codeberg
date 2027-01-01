@@ -101,32 +101,76 @@ fn match_secret_assignment(line: &str, start: usize) -> Option<(usize, usize, us
 }
 
 fn redact_tokens(line: &str) -> String {
-    let mut parts = Vec::new();
-    let mut after_bearer = false;
+    let bytes = line.as_bytes();
+    let mut out = String::with_capacity(line.len());
+    let mut idx = 0usize;
 
-    for chunk in line.split(' ') {
-        if after_bearer && !chunk.is_empty() {
-            parts.push("[REDACTED]");
-            after_bearer = false;
+    while idx < bytes.len() {
+        if let Some((prefix_end, tok_end)) = match_bearer_token(line, idx) {
+            out.push_str(&line[idx..prefix_end]);
+            out.push_str("[REDACTED]");
+            idx = tok_end;
             continue;
         }
 
-        if chunk.eq_ignore_ascii_case("bearer") {
-            parts.push(chunk);
-            after_bearer = true;
+        if is_ident_byte(bytes[idx]) {
+            let mut end = idx;
+
+            while end < bytes.len() && is_ident_byte(bytes[end]) {
+                end += 1;
+            }
+
+            let word = &line[idx..end];
+
+            if looks_like_secret_token(word) {
+                out.push_str("[REDACTED]");
+            } else {
+                out.push_str(word);
+            }
+
+            idx = end;
             continue;
         }
 
-        after_bearer = false;
-
-        if looks_like_secret_token(chunk) {
-            parts.push("[REDACTED]");
-        } else {
-            parts.push(chunk);
-        }
+        let ch = line[idx..].chars().next().unwrap_or(' ');
+        out.push(ch);
+        idx += ch.len_utf8();
     }
 
-    parts.join(" ")
+    out
+}
+
+fn match_bearer_token(line: &str, start: usize) -> Option<(usize, usize)> {
+    let bytes = line.as_bytes();
+
+    if start > 0 && is_ident_byte(bytes[start - 1]) {
+        return None;
+    }
+
+    let rest = &line[start..];
+
+    if rest.len() <= 6 || !rest[..6].eq_ignore_ascii_case("bearer") {
+        return None;
+    }
+
+    let mut pos = start + 6;
+    let ws_start = pos;
+
+    while pos < bytes.len() && matches!(bytes[pos], b' ' | b'\t') {
+        pos += 1;
+    }
+
+    if pos == ws_start {
+        return None;
+    }
+
+    let tok_start = pos;
+
+    while pos < bytes.len() && is_bearer_token_byte(bytes[pos]) {
+        pos += 1;
+    }
+
+    (pos > tok_start).then_some((tok_start, pos))
 }
 
 fn looks_like_secret_token(word: &str) -> bool {
@@ -156,4 +200,8 @@ fn looks_like_secret_token(word: &str) -> bool {
 
 fn is_ident_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'
+}
+
+fn is_bearer_token_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'~' | b'+' | b'/' | b'-' | b'=')
 }

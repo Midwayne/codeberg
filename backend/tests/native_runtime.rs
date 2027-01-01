@@ -948,7 +948,19 @@ async fn native_codebase_study_runs_in_process_and_records_usage() {
     )
     .await;
     assert_eq!(study.status, StatusCode::ACCEPTED, "{}", study.text());
-    let study_json = study.json();
+    assert_eq!(study.json()["status"], "studying");
+
+    let mut study_json = Value::Null;
+    for _ in 0..400 {
+        let poll = send_http(daemon.web_port, "GET", "/api/learning/codebase", &[], None).await;
+        assert_eq!(poll.status, StatusCode::OK, "{}", poll.text());
+        study_json = poll.json();
+        if study_json["status"] == "ready" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+
     assert_eq!(study_json["status"], "ready");
     assert!(!study_json["notes"].as_str().unwrap_or_default().is_empty());
     assert_eq!(study_json["model"], "demo:agent");

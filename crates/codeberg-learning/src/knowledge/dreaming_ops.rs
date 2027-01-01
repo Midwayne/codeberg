@@ -1,23 +1,28 @@
 //! Dreaming consolidation job enqueueing, decision validation, freshness checks, and dashboard views.
 
 use std::collections::{BTreeSet, HashMap};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use chrono::Utc;
 use serde_json::{json, Value};
 use uuid::Uuid;
 
 use crate::error::LearningError;
-use crate::io::write_json_atomic;
 use crate::knowledge::dreaming::DreamingStore;
 use crate::knowledge::dreaming_io::list_dreaming_jobs;
 use crate::knowledge::dreaming_projection::{
     project_dreaming, summarize_report, DreamingDecision, DreamingReport, DreamingStatus,
 };
-use crate::knowledge::freshness::current_verified_artifacts;
+use crate::knowledge::freshness::fresh_knowledge_artifacts;
 use crate::knowledge::store::KnowledgeStore;
 use crate::knowledge::types::{artifact_fingerprint, KnowledgeArtifact, RepositoryVersion};
+use crate::learning::queue::{DurableJobQueue, EnqueueOptions};
+use crate::learning::queue_types::{JobKind, JobStatus};
 use crate::settings::LearningSettings;
+
+/// Returns true when a dreaming interaction ID represents a scheduled daily run.
+pub fn is_daily_dreaming(interaction_id: &str) -> bool {
+    interaction_id.starts_with("dream-daily-")
+}
 
 /// Validates report status transition and category settings, returning the target status.
 pub(crate) fn next_decision_status(
@@ -56,7 +61,7 @@ pub(crate) fn next_decision_status(
     })
 }
 
-/// Computes which applied reports remain `in_effect` against current fresh artifacts.
+/// Computes which applied reports remain `in_effect` against current fresh base artifacts.
 pub(crate) async fn compute_in_effect(
     dreaming: &DreamingStore,
     store: &KnowledgeStore,
@@ -69,7 +74,7 @@ pub(crate) async fn compute_in_effect(
     }
 
     let artifacts = store.list()?;
-    let fresh = current_verified_artifacts(store, &artifacts, repos).await?;
+    let fresh = fresh_knowledge_artifacts(store, &artifacts, repos).await?;
     let fresh_ids: BTreeSet<String> = fresh.into_iter().map(|a| a.id).collect();
     let (_, in_effect) = project_dreaming(&artifacts, &reports, &fresh_ids);
 
@@ -90,7 +95,7 @@ pub(crate) async fn ensure_report_current(
     }
 
     let artifacts = store.list()?;
-    let fresh = current_verified_artifacts(store, &artifacts, repos).await?;
+    let fresh = fresh_knowledge_artifacts(store, &artifacts, repos).await?;
     let fresh_ids: BTreeSet<String> = fresh.into_iter().map(|a| a.id).collect();
     let all_reports = dreaming.list()?;
     let (projected, _) = project_dreaming(&artifacts, &all_reports, &fresh_ids);
@@ -115,7 +120,7 @@ pub(crate) async fn ensure_report_current(
     }
 }
 
-/// Queues a `consolidate_knowledge` job record under `jobs/pending/` matching `local_views`.
+/// Queues a canonical `consolidate_knowledge` job via `DurableJobQueue`, deduplicating active manual runs.
 pub(crate) fn enqueue_dreaming_job(
     root: &Path,
     settings: &LearningSettings,
@@ -126,24 +131,27 @@ pub(crate) fn enqueue_dreaming_job(
         ));
     }
 
-    let now = Utc::now().to_rfc3339();
-    let job_id = format!("job-{}", Uuid::new_v4().simple());
-    let job = json!({
-        "job_id": job_id,
-        "type": "consolidate_knowledge",
-        "interaction_id": format!("dream-{}", Uuid::new_v4()),
-        "status": "pending",
-        "attempts": 0,
-        "created_at": now,
-        "updated_at": now,
-        "last_error": Value::Null,
-        "next_attempt_at": Value::Null,
-    });
+    let queue = DurableJobQueue::new(root.to_path_buf());
 
-    let rel = PathBuf::from("jobs/pending").join(format!("{job_id}.json"));
-    write_json_atomic(root, &rel, &job)?;
+    for status in [JobStatus::Pending, JobStatus::Processing] {
+        for existing in queue.list(status)? {
+            if existing.kind == JobKind::ConsolidateKnowledge
+                && !is_daily_dreaming(&existing.interaction_id)
+            {
+                return serde_json::to_value(existing)
+                    .map_err(|err| LearningError::Storage(err.to_string()));
+            }
+        }
+    }
 
-    Ok(job)
+    let interaction_id = format!("dream-{}", Uuid::new_v4());
+    let job = queue.enqueue(
+        JobKind::ConsolidateKnowledge,
+        &interaction_id,
+        EnqueueOptions::default(),
+    )?;
+
+    serde_json::to_value(job).map_err(|err| LearningError::Storage(err.to_string()))
 }
 
 /// Builds the dreaming dashboard JSON matching `backend/src/local_views/learning/dreaming.rs`.

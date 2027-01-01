@@ -31,6 +31,13 @@ pub mod settings_validate;
 mod trajectory;
 mod trajectory_results;
 pub mod types;
+pub mod worker;
+mod worker_dispatch;
+mod worker_dreaming;
+mod worker_eval;
+mod worker_knowledge;
+mod worker_portable;
+mod worker_profile;
 
 pub use dataset::DatasetStore;
 pub use dataset_types::{
@@ -52,10 +59,11 @@ pub use events::{
 pub use extract::extract_examples;
 pub use feedback::{
     conversation_feedback, feedback_for_message, record_feedback, record_session,
-    validate_feedback, FeedbackSubmission,
+    record_session_with_parent, validate_feedback, FeedbackSubmission,
 };
 pub use judge::{judge_output_with_provider, JudgeChoice};
 pub use queue::{DurableJobQueue, EnqueueOptions};
+pub use queue_policy::is_job_enabled_by_settings;
 pub use queue_types::{
     classify_failure, is_outage, is_transient_failure, learning_enabled_from_env, FailureCategory,
     JobKind, JobStatus, LearningJob, QueueCounts,
@@ -68,6 +76,9 @@ pub use types::{
     is_valid_hex_id, is_valid_session_id, now_rfc3339, stable_id, AttemptRecord, FeedbackRecord,
     LearningEvent, RepositoryVersion, RetrievedResult, ToolInvocation, TrajectoryStep,
     FEEDBACK_LABELS,
+};
+pub use worker::{
+    FnModelResolver, LearningWorker, LearningWorkerConfig, WorkerModel, WorkerModelResolver,
 };
 
 use serde::{Deserialize, Serialize};

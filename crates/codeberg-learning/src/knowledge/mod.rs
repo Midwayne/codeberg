@@ -41,6 +41,7 @@ pub use artifact::{
 };
 pub use controller::KnowledgeEngine;
 pub use dreaming::DreamingStore;
+pub use dreaming_ops::is_daily_dreaming;
 pub use dreaming_projection::{project_dreaming, summarize_report};
 pub use dreaming_types::{
     DreamingChange, DreamingDecision, DreamingDecisionEntry, DreamingInputRef, DreamingReceipt,
@@ -55,7 +56,8 @@ pub use extract_prompt::{
 };
 pub use freshness::{
     capture_repositories, capture_source_commits, check_commit_freshness,
-    current_verified_artifacts, is_artifact_fresh, mark_stale_artifacts, observe_sources,
+    check_commit_freshness_sync, current_verified_artifacts, fresh_knowledge_artifacts,
+    is_artifact_fresh, mark_stale_artifacts, observe_sources, projected_knowledge_artifacts,
     FreshnessCheck,
 };
 pub use portable::PortableStore;

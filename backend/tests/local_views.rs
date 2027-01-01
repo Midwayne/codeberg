@@ -662,7 +662,11 @@ fn knowledge_findings_and_learning_review_queues_stay_distinct() {
     // Verify queue status & feedback.
     let status = read_learning_status(root, None).unwrap();
     assert_eq!(status["pending"], 1);
-    assert_eq!(status["working"], true);
+    assert_eq!(status["active"], 1);
+    assert_eq!(status["working"], false);
+
+    let single_job = read_learning_status(root, Some("job-eval-1")).unwrap();
+    assert_eq!(single_job["last_error"], "api_key=[REDACTED]");
 
     let feedback = read_conversation_feedback(root, "chat-1", Some("msg-1")).unwrap();
     assert_eq!(feedback["label"], "solved");
@@ -1121,4 +1125,148 @@ fn canonical_knowledge_artifact_roundtrips_via_local_views() {
         findings.all[0].source_commits,
         json!({ "repo": "abc123def456" })
     );
+}
+
+#[test]
+fn dreaming_projection_heading_note_strip_and_status_filters_in_local_views() {
+    let temp = TempDir::new().unwrap();
+    let root = temp.path();
+
+    let events_jsonl = format!(
+        "{}\n{}\n",
+        json!({
+            "type": "attempt_recorded",
+            "attempt": { "attempt_id": "att-9", "interaction_id": "int-9" }
+        }),
+        json!({
+            "type": "feedback_recorded",
+            "feedback": { "feedback_id": "fb-9", "attempt_id": "att-9" }
+        })
+    );
+    write_file(&root.join("events/2027-01-01.jsonl"), &events_jsonl);
+
+    let expected_rev = {
+        use sha2::{Digest, Sha256};
+        format!(
+            "{:x}",
+            Sha256::digest(r#"{"attempts":["att-9"],"feedback":["fb-9"]}"#.as_bytes())
+        )
+    };
+
+    let base_keep = json!({
+        "id": "know-keep-lv",
+        "title": "Old title",
+        "category": "services",
+        "slug": "keep-lv",
+        "created_at": "2027-01-01T10:00:00Z",
+        "updated_at": "2027-01-01T10:00:00Z",
+        "last_verified_at": "2027-01-01T10:00:00Z",
+        "repositories": [],
+        "source_interactions": ["int-9"],
+        "source_revision": expected_rev,
+        "source_commits": {},
+        "confidence": "high",
+        "status": "active"
+    });
+    let body_with_heading_only =
+        "Verified body.\n\n## User-confirmed notes (not source-verified)\n- Orphan note";
+    write_file(
+        &root.join("knowledge/services/keep-lv.md"),
+        &format!(
+            "---\n{}\n---\n\n{body_with_heading_only}\n",
+            serde_json::to_string_pretty(&base_keep).unwrap()
+        ),
+    );
+
+    let mut before = base_keep.clone();
+    before["body"] = json!(body_with_heading_only);
+    let mut after = before.clone();
+    after["title"] = json!("Projected Dream Title");
+
+    write_file(
+        &root.join("dreaming/dream-lv-1.json"),
+        &json!({
+            "schema_version": 1,
+            "id": "dream-lv-1",
+            "created_at": "2027-01-01T11:00:00Z",
+            "summary": "Rename",
+            "considered": 1,
+            "omitted": 0,
+            "status": "proposed",
+            "decisions": [],
+            "changes": [{ "before": before, "after": after, "reason": "Clearer" }]
+        })
+        .to_string(),
+    );
+    write_file(
+        &root.join("dreaming/dream-lv-1/00000001.json"),
+        &json!({
+            "status": "applied",
+            "decisions": [{ "action": "apply", "timestamp": "2027-01-01T11:05:00Z" }]
+        })
+        .to_string(),
+    );
+
+    let findings = read_knowledge_findings(root).unwrap();
+    assert_eq!(findings.fresh.len(), 1);
+    assert_eq!(findings.fresh[0].title, "Projected Dream Title");
+    assert_eq!(findings.fresh[0].body, "Verified body.");
+
+    let exported = export_dataset(root, "knowledge").unwrap();
+    assert_eq!(exported.len(), 1);
+    assert_eq!(exported[0]["title"], "Projected Dream Title");
+    assert_eq!(exported[0]["body"], "Verified body.");
+
+    // Status filters out disabled & future-backoff jobs from integer active count.
+    write_file(
+        &root.join("settings.json"),
+        &json!({ "enabled": true, "knowledge": false, "datasets": true }).to_string(),
+    );
+    write_file(
+        &root.join("jobs/pending/job-disabled.json"),
+        &json!({
+            "job_id": "job-disabled",
+            "type": "extract_knowledge",
+            "interaction_id": "int-9",
+            "status": "pending",
+            "created_at": "2027-01-01T10:00:00Z",
+            "updated_at": "2027-01-01T10:00:00Z"
+        })
+        .to_string(),
+    );
+    write_file(
+        &root.join("jobs/pending/job-future.json"),
+        &json!({
+            "job_id": "job-future",
+            "type": "extract_dataset",
+            "interaction_id": "int-9",
+            "status": "pending",
+            "created_at": "2027-01-01T10:00:00Z",
+            "updated_at": "2027-01-01T10:00:00Z",
+            "next_attempt_at": "2099-01-01T00:00:00Z"
+        })
+        .to_string(),
+    );
+    write_file(
+        &root.join("jobs/processing/job-running.json"),
+        &json!({
+            "job_id": "job-running",
+            "type": "extract_dataset",
+            "interaction_id": "int-9",
+            "status": "processing",
+            "created_at": "2027-01-01T10:00:00Z",
+            "updated_at": "2027-01-01T10:00:00Z",
+            "last_error": "Bearer topsecrettoken"
+        })
+        .to_string(),
+    );
+
+    let status = read_learning_status(root, None).unwrap();
+    assert_eq!(status["pending"], 2);
+    assert_eq!(status["processing"], 1);
+    assert_eq!(status["active"], 1);
+    assert_eq!(status["working"], true);
+
+    let job_view = read_learning_status(root, Some("job-running")).unwrap();
+    assert_eq!(job_view["last_error"], "Bearer [REDACTED]");
 }
