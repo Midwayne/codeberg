@@ -1,5 +1,5 @@
 //! Offline comparison of completed journal snapshots. Never repair or append.
-use crate::session_files::{directory, regular, subdirectory, valid_digest, valid_id};
+use crate::session_files::{lock_session_directory, regular, subdirectory, valid_digest, valid_id};
 use serde::{Deserialize, Deserializer};
 use serde_json::value::RawValue;
 use sha2::{Digest, Sha256};
@@ -9,7 +9,7 @@ use std::path::Path;
 
 mod retry;
 
-pub use retry::{compare_retry, RetryIdentity};
+pub use retry::{compare_retry, retry_chunks, RetryIdentity};
 
 const MAX_BYTES: u64 = 32 * 1024 * 1024;
 
@@ -71,12 +71,12 @@ fn bounded_reader(
     Ok(BufReader::new(file.take(size)))
 }
 
-fn open_run(root: &Path, chat: &str, run: &str) -> io::Result<(File, Checkpoint)> {
+fn open_run(root: &File, chat: &str, run: &str) -> io::Result<(File, Checkpoint)> {
     if !valid_id(chat) || !valid_id(run) {
         return Err(io::ErrorKind::InvalidInput.into());
     }
 
-    let runs = subdirectory(&directory(root)?, ".runs")?;
+    let runs = subdirectory(root, ".runs")?;
     let folder = subdirectory(&subdirectory(&runs, chat)?, run)?;
     let mut limit = MAX_BYTES;
     let checkpoint = bounded_reader(&folder, "run.json", &mut limit)?;
@@ -100,10 +100,16 @@ pub fn settled_chunks(
     run: &str,
     after: usize,
 ) -> io::Result<Vec<Box<RawValue>>> {
-    let (folder, _) = open_run(root, chat, run)?;
+    let project = lock_session_directory(root)?;
+    let (folder, _) = open_run(&project, chat, run)?;
+
+    read_chunks(&folder, after)
+}
+
+fn read_chunks(folder: &File, after: usize) -> io::Result<Vec<Box<RawValue>>> {
     // Count each expanded reference, even when several rows use the same file.
     let mut remaining = MAX_BYTES;
-    let mut reader = bounded_reader(&folder, "events.jsonl", &mut remaining)?;
+    let mut reader = bounded_reader(folder, "events.jsonl", &mut remaining)?;
     let mut line = String::new();
     let mut chunks = Vec::new();
     let mut count = 0;
@@ -123,7 +129,7 @@ pub fn settled_chunks(
         match entry.kind {
             "tool" => {
                 if let Some(digest) = entry.output_ref {
-                    verify_output(&folder, digest, &mut remaining)?;
+                    verify_output(folder, digest, &mut remaining)?;
                 }
             }
             "chunk" => {

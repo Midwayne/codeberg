@@ -136,3 +136,36 @@ together to restore the prior comparison.
 All four admission refusals and 18 subsequent recovery selections passed.
 Formatting, Clippy, 188 Rust tests and 18 harness tests passed with one
 macOS-only Rust skip.
+
+## Settled retry under recovery exclusion
+
+Parent 4f321968. A settled full or compact retry should return exactly
+the recorded suffix while retaining the same directory lock from
+checkpoint verification through the last journal read. Reject an
+occupied project before inspecting its journal. Use the existing
+agent serialization and offline release fixtures on Linux.
+
+```sh
+make check
+cargo build --release --locked --all-features --example retry_compare --example run_compare
+python -m scripts.perf.runtime_retry_compare "$LAUNCHER" --root "$RELEASE_ROOT"
+python -m scripts.perf.runtime_cursor_compare "$LAUNCHER" --root "$RELEASE_ROOT"
+python -m unittest discover -s scripts/perf
+```
+
+The parent returned a matching retry during simulated recovery and
+rejected the cursor argument. The initial combined reader test lacked
+an entry point. With a cursor the comparison now returns JSON null for
+a fingerprint conflict, an empty array at the end of a matching stream
+or the remaining events. A matching request with a missing journal must
+fail. A conflict must skip that journal entirely.
+
+The project and run directories remain open throughout the comparison.
+Node still owns live subscriptions and admission. Neither a failed read
+nor a conflict authorizes new work. Revert the combined reader and
+cursor option to restore separate comparisons. No performance claim.
+
+Across both stores and listeners, 20 identity decisions, 24 matching
+suffixes and 12 conflicts agreed with the recorded browser outcomes.
+All four standalone cursor runs and 18 harness tests passed. Formatting,
+Clippy and 190 Rust tests passed with one macOS-only skip.

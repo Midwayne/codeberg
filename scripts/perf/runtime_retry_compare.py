@@ -40,7 +40,7 @@ def browser_cases(url):
     for body in changed:
         with submit(url, body, 409):
             pass
-    return [first, compact], changed
+    return [(first, answer[1]), (compact, follow_up[1])], changed
 
 
 def sent_bytes(body):
@@ -60,6 +60,25 @@ def sent_bytes(body):
     )
 
 
+def check_retry(reader, store, body, chunks):
+    command = [reader, store, body["id"], body["requestId"]]
+    sent = sent_bytes(body)
+    expected = "conflict" if chunks is None else "same"
+
+    answer = subprocess.check_output(command, input=sent, timeout=10)
+    if answer.decode().strip() != expected:
+        raise ValueError("settled retry disagreed with live admission")
+
+    offsets = [0] if chunks is None else [0, 1, len(chunks)]
+    for offset in offsets:
+        result = subprocess.check_output(
+            [*command, str(offset)], input=sent, timeout=10
+        )
+        suffix = None if chunks is None else chunks[offset:]
+        if json.loads(result) != suffix:
+            raise ValueError("settled retry returned a different stream suffix")
+
+
 def replay(launcher, root, home, storage, owner):
     store = fixture(home).parent
     if storage == "sqlite":
@@ -71,15 +90,11 @@ def replay(launcher, root, home, storage, owner):
 
     reader = root / "target/release/examples/retry_compare"
     before = contents(store)
-    for expected, cases in (("same", same), ("conflict", changed)):
-        for body in cases:
-            answer = subprocess.check_output(
-                [reader, store, body["id"], body["requestId"]],
-                input=sent_bytes(body),
-                timeout=10,
-            )
-            if answer.decode().strip() != expected:
-                raise ValueError("settled retry disagreed with live admission")
+    for body, chunks in same:
+        check_retry(reader, store, body, chunks)
+
+    for body in changed:
+        check_retry(reader, store, body, None)
 
     if contents(store) != before:
         raise ValueError("comparison modified the session store")

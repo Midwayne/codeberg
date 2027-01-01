@@ -1,7 +1,9 @@
 //! Compare the exact bytes fingerprinted by the owning agent, before history expansion.
-use super::open_run;
-use crate::session_files::{valid_digest, valid_id};
+use super::{open_run, read_chunks};
+use crate::session_files::{lock_session_directory, valid_digest, valid_id};
+use serde_json::value::RawValue;
 use sha2::{Digest, Sha256};
+use std::fs::File;
 use std::io;
 use std::path::Path;
 
@@ -19,13 +21,39 @@ pub fn compare_retry(
     request: &str,
     sent: &str,
 ) -> io::Result<RetryIdentity> {
+    let project = lock_session_directory(root)?;
+
+    match matching_run(&project, chat, request, sent)? {
+        Some(_) => Ok(RetryIdentity::Same),
+        None => Ok(RetryIdentity::Conflict),
+    }
+}
+
+/// Read a matching retry under one project lock. A conflict returns None,
+/// distinct from a matching request already at the end of its stream.
+pub fn retry_chunks(
+    root: &Path,
+    chat: &str,
+    request: &str,
+    sent: &str,
+    after: usize,
+) -> io::Result<Option<Vec<Box<RawValue>>>> {
+    let project = lock_session_directory(root)?;
+    let Some(folder) = matching_run(&project, chat, request, sent)? else {
+        return Ok(None);
+    };
+
+    read_chunks(&folder, after).map(Some)
+}
+
+fn matching_run(root: &File, chat: &str, request: &str, sent: &str) -> io::Result<Option<File>> {
     if !valid_id(chat) || !valid_id(request) {
         return Err(io::ErrorKind::InvalidInput.into());
     }
 
     let key = Sha256::digest(format!("{chat}:{request}"));
     let id = format!("{key:x}");
-    let (_, checkpoint) = open_run(root, chat, &id[..32])?;
+    let (folder, checkpoint) = open_run(root, chat, &id[..32])?;
 
     if checkpoint.request_id.as_deref() != Some(request) {
         return Err(io::ErrorKind::InvalidData.into());
@@ -37,8 +65,8 @@ pub fn compare_retry(
         .ok_or(io::ErrorKind::InvalidData)?;
 
     if fingerprint == format!("{:x}", Sha256::digest(sent)) {
-        Ok(RetryIdentity::Same)
+        Ok(Some(folder))
     } else {
-        Ok(RetryIdentity::Conflict)
+        Ok(None)
     }
 }
