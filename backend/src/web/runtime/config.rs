@@ -91,12 +91,37 @@ impl ProviderPresence {
     }
 }
 
+/// Execution runtime selected for chat turns, theme generation, and codebase studies.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum ExecutionEngine {
+    #[default]
+    Native,
+    Node,
+}
+
+impl ExecutionEngine {
+    pub(crate) fn from_env() -> Self {
+        Self::parse(env::var("CODEBERG_EXECUTION_ENGINE").ok().as_deref())
+    }
+
+    pub(crate) fn parse(raw: Option<&str>) -> Self {
+        match raw
+            .map(|value| value.trim().to_ascii_lowercase())
+            .as_deref()
+        {
+            Some("node") => Self::Node,
+            _ => Self::Native,
+        }
+    }
+}
+
 /// Parsed non-secret runtime settings alongside the sealed `ExecutionConfig`.
 #[derive(Clone)]
 pub(crate) struct StandaloneEnv {
     pub web_root: Option<PathBuf>,
     pub store_mode: StoreMode,
     pub demo_mode: bool,
+    pub execution_engine: ExecutionEngine,
     pub default_model: Option<String>,
     pub providers: ProviderPresence,
     pub extensions_env: BTreeMap<String, String>,
@@ -121,6 +146,8 @@ impl StandaloneEnv {
             .map(PathBuf::from)
             .unwrap_or_default();
         let execution_configured = !bundle_path.as_os_str().is_empty();
+
+        let execution_engine = ExecutionEngine::from_env();
 
         let idle_ms = env::var("CODEBERG_EXECUTION_IDLE_MS")
             .ok()
@@ -167,6 +194,7 @@ impl StandaloneEnv {
 
         let user_home = env::var_os("HOME")
             .filter(|value| !value.is_empty())
+            .or_else(|| env::var_os("USERPROFILE").filter(|value| !value.is_empty()))
             .map(PathBuf::from)
             .unwrap_or_else(|| home.to_path_buf());
 
@@ -180,6 +208,7 @@ impl StandaloneEnv {
             web_root,
             store_mode,
             demo_mode,
+            execution_engine,
             default_model,
             providers: ProviderPresence::from_env(demo_mode),
             extensions_env,

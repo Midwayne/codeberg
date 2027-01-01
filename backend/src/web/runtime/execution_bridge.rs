@@ -164,8 +164,9 @@ fn append_usage_line(dir: &Path, metric: &Value) -> std::io::Result<()> {
         .create(true)
         .append(true)
         .open(dir.join(name))?;
-    let line = serde_json::to_string(metric).map_err(std::io::Error::other)?;
-    writeln!(file, "{line}")?;
+    let mut line = serde_json::to_vec(metric).map_err(std::io::Error::other)?;
+    line.push(b'\n');
+    file.write_all(&line)?;
 
     Ok(())
 }

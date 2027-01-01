@@ -1,5 +1,7 @@
 //! Standalone `/api/settings/themes` and lazy `/api/themes/generate` handlers.
+use super::bridges::native_exec::run_native_theme;
 use super::bridges::record_usage;
+use super::config::ExecutionEngine;
 use super::http_util::{
     api_error, json_ok, map_local_view_error, read_json_body, require_json_mutation,
     DEFAULT_BODY_LIMIT,
@@ -90,6 +92,15 @@ pub(crate) async fn handle_theme_generate(hub: &Arc<RuntimeHub>, request: Reques
         Err(err) => return map_local_view_error(err),
     };
 
+    let selection = resolve_chat_selection(hub, None).await;
+
+    if hub.env.execution_engine == ExecutionEngine::Native {
+        return match run_native_theme(hub, validated, selection).await {
+            Ok(generated) => json_ok(json!({ "theme": generated })),
+            Err(message) => text(StatusCode::BAD_GATEWAY, &message),
+        };
+    }
+
     if !hub.env.execution_configured {
         return text(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -97,7 +108,6 @@ pub(crate) async fn handle_theme_generate(hub: &Arc<RuntimeHub>, request: Reques
         );
     }
 
-    let selection = resolve_chat_selection(hub, None).await;
     let mut turn = TurnRequest::task(json!({
         "kind": "theme",
         "prompt": validated.prompt,
