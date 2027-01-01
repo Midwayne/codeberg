@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R3-5c5.** This is the working tracker for the migration.
+part of the baseline. **Next up is R3-5c6.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -271,8 +271,9 @@ R2 admission before transferring any job that can create a run.
 | R3-5c1 | Capture the built-in command catalog | Prompt hooks and disposable Node bundle | Reproduce both project selections from one generated catalog without copying metadata. | [~] Codex · [Built command catalog](benchmarks/daemon-runtime/R3-5/README.md#built-command-catalog) against `925b68ca`. [#267](https://github.com/Midwayne/codeberg/pull/267) on develop, awaiting review |
 | R3-5c2 | Check direct command reads | Private digest-bound command snapshot | Preserve project selection and fallback during deletion or invalid snapshots. | [~] Codex · [Direct command reads](benchmarks/daemon-runtime/R3-5/README.md#direct-command-reads) against `3eb89b99`. [#268](https://github.com/Midwayne/codeberg/pull/268) on develop, awaiting review |
 | R3-5c3 | Measure command completion before the first answer | Disposable development launcher | Measure the initial request, repeated reads and deferred work on a scripted turn. | [~] Codex · [Command completion cost](benchmarks/daemon-runtime/R3-5/README.md#command-completion-cost) against `05415630`. [#269](https://github.com/Midwayne/codeberg/pull/269) on develop, awaiting review |
-| R3-5c4 | Isolate first-turn command costs | Same launcher with and without an initial command read | Separate first-turn effects from repeated reads and warm follow-ups. | [~] Codex · [Command deferral](benchmarks/daemon-runtime/R3-5/README.md#command-deferral) against `6fae1c03`. Awaiting review |
-| R3-5c5 | Check command deferral with Knowledge | Saved synthetic finding and source watcher | Verify one live watch and identical saved findings during the two-turn comparison. | [ ] Next |
+| R3-5c4 | Isolate first-turn command costs | Same launcher with and without an initial command read | Separate first-turn effects from repeated reads and warm follow-ups. | [~] Codex · [Command deferral](benchmarks/daemon-runtime/R3-5/README.md#command-deferral) against `6fae1c03`. [#270](https://github.com/Midwayne/codeberg/pull/270) on develop, awaiting review |
+| R3-5c5 | Check command deferral with Knowledge | Saved synthetic finding and source watcher | Verify one live watch and identical saved findings during the two-turn comparison. | [~] Codex · [Commands with saved Knowledge](benchmarks/daemon-runtime/R3-5/README.md#commands-with-saved-knowledge) against `72428446`. Awaiting review |
+| R3-5c6 | Trace populated project setup | Isolated agent timing and two-turn fixture | Identify the longest setup intervals without reordering work. | [ ] Next |
 | R3-5d | Keep metadata available before model setup | Web metadata and model selection | Compare direct and proxied title and capabilities with no credentials, configured models and invalid choices. | [~] Codex · [metadata during setup](benchmarks/daemon-runtime/R3-5/README.md#metadata-during-setup) against `b69bdd15`. [#199](https://github.com/Midwayne/codeberg/pull/199) on develop, awaiting review |
 
 ## R4 — start the agent on demand
@@ -561,6 +562,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R3-5c2 [~] | Codex · parent `3eb89b99` | Serve verified command snapshots for known projects under opt-in | [Direct command reads](benchmarks/daemon-runtime/R3-5/README.md#direct-command-reads) | Three isolated runs, invalid option controls, packaged fallback, 187 Rust with one skip and 18 harness passed | Skipped handler initialization needs first-answer measurements | Omit option and digest. Next R3-5c3 |
 | R3-5c3 [~] | Codex · parent `05415630` | Measure command reads and the following scripted answer | [Command completion cost](benchmarks/daemon-runtime/R3-5/README.md#command-completion-cost) | Five paired batches improved by 90.29 ms but submit to save regressed 60.67 ms beyond 51.62 ms control spread. Launcher and 18 harness checks passed | Block selection pending first-turn isolation | Keep the shipped launcher. Next R3-5c4 |
 | R3-5c4 [~] | Codex · parent `6fae1c03` | Isolate command timing across a first and follow-up answer | [Command deferral](benchmarks/daemon-runtime/R3-5/README.md#command-deferral) | Forty verified turns, 18 harness tests. First save shifted 34.72 ms within 159.26 ms control spread | Earlier regression unresolved | Omit replay. Next R3-5c5 |
+| R3-5c5 [~] | Codex · parent `72428446` | Check first-turn command timing with a watched Knowledge finding | [Commands with saved Knowledge](benchmarks/daemon-runtime/R3-5/README.md#commands-with-saved-knowledge) | Forty answers, 20 intact findings and 18 harness tests passed. First save regressed 134.39 ms vs 77.04 ms spread | Keep command routing gated | Omit the populated fixture. Next R3-5c6 |
 
 ### Per-change handoff
 
