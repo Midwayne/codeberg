@@ -1302,3 +1302,24 @@ Three independent 14-case comparisons passed. Rust checks passed with
 187 tests and one platform skip. All 17 harness tests, both listener
 suites, update disconnect, direct reads and both paired ordering
 cases passed alongside the paired startup and shutdown replay.
+
+## Direct Tools disconnects
+
+On Linux with the release daemon from 80ebdd84, run five times in
+fresh temporary homes with no agent and a concurrent fake worker.
+
+```sh
+python -m scripts.perf.runtime_tools_disconnect "$CARGO_TARGET_DIR/release/codeberg-d"
+```
+
+A valid JSON object with a missing final byte in the declared HTTP
+body left the file and worker unchanged. Closing a complete PUT after
+the worker received disable left both a browser GET and a private
+turn waiting for the full 200 ms observation window. Each request
+then dispatched exactly once and saw search off and browser use on.
+No update calls occurred. All five trials passed. Releasing the fake
+worker before starting the readers made the ordering assertion fail.
+
+The direct read and 14-case write replays and 17 harness tests passed.
+This checks admission and serialization only. No real browser worker,
+launcher, timing benefit or default change. Omit the replay to revert.
