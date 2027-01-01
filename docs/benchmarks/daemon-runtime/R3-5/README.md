@@ -1355,3 +1355,30 @@ Rust formatting and Clippy passed, 187 tests passed with one platform
 skip. All 17 harness tests, status isolation and disconnect, Tools
 ordering and mutation parity passed. Unpaired, duplicate and reversed
 check options failed before dispatch without logging the token.
+
+## Launcher restart selection
+
+On parent d0bcc6ba the private launcher handler ignored a JSON decoding
+error and passed an empty version to the manager. An empty version accepts
+any ready release. With the new test applied to the parent, eight invalid
+requests signaled a restart, including a stale version cut off at the
+4096 byte reader limit. The in-memory manager had no executable or consumer.
+
+```sh
+(cd launcher && go test -count=3 ./internal/update -run 'Test(RestartHandlerPreservesVersionSelection|HandlerServesStatusChecksAndRestarts)')
+make launcher-check
+(cd launcher && go build -o "$LAUNCHER" ./cmd/codeberg)
+python -m scripts.perf.runtime_updates "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+All three Linux runs refused the eight bad inputs with 400 and no signal.
+A matching version at the limit succeeded, a stale version yielded 409,
+and both empty-body and empty-object compatibility survived. Size lint,
+vet and Go tests passed. Both packaged listeners passed synthetic update
+replay. The replay replaces the bridge, so the Go tests establish actual
+signal behavior. No live update, restart or performance claim.
+
+This protects the private boundary only. The agent still maps malformed
+browser bodies to absent versions before the request reaches Go.
+Restore the parent handler to reproduce the previous behavior only in a
+fixture. Keep live restart migration gated on validation at the browser.

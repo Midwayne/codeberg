@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R3-5b40.** This is the working tracker for the migration.
+part of the baseline. **Next up is R3-5b41.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -260,8 +260,9 @@ R2 admission before transferring any job that can create a run.
 | R3-5b36 | Measure direct Tools reads in the packaged stack | Scratch launcher and repeated browser reads | Compare five control and candidate pairs and prove the direct reader works while Node is paused. | [~] Codex · [Direct Tools read cost](benchmarks/daemon-runtime/R3-5/README.md#direct-tools-read-cost) against `3eb28e21`. [#257](https://github.com/Midwayne/codeberg/pull/257) on develop, awaiting review |
 | R3-5b37 | Compare browser Tools mutations on the shared owner | Isolated Rust browser writes and paired client | Preserve origin, JSON, byte limits, effects and unconfirmed cleanup behavior without a second writer. | [~] Codex · [Browser Tools changes](benchmarks/daemon-runtime/R3-5/README.md#browser-tools-changes) against `326df5fd`. [#258](https://github.com/Midwayne/codeberg/pull/258) on develop, awaiting review |
 | R3-5b38 | Verify disconnected direct Tools saves | Concurrent fake search and private turns | Keep browser and turn reads queued behind an admitted save after client loss. | [~] Codex · [Direct Tools disconnects](benchmarks/daemon-runtime/R3-5/README.md#direct-tools-disconnects) against `80ebdd84`. [#259](https://github.com/Midwayne/codeberg/pull/259) on develop, awaiting review |
-| R3-5b39 | Compare private update checks | Isolated update service | Exercise authenticated check dispatch, filtering and rollback without downloading a release. | [~] Codex · [Private update checks](benchmarks/daemon-runtime/R3-5/README.md#private-update-checks) against `8af0da11`. Awaiting review |
-| R3-5b40 | Guard launcher restart selection | Private Go update handler | Reject invalid or oversized requests before signaling a restart. | [ ] Next |
+| R3-5b39 | Compare private update checks | Isolated update service | Exercise authenticated check dispatch, filtering and rollback without downloading a release. | [~] Codex · [Private update checks](benchmarks/daemon-runtime/R3-5/README.md#private-update-checks) against `8af0da11`. [#260](https://github.com/Midwayne/codeberg/pull/260) on develop, awaiting review |
+| R3-5b40 | Guard launcher restart selection | Private Go update handler | Reject invalid or oversized requests before signaling a restart. | [~] Codex · [Launcher restart selection](benchmarks/daemon-runtime/R3-5/README.md#launcher-restart-selection) against `d0bcc6ba`. Awaiting review |
+| R3-5b41 | Validate browser restart requests | Agent update route | Bound and validate selections before passing them to the private launcher. | [ ] Next |
 | R3-5c | Audit remaining browser operations | `web/server/routes.ts`, [inventory](daemon-runtime-inventory.md) | Replay commands, configuration and all remaining routes. Account for new handlers and verify fallback before removing the proxy. | [!] Codex · [Audit command fallback and private routes](benchmarks/daemon-runtime/R3-5/README.md#audit-command-fallback-and-private-routes) against `6e487c51`. [#191](https://github.com/Midwayne/codeberg/pull/191) on develop, awaiting review |
 | R3-5d | Keep metadata available before model setup | Web metadata and model selection | Compare direct and proxied title and capabilities with no credentials, configured models and invalid choices. | [~] Codex · [metadata during setup](benchmarks/daemon-runtime/R3-5/README.md#metadata-during-setup) against `b69bdd15`. [#199](https://github.com/Midwayne/codeberg/pull/199) on develop, awaiting review |
 
@@ -541,6 +542,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R3-5b37 [~] | Codex · parent `326df5fd` | Apply opt-in browser Tools changes through the shared owner | [Browser Tools changes](benchmarks/daemon-runtime/R3-5/README.md#browser-tools-changes) | Three 14-case comparisons, 187 Rust with one platform skip, 17 harness, listener and ordering checks passed | Node remains required for cleanup. No launcher selection | Omit the mutation option and restart. Next R3-5b38 |
 | R3-5b38 [~] | Codex · parent `80ebdd84` | Verify browser and turn ordering after losing a direct Tools client | [Direct Tools disconnects](benchmarks/daemon-runtime/R3-5/README.md#direct-tools-disconnects) | Five runs, premature release control, read and write parity and 17 harness tests passed | Fake worker only | Omit the replay. Next R3-5b39 |
 | R3-5b39 [~] | Codex · parent `8af0da11` | Dispatch opt-in browser update checks through the private bridge | [Private update checks](benchmarks/daemon-runtime/R3-5/README.md#private-update-checks) | Three check runs, packaged Node and Rust replays, 187 Rust with one platform skip and 17 harness passed | No launcher selection. Restart remains proxied | Omit the check option. Next R3-5b40 |
+| R3-5b40 [~] | Codex · parent `d0bcc6ba` | Reject malformed private restart selections before signaling the launcher | [Launcher restart selection](benchmarks/daemon-runtime/R3-5/README.md#launcher-restart-selection) | Eight parent misfires, three corrected runs, launcher checks and both synthetic packaged listeners passed | The agent still drops invalid versions | Parent handler only in isolated fixtures. Next R3-5b41 |
 
 ### Per-change handoff
 
