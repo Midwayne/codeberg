@@ -117,3 +117,20 @@ it('keeps private control values out of status messages and restart refusals', a
   expect(refused.status).toBe(409);
   expect(await refused.text()).not.toContain(address);
 });
+
+it.each([
+  ['truncated', '{"version":"v1"', 400],
+  ['non-string version', '{"version":42}', 400],
+  ['missing selection in nonempty object', '{"verison":"v1"}', 400],
+  ['non-object', 'null', 400],
+  ['oversized', JSON.stringify({ version: 'é'.repeat(2048) }), 413],
+] as const)('rejects %s restart input before launcher dispatch', async (_, body, status) => {
+  const response = await fetch(base + '/restart', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body,
+  });
+
+  expect(response.status).toBe(status);
+  expect(bridge).not.toHaveBeenCalled();
+});

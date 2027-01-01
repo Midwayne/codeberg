@@ -1382,3 +1382,30 @@ This protects the private boundary only. The agent still maps malformed
 browser bodies to absent versions before the request reaches Go.
 Restore the parent handler to reproduce the previous behavior only in a
 fixture. Keep live restart migration gated on validation at the browser.
+
+## Browser restart validation
+
+Parent 05cc322c hardened the private decoder, but the agent converted
+invalid selections to an absent version before the launcher could
+validate them. Five new HTTP cases failed on the parent. The packaged
+synthetic bridge returned 503 rather than 400 for a numeric selection
+because the agent had already dispatched it.
+
+```sh
+npm test --prefix agent -- src/web/update/routes.test.ts
+make agent-check
+python -m scripts.perf.runtime_updates "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+The route now bounds input at 4096 bytes before parsing. Empty requests
+and empty objects still express no selection. A malformed object,
+non-string version, non-object or nonempty object missing its version
+is rejected before dispatch. A disposable Node bundle also passed
+a loopback fixture with the exact boundary, one extra byte, a stale
+selection, private refusal and transport failure. No installation,
+live restart or performance measurement.
+
+All 12 focused tests, 12 lint tests, 2305 agent and UI tests (23 skipped),
+17 harness tests, both packaged listener replays and the built agent
+selection replay passed. Type checks and builds passed with the existing
+Vite chunk warning. Restoring the parent route loses browser validation.
