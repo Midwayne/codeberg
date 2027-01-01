@@ -48,6 +48,69 @@ include a `message`. Verify the run or saved record before retrying a write.
 A broken response after headers ends the stream. The daemon never resubmits
 the request. See the [contract replay](agent-worker.md#replay-the-migration-contract).
 
+### Standalone browser listener
+
+On Unix, `--capabilities` also advertises `"web_standalone": 1`. The internal
+launcher flag `--web-standalone-v1 PORT [--paired-controls-v1]` binds
+`127.0.0.1:PORT` directly as the browser listener with no private `web.sock`
+and no eager Node web server. The existing `--web-socket-v1 PATH PORT` proxy
+mode remains unchanged for `CODEBERG_WEB_RUNTIME=rust`.
+
+Select standalone mode with `CODEBERG_WEB_RUNTIME=standalone` (the launcher
+also normalizes `daemon` and `lazy` to `standalone`; the default stays `node`
+while standalone mode is opt-in). Before taking ports, the launcher checks
+that `codeberg-d --capabilities` reports `"web_standalone": 1` and that
+`agent/dist/web.protocol.json` reports `"execution": 1` with a matching
+`"executionSha256"` digest for `agent/dist/execution.js`.
+
+When `--paired-controls-v1` is passed, the daemon reads the version 1 paired
+`search` and `update` control handoff JSON over stdin (two distinct nonzero
+loopback ports and 64-character lowercase hex tokens, at most 256 bytes,
+closed within five seconds) and serves `/api/settings/tools` and
+`/api/update/*` directly in Rust without placing control URLs or tokens in the
+environment or browser replies.
+
+Standalone daemon configuration comes from the launcher environment:
+
+- `CODEBERG_WEB_ROOT` — public UI build directory for `/`, `/docs`, and `/canvas`.
+- `CODEBERG_NODE_BIN` — Node executable used only when spawning the execution worker (default `node`).
+- `CODEBERG_EXECUTION_SCRIPT` — path to `agent/dist/execution.js`.
+- `CODEBERG_EXECUTION_IDLE_MS` — idle timeout in milliseconds before the daemon drains and reclaims an idle execution worker (standalone default `300000`; `0` disables idle exit).
+- `CODEBERG_DAEMON_URL` — loopback daemon URL passed to the worker (default `http://127.0.0.1:<CODEBERG_HTTP_PORT>`).
+- `CODEBERG_DEMO_AGENT` / `CODEBERG_DEMO_DELAY_MS` — optional scripted demo mode.
+- Agent settings and provider API keys (`CODEBERG_MODEL`, `CODEBERG_WEB_USE`, `CODEBERG_LEARNING_USE`, `CODEBERG_SEARXNG_URL`, `CODEBERG_MCP_*`, `CODEBERG_DBMCP_*`, `CODEBERG_SCRIPT_*`, and configured provider keys) are forwarded only into the supervised execution child environment and never exposed in HTTP responses or logs.
+
+Ownership in standalone mode splits cleanly between local state in Rust and
+on-demand model execution in Node:
+
+| Area | Owner | Routes / operations |
+|------|-------|---------------------|
+| UI, docs, and canvas shell | Rust daemon (zero Node) | `GET /`, `/docs`, `/canvas`, static assets (symlink/traversal checks and `/canvas` CSP preserved) |
+| Projects and health | Rust daemon (zero Node) | `GET/POST /api/projects`, `PATCH/DELETE /api/projects/:id`, `POST /api/projects/pick-directory`, `POST /api/config/open-directory`, `GET /api/project/status`, `POST /api/project/retry` |
+| Setup, models, commands, citations | Rust daemon (zero Node) | `GET /api/setup`, `GET/PUT /api/models`, `GET /api/commands`, `GET /api/meta`, `GET /api/source` |
+| Saved chats and chat search | Rust daemon (zero Node) | `GET/PUT/PATCH/DELETE /api/sessions*` (JSON and SQLite), message pins, `GET /api/chat-search` |
+| Active runs, journals, SSE | Rust daemon (zero Node for reads/stop) | `POST /api/chat` admission/stream framing, `GET /api/chat/:chatId/run`, `GET /api/chat/:chatId/stream?after=`, `POST /api/chat/:chatId/stop`, recovery and persistence |
+| Schedules and background queues | Rust daemon (zero Node until due) | `GET/POST /api/schedules`, `DELETE /api/schedules/:id`, bounded startup discovery; starts tick loops only for projects with pending work and wakes the execution worker lazily when due |
+| Local views and settings | Rust daemon (zero Node) | `GET /api/extensions`, skill preview, `GET/PUT /api/canvas/*`, `/api/settings/canvas`, `GET/PUT /api/settings/themes`, `GET /api/settings/usage`, `GET /api/settings/resources`, `POST /api/settings/cleanup`, read-only Knowledge and Learning views under `GET /api/learning*` |
+| Paired launcher controls | Rust daemon (`--paired-controls-v1`) | `GET/PUT /api/settings/tools`, `GET /api/update`, `POST /api/update/check`, `POST /api/update/restart` |
+| Model execution and generation | On-demand Node worker (`agent/dist/execution.js`) | Provider SDK turns for `POST /api/chat` and due scheduled runs, tool/subagent loops, `POST /api/themes/generate`, and auxiliary `title`/`generate` tasks |
+
+Standalone routes preserve loopback `Host` checks, `Origin` same-origin checks
+on mutations, `Cache-Control: no-store`, JSON `Content-Type` validation,
+`X-Codeberg-Project` selection (defaulting to catalog `defaultId`, 404 on
+unknown project, 400 on duplicate header, 409 during project deletion), and
+the SSE UI Message Stream v1 headers (`content-type: text/event-stream`,
+`cache-control: no-cache`, `x-vercel-ai-ui-message-stream: v1`,
+`x-accel-buffering: no`, `x-codeberg-run`, `x-codeberg-status`). On `SIGTERM`
+or `SIGINT`, the daemon closes active schedulers and runs and drains any live
+execution worker cleanly before exiting.
+
+To roll back, stop Codeberg, set `CODEBERG_WEB_RUNTIME=node` (or unset it),
+and start Codeberg again. JSON and SQLite chat stores and run journals remain
+compatible across `node`, `rust`, and `standalone` runtimes. See the
+[on-demand execution worker](agent-worker.md#on-demand-execution-worker) for
+the stdio wire protocol, idle reclamation, and packaged standalone replay.
+
 ## Endpoints
 
 | Method | Path | Purpose |

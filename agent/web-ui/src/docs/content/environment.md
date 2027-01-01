@@ -83,7 +83,8 @@ Turns and subagents have no overall time limit; they run until they answer or yo
 | Variable | Default | Changes |
 | --- | --- | --- |
 | `CODEBERG_WEB_PORT` | `48088` | Browser UI. |
-| `CODEBERG_WEB_RUNTIME` | `node` | Experimental `rust` mode on Unix lets the daemon accept browser requests and forward them to Node over a private socket. Node is still required. |
+| `CODEBERG_WEB_RUNTIME` | `node` | Browser runtime mode: `node` (default), `rust` (Unix daemon proxy to Node over a private socket), or `standalone` (Unix daemon serves the UI and local APIs directly and starts Node only for model execution). |
+| `CODEBERG_EXECUTION_IDLE_MS` | `300000` | In `standalone` mode, milliseconds of inactivity before the idle Node execution worker shuts down; `0` keeps it running. |
 | `CODEBERG_HTTP_PORT` | `48080` | Daemon API (`8080` for direct `codeberg-d`). |
 | `CODEBERG_DAEMON_URL` | `http://127.0.0.1:<port>` | Daemon used by the agent. |
 | `CBERG_POLL_MS` | `1000` | How often an idle indexer wakes for housekeeping, in milliseconds. |
@@ -92,32 +93,19 @@ Turns and subagents have no overall time limit; they run until they answer or yo
 | `CODEBERG_GIT_PULL_INTERVAL_SEC` | Off | Periodically `git pull` served roots. |
 | `CODEBERG_GIT_DIR` | — | Pull this checkout instead of the project root that contains it. |
 
-::: details Try the Rust web listener
+::: details Try the standalone or Rust web runtime
 
-Use a matching launcher, daemon and agent. Stop Codeberg, then try one launch.
+Use a matching launcher, daemon, and agent build. Stop Codeberg, then try one launch:
 
 ```sh
-CODEBERG_WEB_RUNTIME=rust codeberg
+CODEBERG_WEB_RUNTIME=standalone codeberg
 ```
 
-The browser URL and chat storage stay the same. Rust serves the compiled UI
-and guide directly. It skips symbolic links inside the UI directory.
-With matching components and the default local daemon URL, Rust also serves
-the project list and status. Project changes still go through Node.
-With matching writer support, Rust also saves model choices. The experimental
-writer accepts a regular settings file up to 1 MiB. If saving fails, reload
-[Models](/docs/models#repair-model-configuration) before trying again.
-Restart in Node mode for larger settings files.
-Only set `CODEBERG_WEB_ROOT` to a directory containing public UI files.
+In `standalone` mode (aliases `daemon` and `lazy` are also accepted), the Rust daemon serves the compiled UI, docs, projects, saved chats, chat search, settings, schedules, and read-only views directly with no background Node process. Node starts on demand (`agent/dist/execution.js`) only when you send a chat message, a scheduled follow-up becomes due, or you generate a custom theme, and exits automatically after `CODEBERG_EXECUTION_IDLE_MS` milliseconds without active turns (default `300000`, five minutes).
 
-If the Rust listener stops unexpectedly, Codeberg shuts down the private
-agent and exits. Restart Codeberg, reload the tab and review any interrupted
-answer before submitting another prompt.
+In `rust` mode (`CODEBERG_WEB_RUNTIME=rust`), the Rust daemon accepts browser requests and forwards API traffic to an always-on Node server over a private Unix socket. Only set `CODEBERG_WEB_ROOT` to a directory containing public UI files; Rust skips symbolic links inside the UI directory.
 
-If startup reports a version mismatch, update all three components together.
-For a socket path error,
-use a shorter absolute temporary directory. To go back, stop Codeberg and
-restart with `CODEBERG_WEB_RUNTIME=node`.
+The browser URL and both JSON and SQLite chat stores stay compatible across `node`, `rust`, and `standalone` modes. To roll back at any time, stop Codeberg and restart with `CODEBERG_WEB_RUNTIME=node` (or unset the key). See [Web runtime mode](/docs/configuration#web-runtime-mode) and [Troubleshooting](/docs/troubleshooting#standalone-web-runtime-fails-to-start-or-answer).
 :::
 
 ## Embeddings and vector storage
