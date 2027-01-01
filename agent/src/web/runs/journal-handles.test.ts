@@ -1,8 +1,10 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import type { FileHandle } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
+import { recoverInterruptedRun } from './recovery.js';
+import type { SearchRun } from './types.js';
 
 // Every handle the journal opens, so a test can see which ones were never closed.
 const handles = vi.hoisted(() => new Map<FileHandle, boolean>());
@@ -53,4 +55,39 @@ it('writes an entry appended after close and releases its file instead of leavin
   const lines = (await readFile(join(directory, 'events.jsonl'), 'utf8')).trim().split('\n');
   expect(lines.map((line) => JSON.parse(line).chunk.delta)).toEqual(['during the run', 'after the run', 'late one', 'late two']);
   expect([...handles.values()].every(Boolean)).toBe(true);
+});
+
+it('releases the recovery journal when checkpoint replacement fails', async () => {
+  directory = await mkdtemp(join(tmpdir(), 'codeberg-recovery-handles-'));
+  const journal = new RunJournal(directory);
+
+  // A directory at the rename destination forces a real checkpoint failure.
+  await mkdir(join(directory, 'run.json'));
+
+  const run: SearchRun = {
+    journal,
+    record: {
+      id: 'run',
+      chatId: 'chat',
+      requestId: 'request',
+      fingerprint: 'fingerprint',
+      status: 'running',
+      createdAt: 1,
+    },
+    events: [],
+    tools: [],
+    controller: new AbortController(),
+    listeners: new Set(),
+    done: Promise.resolve(),
+  };
+
+  try {
+    await expect(recoverInterruptedRun(run)).rejects.toMatchObject({ syscall: 'rename' });
+
+    const events = await readFile(join(directory, 'events.jsonl'), 'utf8');
+    expect(JSON.parse(events).chunk.type).toBe('error');
+    expect([...handles.values()].every(Boolean)).toBe(true);
+  } finally {
+    await journal.close();
+  }
 });

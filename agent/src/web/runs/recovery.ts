@@ -10,14 +10,17 @@ export async function recoverInterruptedRun(run: SearchRun): Promise<void> {
   run.record.finishedAt = Date.now();
   run.record.error = 'Server restarted. Saved tool outcomes are preserved; unfinished calls have uncertain outcomes. Start a new search to continue.';
 
-  await settleInterruptedEvents(run);
+  try {
+    await settleInterruptedEvents(run);
 
-  // The last recovery may have synced the notice before replacing run.json.
-  const last = run.events.at(-1);
-  if (last?.type !== 'error' || last.errorText !== run.record.error) {
-    await publish(run, { type: 'error', errorText: run.record.error });
+    // The last recovery may have synced the notice before replacing run.json.
+    const last = run.events.at(-1);
+    if (last?.type !== 'error' || last.errorText !== run.record.error) {
+      await publish(run, { type: 'error', errorText: run.record.error });
+    }
+
+    await run.journal.save(run.record);
+  } finally {
+    await run.journal.close();
   }
-
-  await run.journal.save(run.record);
-  await run.journal.close();
 }
