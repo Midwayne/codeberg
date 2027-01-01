@@ -1,4 +1,7 @@
 //! In-process standalone router and RuntimeHub tests proving Cold supervisor invariants.
+#[path = "../../../tests/common/mod.rs"]
+mod test_common;
+
 use super::config::{ProviderPresence, StandaloneEnv};
 use super::{router, RuntimeHub};
 use axum::body::{to_bytes, Body};
@@ -27,43 +30,6 @@ fn find_node() -> PathBuf {
     PathBuf::from(String::from_utf8(out.stdout).unwrap().trim())
 }
 
-fn find_execution_bundle() -> PathBuf {
-    if let Some(path) = std::env::var_os("CODEBERG_EXECUTION_SCRIPT") {
-        let p = PathBuf::from(path);
-        if p.exists() {
-            return p;
-        }
-    }
-
-    let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("repo root")
-        .to_path_buf();
-    let local = repo_root.join("agent/dist/execution.js");
-    if local.exists() {
-        return local;
-    }
-
-    // In a git worktree, `.git` points into `<main>/.git/worktrees/<name>`.
-    if let Ok(dot_git) = fs::read_to_string(repo_root.join(".git")) {
-        if let Some(gitdir) = dot_git.trim().strip_prefix("gitdir:") {
-            let main_git = PathBuf::from(gitdir.trim());
-            if let Some(main_root) = main_git
-                .parent()
-                .and_then(Path::parent)
-                .and_then(Path::parent)
-            {
-                let shared = main_root.join("agent/dist/execution.js");
-                if shared.exists() {
-                    return shared;
-                }
-            }
-        }
-    }
-
-    panic!("agent/dist/execution.js not found; build agent first");
-}
-
 fn build_test_hub(
     home: &Path,
     roots: &str,
@@ -75,7 +41,11 @@ fn build_test_hub(
         codeberg_d::startup_with_registry(home, roots, None).expect("startup registry");
     let app = codeberg_d::monitor(app, home).expect("monitor");
 
-    let mut exec = ExecutionConfig::new(find_node(), find_execution_bundle(), home.to_path_buf());
+    let mut exec = ExecutionConfig::new(
+        find_node(),
+        test_common::resolve_execution_bundle(),
+        home.to_path_buf(),
+    );
     exec.daemon_url = Some("http://127.0.0.1:1".to_owned());
     exec.idle_timeout = idle_timeout;
     exec.startup_timeout = Duration::from_secs(10);
