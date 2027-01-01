@@ -111,19 +111,19 @@ pub(crate) fn register_browser_tools(
         }
     }
 
-    let supervisor = browsers.get_or_create(cfg);
+    let supervisor = browsers.get_or_create(project_id, chat_id, &resolved.model_key, cfg);
 
     for tool in browser_tools(supervisor) {
         registry.register(tool);
     }
 }
 
-struct UsageLedgerBrowserSink {
-    usage_dir: PathBuf,
-    project_id: String,
-    chat_id: String,
-    model_key: String,
-    failed_usage_writes: Arc<AtomicU64>,
+pub(crate) struct UsageLedgerBrowserSink {
+    pub(crate) usage_dir: PathBuf,
+    pub(crate) project_id: String,
+    pub(crate) chat_id: String,
+    pub(crate) model_key: String,
+    pub(crate) failed_usage_writes: Arc<AtomicU64>,
 }
 
 #[async_trait]
@@ -133,7 +133,7 @@ impl BrowserUsageSink for UsageLedgerBrowserSink {
             input_tokens: usage.input_tokens,
             output_tokens: usage.output_tokens,
             cache_read_tokens: usage.cache_read_tokens,
-            cache_write_tokens: 0,
+            cache_write_tokens: usage.cache_write_tokens,
             reasoning_tokens: 0,
         };
         let metric = build_usage_metric(

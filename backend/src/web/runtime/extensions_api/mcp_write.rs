@@ -108,7 +108,12 @@ fn validate_mcp_config(
         Some(raw_type) => match raw_type.to_ascii_lowercase().replace('_', "-").as_str() {
             "stdio" | "stdio-transport" => Some("stdio"),
             "http" | "streamable-http" | "streamablehttp" => Some("http"),
-            "sse" | "server-sent-events" => Some("sse"),
+            "sse" | "server-sent-events" => {
+                return Err(
+                    "The legacy \"sse\" MCP transport has been retired. Use Streamable HTTP (\"http\") instead."
+                        .to_owned(),
+                );
+            }
             _ => return Err(format!("unknown type \"{raw_type}\"")),
         },
     };
@@ -118,7 +123,7 @@ fn validate_mcp_config(
 
     match kind {
         Some("stdio") if command.is_empty() => Err("stdio transport requires command".to_owned()),
-        Some(k @ ("http" | "sse")) if url.is_empty() => Err(format!("{k} transport requires url")),
+        Some("http") if url.is_empty() => Err("http transport requires url".to_owned()),
         None if command.is_empty() && url.is_empty() => {
             Err("Provide an enabled MCP server with a command or URL.".to_owned())
         }

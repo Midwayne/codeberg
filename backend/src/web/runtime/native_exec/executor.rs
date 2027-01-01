@@ -395,15 +395,32 @@ async fn forward_events(
     }
 }
 
-async fn record_learning_session(
+pub(crate) async fn record_learning_session(
     store: &SessionStore,
-    learning: &LearningRuntime,
+    learning: &Arc<LearningRuntime>,
     chat_id: &str,
     project_roots: &[PathBuf],
 ) {
+    if !learning.env_enabled() {
+        return;
+    }
+
+    let capture_enabled = learning
+        .settings()
+        .ok()
+        .is_some_and(|settings| settings.enabled && settings.history && settings.history_capture);
+
+    if !capture_enabled {
+        return;
+    }
+
     let Ok(Some(record)) = store.load(chat_id).await else {
         return;
     };
+
+    if record.messages.is_empty() {
+        return;
+    }
 
     let repos = capture_repositories(project_roots)
         .await
@@ -415,10 +432,15 @@ async fn record_learning_session(
         })
         .collect::<Vec<_>>();
 
-    let _ = learning.record_session_with_parent(
-        chat_id,
-        &record.messages,
-        &repos,
-        record.parent_id.as_deref(),
-    );
+    let learning = Arc::clone(learning);
+    let chat_id = chat_id.to_owned();
+    let _ = tokio::task::spawn_blocking(move || {
+        learning.record_session_with_parent(
+            &chat_id,
+            &record.messages,
+            &repos,
+            record.parent_id.as_deref(),
+        )
+    })
+    .await;
 }

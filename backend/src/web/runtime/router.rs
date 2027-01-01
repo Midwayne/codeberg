@@ -135,7 +135,7 @@ async fn dispatch_project(hub: &Arc<RuntimeHub>, request: Request, path: &str) -
     }
 
     if path == "/api/sessions" || path.starts_with("/api/sessions/") {
-        return handle_sessions(&ctx, request).await;
+        return handle_sessions(hub, &ctx, request).await;
     }
 
     if path == "/api/chat-search" {

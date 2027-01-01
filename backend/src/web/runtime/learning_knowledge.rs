@@ -14,6 +14,7 @@ use codeberg_d::local_views::learning::{
     read_codebase_study_status, read_knowledge_findings_with_repos,
 };
 use codeberg_learning::knowledge::{capture_repositories, DreamingStatus};
+use codeberg_learning::learning::{EnqueueOptions, JobKind};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -269,8 +270,40 @@ async fn post_dreaming_decision(ctx: &Arc<ProjectContext>, request: Request, id:
     };
 
     match controller.decide_dreaming(id, action).await {
-        Ok(value) => json_ok(value),
+        Ok(value) => {
+            if matches!(action, "apply" | "undo") {
+                enqueue_portable_sync_if_enabled(ctx);
+            }
+
+            json_ok(value)
+        }
         Err(err) => map_learning_error(err),
+    }
+}
+
+fn enqueue_portable_sync_if_enabled(ctx: &ProjectContext) {
+    let portable_enabled = ctx
+        .learning
+        .settings()
+        .ok()
+        .is_some_and(|settings| settings.enabled && settings.portable);
+
+    if !portable_enabled {
+        return;
+    }
+
+    let opts = EnqueueOptions {
+        requeue_completed: true,
+        source_refresh: false,
+    };
+
+    if ctx
+        .learning
+        .queue
+        .enqueue(JobKind::SyncPortable, "portable-sync", opts)
+        .is_ok()
+    {
+        wake_learning_worker(ctx);
     }
 }
 

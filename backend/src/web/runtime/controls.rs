@@ -18,6 +18,9 @@ const TOOL_BODY_LIMIT: usize = 4096;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 struct BrowserKey {
+    project_id: String,
+    chat_id: String,
+    model_key: String,
     provider: String,
     model: String,
     vision: bool,
@@ -36,8 +39,17 @@ impl BrowserHub {
         Self::default()
     }
 
-    pub(crate) fn get_or_create(&self, config: BrowserConfig) -> Arc<BrowserSupervisor> {
+    pub(crate) fn get_or_create(
+        &self,
+        project_id: &str,
+        chat_id: &str,
+        model_key: &str,
+        config: BrowserConfig,
+    ) -> Arc<BrowserSupervisor> {
         let key = BrowserKey {
+            project_id: project_id.to_owned(),
+            chat_id: chat_id.to_owned(),
+            model_key: model_key.to_owned(),
             provider: config.provider.clone(),
             model: config.model.clone(),
             vision: config.vision,
@@ -71,18 +83,36 @@ impl BrowserHub {
         }
     }
 
+    pub(crate) async fn close_chat(&self, project_id: &str, chat_id: &str) {
+        let active =
+            self.take_matching(|key| key.project_id == project_id && key.chat_id == chat_id);
+
+        for supervisor in active {
+            supervisor.close_chat(project_id, chat_id).await;
+        }
+    }
+
     pub(crate) async fn close_project(&self, project_id: &str) {
-        let active: Vec<Arc<BrowserSupervisor>> = {
-            let guard = self
-                .supervisors
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            guard.values().cloned().collect()
-        };
+        let active = self.take_matching(|key| key.project_id == project_id);
 
         for supervisor in active {
             supervisor.close_project(project_id).await;
         }
+    }
+
+    fn take_matching(
+        &self,
+        predicate: impl Fn(&BrowserKey) -> bool,
+    ) -> Vec<Arc<BrowserSupervisor>> {
+        let mut guard = self
+            .supervisors
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let keys: Vec<BrowserKey> = guard.keys().filter(|key| predicate(key)).cloned().collect();
+
+        keys.into_iter()
+            .filter_map(|key| guard.remove(&key))
+            .collect()
     }
 }
 

@@ -67,16 +67,10 @@ pub(super) fn build_project_context(
         })),
     );
 
-    let mut learning_rt = LearningRuntime::new(learning_dir.clone())
-        .with_knowledge_controller(Arc::clone(&knowledge) as Arc<dyn KnowledgeController>);
-
-    if let Some(judge) =
-        resolve_role_model(&hub.home, &hub.env, &hub.shared_genai, ModelRole::Judge)
-    {
-        learning_rt = learning_rt.with_judge_provider(judge.provider, judge.target);
-    }
-
-    let learning = Arc::new(learning_rt);
+    let learning = Arc::new(
+        LearningRuntime::new(learning_dir.clone())
+            .with_knowledge_controller(Arc::clone(&knowledge) as Arc<dyn KnowledgeController>),
+    );
 
     let learning_worker = if learning.env_enabled() {
         let resolver = build_worker_model_resolver(

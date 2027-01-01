@@ -35,6 +35,8 @@ mod usage_api;
 mod views;
 
 #[cfg(test)]
+mod runtime_audit_r2_test;
+#[cfg(test)]
 mod runtime_test;
 
 pub(crate) use hub::RuntimeHub;
