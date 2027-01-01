@@ -20,12 +20,15 @@ mod demo_stream;
 mod genai_parts;
 mod genai_request;
 mod genai_stream;
+mod genai_stream_thoughts;
 mod genai_stream_tools;
 mod registry_decisions;
 mod registry_model;
 mod registry_overrides;
 mod registry_provider;
+mod registry_yaml;
 mod target_auth;
+mod target_headers;
 
 pub use demo::DemoProvider;
 pub use error::{classify_genai_error, sanitize_error_message, LlmError};
@@ -49,5 +52,10 @@ pub use types::{
 
 /// Builds a default `genai::Client` for upstream provider calls.
 pub fn default_genai_client() -> Result<genai::Client, LlmError> {
-    genai::Client::new().map_err(LlmError::from)
+    genai::Client::builder()
+        .with_web_config(
+            genai::WebConfig::default().with_connect_timeout(std::time::Duration::from_secs(30)),
+        )
+        .build()
+        .map_err(LlmError::from)
 }

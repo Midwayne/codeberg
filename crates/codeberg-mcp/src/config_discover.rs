@@ -137,6 +137,11 @@ pub(crate) fn load_mcp_file(
         warnings.push(format!("{}: {warning}", file.display()));
     }
 
+    for name in parsed.suppressed {
+        merged.remove(&name);
+        sources.remove(&name);
+    }
+
     for mut server in parsed.servers {
         sources.insert(server.name.clone(), file.to_path_buf());
 

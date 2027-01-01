@@ -72,6 +72,7 @@ fn to_budget_part(block: &ContentBlock) -> BudgetPart {
             }
         }
         ContentBlock::Reasoning { text, .. } => BudgetPart::Reasoning { text: text.clone() },
+        ContentBlock::RedactedReasoning { data } => BudgetPart::Reasoning { text: data.clone() },
         ContentBlock::ToolCall {
             id,
             name,

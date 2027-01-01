@@ -2,9 +2,10 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use async_trait::async_trait;
-use genai::{Client, ServiceTarget};
+use genai::{Client, ServiceTarget, WebConfig};
 use tokio_util::sync::CancellationToken;
 
 use crate::error::{classify_genai_error, LlmError};
@@ -13,6 +14,8 @@ use crate::genai_stream::into_model_event_stream;
 use crate::provider::{LlmProvider, ModelEventStream};
 use crate::target_resolver::{resolve_target, ClientCacheKey, ResolvedTarget};
 use crate::types::ModelRequest;
+
+const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Live LLM provider backed by OSS `genai` 0.7 with per-target routing and pooled clients.
 #[derive(Debug, Default, Clone)]
@@ -77,7 +80,11 @@ impl LlmProvider for GenaiProvider {
             }
         };
 
-        Ok(into_model_event_stream(response.stream, cancel))
+        Ok(into_model_event_stream(
+            response.stream,
+            resolved.adapter_kind,
+            cancel,
+        ))
     }
 }
 
@@ -87,6 +94,7 @@ fn build_client(target: &ResolvedTarget) -> Result<Client, LlmError> {
     let adapter_kind = target.adapter_kind;
 
     Client::builder()
+        .with_web_config(WebConfig::default().with_connect_timeout(DEFAULT_CONNECT_TIMEOUT))
         .with_adapter_kind(adapter_kind)
         .with_service_target_resolver_fn(move |mut service_target: ServiceTarget| {
             service_target.endpoint = endpoint.clone();

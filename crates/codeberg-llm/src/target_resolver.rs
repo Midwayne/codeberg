@@ -6,7 +6,7 @@ use genai::Headers;
 use url::Url;
 
 use crate::error::LlmError;
-use crate::target_auth::{build_headers, resolve_auth};
+use crate::target_auth::resolve_auth_and_headers;
 use crate::types::{AdapterPreference, ModelTarget};
 
 /// Resolved `genai` routing details for one `ModelTarget`.
@@ -48,7 +48,11 @@ pub fn resolve_target(target: &ModelTarget) -> Result<ResolvedTarget, LlmError> 
 
     let adapter_kind = select_adapter(&provider, target.adapter);
     let normalized_url = match target.base_url.as_deref() {
-        Some(raw) => Some(normalize_base_url(raw)?),
+        Some(raw) => {
+            let url = normalize_base_url(raw)?;
+            validate_base_url_for_adapter(&url, adapter_kind)?;
+            Some(url)
+        }
         None => default_base_url(&provider).map(str::to_owned),
     };
 
@@ -57,8 +61,8 @@ pub fn resolve_target(target: &ModelTarget) -> Result<ResolvedTarget, LlmError> 
         None => default_endpoint_for(adapter_kind),
     };
 
-    let resolved_auth = resolve_auth(&provider, target)?;
-    let headers = build_headers(target)?;
+    let resolved_auth =
+        resolve_auth_and_headers(&provider, adapter_kind, &endpoint, &model_name, target)?;
 
     let cache_key = resolved_auth.cacheable.then(|| ClientCacheKey {
         adapter_name: adapter_kind.as_str(),
@@ -72,7 +76,7 @@ pub fn resolve_target(target: &ModelTarget) -> Result<ResolvedTarget, LlmError> 
         model_name,
         endpoint,
         auth: resolved_auth.auth,
-        headers,
+        headers: resolved_auth.headers,
         cache_key,
     })
 }
@@ -99,6 +103,12 @@ pub fn normalize_base_url(raw: &str) -> Result<String, LlmError> {
         ));
     }
 
+    if parsed.fragment().is_some() {
+        return Err(LlmError::Configuration(
+            "provider base_url must not contain a URL fragment".to_owned(),
+        ));
+    }
+
     let mut normalized = parsed;
 
     if !normalized.path().ends_with('/') {
@@ -109,7 +119,32 @@ pub fn normalize_base_url(raw: &str) -> Result<String, LlmError> {
     Ok(normalized.to_string())
 }
 
-fn select_adapter(provider: &str, preference: Option<AdapterPreference>) -> AdapterKind {
+pub(crate) fn validate_base_url_for_adapter(
+    normalized: &str,
+    adapter_kind: AdapterKind,
+) -> Result<(), LlmError> {
+    if matches!(
+        adapter_kind,
+        AdapterKind::OpenAI | AdapterKind::OpenAIResp | AdapterKind::OpenRouter
+    ) {
+        return Ok(());
+    }
+
+    let parsed = Url::parse(normalized).map_err(|err| {
+        LlmError::Configuration(format!("invalid provider base_url '{normalized}': {err}"))
+    })?;
+
+    if parsed.query().is_some() || parsed.fragment().is_some() {
+        return Err(LlmError::Configuration(format!(
+            "provider base_url for adapter '{}' must not contain query parameters or fragments",
+            adapter_kind.as_str()
+        )));
+    }
+
+    Ok(())
+}
+
+pub(crate) fn select_adapter(provider: &str, preference: Option<AdapterPreference>) -> AdapterKind {
     if let Some(pref) = preference {
         return match pref {
             AdapterPreference::OpenAi | AdapterPreference::OpenAiCompatible => AdapterKind::OpenAI,
@@ -120,6 +155,7 @@ fn select_adapter(provider: &str, preference: Option<AdapterPreference>) -> Adap
     }
 
     match provider {
+        "openai" | "thinktank" => AdapterKind::OpenAIResp,
         "anthropic" => AdapterKind::Anthropic,
         "google" | "gemini" => AdapterKind::Gemini,
         "openrouter" => AdapterKind::OpenRouter,

@@ -62,6 +62,9 @@ pub struct ModelRequest {
 
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cache_control: Option<CacheControl>,
+
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt_cache_key: Option<String>,
 }
 
 /// Token usage accounting returned for a model call or step.
@@ -72,6 +75,8 @@ pub struct TokenUsage {
     pub output_tokens: u64,
     pub cache_read_tokens: u64,
     pub cache_write_tokens: u64,
+    #[serde(default)]
+    pub reasoning_tokens: u64,
 }
 
 /// Normalized stop reason matching AI SDK UI Message Stream v1.
@@ -101,6 +106,9 @@ pub enum ModelEvent {
         id: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         signature: Option<String>,
+    },
+    RedactedReasoning {
+        data: String,
     },
     TextStart {
         id: String,

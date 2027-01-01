@@ -62,6 +62,9 @@ impl StreamFold {
                 let text = self.reasoning_buffers.remove(&id).unwrap_or_default();
                 self.push_reasoning(id, text, signature, sink).await;
             }
+            ModelEvent::RedactedReasoning { data } => {
+                self.content.push(ContentBlock::RedactedReasoning { data });
+            }
             ModelEvent::TextStart { id } => {
                 self.text_buffers.entry(id.clone()).or_default();
                 let chunk = UiStreamChunk::TextStart {

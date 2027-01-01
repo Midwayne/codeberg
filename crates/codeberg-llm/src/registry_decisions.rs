@@ -25,56 +25,46 @@ pub(crate) fn parse_default_decision(
 pub(crate) fn parse_decision_models(
     provider: &str,
     def: &Map<String, Value>,
-    raw_models: &Value,
+    raw_models: &[(String, Value)],
 ) -> Result<Vec<DecisionModelEntry>, LlmError> {
-    let Some(models_map) = raw_models.as_object() else {
-        return Err(LlmError::Configuration(format!(
-            "invalid decision_models provider: {provider}"
-        )));
-    };
-
     let (def_api, def_endpoint, def_key) = decision_defaults(provider);
     let api = resolve_decision_api(provider, def.get("decision_api"), def_api)?;
 
-    let endpoint = def
-        .get("decision_endpoint")
-        .and_then(Value::as_str)
-        .or(def_endpoint)
-        .filter(|s| valid_decision_endpoint(s))
-        .ok_or_else(|| {
-            LlmError::Configuration(format!("invalid decision API configuration for {provider}"))
-        })?
-        .to_owned();
+    let endpoint = resolve_optional_string(def.get("decision_endpoint"), def_endpoint, || {
+        format!("invalid decision API configuration for {provider}")
+    })?;
 
-    let api_key_env = def
-        .get("decision_api_key_env")
-        .and_then(Value::as_str)
-        .or(def_key)
-        .filter(|s| is_valid_env_name(s))
-        .ok_or_else(|| {
-            LlmError::Configuration(format!("invalid decision API configuration for {provider}"))
-        })?
-        .to_owned();
+    if !valid_decision_endpoint(&endpoint) {
+        return Err(LlmError::Configuration(format!(
+            "invalid decision API configuration for {provider}"
+        )));
+    }
 
-    let mut out = Vec::with_capacity(models_map.len());
+    let api_key_env = resolve_optional_string(def.get("decision_api_key_env"), def_key, || {
+        format!("invalid decision API configuration for {provider}")
+    })?;
 
-    for (id, raw) in models_map {
+    if !is_valid_env_name(&api_key_env) {
+        return Err(LlmError::Configuration(format!(
+            "invalid decision API configuration for {provider}"
+        )));
+    }
+
+    let mut out = Vec::with_capacity(raw_models.len());
+
+    for (id, raw) in raw_models {
         let Some(obj) = raw.as_object() else {
             return Err(LlmError::Configuration(format!(
                 "invalid decision model: {provider}:{id}"
             )));
         };
 
-        let model = obj
-            .get("model")
-            .and_then(Value::as_str)
-            .unwrap_or(id)
-            .to_owned();
-        let label = obj
-            .get("label")
-            .and_then(Value::as_str)
-            .unwrap_or(id)
-            .to_owned();
+        let model = resolve_optional_string(obj.get("model"), Some(id.as_str()), || {
+            format!("invalid decision model: {provider}:{id}")
+        })?;
+        let label = resolve_optional_string(obj.get("label"), Some(id.as_str()), || {
+            format!("invalid decision model: {provider}:{id}")
+        })?;
 
         if id.trim().is_empty()
             || id.chars().any(char::is_whitespace)
@@ -99,6 +89,20 @@ pub(crate) fn parse_decision_models(
     }
 
     Ok(out)
+}
+
+fn resolve_optional_string(
+    raw: Option<&Value>,
+    fallback: Option<&str>,
+    err_msg: impl FnOnce() -> String,
+) -> Result<String, LlmError> {
+    match raw {
+        None => fallback
+            .map(str::to_owned)
+            .ok_or_else(|| LlmError::Configuration(err_msg())),
+        Some(Value::String(s)) => Ok(s.clone()),
+        Some(_) => Err(LlmError::Configuration(err_msg())),
+    }
 }
 
 fn decision_defaults(

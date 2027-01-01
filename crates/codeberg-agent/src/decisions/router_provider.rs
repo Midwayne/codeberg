@@ -53,6 +53,7 @@ pub(crate) async fn call_provider(call: ProviderCall<'_>) -> Result<DecisionResu
         temperature: Some(0.0),
         response_format: Some(format.clone()),
         cache_control: None,
+        prompt_cache_key: None,
     };
 
     let response = tokio::time::timeout(
@@ -95,6 +96,7 @@ fn extract_text(content: &[ContentBlock]) -> String {
             ContentBlock::Text { text } => Some(text.as_str()),
             ContentBlock::Image { .. }
             | ContentBlock::Reasoning { .. }
+            | ContentBlock::RedactedReasoning { .. }
             | ContentBlock::ToolCall { .. }
             | ContentBlock::ToolResult { .. } => None,
         })

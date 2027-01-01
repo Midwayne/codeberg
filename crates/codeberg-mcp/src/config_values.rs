@@ -84,7 +84,13 @@ pub fn interpolate_mcp_string(input: &str, ctx: &McpInterpolateContext) -> Strin
         };
 
         let token = after_open[..end].trim();
-        out.push_str(&resolve_placeholder(token, ctx));
+
+        if token.is_empty() {
+            out.push_str(&rest[start..start + 2 + end + 1]);
+        } else {
+            out.push_str(&resolve_placeholder(token, ctx));
+        }
+
         rest = &after_open[end + 1..];
     }
 

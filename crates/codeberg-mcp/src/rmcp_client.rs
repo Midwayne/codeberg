@@ -92,21 +92,33 @@ impl McpConnection for RmcpClient {
         let params = build_call_params(tool, args)?;
         let peer = self.peer().await?;
         let request = ClientRequest::CallToolRequest(CallToolRequest::new(params));
+        let deadline = tokio::time::Instant::now() + self.timeout;
+        let cancel_timeout = Duration::from_secs(2);
 
         let send_fut = peer.send_cancellable_request(request, PeerRequestOptions::default());
         let mut handle = tokio::select! {
+            biased;
             _ = cancel.cancelled() => return Err(McpError::Cancelled),
-            _ = tokio::time::sleep(self.timeout) => return Err(McpError::Timeout),
+            _ = tokio::time::sleep_until(deadline) => return Err(McpError::Timeout),
             res = send_fut => res.map_err(|err| map_service_error(&self.server_name, err))?,
         };
 
         let response = tokio::select! {
+            biased;
             _ = cancel.cancelled() => {
-                let _ = handle.cancel(Some("cancelled by caller".to_string())).await;
+                let _ = tokio::time::timeout(
+                    cancel_timeout,
+                    handle.cancel(Some("cancelled by caller".to_string())),
+                )
+                .await;
                 return Err(McpError::Cancelled);
             }
-            _ = tokio::time::sleep(self.timeout) => {
-                let _ = handle.cancel(Some("tool call timed out".to_string())).await;
+            _ = tokio::time::sleep_until(deadline) => {
+                let _ = tokio::time::timeout(
+                    cancel_timeout,
+                    handle.cancel(Some("tool call timed out".to_string())),
+                )
+                .await;
                 return Err(McpError::Timeout);
             }
             res = &mut handle.rx => {

@@ -17,6 +17,7 @@ use tokio::net::TcpListener;
 pub struct CapturedRequest {
     pub path_and_query: String,
     pub headers: HashMap<String, String>,
+    pub raw_headers: Vec<(String, String)>,
     pub body: Value,
 }
 
@@ -89,10 +90,11 @@ async fn handle_post(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    let header_map = headers
+    let raw_headers: Vec<(String, String)> = headers
         .iter()
         .filter_map(|(k, v)| Some((k.as_str().to_ascii_lowercase(), v.to_str().ok()?.to_owned())))
         .collect();
+    let header_map: HashMap<String, String> = raw_headers.iter().cloned().collect();
 
     let parsed_body = serde_json::from_slice(&body).unwrap_or(Value::Null);
     state.captured.lock().unwrap().push(CapturedRequest {
@@ -101,6 +103,7 @@ async fn handle_post(
             .map(|pq| pq.as_str().to_owned())
             .unwrap_or_default(),
         headers: header_map,
+        raw_headers,
         body: parsed_body,
     });
 

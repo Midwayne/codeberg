@@ -159,6 +159,7 @@ pub(crate) fn unsupported_sse_error(server_name: &str) -> McpError {
 pub(crate) fn map_service_error(server_name: &str, err: ServiceError) -> McpError {
     match err {
         ServiceError::Cancelled { .. } => McpError::Cancelled,
+        ServiceError::Timeout { .. } => McpError::Timeout,
         ServiceError::McpError(data) => {
             McpError::Protocol(format!("server '{server_name}' returned error: {data}"))
         }
@@ -197,5 +198,22 @@ fn map_init_error(server_name: &str, err: ClientInitializeError) -> McpError {
             "server '{server_name}' rejected initialize: {data}"
         )),
         other => McpError::Transport(format!("server '{server_name}' initialize failed: {other}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn map_service_error_maps_timeout_variant() {
+        let err = map_service_error(
+            "srv",
+            ServiceError::Timeout {
+                timeout: Duration::from_secs(5),
+            },
+        );
+        assert!(matches!(err, McpError::Timeout));
+        assert_eq!(err.code(), "mcp_timeout");
     }
 }

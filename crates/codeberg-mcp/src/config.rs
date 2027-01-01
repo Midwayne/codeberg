@@ -80,7 +80,7 @@ pub fn mcp_config_from_env(
     }
 
     let (servers, disabled_servers) = split_disabled(merged, &disabled_names);
-    let fingerprint = compute_fingerprint(true, &servers);
+    let fingerprint = compute_fingerprint(true, &servers, &disabled_servers);
 
     McpConfig {
         enabled: true,
@@ -93,14 +93,22 @@ pub fn mcp_config_from_env(
     }
 }
 
-/// Computes a deterministic SHA-256 hex digest over `enabled` and the effective active servers.
-pub fn compute_fingerprint(enabled: bool, servers: &[McpServerConfig]) -> String {
+/// Computes a deterministic SHA-256 hex digest over `enabled`, active servers, and disabled servers.
+pub fn compute_fingerprint(
+    enabled: bool,
+    servers: &[McpServerConfig],
+    disabled_servers: &[McpServerConfig],
+) -> String {
     let mut sorted: Vec<&McpServerConfig> = servers.iter().collect();
     sorted.sort_by(|a, b| a.name.cmp(&b.name));
+
+    let mut sorted_disabled: Vec<&McpServerConfig> = disabled_servers.iter().collect();
+    sorted_disabled.sort_by(|a, b| a.name.cmp(&b.name));
 
     let payload = serde_json::json!({
         "enabled": enabled,
         "servers": sorted,
+        "disabledServers": sorted_disabled,
     });
     let canonical = serde_json::to_vec(&payload).unwrap_or_default();
 
@@ -141,12 +149,13 @@ fn load_disabled_names(
 
 fn disabled_config() -> McpConfig {
     let servers = Vec::new();
-    let fingerprint = compute_fingerprint(false, &servers);
+    let disabled_servers = Vec::new();
+    let fingerprint = compute_fingerprint(false, &servers, &disabled_servers);
 
     McpConfig {
         enabled: false,
         servers,
-        disabled_servers: Vec::new(),
+        disabled_servers,
         files: Vec::new(),
         sources: BTreeMap::new(),
         warnings: Vec::new(),

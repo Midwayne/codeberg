@@ -17,7 +17,7 @@ pub const TIER_REMINDER: &str = concat!(
 /// Messages that already carry the reminder are left untouched so prepared
 /// messages remain byte-identical across tool steps and cache prefixes hit.
 pub fn with_tier_reminder(messages: &[Message], tier: Option<ModelTier>) -> Vec<Message> {
-    if tier != Some(ModelTier::Fast) {
+    if tier != Some(ModelTier::Light) {
         return messages.to_vec();
     }
 

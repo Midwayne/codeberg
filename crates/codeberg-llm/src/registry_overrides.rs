@@ -18,10 +18,11 @@ pub(crate) fn parse_overrides(
     let mut present = false;
 
     if let Some(v) = obj.get("tier") {
-        overrides.tier = Some(match v.as_str() {
-            Some("fast") => ModelTier::Fast,
+        let normalized = v.as_str().map(|s| s.trim().to_ascii_lowercase());
+
+        overrides.tier = Some(match normalized.as_deref() {
             Some("standard") => ModelTier::Standard,
-            Some("capable") => ModelTier::Capable,
+            Some("light") => ModelTier::Light,
             _ => return Err(LlmError::Configuration(format!("invalid tier for {key}"))),
         });
         present = true;

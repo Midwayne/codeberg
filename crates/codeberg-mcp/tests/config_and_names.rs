@@ -128,7 +128,8 @@ fn parses_stdio_http_sse_alias_and_interpolation() {
 
     assert!(parsed.warnings.iter().any(|w| w.contains("empty")));
     assert!(by_name.contains_key("from_alias"));
-    assert!(by_name["off"].disabled);
+    assert!(!by_name.contains_key("off"));
+    assert!(parsed.suppressed.contains(&"off".to_string()));
 
     let collide = by_name["collide"];
     assert_eq!(collide.timeout_ms, Some(5000));
@@ -161,6 +162,14 @@ fn parses_stdio_http_sse_alias_and_interpolation() {
     assert_eq!(interpolate_mcp_string("${TOKEN}", &ctx), "secret");
     assert_eq!(interpolate_mcp_string("${input:foo}", &ctx), "");
     assert_eq!(interpolate_mcp_string("${env:MISSING}", &ctx), "");
+    assert_eq!(
+        interpolate_mcp_string("keep-${}-here", &ctx),
+        "keep-${}-here"
+    );
+    assert_eq!(
+        interpolate_mcp_string("keep-${  }-here", &ctx),
+        "keep-${  }-here"
+    );
 }
 
 #[test]
@@ -303,8 +312,18 @@ fn discovers_and_merges_configs_in_precedence_order_with_fingerprint() {
 
     let mut reversed = cfg.servers.clone();
     reversed.reverse();
-    assert_eq!(cfg.fingerprint, compute_fingerprint(true, &reversed));
-    assert_ne!(cfg.fingerprint, compute_fingerprint(false, &cfg.servers));
+    assert_eq!(
+        cfg.fingerprint,
+        compute_fingerprint(true, &reversed, &cfg.disabled_servers)
+    );
+    assert_ne!(
+        cfg.fingerprint,
+        compute_fingerprint(true, &cfg.servers, &[])
+    );
+    assert_ne!(
+        cfg.fingerprint,
+        compute_fingerprint(false, &cfg.servers, &cfg.disabled_servers)
+    );
 
     env.insert("CODEBERG_MCP_USE".to_string(), "false".to_string());
     let off = mcp_config_from_env(&env, &checkout, Path::new("/home/me"), &io);
@@ -557,4 +576,144 @@ async fn legacy_sse_transport_returns_unsupported_transport_error() {
     let msg = err.to_string();
     assert!(msg.contains("Streamable HTTP"));
     assert!(msg.contains("/mcp"));
+}
+
+#[test]
+fn debug_redacts_env_and_header_values_on_mcp_config_types() {
+    let mut env = BTreeMap::new();
+    env.insert("API_TOKEN".to_string(), "super-secret-env-val".to_string());
+    let stdio = McpTransportConfig::Stdio {
+        command: "mcp-bin".to_string(),
+        args: vec!["--flag".to_string()],
+        env: env.clone(),
+        cwd: None,
+    };
+    let stdio_dbg = format!("{stdio:?}");
+    assert!(stdio_dbg.contains("API_TOKEN"));
+    assert!(!stdio_dbg.contains("super-secret-env-val"));
+
+    let mut headers = BTreeMap::new();
+    headers.insert(
+        "Authorization".to_string(),
+        "Bearer top-secret-http-val".to_string(),
+    );
+    let http = McpTransportConfig::StreamableHttp {
+        url: "https://example.test/mcp".to_string(),
+        headers: headers.clone(),
+    };
+    let http_dbg = format!("{http:?}");
+    assert!(http_dbg.contains("Authorization"));
+    assert!(!http_dbg.contains("top-secret-http-val"));
+
+    let sse = McpTransportConfig::Sse {
+        url: "https://example.test/sse".to_string(),
+        headers,
+    };
+    let sse_dbg = format!("{sse:?}");
+    assert!(sse_dbg.contains("Authorization"));
+    assert!(!sse_dbg.contains("top-secret-http-val"));
+
+    let ctx = McpInterpolateContext {
+        env,
+        workspace_folder: PathBuf::from("/proj"),
+        user_home: PathBuf::from("/home/me"),
+    };
+    let ctx_dbg = format!("{ctx:?}");
+    assert!(ctx_dbg.contains("API_TOKEN"));
+    assert!(!ctx_dbg.contains("super-secret-env-val"));
+}
+
+#[test]
+fn builtin_dbmcp_discovers_rust_prebuilt_layouts_and_exe_dir_fallback() {
+    for markers in [
+        vec!["Cargo.toml", "backend"],
+        vec!["Makefile", "backend"],
+        vec!["web-ui", "build/dbmcp"],
+    ] {
+        let root = PathBuf::from("/opt/codeberg");
+        let bin = root.join("build/dbmcp");
+        let mut existing: BTreeSet<PathBuf> = markers.into_iter().map(|m| root.join(m)).collect();
+        existing.insert(bin.clone());
+        let exists = |path: &Path| existing.contains(path);
+
+        let found_cwd = codeberg_mcp::find_builtin_dbmcp_binary(&root, None, &exists);
+        assert_eq!(found_cwd.as_deref(), Some(bin.as_path()));
+
+        let exe_dir = root.join("target/release");
+        let found_exe = codeberg_mcp::find_builtin_dbmcp_binary(
+            Path::new("/unrelated/user-proj"),
+            Some(&exe_dir),
+            &exists,
+        );
+        assert_eq!(found_exe.as_deref(), Some(bin.as_path()));
+    }
+}
+
+#[test]
+fn higher_precedence_disabled_entry_suppresses_earlier_server_and_url_kind_checks_path_only() {
+    let home = PathBuf::from("/home/me/.codeberg");
+    let repo = PathBuf::from("/repo");
+    let home_file = home.join("mcp.json");
+    let repo_file = repo.join(".codeberg/mcp.json");
+
+    let existing: BTreeSet<PathBuf> = [home_file.clone(), repo_file.clone()].into_iter().collect();
+    let mut files = BTreeMap::new();
+    files.insert(
+        home_file,
+        json!({
+            "mcpServers": {
+                "alpha": { "command": "alpha-cmd" },
+                "beta": { "command": "beta-cmd" },
+                "host_sse": { "url": "https://sse/mcp" },
+                "query_sse": { "url": "https://example.com/mcp?cb=https://x/sse" },
+                "frag_sse": { "url": "https://example.com/mcp#sse" },
+                "path_sse": { "url": "https://example.com/api/sse" }
+            }
+        })
+        .to_string(),
+    );
+    files.insert(
+        repo_file,
+        json!({
+            "mcpServers": {
+                "alpha": { "disabled": true },
+                "beta": { "enabled": false }
+            }
+        })
+        .to_string(),
+    );
+
+    let (exists, read_file) = present_io(&existing, &files);
+    let mut env = BTreeMap::new();
+    env.insert("CODEBERG_HOME".to_string(), home.display().to_string());
+    env.insert(
+        "CODEBERG_ROOTS".to_string(),
+        format!("repo\t{}", repo.display()),
+    );
+
+    let cfg = mcp_config_from_env(
+        &env,
+        &repo,
+        Path::new("/home/me"),
+        &McpConfigIo {
+            exists: &exists,
+            read_file: &read_file,
+        },
+    );
+
+    assert!(cfg.warnings.is_empty());
+    assert!(cfg.disabled_servers.is_empty());
+    assert!(!cfg
+        .servers
+        .iter()
+        .any(|s| s.name == "alpha" || s.name == "beta"));
+    assert!(!cfg.sources.contains_key("alpha"));
+    assert!(!cfg.sources.contains_key("beta"));
+
+    let by_name: BTreeMap<&str, &McpServerConfig> =
+        cfg.servers.iter().map(|s| (s.name.as_str(), s)).collect();
+    assert_eq!(by_name["host_sse"].kind(), McpTransportKind::Http);
+    assert_eq!(by_name["query_sse"].kind(), McpTransportKind::Http);
+    assert_eq!(by_name["frag_sse"].kind(), McpTransportKind::Http);
+    assert_eq!(by_name["path_sse"].kind(), McpTransportKind::Sse);
 }

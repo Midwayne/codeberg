@@ -63,6 +63,7 @@ impl KnowledgeExtractor {
             temperature: Some(0.0),
             response_format: None,
             cache_control: None,
+            prompt_cache_key: None,
         };
 
         let response = self.provider.generate(request, cancel).await?;
@@ -107,6 +108,7 @@ fn collect_text(blocks: &[ContentBlock]) -> String {
             ContentBlock::Text { text } => Some(text.as_str()),
             ContentBlock::Image { .. }
             | ContentBlock::Reasoning { .. }
+            | ContentBlock::RedactedReasoning { .. }
             | ContentBlock::ToolCall { .. }
             | ContentBlock::ToolResult { .. } => None,
         })

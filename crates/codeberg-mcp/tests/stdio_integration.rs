@@ -171,7 +171,7 @@ fn stdio_server_config(
 }
 
 fn config_with_servers(servers: Vec<McpServerConfig>) -> McpConfig {
-    let fingerprint = compute_fingerprint(true, &servers);
+    let fingerprint = compute_fingerprint(true, &servers, &[]);
 
     McpConfig {
         enabled: true,
@@ -483,4 +483,98 @@ async fn pool_reuses_same_fingerprint_hot_reloads_and_isolates_failures() {
     pool.shutdown_all().await;
     assert!(pool.list_all_tools("proj-a").await.is_empty());
     assert!(wait_pid_gone(pid_v2, Duration::from_secs(2)).await);
+}
+
+#[tokio::test]
+async fn pool_shutdown_all_during_in_flight_sync_closes_raced_connections() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use tokio::sync::Notify;
+
+    struct TrackedConnection {
+        closed: Arc<AtomicBool>,
+    }
+
+    #[async_trait]
+    impl McpConnection for TrackedConnection {
+        async fn list_tools(&self) -> Result<Vec<codeberg_mcp::McpToolDescriptor>, McpError> {
+            Ok(vec![codeberg_mcp::McpToolDescriptor {
+                server: "slow".to_string(),
+                name: "ping".to_string(),
+                description: None,
+                input_schema: json!({}),
+                read_only_hint: None,
+            }])
+        }
+
+        async fn call_tool(
+            &self,
+            _tool: &str,
+            _args: Value,
+            _cancel: CancellationToken,
+        ) -> Result<codeberg_mcp::McpCallResult, McpError> {
+            unreachable!()
+        }
+
+        async fn close(&self) -> Result<(), McpError> {
+            self.closed.store(true, Ordering::SeqCst);
+            Ok(())
+        }
+    }
+
+    struct GatedConnector {
+        entered: Arc<Notify>,
+        release: Arc<Notify>,
+        closed: Arc<AtomicBool>,
+    }
+
+    #[async_trait]
+    impl McpConnector for GatedConnector {
+        async fn connect(
+            &self,
+            _server: &McpServerConfig,
+        ) -> Result<Arc<dyn McpConnection>, McpError> {
+            self.entered.notify_one();
+            self.release.notified().await;
+            Ok(Arc::new(TrackedConnection {
+                closed: Arc::clone(&self.closed),
+            }))
+        }
+    }
+
+    let entered = Arc::new(Notify::new());
+    let release = Arc::new(Notify::new());
+    let closed = Arc::new(AtomicBool::new(false));
+    let pool = Arc::new(McpPool::with_connector(Arc::new(GatedConnector {
+        entered: Arc::clone(&entered),
+        release: Arc::clone(&release),
+        closed: Arc::clone(&closed),
+    })));
+
+    let cfg = config_with_servers(vec![McpServerConfig {
+        name: "slow".to_string(),
+        transport: McpTransportConfig::Stdio {
+            command: "echo".to_string(),
+            args: Vec::new(),
+            env: BTreeMap::new(),
+            cwd: None,
+        },
+        disabled: false,
+        timeout_ms: None,
+    }]);
+
+    let pool_sync = Arc::clone(&pool);
+    let sync_task = tokio::spawn(async move { pool_sync.sync_project("proj-race", &cfg).await });
+
+    entered.notified().await;
+    pool.shutdown_all().await;
+    release.notify_one();
+
+    let reports = sync_task.await.unwrap();
+    assert!(reports.is_empty());
+    assert!(
+        closed.load(Ordering::SeqCst),
+        "raced connection must be closed immediately"
+    );
+    assert!(pool.list_all_tools("proj-race").await.is_empty());
+    assert!(pool.reports("proj-race").await.is_empty());
 }

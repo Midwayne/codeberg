@@ -8,7 +8,8 @@ use serde_json::{Map, Value};
 
 use crate::error::LlmError;
 use crate::registry_types::ProviderEntry;
-use crate::target_resolver::normalize_base_url;
+use crate::target_auth::has_auth_header;
+use crate::target_resolver::{normalize_base_url, select_adapter, validate_base_url_for_adapter};
 use crate::types::AdapterPreference;
 
 static PROVIDER_RE: LazyLock<Regex> =
@@ -29,11 +30,14 @@ pub(crate) fn provider_available(
     provider_name: &str,
     has_env: &impl Fn(&str) -> bool,
 ) -> bool {
-    if let Some(env_name) = providers
-        .get(provider_name)
-        .and_then(|p| p.api_key_env.as_deref())
-    {
-        return has_env(env_name);
+    if let Some(provider) = providers.get(provider_name) {
+        if let Some(env_name) = provider.api_key_env.as_deref() {
+            return has_env(env_name);
+        }
+
+        if has_auth_header(&provider.headers) {
+            return true;
+        }
     }
 
     match provider_name {
@@ -43,11 +47,7 @@ pub(crate) fn provider_available(
         "openrouter" => has_env("OPENROUTER_API_KEY"),
         "cloudflare" => has_env("CLOUDFLARE_API_TOKEN") || has_env("CLOUDFLARE_API_KEY"),
         "typesafe" => has_env("TYPESAFE_API_KEY"),
-        _ => providers.get(provider_name).is_some_and(|p| {
-            p.headers
-                .keys()
-                .any(|k| k.eq_ignore_ascii_case("authorization"))
-        }),
+        _ => false,
     }
 }
 
@@ -60,9 +60,15 @@ pub(crate) fn parse_provider_entry(
         Some(v) => Some(parse_adapter(v, name)?),
     };
 
+    let adapter_kind = select_adapter(name, adapter);
+
     let base_url = match def.get("base_url").or_else(|| def.get("baseURL")) {
         None => None,
-        Some(Value::String(s)) => Some(normalize_base_url(s)?),
+        Some(Value::String(s)) => {
+            let normalized = normalize_base_url(s)?;
+            validate_base_url_for_adapter(&normalized, adapter_kind)?;
+            Some(normalized)
+        }
         Some(_) => {
             return Err(LlmError::Configuration(format!(
                 "invalid base_url for provider {name}"

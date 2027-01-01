@@ -33,21 +33,11 @@ pub fn infer_url_kind(url: &str) -> McpTransportKind {
         .unwrap_or("")
         .trim_end_matches('/');
 
-    if path_only.eq_ignore_ascii_case("/sse")
-        || path_only.len() >= 4
-            && path_only.as_bytes()[path_only.len() - 4..].eq_ignore_ascii_case(b"/sse")
+    if path_only
+        .split('/')
+        .any(|segment| segment.eq_ignore_ascii_case("sse"))
     {
         return McpTransportKind::Sse;
-    }
-
-    let lower = url.to_ascii_lowercase();
-
-    for segment in lower.split('/') {
-        let base = segment.split('?').next().unwrap_or(segment);
-
-        if base == "sse" {
-            return McpTransportKind::Sse;
-        }
     }
 
     McpTransportKind::Http

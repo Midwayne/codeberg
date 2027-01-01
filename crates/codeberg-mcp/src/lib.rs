@@ -18,7 +18,8 @@ mod tool_types;
 pub mod types;
 
 pub use builtin::{
-    builtin_database_server, BuiltinDatabaseOptions, BuiltinDatabaseResult, DBMCP_SERVER_NAME,
+    builtin_database_server, find_builtin_dbmcp_binary, BuiltinDatabaseOptions,
+    BuiltinDatabaseResult, DBMCP_SERVER_NAME,
 };
 pub use config::{
     compute_fingerprint, discover_mcp_config_paths, find_git_root, indexed_roots_from_env,

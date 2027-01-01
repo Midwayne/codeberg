@@ -21,6 +21,7 @@ fn base_request(prompt: &str) -> ModelRequest {
         temperature: None,
         response_format: None,
         cache_control: None,
+        prompt_cache_key: None,
     }
 }
 
@@ -176,6 +177,14 @@ async fn demo_fails_when_requested_in_stream_and_generate() {
     let item = stream.next().await.unwrap().unwrap_err();
     assert!(item.to_string().contains(demo_failure()));
     assert!(stream.next().await.is_none());
+
+    let cancelled = CancellationToken::new();
+    cancelled.cancel();
+    let cancel_err = provider
+        .generate(base_request("hello"), cancelled)
+        .await
+        .unwrap_err();
+    assert!(matches!(cancel_err, LlmError::Cancelled));
 }
 
 #[tokio::test(start_paused = true)]

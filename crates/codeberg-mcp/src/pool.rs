@@ -1,6 +1,7 @@
 //! Project-scoped MCP connection pool with config-fingerprint hot reload and clean shutdown.
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 use serde_json::Value;
@@ -18,6 +19,7 @@ pub struct McpPool {
     connector: Arc<dyn McpConnector>,
     projects: RwLock<BTreeMap<String, ProjectEntry>>,
     sync_locks: Mutex<BTreeMap<String, Arc<Mutex<()>>>>,
+    shutdown_generation: AtomicU64,
 }
 
 impl McpPool {
@@ -32,6 +34,7 @@ impl McpPool {
             connector,
             projects: RwLock::new(BTreeMap::new()),
             sync_locks: Mutex::new(BTreeMap::new()),
+            shutdown_generation: AtomicU64::new(0),
         }
     }
 
@@ -57,7 +60,11 @@ impl McpPool {
             }
         }
 
-        let previous = self.projects.write().await.remove(project_key);
+        let (previous, start_gen) = {
+            let mut projects = self.projects.write().await;
+            let gen_now = self.shutdown_generation.load(Ordering::Acquire);
+            (projects.remove(project_key), gen_now)
+        };
 
         if let Some(entry) = previous {
             close_connections(entry.connections()).await;
@@ -66,10 +73,21 @@ impl McpPool {
         let next = build_entry(self.connector.as_ref(), config).await;
         let reports = next.reports();
 
-        self.projects
-            .write()
-            .await
-            .insert(project_key.to_string(), next);
+        let raced_entry = {
+            let mut projects = self.projects.write().await;
+
+            if self.shutdown_generation.load(Ordering::Acquire) != start_gen {
+                Some(next)
+            } else {
+                projects.insert(project_key.to_string(), next);
+                None
+            }
+        };
+
+        if let Some(stale) = raced_entry {
+            close_connections(stale.connections()).await;
+            return Vec::new();
+        }
 
         reports
     }
@@ -113,21 +131,28 @@ impl McpPool {
 
     /// Closes and evicts all active MCP connections for one project.
     pub async fn shutdown_project(&self, project_key: &str) {
-        let project_lock = self.project_lock(project_key).await;
-        let _guard = project_lock.lock().await;
-        let removed = self.projects.write().await.remove(project_key);
+        {
+            let project_lock = self.project_lock(project_key).await;
+            let _guard = project_lock.lock().await;
+            let removed = self.projects.write().await.remove(project_key);
 
-        if let Some(entry) = removed {
-            close_connections(entry.connections()).await;
+            if let Some(entry) = removed {
+                close_connections(entry.connections()).await;
+            }
         }
+
+        self.prune_unused_lock(project_key).await;
     }
 
     /// Closes and evicts all active MCP connections across every project.
     pub async fn shutdown_all(&self) {
         let drained: Vec<ProjectEntry> = {
             let mut projects = self.projects.write().await;
+            self.shutdown_generation.fetch_add(1, Ordering::AcqRel);
             std::mem::take(&mut *projects).into_values().collect()
         };
+
+        self.prune_unused_locks().await;
 
         let connections: Vec<Arc<dyn McpConnection>> = drained
             .into_iter()
@@ -166,6 +191,22 @@ impl McpPool {
             .entry(project_key.to_string())
             .or_insert_with(|| Arc::new(Mutex::new(())))
             .clone()
+    }
+
+    async fn prune_unused_lock(&self, project_key: &str) {
+        let mut locks = self.sync_locks.lock().await;
+
+        if locks
+            .get(project_key)
+            .is_some_and(|lock| Arc::strong_count(lock) == 1)
+        {
+            locks.remove(project_key);
+        }
+    }
+
+    async fn prune_unused_locks(&self) {
+        let mut locks = self.sync_locks.lock().await;
+        locks.retain(|_, lock| Arc::strong_count(lock) > 1);
     }
 }
 

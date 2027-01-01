@@ -4,13 +4,14 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
-use crate::config_server::parse_server;
+use crate::config_server::{parse_server, ParsedServer};
 use crate::types::{McpInterpolateContext, McpServerConfig};
 
 /// Output of parsing one `mcp.json` document.
 #[derive(Debug, Clone, Default)]
 pub struct ParsedMcpJson {
     pub servers: Vec<McpServerConfig>,
+    pub suppressed: Vec<String>,
     pub warnings: Vec<String>,
 }
 
@@ -38,6 +39,7 @@ pub fn parse_mcp_json(
         Err(err) => {
             return ParsedMcpJson {
                 servers: Vec::new(),
+                suppressed: Vec::new(),
                 warnings: vec![format!("invalid JSON ({err})")],
             };
         }
@@ -46,6 +48,7 @@ pub fn parse_mcp_json(
     let Some(root) = parsed.as_object() else {
         return ParsedMcpJson {
             servers: Vec::new(),
+            suppressed: Vec::new(),
             warnings: vec!["MCP config root must be a JSON object".to_string()],
         };
     };
@@ -66,12 +69,19 @@ pub fn parse_mcp_json(
     }
 
     let mut servers = Vec::new();
+    let mut suppressed = Vec::new();
 
     for (name, raw) in &entries {
-        if let Some(server) = parse_server(name, raw, ctx, opts, &mut warnings) {
-            servers.push(server);
+        match parse_server(name, raw, ctx, opts, &mut warnings) {
+            ParsedServer::Enabled(server) => servers.push(server),
+            ParsedServer::Suppressed => suppressed.push(name.clone()),
+            ParsedServer::Invalid => {}
         }
     }
 
-    ParsedMcpJson { servers, warnings }
+    ParsedMcpJson {
+        servers,
+        suppressed,
+        warnings,
+    }
 }

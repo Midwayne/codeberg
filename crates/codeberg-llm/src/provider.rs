@@ -75,6 +75,9 @@ pub async fn collect_stream(
                     content.push(ContentBlock::Reasoning { text, signature });
                 }
             }
+            ModelEvent::RedactedReasoning { data } => {
+                content.push(ContentBlock::RedactedReasoning { data });
+            }
             ModelEvent::TextStart { id } => {
                 text_buffers.entry(id).or_default();
             }

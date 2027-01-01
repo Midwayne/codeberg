@@ -17,7 +17,8 @@ static SECRET_PATTERNS: LazyLock<Vec<Regex>> = LazyLock::new(|| {
         r"\bAIza[0-9A-Za-z_-]{16,}\b",
         r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{16,}\b",
         r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b",
-        r#"(?i)((?:x-goog-api-key|x-api-key|api[_-]?key|token|secret|password|authorization)\s*[=:]\s*)[^\s,;'"`]+"#,
+        r#"(?i)((?:x-goog-api-key|x-api-key|api[_-]?key|token|secret|password|authorization)["']?\s*[=:]\s*["'])[^"']+"#,
+        r#"(?i)((?:x-goog-api-key|x-api-key|api[_-]?key|token|secret|password|authorization)["']?\s*[=:]\s*)[^\s,;'"`}\]]+"#,
     ]
     .into_iter()
     .map(|pattern| Regex::new(pattern).expect("secret redaction regex must compile"))
@@ -105,7 +106,13 @@ pub fn classify_genai_error(error: GenaiError) -> LlmError {
         _ => None,
     };
     let effective = inner.unwrap_or(&error);
-    let status = effective.status().map(|s| s.as_u16());
+    let status = effective
+        .status()
+        .or(match effective {
+            GenaiError::StreamResponseNotSse { status, .. } => Some(*status),
+            _ => None,
+        })
+        .map(|s| s.as_u16());
     let retry_after_ms = extract_retry_after_ms(effective);
     let message = sanitize_error_message(&error.to_string());
 
@@ -120,11 +127,15 @@ pub fn classify_genai_error(error: GenaiError) -> LlmError {
         };
     }
 
-    if status == Some(408) || status == Some(504) || is_timeout_error(&error) {
+    if status == Some(408)
+        || status == Some(504)
+        || is_timeout_error(effective)
+        || is_timeout_error(&error)
+    {
         return LlmError::Timeout(message);
     }
 
-    match error {
+    match effective {
         GenaiError::RequiresApiKey { .. }
         | GenaiError::NoAuthResolver { .. }
         | GenaiError::NoAuthData { .. }

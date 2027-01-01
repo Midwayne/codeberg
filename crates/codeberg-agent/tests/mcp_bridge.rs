@@ -90,7 +90,7 @@ fn server_cfg(name: &str) -> McpServerConfig {
 
 fn mcp_config(names: &[&str]) -> McpConfig {
     let servers: Vec<McpServerConfig> = names.iter().map(|n| server_cfg(n)).collect();
-    let fingerprint = compute_fingerprint(true, &servers);
+    let fingerprint = compute_fingerprint(true, &servers, &[]);
 
     McpConfig {
         enabled: true,

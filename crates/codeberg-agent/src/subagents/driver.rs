@@ -131,6 +131,7 @@ impl StepDriver for LlmSubagentDriver {
                 temperature: None,
                 response_format: None,
                 cache_control: None,
+                prompt_cache_key: None,
             };
 
             let response = self
@@ -210,6 +211,7 @@ fn collect_text(content: &[ContentBlock]) -> String {
             ContentBlock::Text { text } => Some(text.as_str()),
             ContentBlock::Image { .. }
             | ContentBlock::Reasoning { .. }
+            | ContentBlock::RedactedReasoning { .. }
             | ContentBlock::ToolCall { .. }
             | ContentBlock::ToolResult { .. } => None,
         })
@@ -230,6 +232,7 @@ fn collect_tool_calls(content: &[ContentBlock]) -> Vec<(String, String, Value)> 
             ContentBlock::Text { .. }
             | ContentBlock::Image { .. }
             | ContentBlock::Reasoning { .. }
+            | ContentBlock::RedactedReasoning { .. }
             | ContentBlock::ToolResult { .. } => None,
         })
         .collect()

@@ -90,6 +90,7 @@ pub fn is_output_event(event: &ModelEvent) -> bool {
         ModelEvent::ReasoningStart { .. }
         | ModelEvent::ReasoningDelta { .. }
         | ModelEvent::ReasoningEnd { .. }
+        | ModelEvent::RedactedReasoning { .. }
         | ModelEvent::TextStart { .. }
         | ModelEvent::TextDelta { .. }
         | ModelEvent::TextEnd { .. }

@@ -140,7 +140,24 @@ fn resolve_binary(opts: &BuiltinDatabaseOptions<'_>) -> Option<PathBuf> {
         return resolve_explicit_path(explicit, opts);
     }
 
-    find_built_binary(opts.cwd, opts.exists)
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|path| path.parent().map(Path::to_path_buf));
+
+    find_builtin_dbmcp_binary(opts.cwd, exe_dir.as_deref(), opts.exists)
+}
+
+/// Searches upward from `cwd`, then `exe_dir` (when provided), for a Codeberg root containing `build/dbmcp`.
+pub fn find_builtin_dbmcp_binary(
+    cwd: &Path,
+    exe_dir: Option<&Path>,
+    exists: &dyn Fn(&Path) -> bool,
+) -> Option<PathBuf> {
+    if let Some(found) = find_built_binary(cwd, exists) {
+        return Some(found);
+    }
+
+    exe_dir.and_then(|dir| find_built_binary(dir, exists))
 }
 
 fn looks_like_codeberg_root(dir: &Path, exists: &dyn Fn(&Path) -> bool) -> bool {
@@ -148,7 +165,16 @@ fn looks_like_codeberg_root(dir: &Path, exists: &dyn Fn(&Path) -> bool) -> bool 
         return true;
     }
 
-    if exists(&dir.join("Makefile")) && exists(&dir.join("agent")) {
+    if exists(&dir.join("Cargo.toml")) && exists(&dir.join("backend")) {
+        return true;
+    }
+
+    if exists(&dir.join("Makefile")) && (exists(&dir.join("backend")) || exists(&dir.join("agent")))
+    {
+        return true;
+    }
+
+    if exists(&dir.join("web-ui")) && exists(&dir.join("build/dbmcp")) {
         return true;
     }
 

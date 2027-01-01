@@ -115,6 +115,10 @@ impl LlmProvider for DemoProvider {
         req: ModelRequest,
         cancel: CancellationToken,
     ) -> Result<ModelResponse, LlmError> {
+        if cancel.is_cancelled() {
+            return Err(LlmError::Cancelled);
+        }
+
         let turn = plan_turn(&req);
 
         match turn {

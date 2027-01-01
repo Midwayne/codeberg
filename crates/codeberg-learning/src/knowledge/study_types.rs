@@ -130,6 +130,7 @@ impl CodebaseStudyRunner for LlmStudyRunner {
             temperature: None,
             response_format: None,
             cache_control: None,
+            prompt_cache_key: None,
         };
 
         let response = self.provider.generate(request, cancel).await?;
@@ -140,6 +141,7 @@ impl CodebaseStudyRunner for LlmStudyRunner {
                 ContentBlock::Text { text } => Some(text.as_str()),
                 ContentBlock::Image { .. }
                 | ContentBlock::Reasoning { .. }
+                | ContentBlock::RedactedReasoning { .. }
                 | ContentBlock::ToolCall { .. }
                 | ContentBlock::ToolResult { .. } => None,
             })

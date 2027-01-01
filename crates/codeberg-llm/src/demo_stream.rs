@@ -131,6 +131,9 @@ fn expand_block(
                 Duration::ZERO,
             ));
         }
+        ContentBlock::RedactedReasoning { data } => {
+            out.push_back((Ok(ModelEvent::RedactedReasoning { data }), Duration::ZERO));
+        }
         ContentBlock::Image { .. } | ContentBlock::ToolResult { .. } => {}
     }
 }
@@ -161,6 +164,7 @@ pub(crate) fn usage_of(blocks: &[ContentBlock]) -> TokenUsage {
         output_tokens: chars.div_ceil(4) as u64,
         cache_read_tokens: 0,
         cache_write_tokens: 0,
+        reasoning_tokens: 0,
     }
 }
 
