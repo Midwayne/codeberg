@@ -7,4 +7,4 @@ declared licenses and source locations.
 
 The database MCP server remains a Git submodule under
 `third_party/multi-db-mcp-server`. Release archives include notices for
-bundled runtimes and tools. See the [packaging guide](docs/releases.md).
+bundled runtimes and tools; see [docs/RELEASING.md](docs/RELEASING.md).

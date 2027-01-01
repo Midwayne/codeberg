@@ -1,6 +1,6 @@
 # HTTP API (`codeberg-d`)
 
-Project-aware endpoints and compatibility behavior are described in [Projects](../../docs/projects.md#api).
+Project-aware endpoints and compatibility behavior are described in [Projects](../../agent/web-ui/src/docs/content/projects.md).
 
 
 The loopback Rust server indexes, searches and executes tools in process.
@@ -161,7 +161,7 @@ embeddings are disabled; actionable project errors remain visible.
 
 ### Resource monitoring
 
-Resource monitoring details: [Web settings](../../docs/settings.md). Resource
+Resource monitoring details: [Storage and resources](../../agent/web-ui/src/docs/content/storage.md). Resource
 requests read cached samples; CPU collection and disk scans run on independent
 background loops. `after=<timestamp>` requests incremental history.
 

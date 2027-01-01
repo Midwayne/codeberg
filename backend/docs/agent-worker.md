@@ -225,8 +225,7 @@ HTTP route boundary.
 `agent/dist/execution.js` binds no HTTP port and no Unix socket. During build,
 `agent/dist/web.protocol.json` records `"execution": 1` and
 `"executionSha256"` so the launcher verifies the bundle matches before taking
-ports. (The earlier R4-1 exploration notes remain in
-[execution frames and replay](../../docs/benchmarks/daemon-runtime/R4-1/README.md#execution-frames).)
+ports.
 
 ### Framed stdio protocol (`version: 1`)
 
@@ -317,5 +316,4 @@ For isolated tests, pass `--source-reader-v1` to a compatible Unix daemon
 after `--local-projects-v1`. The switch applies only to the daemon. Keep
 the agent running for delegated requests and deletion coordination.
 The launcher leaves the switch off. See the
-[HTTP contract](http.md#private-citation-reader) and the
-[standalone and packaged checks](../../docs/benchmarks/daemon-runtime/R3-3/README.md#private-citation-listener).
+[HTTP contract](http.md#private-citation-reader).

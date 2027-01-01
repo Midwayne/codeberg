@@ -69,7 +69,7 @@ standalone vector index:
   unchanged embeddings. Saved indexes support warm restarts.
 - **Search across repositories.** Query registered repositories together or
   select a subset, with repository, path, and symbol-kind filters to narrow the
-  results. See [multi-repo search](docs/multi-repo.md).
+  results. See [projects and repositories](agent/web-ui/src/docs/content/projects.md).
 - **Keep working during indexing.** When enabled, hybrid search can return lexical matches
   while vectors are unavailable, and reference lookup can fall back to grep.
   File reads and text search remain available during index builds.

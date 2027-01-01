@@ -29,7 +29,7 @@ Codeberg and re-run it.
 Previous packages and `~/.codeberg` data are retained. Override install locations
 with `CODEBERG_INSTALL_DIR` and `CODEBERG_BIN_DIR` (absolute paths), or pin a
 release with `CODEBERG_VERSION`; set variables on `sh` in the command above.
-See [release packaging](../docs/releases.md) for details and current limitations.
+See [release checklist](../docs/RELEASING.md) for release steps and packaging notes.
 
 `codeberg` checks GitHub's latest published release in the background when it
 starts and every six hours, without delaying startup. For an installer-managed
@@ -199,7 +199,7 @@ port) and **agent scope** (`CODEBERG_MODEL` LLM, `CODEBERG_DAEMON_URL`, API keys
 The daemon never receives the LLM key.
 
 To switch chat and background-learning models without restarting, define
-[`~/.codeberg/models.yml`](../docs/models.md) and use the browser's top-right
+[`~/.codeberg/models.yml`](../agent/web-ui/src/docs/content/models.md) and use the browser's top-right
 **Model settings** button. The launcher allows the web shell and **Docs** to open
 before model setup. Chat requires a valid model and provider; `CODEBERG_MODEL`
 can be omitted when a catalog supplies it. Model and effort choices persist in
@@ -262,8 +262,8 @@ Search several repositories together by adding their parent folder as one
 project in the browser, or from a terminal with a comma-separated `--root`.
 `--no-index` runs a directory as a one-off with no vector index (file tools and
 chat still work; semantic search does not). See
-[docs/multi-repo.md](../docs/multi-repo.md) for repo keys, cross-repo search
-ranking, startup timing, and the underlying architecture.
+[projects guide](../agent/web-ui/src/docs/content/projects.md) for repo keys,
+cross-repo search, and project management.
 
 ```sh
 codeberg ~/proj-a                       # one directory
@@ -273,7 +273,7 @@ codeberg ~/scratch --no-index           # try a directory without a vector index
 
 ## Index storage
 
-See [project storage](../docs/projects.md#storage-and-upgrades) for the
+See [storage guide](../agent/web-ui/src/docs/content/storage.md) for the
 embedding cache layout. Preview managed files with `codeberg clean-index --dry-run`.
 
 ## Uninstall

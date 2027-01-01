@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 INVENTORY = ROOT / "docs/daemon-runtime-inventory.md"
-TRACE = ROOT / "docs/benchmarks/daemon-runtime/R0-1/demo/trace.txt"
+TRACE = ROOT / "scripts/perf/fixtures/r0_1_trace.txt"
 
 
 def registered_paths():

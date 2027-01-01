@@ -80,7 +80,8 @@ and background extraction without deleting existing data. Download approved
 datasets as JSONL from **Training → Download training data** in the browser
 (`GET /api/learning/export?type=…`).
 
-See [continuous learning](../docs/continuous-learning.md) for durability,
+See [Knowledge](../agent/web-ui/src/docs/content/knowledge.md) and
+[Learning](../agent/web-ui/src/docs/content/learning.md) for durability,
 provenance, retries, and dataset-labeling behavior.
 
 ## Web
@@ -90,7 +91,7 @@ The interactive surface is a React chat UI (ai-sdk `useChat` +
 syntax-highlighted code, collapsible reasoning, generic tool cards,
 `search_code` results rendered as collapsible file cards with snippets (tagged
 with a repo badge when the daemon serves more than one repo — see
-[docs/multi-repo.md](../docs/multi-repo.md)), and a toggleable sidebar of
+[projects](../agent/web-ui/src/docs/content/projects.md)), and a toggleable sidebar of
 saved, resumable chats:
 
 ```sh
@@ -104,7 +105,7 @@ codeberg-web anthropic:claude-sonnet-4-6     # → http://127.0.0.1:48088
 elsewhere.
 
 To select chat and background-learning models and effort from the browser,
-define [`$CODEBERG_HOME/models.yml`](../docs/models.md) and open **Model settings**
+define [`$CODEBERG_HOME/models.yml`](../agent/web-ui/src/docs/content/models.md) and open **Model settings**
 in the top-right corner. With a catalog, `CODEBERG_MODEL` is optional for the
 web server; the chosen settings persist across launches.
 
@@ -177,8 +178,8 @@ uses an isolated worker. Subsequent UI polls transfer only new history points.
 Cleanup offers independent categories,
 age filtering, size previews, and deletion confirmation; pinned chats are kept.
 The model picker has its own **Model settings** button in the main header,
-separate from Settings. See [Settings and resource management](../docs/settings.md) for metric
-scope, storage behavior, and the HTTP API.
+separate from Settings. See [storage and resources](web-ui/src/docs/content/storage.md) for metric
+scope and cleanup behavior.
 
 ### Frontend dev
 
@@ -274,7 +275,7 @@ apply surface-specific wrappers:
 daemon's advertised catalogue once. When it includes `search`, built-in
 `search_code` registers before the daemon bridge so daemon `search` cannot shadow it.
 MCP servers from `mcp.json` register last so they cannot shadow core tools;
-their names are `mcp_<server>_<tool>`. See [docs/mcp.md](../docs/mcp.md).
+their names are `mcp_<server>_<tool>`. See [MCP servers](web-ui/src/docs/content/mcps.md).
 
 **Context management:** dynamic context discovery. Long tool results are written
 under `$CODEBERG_HOME/context` (one file per distinct body) and the model sees a head/tail plus the path
@@ -503,7 +504,7 @@ Put that in `~/.codeberg/mcp.json` (`codeberg config init` writes an empty
 starter) or in the indexed repo at `.codeberg/mcp.json` / `.cursor/mcp.json`.
 A repo you already configured for Cursor is picked up automatically.
 
-Full format, interpolation, and discovery order: [docs/mcp.md](../docs/mcp.md).
+Full format, interpolation, and discovery order: [MCP servers](web-ui/src/docs/content/mcps.md).
 
 ### Built-in database server
 
@@ -521,10 +522,10 @@ server without agent code changes.
 
 Knowledge consolidation is available under **Settings → Learning**. Generate a
 report, inspect the proposed changes, then apply or undo the view. Optional daily
-proposal generation is off by default. See [knowledge consolidation](../docs/continuous-learning.md#knowledge-consolidation-dreaming).
+proposal generation is off by default. See [Knowledge](web-ui/src/docs/content/knowledge.md) and [Learning](web-ui/src/docs/content/learning.md).
 
 ## Local canvas
 
 Enable **Settings → Canvas** in the web UI to give the agent native drawing tools
 and share one persistent local Excalidraw canvas per chat. Drawings appear inline
-automatically; expand a drawing to edit it in a separate tab. See [canvas documentation](../docs/canvas.md) for setup, storage and offline behavior.
+automatically; expand a drawing to edit it in a separate tab. See [Tools](web-ui/src/docs/content/tools.md) for canvas setup and usage.
