@@ -27,6 +27,8 @@ export interface LearningServiceOptions {
   /** Runs opt-in codebase studies; only the web app provides one. */
   codebaseStudy?: CodebaseStudyRuntime;
   repositories?: () => Promise<RepositoryVersion[]>;
+  /** Freshness checks need commit IDs and paths, but never branch names. */
+  sourceVersions?: () => Promise<RepositoryVersion[]>;
   /** Current project paths when watch membership is available without reading Git. */
   watchRoots?: () => string[];
   /**
@@ -129,6 +131,8 @@ export class LearningServiceState {
 
   fullScanRequested = false;
 
+  readonly sourceVersions: () => Promise<RepositoryVersion[]>;
+
   readonly sourceWatcher: KnowledgeSourceWatcher;
 
   constructor(options: LearningServiceOptions = {}) {
@@ -158,6 +162,7 @@ export class LearningServiceState {
           !this.maintenance,
       );
 
+    this.sourceVersions = options.sourceVersions ?? (() => this.store.repositories());
     this.sourceWatcher = createSourceWatcher(this, options.watchRoots);
 
     this.worker = new KnowledgeWorker(

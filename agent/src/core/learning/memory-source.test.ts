@@ -396,3 +396,31 @@ it('tracks changes to project roots without resolving Git versions for watch mem
     watcher.stop();
   }
 });
+
+it('uses the freshness provider for scans and keeps full versions for the store', async () => {
+  const { service, repo, path, repositories, generate } = await setup();
+  service.stop();
+  await service.waitForCurrent();
+
+  const full = vi.fn(async () => [{ path: repo, commit: 'commit-A', branch: 'main' }]);
+  const sourceVersions = vi.fn(repositories);
+  const reader = new LearningService({
+    root: service.store.root,
+    generator: { generate },
+    repositories: full,
+    sourceVersions,
+    watchRoots: () => [repo],
+  });
+
+  services.push(reader);
+  await writeFile(path, 'export function getFlow() { return "new-process"; }');
+  await reader.refreshKnowledge();
+
+  expect(sourceVersions).toHaveBeenCalledOnce();
+  expect(full).not.toHaveBeenCalled();
+  expect(await reader.queue.list('pending')).toContainEqual(
+    expect.objectContaining({ type: 'extract_knowledge', source_refresh: true }),
+  );
+
+  expect(await reader.store.repositories()).toEqual([{ path: repo, commit: 'commit-A', branch: 'main' }]);
+});
