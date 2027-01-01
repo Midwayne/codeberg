@@ -1,0 +1,211 @@
+//! Read-only Knowledge views: saved codebase findings and codebase study status.
+
+use super::super::io::{
+    open_dir_nofollow, open_sub_dir_nofollow, read_bounded_in, DEFAULT_JSON_LIMIT,
+};
+use super::super::redact::redact_str;
+use super::super::LocalViewResult;
+use super::events::{interaction_revisions, read_events};
+use super::{read_learning_settings, KNOWLEDGE_CATEGORIES};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
+use std::collections::HashMap;
+use std::fs;
+use std::path::Path;
+
+const USER_NOTES_HEADING: &str = "\n## User-confirmed notes (not source-verified)\n";
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct KnowledgeArtifact {
+    pub id: String,
+    pub category: String,
+    pub title: String,
+    pub body: String,
+    pub status: String,
+    pub confidence: f64,
+    #[serde(default)]
+    pub source_interactions: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_revision: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_revisions: Option<HashMap<String, String>>,
+    #[serde(default)]
+    pub source_commits: Vec<Value>,
+    #[serde(default)]
+    pub updated_at: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_confirmed_notes: Option<Vec<Value>>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// Read-only snapshot of saved Knowledge findings (strictly distinct from Learning datasets).
+#[derive(Debug, Clone, Serialize)]
+pub struct KnowledgeFindingsView {
+    pub all: Vec<KnowledgeArtifact>,
+    pub fresh: Vec<KnowledgeArtifact>,
+}
+
+/// Read saved Knowledge findings across all categories and filter fresh source-verified findings.
+pub fn read_knowledge_findings(learning_root: &Path) -> LocalViewResult<KnowledgeFindingsView> {
+    let all = load_knowledge_artifacts(learning_root)?;
+    let events = read_events(learning_root)?;
+    let revisions = interaction_revisions(&events);
+
+    let fresh = all
+        .iter()
+        .filter(|artifact| is_feedback_fresh(artifact, &revisions))
+        .map(strip_user_notes)
+        .collect();
+
+    Ok(KnowledgeFindingsView { all, fresh })
+}
+
+/// Read `codebase-learnings.json` (`GET /api/learning/codebase`), redacting any error string.
+pub fn read_codebase_study_status(learning_root: &Path, available: bool) -> LocalViewResult<Value> {
+    let settings = read_learning_settings(learning_root)?.settings;
+    let active = settings.enabled && settings.codebase_learnings;
+
+    let mut record = read_codebase_record(learning_root).unwrap_or_else(|| {
+        json!({
+            "status": "idle",
+            "updated_at": "",
+        })
+    });
+
+    if let Some(obj) = record.as_object_mut() {
+        let status = obj.get("status").and_then(Value::as_str).unwrap_or("idle");
+        let settled = if status == "studying" {
+            if obj
+                .get("notes")
+                .and_then(Value::as_str)
+                .is_some_and(|notes| !notes.is_empty())
+            {
+                "ready"
+            } else {
+                "idle"
+            }
+        } else {
+            status
+        };
+
+        obj.insert("status".to_owned(), Value::String(settled.to_owned()));
+        obj.insert("available".to_owned(), Value::Bool(available));
+        obj.insert("active".to_owned(), Value::Bool(active));
+
+        if let Some(error) = obj.get("error").and_then(Value::as_str) {
+            obj.insert("error".to_owned(), Value::String(redact_str(error)));
+        }
+    }
+
+    Ok(record)
+}
+
+fn load_knowledge_artifacts(learning_root: &Path) -> LocalViewResult<Vec<KnowledgeArtifact>> {
+    let mut artifacts = Vec::new();
+    let Ok(knowledge_dir) = open_dir_nofollow(&learning_root.join("knowledge")) else {
+        return Ok(artifacts);
+    };
+
+    for category in KNOWLEDGE_CATEGORIES {
+        let Ok(cat_dir) = open_sub_dir_nofollow(&knowledge_dir, category) else {
+            continue;
+        };
+        let Ok(entries) = fs::read_dir(learning_root.join("knowledge").join(category)) else {
+            continue;
+        };
+
+        let mut names: Vec<String> = entries
+            .flatten()
+            .filter_map(|e| e.file_name().into_string().ok())
+            .filter(|name| name.ends_with(".md"))
+            .collect();
+        names.sort();
+
+        for name in names {
+            let Ok(Some(bytes)) = read_bounded_in(&cat_dir, &name, DEFAULT_JSON_LIMIT) else {
+                continue;
+            };
+            let Ok(text) = String::from_utf8(bytes) else {
+                continue;
+            };
+            if let Some(artifact) = parse_artifact(&text) {
+                artifacts.push(artifact);
+            }
+        }
+    }
+
+    Ok(artifacts)
+}
+
+fn parse_artifact(raw: &str) -> Option<KnowledgeArtifact> {
+    let rest = raw.strip_prefix("---\n")?;
+    let (meta_json, body) = rest.split_once("\n---\n")?;
+    let mut meta = serde_json::from_str::<Map<String, Value>>(meta_json).ok()?;
+    meta.insert("body".to_owned(), Value::String(body.trim().to_owned()));
+
+    serde_json::from_value::<KnowledgeArtifact>(Value::Object(meta)).ok()
+}
+
+fn is_feedback_fresh(artifact: &KnowledgeArtifact, revisions: &HashMap<String, String>) -> bool {
+    if artifact.status != "active" || artifact.source_interactions.is_empty() {
+        return false;
+    }
+
+    artifact.source_interactions.iter().all(|id| {
+        let recorded = artifact
+            .source_revisions
+            .as_ref()
+            .and_then(|map| map.get(id))
+            .or_else(|| {
+                (artifact.source_interactions.len() == 1)
+                    .then_some(artifact.source_revision.as_ref())
+                    .flatten()
+            });
+
+        revisions
+            .get(id)
+            .is_some_and(|current| recorded.is_some_and(|rec| rec == current))
+    })
+}
+
+fn strip_user_notes(artifact: &KnowledgeArtifact) -> KnowledgeArtifact {
+    let mut clean = artifact.clone();
+    if clean
+        .user_confirmed_notes
+        .as_ref()
+        .is_some_and(|notes| !notes.is_empty())
+    {
+        clean.user_confirmed_notes = None;
+        clean.body = clean
+            .body
+            .split(USER_NOTES_HEADING)
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_owned();
+    }
+
+    clean
+}
+
+fn read_codebase_record(learning_root: &Path) -> Option<Value> {
+    let dir = open_dir_nofollow(learning_root).ok()?;
+    let bytes = read_bounded_in(&dir, "codebase-learnings.json", DEFAULT_JSON_LIMIT).ok()??;
+    let value: Value = serde_json::from_slice(&bytes).ok()?;
+    let obj = value.as_object()?;
+    let status = obj.get("status").and_then(Value::as_str)?;
+
+    if !matches!(status, "idle" | "studying" | "ready" | "failed") {
+        return None;
+    }
+
+    if obj
+        .get("notes")
+        .is_some_and(|n| !n.is_string() && !n.is_null())
+    {
+        return None;
+    }
+
+    Some(value)
+}
