@@ -1,9 +1,13 @@
 //! Native Rust agent runtime: UI Message Stream v1, context engine, request budgeting, worklist, and prompt hooks.
 
+pub mod agent;
 pub mod budget;
 pub mod context;
 pub mod hooks;
+pub mod proactive;
+pub mod prompts;
 pub mod stream_v1;
+pub mod tasks;
 pub mod worklist;
 
 pub mod tools;
