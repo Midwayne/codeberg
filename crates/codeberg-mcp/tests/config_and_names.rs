@@ -63,18 +63,21 @@ fn namespacing_matches_ts_rules_and_avoids_collisions() {
             name: "read".to_string(),
             description: None,
             input_schema: json!({}),
+            read_only_hint: None,
         },
         McpToolDescriptor {
             server: "a_b".to_string(),
             name: "read".to_string(),
             description: None,
             input_schema: json!({}),
+            read_only_hint: None,
         },
         McpToolDescriptor {
             server: "clean".to_string(),
             name: "ping".to_string(),
             description: None,
             input_schema: json!({}),
+            read_only_hint: None,
         },
     ];
 
@@ -435,12 +438,14 @@ fn disambiguates_truncated_long_tool_name_collisions() {
             name: format!("{long_prefix}_one"),
             description: None,
             input_schema: json!({}),
+            read_only_hint: None,
         },
         McpToolDescriptor {
             server: "srv".to_string(),
             name: format!("{long_prefix}_two"),
             description: None,
             input_schema: json!({}),
+            read_only_hint: None,
         },
     ];
     let long_assigned = assign_namespaced_tools(long_collisions);

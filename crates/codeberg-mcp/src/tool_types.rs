@@ -14,6 +14,8 @@ pub struct McpToolDescriptor {
     pub name: String,
     pub description: Option<String>,
     pub input_schema: Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_only_hint: Option<bool>,
 }
 
 impl McpToolDescriptor {
@@ -22,12 +24,23 @@ impl McpToolDescriptor {
         let input_schema = serde_json::to_value(&tool.input_schema)
             .unwrap_or_else(|_| Value::Object(serde_json::Map::new()));
 
+        let read_only_hint = tool
+            .annotations
+            .as_ref()
+            .and_then(|annotations| annotations.read_only_hint);
+
         Self {
             server: server.into(),
             name: tool.name.to_string(),
             description: tool.description.as_ref().map(ToString::to_string),
             input_schema,
+            read_only_hint,
         }
+    }
+
+    /// Returns `true` only when the server explicitly annotated this tool as read-only.
+    pub fn is_read_only(&self) -> bool {
+        self.read_only_hint == Some(true)
     }
 
     /// Computes the default sanitized provider-safe tool name (`mcp_<server>_<tool>`).

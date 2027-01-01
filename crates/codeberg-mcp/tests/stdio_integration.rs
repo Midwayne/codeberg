@@ -126,9 +126,9 @@ for raw_line in sys.stdin:
             "id": req_id,
             "result": {
                 "tools": [
-                    {"name": "echo", "description": "Echo msg", "inputSchema": {"type": "object"}},
+                    {"name": "echo", "description": "Echo msg", "inputSchema": {"type": "object"}, "annotations": {"readOnlyHint": True}},
                     {"name": "env_check", "description": "Inspect env", "inputSchema": {"type": "object"}},
-                    {"name": "fail", "description": "Return isError", "inputSchema": {"type": "object"}},
+                    {"name": "fail", "description": "Return isError", "inputSchema": {"type": "object"}, "annotations": {"readOnlyHint": False}},
                     {"name": "slow", "description": "Sleep", "inputSchema": {"type": "object"}},
                 ]
             },
@@ -238,6 +238,12 @@ async fn stdio_handshake_env_isolation_calls_and_errors() {
     let tools = client.list_tools().await.unwrap();
     let tool_names: Vec<&str> = tools.iter().map(|t| t.name.as_str()).collect();
     assert_eq!(tool_names, vec!["echo", "env_check", "fail", "slow"]);
+
+    let hints: Vec<Option<bool>> = tools.iter().map(|t| t.read_only_hint).collect();
+    assert_eq!(hints, vec![Some(true), None, Some(false), None]);
+    assert!(tools[0].is_read_only());
+    assert!(!tools[1].is_read_only());
+    assert!(!tools[2].is_read_only());
 
     let echo = client
         .call_tool("echo", json!({ "msg": "hi" }), CancellationToken::new())
