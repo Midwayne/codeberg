@@ -9,12 +9,11 @@ use super::io::{
 };
 use super::io_write::{now_iso8601, write_bytes_atomic};
 use super::{LocalViewError, LocalViewResult};
+use crate::platform;
 use lock::{acquire_lock, compute_etag};
 use normalize::{normalize_arrow_bindings, portable_app_state};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::fs;
-use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use validate::{validate_canvas_name, validate_scene};
 
@@ -231,13 +230,9 @@ impl CanvasService {
     }
 
     fn with_lock<T>(&self, action: impl FnOnce() -> LocalViewResult<T>) -> LocalViewResult<T> {
-        fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(&self.root)
-            .map_err(|error| {
-                LocalViewError::unavailable(format!("Cannot prepare canvas: {error}"))
-            })?;
+        platform::create_dir_private(&self.root).map_err(|error| {
+            LocalViewError::unavailable(format!("Cannot prepare canvas: {error}"))
+        })?;
 
         let _guard = acquire_lock(&self.root.join(".write-lock"))?;
         action()

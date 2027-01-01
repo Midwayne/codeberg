@@ -9,6 +9,7 @@ use codeberg_d::session_store::{
 use codeberg_d::sidebar::{json_recovery, json_rows, sqlite_rows};
 use serde_json::{json, Value};
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::{symlink, PermissionsExt};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -486,6 +487,7 @@ async fn json_blobs_spill_restore_and_patch_without_hydrating() {
     );
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn json_primary_first_unlink_preserves_side_files_on_failure() {
     let dir = tempdir().unwrap();
@@ -528,6 +530,7 @@ async fn json_primary_first_unlink_preserves_side_files_on_failure() {
     assert!(!dir.path().join(".meta/protected.json").exists());
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn rejects_symlinks_across_json_and_sqlite_stores() {
     let outside = tempdir().unwrap();
@@ -1012,6 +1015,7 @@ fn write_gate_coordinates_ordinary_writes_cleanup_resources_and_active_searches(
     let _final_write = gate.try_acquire_write().unwrap();
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn sqlite_open_allows_symlinked_ancestor_but_rejects_symlinked_db_file() {
     let home = tempdir().unwrap();

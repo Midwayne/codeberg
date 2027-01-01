@@ -91,5 +91,8 @@ pub(super) async fn kill_tree(child: &mut Child, pid: Option<u32>) {
         }
     }
 
+    #[cfg(not(unix))]
+    let _ = pid;
+
     let _ = child.kill().await;
 }

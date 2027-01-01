@@ -1,9 +1,9 @@
 //! Offline comparison of completed journal snapshots. Never repair or append.
+use crate::platform::Dir;
 use crate::session_files::{lock_session_directory, regular, subdirectory, valid_digest, valid_id};
 use serde::{Deserialize, Deserializer};
 use serde_json::value::RawValue;
 use sha2::{Digest, Sha256};
-use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read};
 use std::path::Path;
 
@@ -42,7 +42,7 @@ fn reference<'de, D: Deserializer<'de>>(input: D) -> Result<Option<&'de str>, D:
     <&str>::deserialize(input).map(Some)
 }
 
-fn verify_output(folder: &File, digest: &str, remaining: &mut u64) -> io::Result<()> {
+fn verify_output(folder: &Dir, digest: &str, remaining: &mut u64) -> io::Result<()> {
     if !valid_digest(digest) {
         return Err(io::ErrorKind::InvalidData.into());
     }
@@ -62,7 +62,7 @@ fn verify_output(folder: &File, digest: &str, remaining: &mut u64) -> io::Result
 }
 
 fn bounded_reader(
-    folder: &File,
+    folder: &Dir,
     name: &str,
     remaining: &mut u64,
 ) -> io::Result<BufReader<impl Read>> {
@@ -75,7 +75,7 @@ fn bounded_reader(
     Ok(BufReader::new(file.take(size)))
 }
 
-fn open_run(root: &File, chat: &str, run: &str) -> io::Result<(File, Checkpoint)> {
+fn open_run(root: &Dir, chat: &str, run: &str) -> io::Result<(Dir, Checkpoint)> {
     if !valid_id(chat) || !valid_id(run) {
         return Err(io::ErrorKind::InvalidInput.into());
     }
@@ -110,7 +110,7 @@ pub fn settled_chunks(
     read_chunks(&folder, after)
 }
 
-fn read_chunks(folder: &File, after: usize) -> io::Result<Vec<Box<RawValue>>> {
+fn read_chunks(folder: &Dir, after: usize) -> io::Result<Vec<Box<RawValue>>> {
     // Count each expanded reference, even when several rows use the same file.
     let mut remaining = MAX_BYTES;
     let mut reader = bounded_reader(folder, "events.jsonl", &mut remaining)?;

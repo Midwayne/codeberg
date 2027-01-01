@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, develop]
   pull_request:
 
 permissions:
@@ -73,6 +73,31 @@ jobs:
           rustup update stable --no-self-update
           rustup default stable
           make check
+
+  backend-windows:
+    name: Rust backend and Go launcher on Windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: launcher/go.mod
+          cache: false
+
+      - name: Check and test Rust workspace on Windows
+        shell: pwsh
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          cargo check --locked --workspace --all-targets
+          cargo test --locked --workspace --exclude codeberg-d
+          cargo test --locked -p codeberg-d --lib
+
+      - name: Test Go launcher on Windows
+        working-directory: launcher
+        run: go test ./...
 
   index-providers:
     name: Index provider integration (usearch + qdrant + pgvector)

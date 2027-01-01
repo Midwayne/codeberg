@@ -1,39 +1,53 @@
 //! Loopback browser traffic is separate from the search API. Only the
 //! launcher chooses the private destination, never the HTTP request.
 mod assets;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod assets_test;
 mod bind;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod catalog_test;
+#[cfg(unix)]
 mod commands;
+#[cfg(unix)]
 mod models;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod models_test;
 pub(crate) mod private;
+#[cfg(unix)]
 mod projects;
+#[cfg(unix)]
 mod proxy;
 pub(crate) mod runtime;
+#[cfg(unix)]
 mod setup;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod setup_test;
+#[cfg(unix)]
 mod source;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod status_test;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests;
+#[cfg(unix)]
 mod tools;
 mod update;
+#[cfg(unix)]
 mod writer;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod writer_test;
 
+#[cfg(unix)]
 use axum::extract::{Request, State};
-use axum::http::{header, HeaderMap, HeaderName, Method, StatusCode};
+use axum::http::{header, HeaderMap, HeaderName, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::{Json, Router};
-pub use bind::{bind, bind_standalone};
+use axum::Json;
+#[cfg(unix)]
+use axum::{http::Method, Router};
+#[cfg(unix)]
+pub use bind::bind;
+pub use bind::bind_standalone;
 use serde_json::json;
+#[cfg(unix)]
 use std::path::PathBuf;
 
 const JSON_HEADERS: [(HeaderName, &str); 2] = [
@@ -41,6 +55,7 @@ const JSON_HEADERS: [(HeaderName, &str); 2] = [
     (header::CONTENT_TYPE, "application/json; charset=utf-8"),
 ];
 
+#[cfg(unix)]
 #[derive(Clone)]
 struct Endpoint {
     socket: PathBuf,
@@ -49,6 +64,7 @@ struct Endpoint {
     deletions: projects::Deletions,
 }
 
+#[cfg(unix)]
 fn router(socket: PathBuf, port: u16, root: Option<PathBuf>) -> Router {
     Router::new().fallback(forward).with_state(Endpoint {
         socket,
@@ -58,6 +74,7 @@ fn router(socket: PathBuf, port: u16, root: Option<PathBuf>) -> Router {
     })
 }
 
+#[cfg(unix)]
 async fn forward(State(endpoint): State<Endpoint>, mut request: Request) -> Response {
     let headers = request.headers();
     let host = headers

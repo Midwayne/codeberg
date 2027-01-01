@@ -2,13 +2,12 @@
 use super::content::{read_complete_lines, read_verified_content};
 use super::payloads::encode_offloaded_line;
 use super::types::{JournalEntry, RunRecord};
+use crate::platform;
 use crate::session_files::{directory, regular};
-use rustix::fs::{openat, Mode, OFlags};
 use serde_json::Value;
 use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tokio::sync::{oneshot, watch, Mutex as AsyncMutex};
@@ -158,19 +157,7 @@ fn write_and_sync_batch(
 
 fn open_events_append(run_dir: &Path) -> io::Result<File> {
     let folder = directory(run_dir)?;
-    let flags =
-        OFlags::WRONLY | OFlags::CREATE | OFlags::APPEND | OFlags::CLOEXEC | OFlags::NOFOLLOW;
-    let mode = Mode::from_raw_mode(0o600);
-    let file = File::from(openat(&folder, "events.jsonl", flags, mode)?);
-
-    if !file.metadata()?.is_file() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "events.jsonl is not a regular file",
-        ));
-    }
-
-    Ok(file)
+    platform::open_file_append_nofollow(&folder, "events.jsonl")
 }
 
 pub(super) fn read_stored_journal(
@@ -242,7 +229,7 @@ fn decode_entry_payload(
 
 pub(super) fn create_run_dir(dir: &Path) -> io::Result<()> {
     fs::create_dir_all(dir)?;
-    fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
+    platform::set_dir_private_mode(dir)?;
 
     Ok(())
 }

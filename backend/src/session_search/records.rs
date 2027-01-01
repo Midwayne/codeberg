@@ -1,10 +1,10 @@
 //! Ordered search of one saved conversation at a time.
 use super::{message_hit, message_id, Query};
+use crate::platform::Dir;
 use crate::session_files::{json_directory, regular, sqlite_database, valid_id};
 use crate::{message_payloads, session_blobs, session_queries::decode_messages, sidebar};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::fs::File;
 use std::io::BufReader;
 use std::path::Path;
 
@@ -58,7 +58,7 @@ pub fn sqlite_search(dir: &Path, raw: &str, scope: Scope) -> Result<Vec<Value>> 
     Ok(hits)
 }
 
-fn load(store: &File, id: &str) -> Result<Vec<Value>> {
+fn load(store: &Dir, id: &str) -> Result<Vec<Value>> {
     let file = regular(store, &format!("{id}.json"))?;
     let chat: Chat = serde_json::from_reader(BufReader::new(file))?;
     if chat.id != id {
@@ -68,7 +68,7 @@ fn load(store: &File, id: &str) -> Result<Vec<Value>> {
     Ok(chat.messages)
 }
 
-fn restore_text(store: &File, id: &str, message: &mut Value) -> Result<()> {
+fn restore_text(store: &Dir, id: &str, message: &mut Value) -> Result<()> {
     if !matches!(message["role"].as_str(), Some("user" | "assistant")) {
         return Ok(());
     }
@@ -88,7 +88,7 @@ fn search(
     scope: Scope,
     query: Option<&Query>,
     summaries: Vec<sidebar::Candidate>,
-    store: Option<&File>,
+    store: Option<&Dir>,
     mut messages: impl FnMut(&str) -> Result<Vec<Value>>,
 ) -> Result<Vec<Value>> {
     let mut hits = Vec::new();

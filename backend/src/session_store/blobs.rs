@@ -4,9 +4,10 @@ use super::error::SessionError;
 use super::fs_ops::{
     ensure_subdir_nofollow, open_regular_nofollow, open_subdir_nofollow, write_atomic_checked,
 };
+use crate::platform::Dir;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
-use std::fs::{self, File, FileTimes};
+use std::fs::{self, FileTimes};
 use std::io;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
@@ -18,7 +19,7 @@ const MISSING_NOTICE: &str = "[This content could not be found on disk.]";
 const PRUNE_GRACE: Duration = Duration::from_secs(10 * 60);
 
 pub(crate) fn spill_messages(
-    dir_fd: &File,
+    dir_fd: &Dir,
     dir_path: &Path,
     id: &str,
     messages: &[Value],
@@ -49,7 +50,7 @@ pub(crate) fn spill_messages(
 }
 
 pub(crate) fn restore_messages(
-    dir_fd: &File,
+    dir_fd: &Dir,
     id: &str,
     messages: &mut [Value],
 ) -> Result<(), SessionError> {
@@ -122,7 +123,7 @@ fn replace_large_strings(value: &Value, found: &mut HashMap<String, String>) -> 
 }
 
 fn restore_value(
-    dir_fd: &File,
+    dir_fd: &Dir,
     id: &str,
     value: &mut Value,
     cache: &mut HashMap<String, String>,
@@ -158,7 +159,7 @@ fn restore_value(
     Ok(())
 }
 
-fn read_blob(dir_fd: &File, id: &str, digest: &str) -> Result<String, SessionError> {
+fn read_blob(dir_fd: &Dir, id: &str, digest: &str) -> Result<String, SessionError> {
     let blobs_root = match open_subdir_nofollow(dir_fd, ".blobs") {
         Ok(fd) => fd,
         Err(SessionError::Io(err)) if err.kind() == io::ErrorKind::NotFound => {

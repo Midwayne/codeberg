@@ -18,8 +18,9 @@ use super::types::{
     BackendKind, CachedMeta, SaveOptions, SessionMeta, SessionPatch, SessionRecord, SessionSummary,
     UpsertInput,
 };
+use crate::platform::Dir;
 use std::collections::HashMap;
-use std::fs::{self, File};
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -41,7 +42,7 @@ impl JsonSessionBackend {
 
     fn write_chat(
         &self,
-        dir_fd: &File,
+        dir_fd: &Dir,
         record: &SessionRecord,
         responded: bool,
         expected_revision: Option<&str>,
@@ -63,7 +64,7 @@ impl JsonSessionBackend {
 
     fn write_with_blobs(
         &self,
-        dir_fd: &File,
+        dir_fd: &Dir,
         record: &SessionRecord,
         responded: bool,
         expected_revision: Option<&str>,

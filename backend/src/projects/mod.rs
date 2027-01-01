@@ -6,7 +6,6 @@ mod discovery;
 mod in_process;
 mod mutations;
 mod picker;
-#[cfg(unix)]
 mod queues;
 mod routes;
 mod startup;
@@ -18,7 +17,6 @@ use crate::{
     WorkerConfig,
 };
 pub use browser::ProjectRegistry;
-#[cfg(unix)]
 pub use queues::{discover_queues, QueueDiscovery};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
