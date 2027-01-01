@@ -1,15 +1,17 @@
 # Agent Guidelines for Codeberg
 
 Codeberg indexes source trees into semantic chunks, tracks changes incrementally,
-embeds vectors, and exposes search via a Rust backend and TypeScript agent.
+embeds vectors, and exposes search, the native agent runtime, and the browser UI
+server from a single Rust backend (`codeberg-d`) with a static React SPA.
 
 ## Repository layout
 
 | Path | Role |
 |------|------|
-| `backend/` | Rust `codeberg-d` HTTP API, tools, file watching, embedding and search |
+| `backend/` | Rust `codeberg-d` HTTP/SSE server, tools, file watching, embedding, search, and browser runtime |
+| `crates/` | Rust workspace crates (`codeberg-llm`, `codeberg-agent`, `codeberg-mcp`, `codeberg-learning`) |
 | `launcher/` | Go launcher and installer |
-| `agent/` | TypeScript agent and browser app (`codeberg-web`) over the daemon API |
+| `web-ui/` | Static React browser SPA compiled with Vite (Node.js is build-time-only; zero runtime Node) |
 | `training/` | Optional standalone embedding fine-tuning (`finetune.py`); not part of the app, documented in `training/README.md` only |
 
 The HTTP contract lives in `backend/docs/http.md`. Never hardcode repository
@@ -25,15 +27,16 @@ paths. Use project catalog roots or explicit path arguments.
 | `make test TEST=<name>` | Filter Rust tests by name |
 | `make check` | Check Rust formatting, Clippy and tests |
 | `make launcher-check` | Size-lint, vet, and test the Go launcher (`codeberg` CLI) |
-| `make build-agent` | `npm install` + build in `agent/` |
-| `make agent-test` | Vitest in `agent/` |
-| `make agent-check` | Lint, typecheck, test, and build the agent and web UI (install both packages first) |
-| `make demo` | Run the full app with a scripted demo agent (no API key) for UI work |
+| `make build-web-ui` | `npm ci` + build static `web-ui/dist` |
+| `make web-ui-test` | `npm ci` + Vitest in `web-ui/` |
+| `make web-ui-check` | Lint, typecheck, test, and build `web-ui/` (install dependencies first) |
+| `make run-web` | Run pure-Rust `codeberg-d --web-standalone-v1` serving `web-ui/dist` |
+| `make demo` | Run the full app with a scripted demo model (no API key) for UI work |
 | `make build-dbmcp` | Build the built-in multi-db MCP server (`build/dbmcp`) |
 | `make update-dbmcp` | Pull upstream `multi-db-mcp-server` and rebuild |
 
-CI (`.github/workflows/ci.yml`) checks the Rust backend, Go launcher and
-TypeScript agent and web UI. Match the relevant layer for local verification.
+CI (`.github/workflows/ci.yml`) checks the Rust workspace, Go launcher, and
+static web UI. Match the relevant layer for local verification.
 
 ## Coding standards
 
@@ -53,18 +56,17 @@ TypeScript agent and web UI. Match the relevant layer for local verification.
   Never remove useful whitespace to meet size limits; extract focused helpers
   and split files by responsibility instead. Readability-only changes must
   preserve functionality.
-- **TypeScript agent and web UI:** production functions must be at most 50 lines
+- **TypeScript web UI:** production functions must be at most 50 lines
   and source files at most 199 lines, including comments and blank lines
-  (`npm run lint --prefix agent`; the web UI also supports
-  `npm run lint --prefix agent/web-ui`). Write agent and UI code and tests with
-  blank lines between logical steps and declarations so they are human-readable
-  and maintainable. Group related statements and keep validation, setup, processing,
+  (`npm run lint --prefix web-ui`). Write UI code and tests with blank lines
+  between logical steps and declarations so they are human-readable and
+  maintainable. Group related statements and keep validation, setup, processing,
   and cleanup visually distinct. Avoid packing multiple operations onto one
   line or removing useful whitespace to satisfy the limits; extract focused
   helpers and split files by responsibility instead. Readability-only changes
   must preserve functionality.
-- **Rust backend:** keep modules focused on one responsibility and split a
-  file rather than letting it grow past roughly 200 lines. Format with
+- **Rust backend and crates:** keep modules focused on one responsibility and
+  split a file rather than letting it grow past roughly 200 lines. Format with
   `cargo fmt` and keep Clippy clean (`make daemon-lint`). API errors carry a
   stable code and an actionable `message`; the agent shows both to the model
   and the user. Use exhaustive `match` on enums.
@@ -94,8 +96,8 @@ TypeScript agent and web UI. Match the relevant layer for local verification.
 ## User-facing documentation
 
 The docs opened from the app header are the end user's setup and usage guide.
-Their canonical content is `agent/web-ui/src/docs/content/*.md`, organized by
-`agent/web-ui/src/docs/catalog.ts` and served in the built web UI at `/docs`.
+Their canonical content is `web-ui/src/docs/content/*.md`, organized by
+`web-ui/src/docs/catalog.ts` and served in the built web UI at `/docs`.
 These docs must be maintained alongside the implementation, not as an optional
 follow-up. When changing models, configuration, MCPs, skills, tools, projects,
 indexing, knowledge, learning, storage, or onboarding, update the relevant user-facing
@@ -117,9 +119,9 @@ such as providers, `::: checklist` for a multi-step setup path, and `::: cards` 
 "next" links. Explain a process with `::: flow Title` (or `::: loop <step> Title`
 for a repeating one), one `- Step — explanation` line per step, and embed a
 bespoke visualization with `::: diagram <name>` from
-`agent/web-ui/src/docs/diagrams/registry.tsx`. Add a diagram only where it explains
+`web-ui/src/docs/diagrams/registry.tsx`. Add a diagram only where it explains
 something prose cannot; it must honor reduced motion and offer pause. Close every block with `:::`; blocks do not nest and must not contain
-`##` headings (see `agent/web-ui/src/docs/blocks.ts`).
+`##` headings (see `web-ui/src/docs/blocks.ts`).
 
 Keep the two goals distinct: Knowledge accumulates useful codebase findings so
 the agent answers better as Codeberg is used more. Learning collects reviewed
@@ -129,12 +131,12 @@ Shared settings and storage do not make these the same capability.
 ## Cursor Cloud specific instructions
 
 Cloud agents boot from `.cursor/environment.json`. The install hook runs
-`make submodules`, `make build`, `make build-dbmcp`, and the agent npm build.
+`make submodules`, `make build`, `make build-dbmcp`, and `make build-web-ui`.
 
 ### Environment variables
 
 Add projects in the browser. For advanced direct component runs, pass internal
-keyed roots to the daemon or agent:
+keyed roots to the daemon:
 
 ```bash
 export CODEBERG_ROOTS="$(printf 'repo\t%s' "$(git rev-parse --show-toplevel)")"
@@ -150,11 +152,11 @@ export CODEBERG_ROOTS="$(printf 'repo\t%s' "$(git rev-parse --show-toplevel)")"
 | `CBERG_VECTORDB_API_KEY` | No | Qdrant API key (cloud) |
 | `CBERG_POSTGRES_URL` | For `pgvector` backend | PostgreSQL connection string (requires pgvector extension) |
 | `CODEBERG_HTTP_PORT` | No | Daemon HTTP port (default `8080`) |
-| `CODEBERG_WEB_PORT` | No | Browser UI port for `make run-agent-web` (default `48088`) |
+| `CODEBERG_WEB_PORT` | No | Browser UI port for `make run-web` (default `48088`) |
 | `CODEBERG_DBMCP_USE` | No | `true` enables the built-in multi-db MCP server (default off). Needs `~/.codeberg/spec.yml` and `make build-dbmcp` |
 | `CODEBERG_DBMCP_SPEC` | No | Override path to the database spec (default `$CODEBERG_HOME/spec.yml`) |
 | `CODEBERG_DBMCP_BIN` | No | Override path to the `dbmcp` binary |
-| `CODEBERG_MODEL` (agent) | For `make run-agent-web` | Provider:model, e.g. `anthropic:claude-haiku-4-5` |
+| `CODEBERG_MODEL` (backend) | For `make run-web` | Provider:model, e.g. `anthropic:claude-haiku-4-5` |
 | `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GOOGLE_GENERATIVE_AI_API_KEY` | For agent LLM calls | Matching provider API key |
 
 Add LLM API keys in the [Cursor Cloud Agents secrets dashboard](https://cursor.com/dashboard/cloud-agents)
@@ -162,7 +164,7 @@ Add LLM API keys in the [Cursor Cloud Agents secrets dashboard](https://cursor.c
 
 ### Verification by layer
 
-**Rust backend (default)**
+**Rust backend and crates (default)**
 
 ```bash
 make check
@@ -174,23 +176,19 @@ make check
 make launcher-check
 ```
 
-**TypeScript agent:**
+**Static web UI (Node.js build-time only):**
 
 ```bash
-npm ci --prefix agent
-npm ci --prefix agent/web-ui
-make agent-check
+npm ci --prefix web-ui
+make web-ui-check
 ```
 
-**End-to-end agent (optional — needs LLM API key in secrets):**
+**End-to-end server (optional — needs LLM API key in secrets):**
 
 ```bash
 export CODEBERG_ROOTS="$(printf 'repo\t%s' "$(git rev-parse --show-toplevel)")"
-# Terminal 1: daemon (chunk-only mode works without ONNX)
-make run-daemon
-
-# Terminal 2: browser app (set CODEBERG_MODEL + API key via secrets or env)
-make run-agent-web   # then open http://127.0.0.1:48088
+# Start the pure-Rust browser runtime and static SPA (set CODEBERG_MODEL + API key via secrets or env)
+make run-web   # then open http://127.0.0.1:48088
 ```
 
 ### Embedding / ONNX (optional)
@@ -217,17 +215,6 @@ CC=gcc CXX=g++ make build
 
 The committed `.cursor/Dockerfile` uses plain Ubuntu 24.04 where defaults are GCC,
 so this usually only affects ad-hoc VMs.
-
-**Agent build:** `npm ci` / `npm install` in `agent/` can omit the Rollup native
-optional dependency (`@rollup/rollup-linux-x64-gnu`). If `tsup` fails with that
-module missing, install it after `npm ci`:
-
-```bash
-cd agent && npm ci && npm install @rollup/rollup-linux-x64-gnu --no-save && npm run build
-```
-
-`make agent-test` runs `npm install` first and may hit the same issue; run
-`npm test` directly once `node_modules` is fixed.
 
 ### Running the daemon (chunk-only demo)
 
