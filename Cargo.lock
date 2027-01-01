@@ -367,6 +367,7 @@ dependencies = [
  "async-trait",
  "axum",
  "codeberg-agent",
+ "codeberg-learning",
  "globset",
  "grep-regex",
  "grep-searcher",

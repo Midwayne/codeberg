@@ -13,6 +13,7 @@ use codeberg_d::run_manager::ProjectRuns;
 use codeberg_d::schedules::{discover_pending_queues, ProjectScheduler};
 use codeberg_d::session_store::{SessionError, SessionStore, WriteGate};
 use codeberg_d::ProjectRegistry;
+use codeberg_learning::learning::LearningRuntime;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -32,6 +33,7 @@ pub(crate) struct ProjectContext {
     pub runs: Arc<ProjectRuns>,
     pub scheduler: Arc<ProjectScheduler>,
     pub canvas: CanvasService,
+    pub learning: Arc<LearningRuntime>,
 }
 
 /// Top-level standalone runtime state managing lazy projects and the single execution supervisor.
@@ -153,6 +155,8 @@ impl RuntimeHub {
         );
 
         let canvas = CanvasService::new(canvas_dir, false);
+        let learning = Arc::new(LearningRuntime::new(learning_dir.clone()));
+
         let ctx = Arc::new(ProjectContext {
             project_id: project_id.to_owned(),
             project_dir,
@@ -163,6 +167,7 @@ impl RuntimeHub {
             runs,
             scheduler,
             canvas,
+            learning,
         });
 
         map.insert(project_id.to_owned(), Arc::clone(&ctx));

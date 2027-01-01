@@ -20,12 +20,4 @@ pub use traits::{KnowledgeController, PortablePack};
 pub mod knowledge;
 
 /// Learning domain: feedback, durable jobs, trajectory datasets, review, and evaluations.
-pub mod learning {
-    use serde::{Deserialize, Serialize};
-
-    /// Scope for continuous learning dataset and evaluation storage.
-    #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-    pub struct LearningScope {
-        pub project_id: String,
-    }
-}
+pub mod learning;
