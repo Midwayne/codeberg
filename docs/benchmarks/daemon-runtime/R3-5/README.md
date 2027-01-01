@@ -1602,3 +1602,48 @@ Rust formatting, Clippy and 187 tests passed with one platform skip.
 All 18 harness tests and the three packaged fallback cases passed.
 No launcher selection, custom overrides or timing claim. Still need
 to measure skipped handler setup and the next submitted answer.
+
+## Command completion cost
+
+On 05415630 compare default proxy A to a scratch launcher B with the
+verified snapshot. Require both first completion and 200 repeated
+reads to improve beyond the maximum absolute A/A difference, with no
+first-answer or save regression outside that spread. Use the same
+Linux host, warm caches and tools as the packaged Tools trial. Each
+launch uses a fresh citation fixture, Rust web listener and scripted
+answer. Status in the samples means the first command request.
+
+```sh
+scratch=$(mktemp -d)
+mkdir "$scratch/base" "$scratch/candidate"
+git archive 05415630 launcher | tar -x -C "$scratch/base"
+git archive 05415630 launcher VERSION Makefile Cargo.toml scripts/fetch-model.sh backend/Cargo.toml agent/package.json | tar -x -C "$scratch/candidate"
+(cd "$scratch/base/launcher" && go build -o ../codeberg ./cmd/codeberg)
+python -m scripts.perf.runtime_command_bench "$scratch/base/codeberg" --root "$RELEASE_ROOT"
+patch="$PWD/docs/benchmarks/daemon-runtime/R3-5/commands/command.patch"
+(cd "$scratch/candidate" && git apply --unidiff-zero "$patch" && make launcher-check)
+(cd "$scratch/candidate/launcher" && go build -o ../codeberg ./cmd/codeberg)
+python -m scripts.perf.runtime_command_bench "$scratch/base/codeberg" --root "$RELEASE_ROOT" --candidate "$scratch/candidate/codeberg"
+```
+
+Use the current built agent, web UI and release daemon. Parent
+negotiation lacked the fields required by the new scratch test.
+Candidate size lint, vet, tests and clean patch application passed.
+All five candidates gave identical commands with Node suspended.
+Five alternating [control](commands/baseline.json) and
+[comparison](commands/comparison.json) pairs, medians in ms.
+
+| Metric | Proxy | Direct | Paired change | Largest absolute control change |
+|---|---:|---:|---:|---:|
+| Browser handoff | 478.55 | 620.75 | +140.67 | 311.76 |
+| First commands | 52.95 | 1.07 | −51.61 | 114.35 |
+| Submit to text | 119.39 | 166.56 | +57.03 | 58.34 |
+| Launch to text | 656.59 | 820.18 | +113.65 | 379.70 |
+| Submit to saved | 159.84 | 207.52 | +60.67 | 51.62 |
+| 200 reads | 166.44 | 75.05 | −90.29 | 87.32 |
+
+**Do not select this build.** Only the batch cleared its improvement
+threshold. Saving regressed outside control spread. Median summed batch
+CPU was 160 vs 20 ms and end RSS 139968512 vs 135753728 bytes. Results
+do not isolate deferred project setup. Keep the launcher patch as
+reproduction evidence only and use the original development launcher.

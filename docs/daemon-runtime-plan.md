@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R3-5c3.** This is the working tracker for the migration.
+part of the baseline. **Next up is R3-5c4.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -269,8 +269,9 @@ R2 admission before transferring any job that can create a run.
 | R3-5b45 | Audit private socket methods | Runtime inventory and cross-language clients | Distinguish private operations from same-path public routes and verify fallback. | [~] Codex · [Private method inventory](benchmarks/daemon-runtime/R3-5/README.md#private-method-inventory) against `6ebb3334`. Awaiting review |
 | R3-5c | Audit remaining browser operations | `web/server/routes.ts`, [inventory](daemon-runtime-inventory.md) | Replay commands, configuration and all remaining routes. Account for new handlers and verify fallback before removing the proxy. | [!] Codex · [Audit command fallback and private routes](benchmarks/daemon-runtime/R3-5/README.md#audit-command-fallback-and-private-routes) against `6e487c51`. [#191](https://github.com/Midwayne/codeberg/pull/191) on develop, awaiting review |
 | R3-5c1 | Capture the built-in command catalog | Prompt hooks and disposable Node bundle | Reproduce both project selections from one generated catalog without copying metadata. | [~] Codex · [Built command catalog](benchmarks/daemon-runtime/R3-5/README.md#built-command-catalog) against `925b68ca`. [#267](https://github.com/Midwayne/codeberg/pull/267) on develop, awaiting review |
-| R3-5c2 | Check direct command reads | Private digest-bound command snapshot | Preserve project selection and fallback during deletion or invalid snapshots. | [~] Codex · [Direct command reads](benchmarks/daemon-runtime/R3-5/README.md#direct-command-reads) against `3eb89b99`. Awaiting review |
-| R3-5c3 | Measure command completion before the first answer | Disposable development launcher | Measure the initial request, repeated reads and deferred work on a scripted turn. | [ ] Next |
+| R3-5c2 | Check direct command reads | Private digest-bound command snapshot | Preserve project selection and fallback during deletion or invalid snapshots. | [~] Codex · [Direct command reads](benchmarks/daemon-runtime/R3-5/README.md#direct-command-reads) against `3eb89b99`. [#268](https://github.com/Midwayne/codeberg/pull/268) on develop, awaiting review |
+| R3-5c3 | Measure command completion before the first answer | Disposable development launcher | Measure the initial request, repeated reads and deferred work on a scripted turn. | [~] Codex · [Command completion cost](benchmarks/daemon-runtime/R3-5/README.md#command-completion-cost) against `05415630`. Awaiting review |
+| R3-5c4 | Isolate first-turn command costs | Same launcher with and without an initial command read | Separate first-turn effects from repeated reads and warm follow-ups. | [ ] Next |
 | R3-5d | Keep metadata available before model setup | Web metadata and model selection | Compare direct and proxied title and capabilities with no credentials, configured models and invalid choices. | [~] Codex · [metadata during setup](benchmarks/daemon-runtime/R3-5/README.md#metadata-during-setup) against `b69bdd15`. [#199](https://github.com/Midwayne/codeberg/pull/199) on develop, awaiting review |
 
 ## R4 — start the agent on demand
@@ -557,6 +558,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R3-5b45 [~] | Codex · parent `6ebb3334` | Audit private method pairs separately from public browser routes | [Private method inventory](benchmarks/daemon-runtime/R3-5/README.md#private-method-inventory) | Two missing entries caught. 18 harness tests, paired controls, private stack and three command configurations passed | Dynamic dispatch needs manual review | Revert the audit independently. Next R3-5c1 |
 | R3-5c1 [~] | Codex · parent `925b68ca` | Generate the built-in command catalog from prompt hooks | [Built command catalog](benchmarks/daemon-runtime/R3-5/README.md#built-command-catalog) | Two projects on both listeners across three configurations, digest controls, 2305 tests with 23 skips and 18 harness passed | Custom overrides remain local. No route selected | Use the previous bundle and manifest. Next R3-5c2 |
 | R3-5c2 [~] | Codex · parent `3eb89b99` | Serve verified command snapshots for known projects under opt-in | [Direct command reads](benchmarks/daemon-runtime/R3-5/README.md#direct-command-reads) | Three isolated runs, invalid option controls, packaged fallback, 187 Rust with one skip and 18 harness passed | Skipped handler initialization needs first-answer measurements | Omit option and digest. Next R3-5c3 |
+| R3-5c3 [~] | Codex · parent `05415630` | Measure command reads and the following scripted answer | [Command completion cost](benchmarks/daemon-runtime/R3-5/README.md#command-completion-cost) | Five paired batches improved by 90.29 ms but submit to save regressed 60.67 ms beyond 51.62 ms control spread. Launcher and 18 harness checks passed | Block selection pending first-turn isolation | Keep the shipped launcher. Next R3-5c4 |
 
 ### Per-change handoff
 
