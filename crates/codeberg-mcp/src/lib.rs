@@ -1,50 +1,38 @@
 //! Model Context Protocol (MCP) client and server pooling powered by the official `rmcp` SDK.
 
-use rmcp::model::Tool as RmcpTool;
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
-use thiserror::Error;
+pub mod builtin;
+pub mod config;
+mod config_discover;
+mod config_env;
+pub mod config_parse;
+mod config_server;
+mod config_values;
+pub mod connection;
+pub mod error;
+pub mod names;
+pub mod pool;
+mod pool_entry;
+pub mod rmcp_client;
+mod rmcp_transport;
+mod tool_types;
+pub mod types;
 
-/// Errors raised when connecting to or invoking an MCP server.
-#[derive(Debug, Error)]
-pub enum McpError {
-    #[error("invalid MCP configuration: {0}")]
-    Configuration(String),
-
-    #[error("MCP transport error: {0}")]
-    Transport(String),
-
-    #[error("MCP protocol error: {0}")]
-    Protocol(String),
-
-    #[error("MCP operation timed out")]
-    Timeout,
-
-    #[error("MCP operation cancelled")]
-    Cancelled,
-}
-
-/// Normalized descriptor for a tool discovered from an MCP server.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct McpToolDescriptor {
-    pub server: String,
-    pub name: String,
-    pub description: Option<String>,
-    pub input_schema: Value,
-}
-
-impl McpToolDescriptor {
-    /// Converts an `rmcp` protocol tool definition into Codeberg's descriptor.
-    pub fn from_rmcp(server: impl Into<String>, tool: &RmcpTool) -> Self {
-        let input_schema = serde_json::to_value(&tool.input_schema)
-            .unwrap_or_else(|_| Value::Object(serde_json::Map::new()));
-
-        Self {
-            server: server.into(),
-            name: tool.name.to_string(),
-            description: tool.description.as_ref().map(ToString::to_string),
-            input_schema,
-        }
-    }
-}
+pub use builtin::{
+    builtin_database_server, BuiltinDatabaseOptions, BuiltinDatabaseResult, DBMCP_SERVER_NAME,
+};
+pub use config::{
+    compute_fingerprint, discover_mcp_config_paths, find_git_root, indexed_roots_from_env,
+    mcp_config_from_env, McpConfigIo,
+};
+pub use config_parse::{parse_mcp_json, ParseMcpJsonOptions, ParsedMcpJson};
+pub use config_values::interpolate_mcp_string;
+pub use connection::{McpConnection, McpConnector};
+pub use error::McpError;
+pub use names::{assign_namespaced_tools, is_deferred_mcp_tool, mcp_tool_name, MAX_TOOL_NAME};
+pub use pool::McpPool;
+pub use rmcp_client::{RmcpClient, RmcpConnector};
+pub use types::{
+    McpCallResult, McpConfig, McpInterpolateContext, McpServerConfig, McpServerReport,
+    McpServerStatus, McpToolDescriptor, McpTransportConfig, McpTransportKind, NamespacedMcpTool,
+    DEFAULT_INIT_TIMEOUT_MS,
+};
