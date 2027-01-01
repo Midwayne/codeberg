@@ -43,7 +43,36 @@ pub async fn publish_skills(
 }
 
 fn remove_stale_index(store: &ContextStore) -> Result<(), ContextError> {
-    let index_path = store.root().join("skills").join("INDEX.md");
+    let root = store.root();
+
+    match fs::symlink_metadata(root) {
+        Ok(meta) if is_symlink_or_reparse(&meta) || !meta.is_dir() => {
+            return Err(ContextError::PathDenied("skills/INDEX.md".to_owned()));
+        }
+        Ok(_) => {}
+        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(err) => return Err(ContextError::Io(err)),
+    }
+
+    let skills_dir = root.join("skills");
+
+    match fs::symlink_metadata(&skills_dir) {
+        Ok(meta) if is_symlink_or_reparse(&meta) || !meta.is_dir() => {
+            return Err(ContextError::PathDenied("skills/INDEX.md".to_owned()));
+        }
+        Ok(_) => {}
+        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(err) => return Err(ContextError::Io(err)),
+    }
+
+    let real_root = fs::canonicalize(root)?;
+    let real_skills = fs::canonicalize(&skills_dir)?;
+
+    if !real_skills.starts_with(&real_root) {
+        return Err(ContextError::PathDenied("skills/INDEX.md".to_owned()));
+    }
+
+    let index_path = real_skills.join("INDEX.md");
 
     match fs::symlink_metadata(&index_path) {
         Ok(meta) if is_symlink_or_reparse(&meta) => {
@@ -59,4 +88,28 @@ fn remove_stale_index(store: &ContextStore) -> Result<(), ContextError> {
     }
 
     Ok(())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::os::unix::fs::symlink;
+
+    use tempfile::TempDir;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn remove_stale_index_rejects_symlinked_skills_directory() {
+        let dir = TempDir::new().unwrap();
+        let outside = TempDir::new().unwrap();
+        let victim = outside.path().join("INDEX.md");
+        fs::write(&victim, "keep me").unwrap();
+
+        let store = ContextStore::open(dir.path().join("ctx")).unwrap();
+        symlink(outside.path(), store.root().join("skills")).unwrap();
+
+        let err = publish_skills(&store, &[]).await.unwrap_err();
+        assert!(matches!(err, ContextError::PathDenied(_)));
+        assert_eq!(fs::read_to_string(&victim).unwrap(), "keep me");
+    }
 }

@@ -66,6 +66,7 @@ impl KnowledgeEngine {
 
     /// Supplies a dynamic predicate reporting whether a learning model is currently configured.
     pub fn with_learning_model_check(mut self, check: Arc<dyn Fn() -> bool + Send + Sync>) -> Self {
+        self.study = self.study.with_learning_model_check(Arc::clone(&check));
         self.has_model_check = Some(check);
         self
     }

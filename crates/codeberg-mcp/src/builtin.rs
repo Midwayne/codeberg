@@ -160,7 +160,33 @@ pub fn find_builtin_dbmcp_binary(
     exe_dir.and_then(|dir| find_built_binary(dir, exists))
 }
 
-fn looks_like_codeberg_root(dir: &Path, exists: &dyn Fn(&Path) -> bool) -> bool {
+const DBMCP_CANDIDATES_WINDOWS: &[&str] = &["build/dbmcp.exe", "build/dbmcp"];
+const DBMCP_CANDIDATES_UNIX: &[&str] = &["build/dbmcp"];
+
+fn built_binary_candidates(is_windows: bool) -> &'static [&'static str] {
+    if is_windows {
+        DBMCP_CANDIDATES_WINDOWS
+    } else {
+        DBMCP_CANDIDATES_UNIX
+    }
+}
+
+fn find_built_binary_in_dir(
+    dir: &Path,
+    candidates: &[&str],
+    exists: &dyn Fn(&Path) -> bool,
+) -> Option<PathBuf> {
+    candidates
+        .iter()
+        .map(|rel| dir.join(rel))
+        .find(|candidate| exists(candidate))
+}
+
+fn looks_like_codeberg_root(
+    dir: &Path,
+    candidates: &[&str],
+    exists: &dyn Fn(&Path) -> bool,
+) -> bool {
     if exists(&dir.join("third_party/multi-db-mcp-server/go.mod")) {
         return true;
     }
@@ -174,7 +200,7 @@ fn looks_like_codeberg_root(dir: &Path, exists: &dyn Fn(&Path) -> bool) -> bool 
         return true;
     }
 
-    if exists(&dir.join("web-ui")) && exists(&dir.join("build/dbmcp")) {
+    if exists(&dir.join("web-ui")) && find_built_binary_in_dir(dir, candidates, exists).is_some() {
         return true;
     }
 
@@ -182,6 +208,14 @@ fn looks_like_codeberg_root(dir: &Path, exists: &dyn Fn(&Path) -> bool) -> bool 
 }
 
 fn find_built_binary(start: &Path, exists: &dyn Fn(&Path) -> bool) -> Option<PathBuf> {
+    find_built_binary_with(start, built_binary_candidates(cfg!(windows)), exists)
+}
+
+fn find_built_binary_with(
+    start: &Path,
+    candidates: &[&str],
+    exists: &dyn Fn(&Path) -> bool,
+) -> Option<PathBuf> {
     let mut seen = BTreeSet::new();
     let mut dir = start.to_path_buf();
 
@@ -190,10 +224,10 @@ fn find_built_binary(start: &Path, exists: &dyn Fn(&Path) -> bool) -> Option<Pat
             break;
         }
 
-        let bin = dir.join("build/dbmcp");
-
-        if looks_like_codeberg_root(&dir, exists) && exists(&bin) {
-            return Some(bin);
+        if looks_like_codeberg_root(&dir, candidates, exists) {
+            if let Some(bin) = find_built_binary_in_dir(&dir, candidates, exists) {
+                return Some(bin);
+            }
         }
 
         let Some(parent) = dir.parent() else {
@@ -208,4 +242,43 @@ fn find_built_binary(start: &Path, exists: &dyn Fn(&Path) -> bool) -> Option<Pat
     }
 
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn windows_auto_discovery_prefers_dbmcp_exe_and_falls_back_to_dbmcp() {
+        let root = PathBuf::from("/workspace/codeberg");
+        let exe = root.join("build/dbmcp.exe");
+        let unix = root.join("build/dbmcp");
+        let web_ui = root.join("web-ui");
+
+        let only_exe = |p: &Path| p == web_ui || p == exe;
+        assert_eq!(
+            find_built_binary_with(&root, built_binary_candidates(true), &only_exe),
+            Some(exe.clone())
+        );
+
+        let both = |p: &Path| p == web_ui || p == exe || p == unix;
+        assert_eq!(
+            find_built_binary_with(&root, built_binary_candidates(true), &both),
+            Some(exe.clone())
+        );
+
+        let only_unix = |p: &Path| p == web_ui || p == unix;
+        assert_eq!(
+            find_built_binary_with(&root, built_binary_candidates(true), &only_unix),
+            Some(unix.clone())
+        );
+        assert_eq!(
+            find_built_binary_with(&root, built_binary_candidates(false), &only_exe),
+            None
+        );
+        assert_eq!(
+            find_built_binary_with(&root, built_binary_candidates(false), &only_unix),
+            Some(unix)
+        );
+    }
 }

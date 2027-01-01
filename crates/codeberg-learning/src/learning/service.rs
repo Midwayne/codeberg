@@ -113,6 +113,15 @@ impl LearningRuntime {
 
         if !(next.enabled && next.portable) {
             PortableStore::new(&self.root).remove_pack()?;
+        } else if portable_inputs_changed(&current, &next) {
+            let _ = self.queue.enqueue(
+                JobKind::SyncPortable,
+                "portable-sync",
+                EnqueueOptions {
+                    requeue_completed: true,
+                    source_refresh: false,
+                },
+            );
         }
 
         if !(next.enabled && next.codebase_learnings) {
@@ -301,6 +310,15 @@ impl LearningRuntime {
                 .enqueue(JobKind::ExtractProfile, interaction_id, opts);
         }
     }
+}
+
+fn portable_inputs_changed(current: &LearningSettings, next: &LearningSettings) -> bool {
+    current.enabled != next.enabled
+        || current.portable != next.portable
+        || current.portable_notes != next.portable_notes
+        || current.profile != next.profile
+        || current.knowledge != next.knowledge
+        || current.categories != next.categories
 }
 
 fn captures_knowledge(feedback: &FeedbackRecord) -> bool {

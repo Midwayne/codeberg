@@ -67,6 +67,12 @@ impl EvaluationStore {
         write_json_atomic(&self.root, &rel, task)
     }
 
+    /// Reads one immutable evaluation task after validating `evaluation-<24 hex>`.
+    pub fn read_task(&self, id: &str) -> Result<Option<EvaluationTask>, LearningError> {
+        let rel = Self::rel_path("tasks", id)?;
+        read_json_optional(&self.root, &rel)
+    }
+
     /// Saves a run checkpoint under `evaluations/runs/<id>.json`.
     pub fn save_checkpoint(
         &self,

@@ -25,10 +25,19 @@ pub enum LearningError {
     Paused(String),
 
     #[error("llm error: {0}")]
-    Llm(#[from] LlmError),
+    Llm(LlmError),
 
     #[error("operation cancelled")]
     Cancelled,
+}
+
+impl From<LlmError> for LearningError {
+    fn from(err: LlmError) -> Self {
+        match err {
+            LlmError::Cancelled => Self::Cancelled,
+            other => Self::Llm(other),
+        }
+    }
 }
 
 impl LearningError {

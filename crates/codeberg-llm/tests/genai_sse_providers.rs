@@ -392,17 +392,31 @@ async fn anthropic_replays_multi_block_thinking_and_redacted_thinking_verbatim()
         .await
         .unwrap();
 
-    assert!(res1.content.contains(&ContentBlock::Reasoning {
-        text: "Think A".to_owned(),
-        signature: Some("sig-1".to_owned()),
-    }));
-    assert!(res1.content.contains(&ContentBlock::Reasoning {
-        text: "Think B".to_owned(),
-        signature: Some("sig-2".to_owned()),
-    }));
-    assert!(res1.content.contains(&ContentBlock::RedactedReasoning {
-        data: "enc-redacted-1".to_owned(),
-    }));
+    assert_eq!(res1.content.len(), 4);
+    assert_eq!(
+        res1.content[0],
+        ContentBlock::Reasoning {
+            text: "Think A".to_owned(),
+            signature: Some("sig-1".to_owned()),
+        }
+    );
+    assert_eq!(
+        res1.content[1],
+        ContentBlock::RedactedReasoning {
+            data: "enc-redacted-1".to_owned(),
+        }
+    );
+    assert_eq!(
+        res1.content[2],
+        ContentBlock::Reasoning {
+            text: "Think B".to_owned(),
+            signature: Some("sig-2".to_owned()),
+        }
+    );
+    assert!(matches!(
+        &res1.content[3],
+        ContentBlock::ToolCall { id, name, .. } if id == "toolu_2" && name == "grep"
+    ));
 
     req.messages.push(Message::assistant(res1.content));
     req.messages.push(Message::tool_result(
@@ -419,15 +433,111 @@ async fn anthropic_replays_multi_block_thinking_and_redacted_thinking_verbatim()
 
     let reqs = captured.lock().unwrap();
     let assistant_content = reqs[1].body["messages"][1]["content"].as_array().unwrap();
-    assert!(assistant_content.iter().any(|b| {
-        b["type"] == "thinking" && b["thinking"] == "Think A" && b["signature"] == "sig-1"
-    }));
-    assert!(assistant_content.iter().any(|b| {
-        b["type"] == "thinking" && b["thinking"] == "Think B" && b["signature"] == "sig-2"
-    }));
-    assert!(assistant_content
-        .iter()
-        .any(|b| b["type"] == "redacted_thinking" && b["data"] == "enc-redacted-1"));
+    assert_eq!(assistant_content.len(), 4);
+    assert_eq!(assistant_content[0]["type"], "thinking");
+    assert_eq!(assistant_content[0]["thinking"], "Think A");
+    assert_eq!(assistant_content[0]["signature"], "sig-1");
+    assert_eq!(assistant_content[1]["type"], "redacted_thinking");
+    assert_eq!(assistant_content[1]["data"], "enc-redacted-1");
+    assert_eq!(assistant_content[2]["type"], "thinking");
+    assert_eq!(assistant_content[2]["thinking"], "Think B");
+    assert_eq!(assistant_content[2]["signature"], "sig-2");
+    assert_eq!(assistant_content[3]["type"], "tool_use");
+    assert_eq!(assistant_content[3]["id"], "toolu_2");
+    assert_eq!(assistant_content[3]["name"], "grep");
+}
+
+#[tokio::test]
+async fn anthropic_replays_empty_text_signed_thinking_with_tool_use() {
+    let turn1_sse = vec![
+        "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":12,\"output_tokens\":0}}}\n\n".to_owned(),
+        "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"\",\"signature\":\"\"}}\n\n".to_owned(),
+        "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"signature_delta\",\"signature\":\"sig-empty-1\"}}\n\n".to_owned(),
+        "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n".to_owned(),
+        "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_empty\",\"name\":\"grep\",\"input\":{}}}\n\n".to_owned(),
+        "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"pattern\\\":\\\"foo\\\"}\"}}\n\n".to_owned(),
+        "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":1}\n\n".to_owned(),
+        "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"tool_use\"},\"usage\":{\"output_tokens\":10}}\n\n".to_owned(),
+        "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n".to_owned(),
+    ];
+    let turn2_sse = vec![
+        "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":20,\"output_tokens\":0}}}\n\n".to_owned(),
+        "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n".to_owned(),
+        "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Done\"}}\n\n".to_owned(),
+        "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n".to_owned(),
+        "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":3}}\n\n".to_owned(),
+        "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n".to_owned(),
+    ];
+    let (base, captured) =
+        spawn_mock_server(vec![MockReply::sse(turn1_sse), MockReply::sse(turn2_sse)]).await;
+
+    let mut target = ModelTarget::new("anthropic", "claude-sonnet-4-6");
+    target.base_url = Some(format!("{base}/v1"));
+    target.api_key = Some("test-ant-key".to_owned());
+
+    let mut req = ModelRequest {
+        target,
+        system: Vec::new(),
+        messages: vec![Message::user_text("find foo")],
+        tools: vec![grep_tool(None)],
+        reasoning_effort: Some(ReasoningEffort::High),
+        max_tokens: Some(1024),
+        temperature: None,
+        response_format: None,
+        cache_control: None,
+        prompt_cache_key: None,
+    };
+
+    let provider = GenaiProvider::new();
+    let res1 = provider
+        .generate(req.clone(), CancellationToken::new())
+        .await
+        .unwrap();
+
+    assert_eq!(res1.content.len(), 2);
+    assert_eq!(
+        res1.content[0],
+        ContentBlock::Reasoning {
+            text: String::new(),
+            signature: Some("sig-empty-1".to_owned()),
+        }
+    );
+    assert!(matches!(
+        &res1.content[1],
+        ContentBlock::ToolCall { id, name, .. } if id == "toolu_empty" && name == "grep"
+    ));
+
+    // Also mix in an unsigned reasoning block to verify Anthropic omits it without unpairing.
+    let mut replay_blocks = res1.content;
+    replay_blocks.insert(
+        0,
+        ContentBlock::Reasoning {
+            text: "unsigned foreign reasoning".to_owned(),
+            signature: None,
+        },
+    );
+
+    req.messages.push(Message::assistant(replay_blocks));
+    req.messages.push(Message::tool_result(
+        "toolu_empty",
+        Some("grep".to_owned()),
+        json!({ "hits": 0 }),
+        false,
+    ));
+
+    provider
+        .generate(req, CancellationToken::new())
+        .await
+        .unwrap();
+
+    let reqs = captured.lock().unwrap();
+    let assistant_content = reqs[1].body["messages"][1]["content"].as_array().unwrap();
+    assert_eq!(assistant_content.len(), 2);
+    assert_eq!(assistant_content[0]["type"], "thinking");
+    assert_eq!(assistant_content[0]["thinking"], "");
+    assert_eq!(assistant_content[0]["signature"], "sig-empty-1");
+    assert_eq!(assistant_content[1]["type"], "tool_use");
+    assert_eq!(assistant_content[1]["id"], "toolu_empty");
 }
 
 #[tokio::test]

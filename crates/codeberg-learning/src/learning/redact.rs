@@ -120,17 +120,10 @@ fn redact_header_values(input: &str) -> String {
     input
         .split('\n')
         .map(|line| {
-            let lower = line.to_ascii_lowercase();
-
-            for header in [
-                "proxy-authorization:",
-                "authorization:",
-                "x-api-key:",
-                "set-cookie:",
-            ] {
-                if let Some(pos) = lower.find(header) {
-                    return format!("{} [REDACTED]", &line[..pos + header.len()]);
-                }
+            if let Some((pos, header_len)) =
+                crate::knowledge::redact_line::find_earliest_header(line)
+            {
+                return format!("{} [REDACTED]", &line[..pos + header_len]);
             }
 
             line.to_owned()

@@ -4,8 +4,8 @@ use codeberg_mcp::McpServerStatus;
 
 use crate::prompts::dynamic::McpPromptServer;
 
-/// Built-in multi-db MCP server name (`agent/src/core/mcp/builtin.ts`).
-pub const DBMCP_SERVER_NAME: &str = "codeberg-db";
+/// Built-in multi-db MCP server name (`codeberg_mcp::DBMCP_SERVER_NAME`).
+pub use codeberg_mcp::DBMCP_SERVER_NAME;
 
 const DATABASE_WORDS: &[&str] = &[
     "bigquery",

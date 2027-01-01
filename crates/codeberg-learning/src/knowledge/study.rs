@@ -8,7 +8,7 @@ use chrono::Utc;
 use tokio_util::sync::CancellationToken;
 
 use crate::error::LearningError;
-use crate::io::{read_json_optional, write_json_atomic};
+use crate::io::{read_bytes_optional, write_json_atomic};
 use crate::knowledge::freshness::capture_repositories;
 use crate::knowledge::redact::redact_error;
 use crate::settings::read_settings;
@@ -32,6 +32,7 @@ pub struct CodebaseStudyService {
     root: PathBuf,
     roots: Vec<PathBuf>,
     runner: Option<Arc<dyn CodebaseStudyRunner>>,
+    has_model_check: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
     active: Arc<StdMutex<Option<ActiveStudy>>>,
     next_seq: Arc<AtomicU64>,
 }
@@ -46,13 +47,20 @@ impl CodebaseStudyService {
             root: root.into(),
             roots,
             runner,
+            has_model_check: None,
             active: Arc::new(StdMutex::new(None)),
             next_seq: Arc::new(AtomicU64::new(0)),
         }
     }
 
+    /// Supplies a dynamic predicate reporting whether a learning model is currently configured.
+    pub fn with_learning_model_check(mut self, check: Arc<dyn Fn() -> bool + Send + Sync>) -> Self {
+        self.has_model_check = Some(check);
+        self
+    }
+
     pub fn available(&self) -> bool {
-        self.runner.is_some()
+        self.runner.is_some() && self.has_model_check.as_ref().is_none_or(|c| c())
     }
 
     pub fn is_studying(&self) -> bool {
@@ -192,7 +200,7 @@ impl CodebaseStudyService {
     }
 
     fn validate_ready(&self) -> Result<Arc<dyn CodebaseStudyRunner>, LearningError> {
-        let Some(runner) = &self.runner else {
+        let Some(runner) = self.runner.as_ref().filter(|_| self.available()) else {
             return Err(LearningError::Conflict(
                 "Codebase studies need a configured model.".into(),
             ));
@@ -310,7 +318,11 @@ async fn finish_study(
 }
 
 fn read_study_record(root: &Path) -> Result<CodebaseLearningsRecord, LearningError> {
-    Ok(read_json_optional(root, Path::new(STUDY_FILE))?.unwrap_or_default())
+    let Some(bytes) = read_bytes_optional(root, Path::new(STUDY_FILE))? else {
+        return Ok(CodebaseLearningsRecord::default());
+    };
+
+    Ok(serde_json::from_slice(&bytes).unwrap_or_default())
 }
 
 fn write_study_record(root: &Path, record: &CodebaseLearningsRecord) -> Result<(), LearningError> {

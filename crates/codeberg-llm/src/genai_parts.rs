@@ -1,5 +1,6 @@
 //! Content-part and tool conversion helpers for `genai_request`.
 
+use genai::adapter::AdapterKind;
 use genai::chat::{
     Binary, CacheControl as GenaiCacheControl, ContentPart, Tool, ToolCall, ToolResponse,
 };
@@ -58,6 +59,7 @@ pub(crate) fn convert_user_parts(blocks: &[ContentBlock]) -> Result<Vec<ContentP
 
 pub(crate) fn convert_assistant_parts(
     blocks: &[ContentBlock],
+    adapter_kind: AdapterKind,
 ) -> Result<Vec<ContentPart>, LlmError> {
     let mut leading = Vec::new();
     let mut body = Vec::with_capacity(blocks.len());
@@ -65,12 +67,19 @@ pub(crate) fn convert_assistant_parts(
     for block in blocks {
         match block {
             ContentBlock::Reasoning { text, signature } => {
-                if let Some(sig) = signature {
-                    leading.push(ContentPart::ThoughtSignature(sig.clone()));
-                }
+                if adapter_kind == AdapterKind::Anthropic {
+                    if let Some(sig) = signature {
+                        leading.push(ContentPart::ThoughtSignature(sig.clone()));
+                        leading.push(ContentPart::ReasoningContent(text.clone()));
+                    }
+                } else {
+                    if let Some(sig) = signature {
+                        leading.push(ContentPart::ThoughtSignature(sig.clone()));
+                    }
 
-                if !text.is_empty() {
-                    leading.push(ContentPart::ReasoningContent(text.clone()));
+                    if !text.is_empty() {
+                        leading.push(ContentPart::ReasoningContent(text.clone()));
+                    }
                 }
             }
             ContentBlock::RedactedReasoning { data } => {

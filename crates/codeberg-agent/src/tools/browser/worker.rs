@@ -25,8 +25,9 @@ def model_for(config):
         return ChatOpenAI(model=model)
     if provider == 'anthropic':
         return ChatAnthropic(model=model)
-    if provider == 'google':
-        return ChatGoogle(model=model, api_key=os.environ.get('GOOGLE_GENERATIVE_AI_API_KEY'))
+    if provider in ('google', 'gemini'):
+        api_key = os.environ.get('GOOGLE_GENERATIVE_AI_API_KEY') or os.environ.get('GEMINI_API_KEY')
+        return ChatGoogle(model=model, api_key=api_key)
 
     raise ValueError('Unsupported browser model provider')
 

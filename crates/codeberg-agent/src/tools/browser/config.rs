@@ -158,17 +158,18 @@ pub fn worker_environment(
         }
     }
 
-    let provider_key = match provider {
-        "openai" => Some("OPENAI_API_KEY"),
-        "anthropic" => Some("ANTHROPIC_API_KEY"),
-        "google" => Some("GOOGLE_GENERATIVE_AI_API_KEY"),
-        _ => None,
-    };
-
-    if let Some(key) = provider_key {
-        if let Some(value) = source_env.get(key) {
-            out.insert(key.to_string(), value.clone());
+    match provider {
+        "openai" => copy_env(source_env, &mut out, "OPENAI_API_KEY"),
+        "anthropic" => copy_env(source_env, &mut out, "ANTHROPIC_API_KEY"),
+        "google" | "gemini" => {
+            if let Some(value) = non_empty_env(source_env, "GOOGLE_GENERATIVE_AI_API_KEY") {
+                out.insert("GOOGLE_GENERATIVE_AI_API_KEY".to_string(), value.to_owned());
+            } else if let Some(value) = non_empty_env(source_env, "GEMINI_API_KEY") {
+                out.insert("GOOGLE_GENERATIVE_AI_API_KEY".to_string(), value.to_owned());
+                out.insert("GEMINI_API_KEY".to_string(), value.to_owned());
+            }
         }
+        _ => {}
     }
 
     out.insert("ANONYMIZED_TELEMETRY".to_string(), "false".to_string());
@@ -178,4 +179,17 @@ pub fn worker_environment(
     out.insert("PYTHONUNBUFFERED".to_string(), "1".to_string());
 
     out
+}
+
+fn copy_env(source: &BTreeMap<String, String>, target: &mut BTreeMap<String, String>, key: &str) {
+    if let Some(value) = source.get(key) {
+        target.insert(key.to_string(), value.clone());
+    }
+}
+
+fn non_empty_env<'a>(source: &'a BTreeMap<String, String>, key: &str) -> Option<&'a str> {
+    source
+        .get(key)
+        .map(String::as_str)
+        .filter(|value| !value.trim().is_empty())
 }

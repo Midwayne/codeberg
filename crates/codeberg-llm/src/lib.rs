@@ -38,7 +38,7 @@ pub use events::{
 };
 pub use genai_adapter::GenaiProvider;
 pub use pricing::{estimate_cost_usd, estimate_optional_cost_usd, parse_pricing, ModelPricing};
-pub use provider::{collect_stream, LlmProvider, ModelEventStream};
+pub use provider::{collect_stream, insert_redacted_reasoning, LlmProvider, ModelEventStream};
 pub use registry::ModelRegistry;
 pub use registry_types::{
     CatalogModel, DecisionApi, DecisionModelEntry, ModelInput, ModelOverrides, ModelTier,

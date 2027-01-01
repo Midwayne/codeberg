@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use codeberg_llm::{ContentBlock, FinishReason, ModelEvent, TokenUsage};
+use codeberg_llm::{insert_redacted_reasoning, ContentBlock, FinishReason, ModelEvent, TokenUsage};
 use serde_json::{Map, Value};
 
 use crate::agent::parallel_tools::PendingToolCall;
@@ -71,8 +71,8 @@ impl StreamFold {
                 let text = self.reasoning_buffers.remove(&id).unwrap_or_default();
                 self.push_reasoning(id, text, signature, sink).await;
             }
-            ModelEvent::RedactedReasoning { data } => {
-                self.content.push(ContentBlock::RedactedReasoning { data });
+            ModelEvent::RedactedReasoning { data, index } => {
+                insert_redacted_reasoning(&mut self.content, data, index);
             }
             ModelEvent::TextStart { id } => {
                 self.text_buffers.entry(id.clone()).or_default();

@@ -28,19 +28,7 @@ pub fn attach_svg(
         ));
     }
 
-    static START_RE: OnceLock<Regex> = OnceLock::new();
-    static FORBIDDEN_RE: OnceLock<Regex> = OnceLock::new();
-
-    let start_re = START_RE
-        .get_or_init(|| Regex::new(r"(?i)^(<\?xml[^>]*>\s*)?<svg[\s>]").expect("svg start regex"));
-    let forbidden_re = FORBIDDEN_RE.get_or_init(|| {
-        Regex::new(
-            r"(?i)<script|javascript:|<foreignObject|\bon[a-z]+\s*=|<(iframe|object|embed)\b",
-        )
-        .expect("svg forbidden regex")
-    });
-
-    if svg.len() > MAX_SVG_BYTES || !start_re.is_match(svg) || forbidden_re.is_match(svg) {
+    if svg.len() > MAX_SVG_BYTES || !is_safe_static_svg(svg) {
         return Err(CanvasError::InvalidRequest(
             "svg must be static SVG markup under 200 KB without scripts.".to_owned(),
         ));
@@ -85,6 +73,59 @@ pub fn prune_files(scene: &mut Scene) {
     scene.files.retain(|id, _| used.contains(id));
 }
 
+fn is_safe_static_svg(svg: &str) -> bool {
+    static START_RE: OnceLock<Regex> = OnceLock::new();
+    static FORBIDDEN_TAG_RE: OnceLock<Regex> = OnceLock::new();
+    static FORBIDDEN_SCHEME_RE: OnceLock<Regex> = OnceLock::new();
+
+    let start_re = START_RE
+        .get_or_init(|| Regex::new(r"(?i)^(<\?xml[^>]*>\s*)?<svg[\s>]").expect("svg start regex"));
+    let forbidden_tag_re = FORBIDDEN_TAG_RE.get_or_init(|| {
+        Regex::new(
+            r"(?i)<\s*(?:[a-z_][\w.-]*:)?(?:script|foreignObject|iframe|object|embed|set|animate(?:motion|transform)?)\b|<!\s*(?:doctype|entity)\b|\bon[a-z]+\s*=",
+        )
+        .expect("svg forbidden tag regex")
+    });
+    let forbidden_scheme_re = FORBIDDEN_SCHEME_RE.get_or_init(|| {
+        Regex::new(r"(?i)(?:javascript|vbscript)\s*:|data\s*:\s*text/html")
+            .expect("svg forbidden scheme regex")
+    });
+
+    if !start_re.is_match(svg) || forbidden_tag_re.is_match(svg) {
+        return false;
+    }
+
+    let decoded = decode_xml_char_refs(svg);
+    let normalized: String = decoded
+        .chars()
+        .filter(|ch| !matches!(ch, '\0' | '\t' | '\n' | '\r'))
+        .collect();
+
+    !forbidden_scheme_re.is_match(svg) && !forbidden_scheme_re.is_match(&normalized)
+}
+
+fn decode_xml_char_refs(input: &str) -> String {
+    static CHAR_REF_RE: OnceLock<Regex> = OnceLock::new();
+    let re = CHAR_REF_RE.get_or_init(|| {
+        Regex::new(r"&#(?:[xX]([0-9a-fA-F]+)|([0-9]+));?").expect("xml char ref regex")
+    });
+
+    re.replace_all(input, |caps: &regex::Captures<'_>| {
+        let code = if let Some(hex) = caps.get(1) {
+            u32::from_str_radix(hex.as_str(), 16).ok()
+        } else if let Some(dec) = caps.get(2) {
+            dec.as_str().parse::<u32>().ok()
+        } else {
+            None
+        };
+
+        code.and_then(char::from_u32)
+            .map(|ch| ch.to_string())
+            .unwrap_or_default()
+    })
+    .into_owned()
+}
+
 fn svg_size(svg: &str) -> (f64, f64) {
     static VIEWBOX_RE: OnceLock<Regex> = OnceLock::new();
     let re = VIEWBOX_RE.get_or_init(|| {
@@ -105,4 +146,36 @@ fn svg_size(svg: &str) -> (f64, f64) {
 
     let scale = 120.0 / width.max(height);
     ((width * scale).round(), (height * scale).round())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_namespaced_script_doctype_animation_and_encoded_schemes() {
+        let unsafe_cases = [
+            r#"<svg xmlns:s="http://www.w3.org/2000/svg"><s:script>alert(1)</s:script></svg>"#,
+            r#"<svg><a href="&#106;avascript:alert(1)"><rect width="10" height="10"/></a></svg>"#,
+            r#"<svg><a xlink:href="&#x6A;avascript:alert(1)"><rect/></a></svg>"#,
+            r#"<svg><a href="j&#x09;avascript:alert(1)"><rect/></a></svg>"#,
+            r#"<svg><a href="vbscript:msgbox(1)"><rect/></a></svg>"#,
+            r#"<svg><a href="&#100;ata:text/html,hi"><rect/></a></svg>"#,
+            r#"<svg><!DOCTYPE svg><rect/></svg>"#,
+            r#"<svg><!ENTITY x "y"><rect/></svg>"#,
+            r#"<svg><set attributeName="href" to="x"/></svg>"#,
+            r#"<svg><s:animate attributeName="x" from="0" to="1"/></svg>"#,
+        ];
+
+        for svg in unsafe_cases {
+            assert!(
+                !is_safe_static_svg(svg),
+                "expected unsafe SVG to be rejected: {svg}"
+            );
+        }
+
+        assert!(is_safe_static_svg(
+            r#"<svg viewBox="0 0 24 12"><rect width="24" height="12"/></svg>"#
+        ));
+    }
 }

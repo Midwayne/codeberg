@@ -27,10 +27,27 @@ pub(super) async fn run_evaluate_output(
     cancel: CancellationToken,
 ) -> Result<(), LearningError> {
     let active = runtime.datasets.active(DatasetBucket::Eval)?;
-    let Some(example) = active.into_iter().find(|row| {
-        row.id == job.interaction_id || row.source_interaction_id == job.interaction_id
-    }) else {
-        return Ok(());
+    let (example, task_override) = if job.interaction_id.starts_with("evaluation-") {
+        let Some(task) = runtime.evals.read_task(&job.interaction_id)? else {
+            return Ok(());
+        };
+
+        let Some(example) = active
+            .into_iter()
+            .find(|row| row.id == task.example_id && row.source_revision == task.source_revision)
+        else {
+            return Ok(());
+        };
+
+        (example, Some(task))
+    } else {
+        let Some(example) = active.into_iter().find(|row| {
+            row.id == job.interaction_id || row.source_interaction_id == job.interaction_id
+        }) else {
+            return Ok(());
+        };
+
+        (example, None)
     };
 
     let (candidate_name, output_value) = if let Some(model) = learning_model {
@@ -62,35 +79,42 @@ pub(super) async fn run_evaluate_output(
     let judge_pair = judge_model
         .map(|m| (&m.provider, &m.target))
         .or_else(|| runtime.judge_provider());
-    let judge_cfg = judge_pair.map(|(_, target)| {
-        let name = format!("{}:{}", target.provider, target.model);
-        EvaluationModel {
-            key: name.clone(),
-            model: name,
-            effort: "default".to_owned(),
-            context_window: 128_000,
-        }
-    });
 
-    let config = EvaluationConfiguration {
-        candidate: EvaluationModel {
-            key: candidate_name.clone(),
-            model: candidate_name,
-            effort: "default".to_owned(),
-            context_window: 128_000,
-        },
-        judge: judge_cfg,
+    let (config, repos) = if let Some(task) = task_override {
+        (task.configuration, task.repositories)
+    } else {
+        let judge_cfg = judge_pair.map(|(_, target)| {
+            let name = format!("{}:{}", target.provider, target.model);
+            EvaluationModel {
+                key: name.clone(),
+                model: name,
+                effort: "default".to_owned(),
+                context_window: 128_000,
+            }
+        });
+
+        let config = EvaluationConfiguration {
+            candidate: EvaluationModel {
+                key: candidate_name.clone(),
+                model: candidate_name,
+                effort: "default".to_owned(),
+                context_window: 128_000,
+            },
+            judge: judge_cfg,
+        };
+
+        let repos: Vec<RepositoryVersion> = capture_repositories(project_roots)
+            .await
+            .into_iter()
+            .map(|repo| RepositoryVersion {
+                path: repo.path,
+                branch: repo.branch,
+                commit: repo.commit,
+            })
+            .collect();
+
+        (config, repos)
     };
-
-    let repos: Vec<RepositoryVersion> = capture_repositories(project_roots)
-        .await
-        .into_iter()
-        .map(|repo| RepositoryVersion {
-            path: repo.path,
-            branch: repo.branch,
-            commit: repo.commit,
-        })
-        .collect();
 
     let candidate = EvaluationCandidateOutput {
         output: output_value,

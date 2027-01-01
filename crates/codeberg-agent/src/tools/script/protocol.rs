@@ -138,12 +138,22 @@ impl ScriptDispatcher {
             return ScriptReply::err(request.id, unavailable_message(&request.tool));
         }
 
-        let seq = self.calls.fetch_add(1, Ordering::Relaxed) + 1;
-        let _permit = match self.gate.acquire().await {
-            Ok(permit) => permit,
-            Err(_) => return ScriptReply::err(request.id, "script dispatcher closed"),
+        let _permit = tokio::select! {
+            biased;
+            () = self.cancel.cancelled() => {
+                return ScriptReply::err(request.id, "script execution cancelled");
+            }
+            permit = self.gate.acquire() => match permit {
+                Ok(permit) => permit,
+                Err(_) => return ScriptReply::err(request.id, "script dispatcher closed"),
+            },
         };
 
+        if self.cancel.is_cancelled() {
+            return ScriptReply::err(request.id, "script execution cancelled");
+        }
+
+        let seq = self.calls.fetch_add(1, Ordering::Relaxed) + 1;
         let mut call_ctx = self.parent_ctx.clone();
         call_ctx.tool_call_id = format!("{}:script:{seq}", self.parent_ctx.tool_call_id);
         call_ctx.cancel = self.cancel.clone();

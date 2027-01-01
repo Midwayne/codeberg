@@ -16,9 +16,13 @@ use crate::knowledge::dreaming_types::{
     DreamingChange, DreamingInputRef, DreamingReport, DreamingStatus,
 };
 use crate::knowledge::extract_json::parse_model_json;
-use crate::knowledge::freshness::{capture_repositories, current_verified_artifacts};
+use crate::knowledge::freshness::{
+    capture_repositories, fresh_knowledge_artifacts, projected_knowledge_artifacts,
+};
 use crate::knowledge::redact::redact_text;
-use crate::knowledge::types::{artifact_fingerprint, KnowledgeArtifact, KnowledgeStatus};
+use crate::knowledge::types::{
+    artifact_fingerprint, with_user_notes, without_user_notes, KnowledgeArtifact, KnowledgeStatus,
+};
 use crate::settings::LearningSettings;
 
 use super::queue_types::LearningJob;
@@ -37,9 +41,9 @@ pub(super) async fn run_consolidate_knowledge(
     settings: &LearningSettings,
     cancel: CancellationToken,
 ) -> Result<(), LearningError> {
-    let all = knowledge.store().list()?;
     let repos = capture_repositories(project_roots).await;
-    let verified = current_verified_artifacts(knowledge.store(), &all, &repos).await?;
+    let projected = projected_knowledge_artifacts(knowledge.store(), &repos).await?;
+    let verified = fresh_knowledge_artifacts(knowledge.store(), &projected, &repos).await?;
     let eligible: Vec<KnowledgeArtifact> = verified
         .into_iter()
         .filter(|artifact| artifact.category.is_enabled(&settings.categories))
@@ -127,7 +131,7 @@ fn build_dreaming_prompt(artifacts: &[KnowledgeArtifact]) -> String {
                 "category": artifact.category.as_str(),
                 "title": artifact.title,
                 "status": artifact.status.as_str(),
-                "body": artifact.body,
+                "body": without_user_notes(&artifact.body),
             })
         })
         .collect();
@@ -171,6 +175,8 @@ fn parse_dreaming_changes(
                 after.body = redact_text(trimmed);
             }
         }
+
+        after.body = with_user_notes(&after.body, before.user_confirmed_notes.as_deref());
 
         if let Some(status) = item.get("status").and_then(Value::as_str) {
             after.status = match status {

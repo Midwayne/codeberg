@@ -109,6 +109,8 @@ pub enum ModelEvent {
     },
     RedactedReasoning {
         data: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        index: Option<usize>,
     },
     TextStart {
         id: String,

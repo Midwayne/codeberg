@@ -41,7 +41,9 @@ pub fn build_genai_request(
     }
 
     for message in &req.messages {
-        chat_req.messages.push(convert_message(message)?);
+        chat_req
+            .messages
+            .push(convert_message(message, adapter_kind)?);
     }
 
     if !req.tools.is_empty() {
@@ -64,13 +66,13 @@ fn convert_system_block(block: &SystemBlock) -> ChatMessage {
     msg
 }
 
-fn convert_message(message: &Message) -> Result<ChatMessage, LlmError> {
+fn convert_message(message: &Message, adapter_kind: AdapterKind) -> Result<ChatMessage, LlmError> {
     let mut msg = match message.role {
         Role::User => ChatMessage::user(MessageContent::from_parts(convert_user_parts(
             &message.content,
         )?)),
         Role::Assistant => ChatMessage::assistant(MessageContent::from_parts(
-            convert_assistant_parts(&message.content)?,
+            convert_assistant_parts(&message.content, adapter_kind)?,
         )),
         Role::Tool => ChatMessage::new(
             ChatRole::Tool,
