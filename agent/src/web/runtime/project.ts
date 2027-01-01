@@ -54,6 +54,7 @@ function projectLearning(
     root: join(home, 'learning'),
     packWriter: true,
     repositories: () => repositoryVersions(roots()),
+    sourceVersions: () => repositoryVersions(roots(), { includeBranch: false }),
     watchRoots: roots,
     evaluation: projectEvaluationRuntime(daemonUrl, modelSettings, (spec) => providers.resolve(spec), track),
     codebaseStudy: projectCodebaseStudy(daemonUrl, modelSettings, (spec) => providers.resolve(spec), track),

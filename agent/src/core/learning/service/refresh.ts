@@ -55,7 +55,7 @@ async function scanKnowledge(
   sources?: Set<string>,
 ): Promise<void> {
   const artifacts = await state.store.knowledgeArtifacts();
-  const repositories = artifacts.length ? await state.store.repositories() : [];
+  const repositories = artifacts.length ? await state.sourceVersions() : [];
 
   const sourceCache = new Map<string, Promise<SourceObservation>>();
   for (const artifact of artifacts) {

@@ -12,11 +12,12 @@ export function readRepositories(state: LearningStoreState): Promise<RepositoryV
 
 export async function repositoryVersions(
   roots = projectRoots(process.env, process.cwd()),
+  { includeBranch = true } = {},
 ): Promise<RepositoryVersion[]> {
   return Promise.all(
     roots.map(async (path) => {
       const [branch, commit] = await Promise.all([
-        git(path, ['rev-parse', '--abbrev-ref', 'HEAD']),
+        includeBranch ? git(path, ['rev-parse', '--abbrev-ref', 'HEAD']) : undefined,
         git(path, ['rev-parse', 'HEAD']),
       ]);
 

@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R3-5c7.** This is the working tracker for the migration.
+part of the baseline. **Next up is R3-5c8.** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -273,8 +273,9 @@ R2 admission before transferring any job that can create a run.
 | R3-5c3 | Measure command completion before the first answer | Disposable development launcher | Measure the initial request, repeated reads and deferred work on a scripted turn. | [~] Codex · [Command completion cost](benchmarks/daemon-runtime/R3-5/README.md#command-completion-cost) against `05415630`. [#269](https://github.com/Midwayne/codeberg/pull/269) on develop, awaiting review |
 | R3-5c4 | Isolate first-turn command costs | Same launcher with and without an initial command read | Separate first-turn effects from repeated reads and warm follow-ups. | [~] Codex · [Command deferral](benchmarks/daemon-runtime/R3-5/README.md#command-deferral) against `6fae1c03`. [#270](https://github.com/Midwayne/codeberg/pull/270) on develop, awaiting review |
 | R3-5c5 | Check command deferral with Knowledge | Saved synthetic finding and source watcher | Verify one live watch and identical saved findings during the two-turn comparison. | [~] Codex · [Commands with saved Knowledge](benchmarks/daemon-runtime/R3-5/README.md#commands-with-saved-knowledge) against `72428446`. [#271](https://github.com/Midwayne/codeberg/pull/271) on develop, awaiting review |
-| R3-5c6 | Trace populated project setup | Isolated agent timing and two-turn fixture | Identify the longest setup intervals without reordering work. | [~] Codex · [Populated command setup](benchmarks/daemon-runtime/R3-5/README.md#populated-command-setup) against `cfb36512`. Awaiting review |
-| R3-5c7 | Measure commit-only freshness checks | Web Knowledge refresh and Git process count | Keep branch metadata for full repository consumers and verify freshness on commit and file changes. | [ ] Next |
+| R3-5c6 | Trace populated project setup | Isolated agent timing and two-turn fixture | Identify the longest setup intervals without reordering work. | [~] Codex · [Populated command setup](benchmarks/daemon-runtime/R3-5/README.md#populated-command-setup) against `cfb36512`. [#272](https://github.com/Midwayne/codeberg/pull/272) on develop, awaiting review |
+| R3-5c7 | Measure commit-only freshness checks | Web Knowledge refresh and Git process count | Keep branch metadata for full repository consumers and verify freshness on commit and file changes. | [~] Codex · [Commit-only freshness checks](benchmarks/daemon-runtime/R3-5/README.md#commit-only-freshness-checks) against `623e5477`. Awaiting review |
+| R3-5c8 | Recheck populated command routing | Scratch launcher and saved finding | Compare direct and proxied command reads before two verified answers. | [ ] Next |
 | R3-5d | Keep metadata available before model setup | Web metadata and model selection | Compare direct and proxied title and capabilities with no credentials, configured models and invalid choices. | [~] Codex · [metadata during setup](benchmarks/daemon-runtime/R3-5/README.md#metadata-during-setup) against `b69bdd15`. [#199](https://github.com/Midwayne/codeberg/pull/199) on develop, awaiting review |
 
 ## R4 — start the agent on demand
@@ -565,6 +566,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R3-5c4 [~] | Codex · parent `6fae1c03` | Isolate command timing across a first and follow-up answer | [Command deferral](benchmarks/daemon-runtime/R3-5/README.md#command-deferral) | Forty verified turns, 18 harness tests. First save shifted 34.72 ms within 159.26 ms control spread | Earlier regression unresolved | Omit replay. Next R3-5c5 |
 | R3-5c5 [~] | Codex · parent `72428446` | Check first-turn command timing with a watched Knowledge finding | [Commands with saved Knowledge](benchmarks/daemon-runtime/R3-5/README.md#commands-with-saved-knowledge) | Forty answers, 20 intact findings and 18 harness tests passed. First save regressed 134.39 ms vs 77.04 ms spread | Keep command routing gated | Omit the populated fixture. Next R3-5c6 |
 | R3-5c6 [~] | Codex · parent `cfb36512` | Trace populated project setup around command reads | [Populated command setup](benchmarks/daemon-runtime/R3-5/README.md#populated-command-setup) | Twenty complete traces, forty answers and 18 harness tests passed. Refresh led both groups | Keep routing gated | Use the ordinary bundle without tracing. Next R3-5c7 |
+| R3-5c7 [~] | Codex · parent `623e5477` | Skip branch lookups during web Knowledge freshness checks | [Commit-only freshness checks](benchmarks/daemon-runtime/R3-5/README.md#commit-only-freshness-checks) | Five pairs removed two Git processes each, 2307 tests with 23 skips and 18 harness passed | Process count only. Direct command selection stays gated | Omit the web source version provider. Next R3-5c8 |
 
 ### Per-change handoff
 

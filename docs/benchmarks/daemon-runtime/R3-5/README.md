@@ -1752,3 +1752,48 @@ All 40 answers, 20 unchanged findings, watcher checks, trace typecheck,
 build and 18 harness tests passed. These intervals do not explain the
 entire first-answer regression. Keep routing gated. Use the ordinary
 bundle without the trace option to roll back.
+
+## Commit-only freshness checks
+
+Parent 623e5477. Knowledge refresh uses project paths, commits and file
+observations. Branch names still belong in full repository versions.
+Require two fewer Git invocations in every populated two-root launch,
+above the maximum unchanged spread. Reject first submit or launch
+regressions above that spread or the existing R0 limits.
+
+Use the [populated Git fixture](../R3-3/registry/roots.md) on the same
+Linux host. Build the parent and candidate agents separately and reuse
+the same release daemon and development launcher. Both use the private
+citation flag only for the disposable trial. Warm caches, no vectors,
+fresh JSON homes, zero demo delay and five alternating pairs per run.
+
+```sh
+python -m scripts.perf.runtime_knowledge_empty "$LAUNCHER" --a "$A" --b "$A" --populated
+python -m scripts.perf.runtime_knowledge_empty "$LAUNCHER" --a "$A" --b "$B" --populated
+make agent-check
+```
+
+[Control](commands/commits-control.json) and
+[comparison](commands/commits-comparison.json) medians follow.
+
+| Metric | Parent | Candidate | Paired change | Largest absolute control change |
+|---|---:|---:|---:|---:|
+| Git calls | 8 | 6 | −2 | 0 |
+| Submit to text (ms) | 243.47 | 213.13 | −58.97 | 57.19 |
+| Launch to text (ms) | 1002.99 | 842.60 | −160.39 | 314.51 |
+| Submit to saved (ms) | 308.37 | 245.07 | −67.50 | 63.80 |
+
+All five pairs eliminated two calls. The twenty scripted answers passed
+stream and save checks. Retain the process-count reduction only. The
+latency samples vary widely. No CPU, memory or routing claim.
+
+The new service test initially lacked a generator and skipped scans.
+With it enabled, restoring the parent scan failed the provider assertion.
+The parent Git helper also failed the branch exclusion check. All 26
+focused tests passed, including two real commits and a dirty file.
+Omit the web freshness provider to restore full lookups. Existing service
+callers retain their repository provider and saved data needs no change.
+
+The full agent and UI check passed with 2307 tests and 23 skipped,
+12 lint tests and the existing Vite chunk warning. All 18 harness
+tests passed.
