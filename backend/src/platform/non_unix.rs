@@ -7,12 +7,17 @@ pub(crate) use super::non_unix_sys::{
 #[cfg(not(unix))]
 pub(super) use super::non_unix_sys::{is_loop_errno, set_dir_private_mode, wait_shutdown_signal};
 
-use super::non_unix_sys::{ensure_contained, reject_existing_symlink};
+use super::non_unix_sys::{
+    ensure_contained, is_symlink_or_reparse_point, reject_existing_symlink, reject_symlink,
+};
 use super::{symlink_error, EntryMeta};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 use tempfile::NamedTempFile;
+
+const REPLACE_RETRY_BACKOFF_MS: [u64; 4] = [5, 10, 15, 20];
 
 #[derive(Debug, Clone)]
 pub(crate) struct Dir {
@@ -48,9 +53,7 @@ pub(crate) fn open_root_dir(path: &Path) -> io::Result<Dir> {
 
 pub(crate) fn open_dir_nofollow(path: &Path) -> io::Result<Dir> {
     let meta = fs::symlink_metadata(path)?;
-    if meta.file_type().is_symlink() {
-        return Err(symlink_error(&path.display().to_string()));
-    }
+    reject_symlink(&meta, &path.display().to_string())?;
 
     if !meta.is_dir() {
         return Err(io::Error::new(
@@ -66,16 +69,15 @@ pub(crate) fn open_dir_nofollow(path: &Path) -> io::Result<Dir> {
 
 pub(crate) fn ensure_dir_nofollow(path: &Path) -> io::Result<Dir> {
     match fs::symlink_metadata(path) {
-        Ok(meta) if meta.file_type().is_symlink() => {
-            return Err(symlink_error(&path.display().to_string()));
+        Ok(meta) => {
+            reject_symlink(&meta, &path.display().to_string())?;
+            if !meta.is_dir() {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "path is not a directory",
+                ));
+            }
         }
-        Ok(meta) if !meta.is_dir() => {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "path is not a directory",
-            ));
-        }
-        Ok(_) => {}
         Err(error) if error.kind() == io::ErrorKind::NotFound => create_dir_private(path)?,
         Err(error) => return Err(error),
     }
@@ -105,9 +107,7 @@ pub(crate) fn ensure_subdir_nofollow(parent: &Dir, name: &str) -> io::Result<Dir
 
 pub(crate) fn open_file_nofollow(path: &Path) -> io::Result<File> {
     let meta = fs::symlink_metadata(path)?;
-    if meta.file_type().is_symlink() {
-        return Err(symlink_error(&path.display().to_string()));
-    }
+    reject_symlink(&meta, &path.display().to_string())?;
 
     if !meta.is_file() {
         return Err(io::Error::new(
@@ -139,10 +139,7 @@ pub(crate) fn open_file_rw_nofollow(parent: &Dir, name: &str) -> io::Result<File
 fn resolve_child_nofollow(parent: &Dir, name: &str, expect_dir: bool) -> io::Result<PathBuf> {
     let target = parent.path.join(name);
     let meta = fs::symlink_metadata(&target)?;
-
-    if meta.file_type().is_symlink() {
-        return Err(symlink_error(name));
-    }
+    reject_symlink(&meta, name)?;
 
     if expect_dir && !meta.is_dir() {
         return Err(io::Error::new(
@@ -170,9 +167,11 @@ pub(crate) fn entry_meta_nofollow(parent: &Dir, name: &str) -> io::Result<Option
         Err(error) => return Err(error),
     };
 
+    let is_symlink = is_symlink_or_reparse_point(&meta);
+
     Ok(Some(EntryMeta {
-        is_symlink: meta.file_type().is_symlink(),
-        is_regular: meta.is_file(),
+        is_symlink,
+        is_regular: !is_symlink && meta.is_file(),
         size: meta.len(),
         version: metadata_version(&meta),
     }))
@@ -196,7 +195,7 @@ pub(crate) fn unlink_nofollow(parent: &Dir, name: &str) -> io::Result<Option<Ent
 
 pub(crate) fn write_atomic(
     dir: &Dir,
-    dir_path: &Path,
+    _dir_path: &Path,
     filename: &str,
     bytes: &[u8],
 ) -> io::Result<String> {
@@ -213,14 +212,34 @@ pub(crate) fn write_atomic(
         }
     }
 
-    let mut temp = NamedTempFile::new_in(dir_path)?;
+    let mut temp = NamedTempFile::new_in(&dir.path)?;
     temp.write_all(bytes)?;
     temp.as_file().sync_all()?;
 
     let version = metadata_version(&temp.as_file().metadata()?);
-    temp.persist(dir_path.join(filename))
-        .map_err(|error| error.error)?;
+    let target = dir.path.join(filename);
+    persist_with_retry(temp, &target)?;
     dir.sync_all()?;
 
     Ok(version)
+}
+
+fn persist_with_retry(mut temp: NamedTempFile, target: &Path) -> io::Result<()> {
+    for delay_ms in REPLACE_RETRY_BACKOFF_MS {
+        match temp.persist(target) {
+            Ok(_) => return Ok(()),
+            Err(err) if is_transient_replace_error(&err.error) => {
+                temp = err.file;
+                std::thread::sleep(Duration::from_millis(delay_ms));
+            }
+            Err(err) => return Err(err.error),
+        }
+    }
+
+    temp.persist(target).map(|_| ()).map_err(|err| err.error)
+}
+
+pub(super) fn is_transient_replace_error(error: &io::Error) -> bool {
+    matches!(error.raw_os_error(), Some(5) | Some(32))
+        || (cfg!(windows) && error.kind() == io::ErrorKind::PermissionDenied)
 }

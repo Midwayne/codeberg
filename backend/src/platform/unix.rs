@@ -6,12 +6,12 @@ pub(super) use super::unix_sys::{
 };
 
 use super::{symlink_error, EntryMeta};
-use rustix::fs::{mkdirat, openat, statat, unlinkat, AtFlags, FileType, Mode, OFlags};
+use rustix::fs::{mkdirat, openat, renameat, statat, unlinkat, AtFlags, FileType, Mode, OFlags};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::Path;
-use tempfile::NamedTempFile;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 const READ_FLAGS: OFlags = OFlags::RDONLY
     .union(OFlags::CLOEXEC)
@@ -22,6 +22,14 @@ const DIR_FLAGS: OFlags = OFlags::RDONLY
     .union(OFlags::CLOEXEC)
     .union(OFlags::NOFOLLOW)
     .union(OFlags::DIRECTORY);
+
+const TEMP_CREATE_FLAGS: OFlags = OFlags::WRONLY
+    .union(OFlags::CREATE)
+    .union(OFlags::EXCL)
+    .union(OFlags::CLOEXEC)
+    .union(OFlags::NOFOLLOW);
+
+static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 pub(super) struct Dir(pub(super) File);
 
@@ -164,7 +172,7 @@ pub(super) fn unlink_nofollow(parent: &Dir, name: &str) -> io::Result<Option<Ent
 
 pub(super) fn write_atomic(
     dir: &Dir,
-    dir_path: &Path,
+    _dir_path: &Path,
     filename: &str,
     bytes: &[u8],
 ) -> io::Result<String> {
@@ -181,16 +189,57 @@ pub(super) fn write_atomic(
         }
     }
 
-    let mut temp = NamedTempFile::new_in(dir_path)?;
-    temp.as_file()
-        .set_permissions(fs::Permissions::from_mode(0o600))?;
-    temp.write_all(bytes)?;
-    temp.as_file().sync_all()?;
+    let (mut temp_file, temp_name) = create_temp_in_dir(dir)?;
+    let mut cleanup = TempUnlinkGuard {
+        dir: &dir.0,
+        name: &temp_name,
+        armed: true,
+    };
 
-    let version = metadata_version(&temp.as_file().metadata()?);
-    temp.persist(dir_path.join(filename))
-        .map_err(|error| error.error)?;
+    temp_file.set_permissions(fs::Permissions::from_mode(0o600))?;
+    temp_file.write_all(bytes)?;
+    temp_file.sync_all()?;
+
+    let version = metadata_version(&temp_file.metadata()?);
+    drop(temp_file);
+
+    renameat(&dir.0, &temp_name, &dir.0, filename).map_err(io::Error::from)?;
+    cleanup.armed = false;
     dir.sync_all()?;
 
     Ok(version)
+}
+
+fn create_temp_in_dir(dir: &Dir) -> io::Result<(File, String)> {
+    let pid = std::process::id();
+
+    for _ in 0..64 {
+        let seq = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let name = format!(".codeberg-tmp-{pid}-{seq}");
+
+        match openat(&dir.0, &name, TEMP_CREATE_FLAGS, Mode::from_raw_mode(0o600)) {
+            Ok(fd) => return Ok((File::from(fd), name)),
+            Err(rustix::io::Errno::EXIST) => continue,
+            Err(errno) => return Err(io::Error::from(errno)),
+        }
+    }
+
+    Err(io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        "could not allocate unique temporary file",
+    ))
+}
+
+struct TempUnlinkGuard<'a> {
+    dir: &'a File,
+    name: &'a str,
+    armed: bool,
+}
+
+impl Drop for TempUnlinkGuard<'_> {
+    fn drop(&mut self) {
+        if self.armed {
+            let _ = unlinkat(self.dir, self.name, AtFlags::empty());
+        }
+    }
 }

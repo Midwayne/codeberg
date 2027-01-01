@@ -9,11 +9,71 @@ use axum::extract::Request;
 use axum::http::{Method, StatusCode};
 use axum::response::Response;
 use codeberg_d::schedules::{
-    background_public_status, is_valid_id, occurrence_request_id, ScheduleInput, ScheduleOwner,
-    ScheduleStatus, ScheduledRun,
+    background_public_status, is_valid_id, occurrence_request_id, BackgroundJob,
+    BackgroundJobStatus, BackgroundJobSummary, ScheduleInput, ScheduleOwner, ScheduleStatus,
+    ScheduledRun,
 };
-use serde_json::{json, Value};
+use serde::Serialize;
+use serde_json::Value;
 use std::sync::Arc;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ActiveRunSummary {
+    id: String,
+    stopping: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ScheduleSummaryRow {
+    id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    kind: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    background_status: Option<BackgroundJobStatus>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    background_job_ids: Option<Vec<String>>,
+    chat_id: String,
+    chat_title: String,
+    chat_deleted: bool,
+    prompt: String,
+    status: ScheduleStatus,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    due_at: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    every_seconds: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    after_tool_call_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    model: Option<String>,
+    created_at: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_run_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    active_run: Option<ActiveRunSummary>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CancelScheduleResponse {
+    id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    kind: Option<&'static str>,
+    stopping: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SubagentProgressResponse {
+    id: String,
+    status: BackgroundJobStatus,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
+    results: Vec<Value>,
+}
 
 pub(crate) async fn handle_schedules(ctx: &Arc<ProjectContext>, request: Request) -> Response {
     let path = request.uri().path().to_owned();
@@ -31,6 +91,10 @@ pub(crate) async fn handle_schedules(ctx: &Arc<ProjectContext>, request: Request
     };
 
     if let Some(id) = rest.strip_suffix("/subagents") {
+        if !is_valid_id(id) {
+            return text(StatusCode::NOT_FOUND, "not found");
+        }
+
         return get_subagent_progress(ctx, request, id).await;
     }
 
@@ -74,24 +138,7 @@ async fn list_schedules(ctx: &Arc<ProjectContext>) -> Response {
 
     if let Ok(bg_jobs) = ctx.scheduler.background().list_all().await {
         for job in bg_jobs {
-            let meta = ctx.store.meta(&job.chat_id).await.ok().flatten();
-            let title = meta
-                .as_ref()
-                .map(|m| m.title.as_str())
-                .unwrap_or("Deleted chat");
-
-            summaries.push(json!({
-                "id": job.id,
-                "kind": "background",
-                "chatId": job.chat_id,
-                "chatTitle": title,
-                "chatDeleted": meta.is_none(),
-                "prompt": job.tool,
-                "status": background_public_status(job.status),
-                "createdAt": job.created_at,
-                "finishedAt": job.finished_at,
-                "error": job.error,
-            }));
+            summaries.push(summarize_background_job(ctx, job).await);
         }
     }
 
@@ -157,10 +204,11 @@ async fn cancel_schedule(ctx: &Arc<ProjectContext>, id: &str) -> Response {
 
     if let Some(job) = jobs.into_iter().find(|item| item.id == id) {
         return match ctx.scheduler.cancel_and_abort(&job.chat_id, &job.id).await {
-            Ok((cancelled, stopping)) => json_ok(json!({
-                "id": cancelled.id,
-                "stopping": stopping,
-            })),
+            Ok((cancelled, stopping)) => json_ok(CancelScheduleResponse {
+                id: cancelled.id,
+                kind: None,
+                stopping,
+            }),
             Err(err) => map_schedule_error(err),
         };
     }
@@ -173,10 +221,11 @@ async fn cancel_schedule(ctx: &Arc<ProjectContext>, id: &str) -> Response {
                 .cancel(&found.chat_id, &found.id)
                 .await
             {
-                Ok(job) => json_ok(json!({
-                    "id": job.id,
-                    "stopping": job.status.is_unfinished(),
-                })),
+                Ok(job) => json_ok(CancelScheduleResponse {
+                    id: job.id,
+                    kind: Some("background"),
+                    stopping: job.status == BackgroundJobStatus::Cancelling,
+                }),
                 Err(err) => map_schedule_error(err),
             };
         }
@@ -199,7 +248,15 @@ async fn get_subagent_progress(ctx: &Arc<ProjectContext>, request: Request, id: 
     };
 
     match ctx.scheduler.background().get_optional(chat_id, id).await {
-        Ok(Some(job)) => json_ok(job.progress.unwrap_or(Value::Null)),
+        Ok(Some(job)) => {
+            let results = extract_subagent_results(&job);
+            json_ok(SubagentProgressResponse {
+                id: job.id,
+                status: job.status,
+                error: job.error,
+                results,
+            })
+        }
         Ok(None) => text(
             StatusCode::NOT_FOUND,
             "Background subagent run not found in this project.",
@@ -208,12 +265,18 @@ async fn get_subagent_progress(ctx: &Arc<ProjectContext>, request: Request, id: 
     }
 }
 
-async fn summarize_schedule(ctx: &Arc<ProjectContext>, job: &ScheduledRun) -> Value {
-    let meta = ctx.store.meta(&job.chat_id).await.ok().flatten();
+async fn chat_meta_summary(ctx: &Arc<ProjectContext>, chat_id: &str) -> (String, bool) {
+    let meta = ctx.store.meta(chat_id).await.ok().flatten();
     let title = meta
         .as_ref()
-        .map(|m| m.title.as_str())
-        .unwrap_or("Deleted chat");
+        .map(|item| item.title.clone())
+        .unwrap_or_else(|| "Deleted chat".to_owned());
+
+    (title, meta.is_none())
+}
+
+async fn summarize_schedule(ctx: &Arc<ProjectContext>, job: &ScheduledRun) -> ScheduleSummaryRow {
+    let (chat_title, chat_deleted) = chat_meta_summary(ctx, &job.chat_id).await;
 
     let active_run = if matches!(
         job.status,
@@ -223,11 +286,9 @@ async fn summarize_schedule(ctx: &Arc<ProjectContext>, job: &ScheduledRun) -> Va
         ctx.runs
             .active_request(&job.chat_id, &req_id)
             .and_then(|run| {
-                (!run.is_settled()).then(|| {
-                    json!({
-                        "id": run.id(),
-                        "stopping": run.abort_reason().is_some(),
-                    })
+                (!run.is_settled()).then(|| ActiveRunSummary {
+                    id: run.id().to_owned(),
+                    stopping: run.abort_reason().is_some(),
                 })
             })
     } else {
@@ -238,30 +299,68 @@ async fn summarize_schedule(ctx: &Arc<ProjectContext>, job: &ScheduledRun) -> Va
         .selection
         .as_ref()
         .and_then(|sel| sel.get("model"))
-        .and_then(Value::as_str);
+        .and_then(Value::as_str)
+        .map(str::to_owned);
 
-    let mut summary = json!({
-        "id": job.id,
-        "chatId": job.chat_id,
-        "chatTitle": title,
-        "chatDeleted": meta.is_none(),
-        "prompt": job.prompt,
-        "status": job.status,
-        "dueAt": job.due_at,
-        "everySeconds": job.every_seconds,
-        "afterToolCallId": job.after_tool_call_id,
-        "backgroundJobIds": job.background_job_ids,
-        "model": model,
-        "createdAt": job.created_at,
-        "lastRunId": job.last_run_id,
-        "error": job.error,
-    });
-
-    if let Some(active) = active_run {
-        summary["activeRun"] = active;
+    ScheduleSummaryRow {
+        id: job.id.clone(),
+        kind: None,
+        background_status: None,
+        background_job_ids: job.background_job_ids.clone(),
+        chat_id: job.chat_id.clone(),
+        chat_title,
+        chat_deleted,
+        prompt: job.prompt.clone(),
+        status: job.status,
+        due_at: job.due_at,
+        every_seconds: job.every_seconds,
+        after_tool_call_id: job.after_tool_call_id.clone(),
+        model,
+        created_at: job.created_at,
+        last_run_id: job.last_run_id.clone(),
+        error: job.error.clone(),
+        active_run,
     }
+}
 
-    summary
+async fn summarize_background_job(
+    ctx: &Arc<ProjectContext>,
+    job: BackgroundJobSummary,
+) -> ScheduleSummaryRow {
+    let (chat_title, chat_deleted) = chat_meta_summary(ctx, &job.chat_id).await;
+
+    ScheduleSummaryRow {
+        id: job.id,
+        kind: Some("background"),
+        background_status: Some(job.status),
+        background_job_ids: None,
+        chat_id: job.chat_id,
+        chat_title,
+        chat_deleted,
+        prompt: job.tool,
+        status: background_public_status(job.status),
+        due_at: None,
+        every_seconds: None,
+        after_tool_call_id: None,
+        model: None,
+        created_at: job.created_at,
+        last_run_id: Some(job.source_run_id),
+        error: job.error,
+        active_run: None,
+    }
+}
+
+fn extract_subagent_results(job: &BackgroundJob) -> Vec<Value> {
+    let from_value = |source: Option<&Value>| {
+        source
+            .and_then(|value| value.get("results"))
+            .and_then(Value::as_array)
+            .cloned()
+    };
+
+    from_value(job.output.as_ref())
+        .or_else(|| from_value(job.progress.as_ref()))
+        .unwrap_or_default()
 }
 
 fn string_field(body: &Value, snake: &str, camel: &str) -> Option<String> {

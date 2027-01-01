@@ -1,4 +1,8 @@
 //! Standalone `/api/extensions` and `/api/extensions/skills/preview` handlers.
+mod mcp_write;
+mod toggle;
+mod write;
+
 use super::http_util::{
     api_error, json_ok, map_local_view_error, query_params, read_json_body, require_json_mutation,
     DEFAULT_BODY_LIMIT,
@@ -9,9 +13,14 @@ use axum::extract::Request;
 use axum::http::{Method, StatusCode};
 use axum::response::Response;
 use codeberg_d::local_views::extensions::{list_extensions, preview_skill_files, ExtensionsQuery};
+use codeberg_d::platform;
 use serde_json::json;
+use std::io;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
+use tokio::sync::Mutex;
+
+static EXTENSION_WRITE_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 
 pub(crate) async fn handle_extensions(
     hub: &Arc<RuntimeHub>,
@@ -23,21 +32,18 @@ pub(crate) async fn handle_extensions(
         return handle_skill_preview(request).await;
     }
 
-    if *request.method() != Method::GET {
-        return text(StatusCode::METHOD_NOT_ALLOWED, "method not allowed");
+    match *request.method() {
+        Method::GET => handle_list(hub, ctx).await,
+        Method::PATCH => toggle::handle_toggle(hub, ctx, request).await,
+        Method::POST => write::handle_add(hub, ctx, request).await,
+        _ => text(StatusCode::METHOD_NOT_ALLOWED, "method not allowed"),
     }
+}
 
-    let indexed_roots = project_roots(hub, &ctx.project_id).await;
-    let query = ExtensionsQuery {
-        user_home: hub.env.user_home.clone(),
-        codeberg_home: hub.home.clone(),
-        project_home: Some(ctx.project_dir.clone()),
-        indexed_roots,
-        cwd: ctx.project_dir.clone(),
-        env: hub.env.extensions_env.clone(),
-    };
-
+async fn handle_list(hub: &Arc<RuntimeHub>, ctx: &Arc<ProjectContext>) -> Response {
+    let query = build_extensions_query(hub, ctx).await;
     let result = tokio::task::spawn_blocking(move || list_extensions(&query, None)).await;
+
     match result {
         Ok(Ok(listing)) => json_ok(listing),
         Ok(Err(err)) => map_local_view_error(err),
@@ -95,6 +101,38 @@ async fn handle_skill_preview(request: Request) -> Response {
         }
         _ => text(StatusCode::METHOD_NOT_ALLOWED, "method not allowed"),
     }
+}
+
+pub(super) fn extension_write_lock() -> &'static Mutex<()> {
+    EXTENSION_WRITE_LOCK.get_or_init(|| Mutex::new(()))
+}
+
+pub(super) async fn build_extensions_query(
+    hub: &Arc<RuntimeHub>,
+    ctx: &Arc<ProjectContext>,
+) -> ExtensionsQuery {
+    let indexed_roots = project_roots(hub, &ctx.project_id).await;
+
+    ExtensionsQuery {
+        user_home: hub.env.user_home.clone(),
+        codeberg_home: hub.home.clone(),
+        project_home: Some(ctx.project_dir.clone()),
+        indexed_roots,
+        cwd: ctx.project_dir.clone(),
+        env: hub.env.extensions_env.clone(),
+    }
+}
+
+pub(super) fn map_io_error(err: io::Error, fallback: &str) -> Response {
+    if platform::is_symlink_error(&err) {
+        return api_error(StatusCode::CONFLICT, "symlink_refused", &err.to_string());
+    }
+
+    api_error(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "extensions_write_failed",
+        fallback,
+    )
 }
 
 async fn project_roots(hub: &Arc<RuntimeHub>, project_id: &str) -> Vec<PathBuf> {
