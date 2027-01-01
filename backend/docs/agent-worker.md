@@ -211,12 +211,104 @@ revision comes from the original bytes used to resolve settings. A lost
 acknowledgement or timeout returns a request to reload. The agent never
 retries automatically or uses its own file writer in this mode.
 
-## Execution protocol prototype
+## On-demand execution worker
 
-R4 explores a separate pipe in the opposite direction. A future supervisor
-would start Node to execute a turn. The existing Rust worker, launcher and
-HTTP routes do not use these messages. See the
-[execution frames and replay](../../docs/benchmarks/daemon-runtime/R4-1/README.md#execution-frames).
+In standalone mode (`CODEBERG_WEB_RUNTIME=standalone`, daemon flag
+`--web-standalone-v1 PORT [--paired-controls-v1]`, capability
+`"web_standalone": 1`), ownership reverses compared to `--agent-worker`:
+`codeberg-d` owns the browser listener and all local state, and lazily starts
+one supervised `node agent/dist/execution.js` child over private stdin/stdout
+pipes only when a model turn or auxiliary generation task runs. See
+[Standalone browser listener](http.md#standalone-browser-listener) for the
+HTTP route boundary.
+
+`agent/dist/execution.js` binds no HTTP port and no Unix socket. During build,
+`agent/dist/web.protocol.json` records `"execution": 1` and
+`"executionSha256"` so the launcher verifies the bundle matches before taking
+ports. (The earlier R4-1 exploration notes remain in
+[execution frames and replay](../../docs/benchmarks/daemon-runtime/R4-1/README.md#execution-frames).)
+
+### Framed stdio protocol (`version: 1`)
+
+Both directions carry one UTF-8 JSON object per line terminated by `\n`,
+bounded at **1 MiB** (`1,048,576` bytes excluding LF). Every frame must carry
+numeric `"version": 1`. Bad UTF-8, invalid JSON, unknown ops/types, oversized
+frames, or incomplete final lines fail the frame reader. Child `stderr` is
+discarded (`/dev/null`) so raw provider errors never leak.
+
+Commands (`codeberg-d` → `execution.js`):
+
+| `op` | Required fields | Purpose |
+|------|-----------------|---------|
+| `start` | `version`, `id`, and `messages` / `task` / `prompt` | Admit a turn with monotonic positive safe integer `id`. Production turns pass `projectId`, `chatId`, `runId`, `messages`, optional `selection`, `daemonUrl`, and `home`. Auxiliary tasks pass `task` (`kind: "title" \| "theme" \| "generate"`). Legacy demo tests pass `prompt`. |
+| `cancel` | `version`, `id` | Abort only the matching in-flight turn without stopping the worker. |
+| `shutdown` | `version` | Stop accepting new turns, drain in-flight turns, close pooled agents/browser sessions/logs, reply with `shutdown`, and exit. |
+
+Replies (`execution.js` → `codeberg-d`):
+
+| `type` | Fields | Meaning |
+|--------|--------|---------|
+| `ready` | `version` | Emitted once after worker startup completes (within the 10 s startup deadline). |
+| `event` | `version`, `id`, `data` | One streamed `UIMessageChunk` for turn `id`. |
+| `tool` | `version`, `id`, `data` | One `ToolObservation` emitted during tool execution. |
+| `usage` | `version`, `id`, `data` | One `UsageMetric` token/cost record for usage accounting. |
+| `rejected` | `version`, `id`, `code` | Start refused: `busy` (slots full), `stale_id` (non-monotonic ID), or `closed` (shutting down). |
+| `end` | `version`, `id`, `status`, optional `error` | Terminal frame for turn `id`: `completed`, `cancelled`, or `failed`. Any `error` string is sanitized to strip secrets. |
+| `shutdown` | `version` | Confirms graceful drain before process exit. |
+
+### Supervisor lifecycle and idle reclamation
+
+- **Lazy startup and shared readiness:** the supervisor starts `Cold` with no
+  Node child. Local browsing, project management, saved chat reads/edits/search,
+  settings, schedules, and daemon code search never spawn Node. Concurrent
+  first callers share a single startup handshake (`Starting` → `Running`).
+- **Environment isolation:** the child spawns with `env_clear()` and receives
+  only `HOME`, `CODEBERG_HOME`, `CODEBERG_DAEMON_URL`,
+  `CODEBERG_EXECUTION_MAX_CONCURRENCY` (default `4`, capped at `32`), optional
+  demo flags, and explicitly forwarded agent/provider environment variables —
+  never launcher control URLs or tokens. `kill_on_drop(true)` prevents orphan
+  children.
+- **Crash handling:** if the worker exits mid-turn, in-flight turns fail with
+  `execution_worker_crashed` without silently replaying admitted requests.
+  Subsequent turns may start a fresh worker up to the bounded restart cap
+  (default `3`).
+- **Idle reclamation (`CODEBERG_EXECUTION_IDLE_MS`):** once active turns drop
+  to zero, the supervisor starts an epoch-guarded timer (standalone default
+  `300000` ms / 5 minutes; `0` disables idle exit). On expiry it transitions
+  `Running` → `Draining`, sends `op: "shutdown"` (5 s drain timeout with
+  force-kill fallback), and returns to `Cold`. Any turn arriving during
+  `Draining` waits for clean exit and transparently starts a fresh worker with
+  a new PID without dropping or duplicating the turn.
+
+### Standalone replay and rollback
+
+On Linux with Python 3, `psutil`, and a built launcher, release daemon, agent,
+and web UI, verify standalone mode end to end across both JSON and SQLite
+stores:
+
+```sh
+python -m scripts.perf.runtime_standalone /absolute/path/to/codeberg
+```
+
+The [standalone replay](../../scripts/perf/runtime_standalone.py) configures
+disposable homes with `CODEBERG_WEB_RUNTIME=standalone`,
+`CODEBERG_EXECUTION_IDLE_MS=1500`, and `CODEBERG_DEMO_AGENT=1`, then checks:
+
+1. **Zero-Node local journey:** `codeberg-d` owns both daemon and web ports
+   and zero `node` descendants exist across `/`, `/docs`, projects, status,
+   setup, meta, commands, sessions list/paging/search/PATCH edits, extensions,
+   themes, usage, learning, schedules, and daemon `/tools/call` (`grep`).
+2. **Lazy execution and warm reuse:** first `POST /api/chat` spawns one
+   `execution.js` child under `codeberg-d`, streams valid SSE UI Message Stream
+   v1 chunks with `x-codeberg-run` and `x-codeberg-status`, and persists the
+   reply; a follow-up turn reuses the same PID; `POST /api/chat/:id/stop` and
+   `GET /api/chat/:id/stream?after=` cursor replay both pass.
+3. **Idle reclamation and recovery:** waiting past `CODEBERG_EXECUTION_IDLE_MS`
+   reclaims the worker cleanly back to zero `node` processes, and a third turn
+   starts a fresh `execution.js` PID on demand.
+4. **Rollback parity:** switching the same home's `config` back to
+   `CODEBERG_WEB_RUNTIME=node` and restarting confirms saved chats, titles,
+   pins, archive flags, message history, and run cursors read identically.
 
 
 ## Private citation checks

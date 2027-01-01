@@ -85,6 +85,26 @@ The switch alone opens no browser, and `CODEBERG_WEB_USE=false` blocks it. See [
 
 A failed download or checksum keeps the previous version.
 
+## Standalone web runtime fails to start or answer
+
+When `CODEBERG_WEB_RUNTIME=standalone` is enabled, the launcher checks daemon and agent compatibility before binding ports, and starts `agent/dist/execution.js` only when model work runs. Run `codeberg doctor` to inspect the active runtime mode, daemon capability, and worker bundle.
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| Daemon lacks `web_standalone` capability | `codeberg-d` is older than the launcher or built on an unsupported platform | Update all components together (`codeberg update` or rebuild), or roll back to `CODEBERG_WEB_RUNTIME=node`. |
+| Missing or mismatched `execution.js` bundle | `agent/dist/execution.js` is missing or its digest does not match `agent/dist/web.protocol.json` | Re-run the installer (or `make build-agent` in a source checkout) so the launcher, daemon, and agent match, or switch to `CODEBERG_WEB_RUNTIME=node`. |
+| Execution worker fails to start or times out | `node` is missing from `PATH`, the worker failed its startup handshake, or the worker hit its crash restart limit | Run `codeberg doctor`, verify `node` is executable, inspect `logs/daemon.log`, and retry the prompt after fixing the environment. |
+| Daemon exits unexpectedly in standalone mode | The browser listener stopped; any in-flight answer was interrupted | Review any partial reply before resubmitting (tools are never replayed automatically), then restart Codeberg or roll back to `node` mode. |
+
+To return immediately to the default Node runtime without losing saved chats:
+
+```sh
+codeberg config set CODEBERG_WEB_RUNTIME=node
+codeberg
+```
+
+If you exported `CODEBERG_WEB_RUNTIME=standalone` in your shell, unset it in that shell before restarting. See [Web runtime mode](/docs/configuration#web-runtime-mode) and [Switching web runtimes](/docs/storage#switching-web-runtimes).
+
 ## An update does not finish
 
 | Situation | Fix |

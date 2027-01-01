@@ -94,6 +94,19 @@ If deleting a JSON chat fails, check that Codeberg can write to the project
 data directory. Retry **Delete chat** from the sidebar after restoring
 access. Leave the chat and attachment files together.
 
+## Switching web runtimes
+
+Both JSON and SQLite chat stores stay compatible across `CODEBERG_WEB_RUNTIME=node`,
+`rust`, and `standalone`. Saved conversations, manual titles, pins, archive flags,
+run journals, schedules, knowledge findings, and learning datasets all use the
+same on-disk layout in `CODEBERG_HOME`.
+
+Stop Codeberg before changing `CODEBERG_WEB_RUNTIME`. Switching from `standalone`
+back to `node` requires no export or migration and preserves every saved chat.
+Only downgrading a converted SQLite store to an older pre-SQLite version, or
+disabling the local worker with `CODEBERG_AGENT_WORKER=off`, requires the offline
+JSON export below.
+
 ## Optional SQLite chat storage
 
 The launcher automatically uses its local Rust worker for context scans,
