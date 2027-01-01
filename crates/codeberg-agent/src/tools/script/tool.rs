@@ -58,6 +58,7 @@ impl ScriptTool {
         &self,
         snapshot: &ToolRegistry,
         project_key: &str,
+        run_id: Option<&str>,
     ) -> BTreeSet<String> {
         let mut allowed: BTreeSet<String> = snapshot
             .specs()
@@ -67,7 +68,10 @@ impl ScriptTool {
             .collect();
 
         if let Some(provider) = &self.mcp_provider {
-            for name in provider.script_mcp_names(project_key).await {
+            for name in provider
+                .script_mcp_names_for_scope(project_key, run_id)
+                .await
+            {
                 if snapshot.get(&name).is_some() {
                     allowed.insert(name);
                 }
@@ -123,7 +127,9 @@ impl ToolExecutor for ScriptTool {
             .expect("script registry rwlock poisoned")
             .clone();
         let project_key = ctx.project_id.as_deref().unwrap_or("");
-        let allowed = self.resolve_allowed(&snapshot, project_key).await;
+        let allowed = self
+            .resolve_allowed(&snapshot, project_key, ctx.run_id.as_deref())
+            .await;
         let tool_names: Vec<String> = allowed.iter().cloned().collect();
         let dispatcher = Arc::new(ScriptDispatcher::new(snapshot, allowed, ctx.clone()));
 

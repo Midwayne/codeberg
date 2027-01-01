@@ -14,6 +14,9 @@ use super::output::{OutputSink, SinkResult};
 use super::protocol::{encode_reply, parse_request, ScriptDispatcher};
 use super::spawn::{kill_tree, spawn_python, ScriptProcessError};
 
+const PIPE_DRAIN_TIMEOUT: Duration = Duration::from_millis(500);
+const MAX_STDOUT_LINE_BYTES: usize = 4 * 1024 * 1024;
+
 /// Parameters controlling a single Python script invocation.
 pub struct PythonRun {
     pub python: String,
@@ -80,8 +83,18 @@ pub async fn run_python(run: PythonRun) -> Result<PythonResult, ScriptProcessErr
     let pid = child.id();
     let (status, timed_out, cancelled) = await_child(child, pid, run.timeout, &run.cancel).await?;
 
-    let _ = stdout_task.await;
-    let _ = stderr_task.await;
+    run.dispatcher.cancel();
+
+    if cancelled {
+        stdout_task.abort();
+        stderr_task.abort();
+        let _ = stdout_task.await;
+        let _ = stderr_task.await;
+    } else {
+        join_or_abort(stdout_task, PIPE_DRAIN_TIMEOUT).await;
+        join_or_abort(stderr_task, PIPE_DRAIN_TIMEOUT).await;
+    }
+
     writer.abort();
     let _ = writer.await;
 
@@ -103,6 +116,13 @@ pub async fn run_python(run: PythonRun) -> Result<PythonResult, ScriptProcessErr
     })
 }
 
+async fn join_or_abort(mut handle: tokio::task::JoinHandle<()>, timeout: Duration) {
+    if tokio::time::timeout(timeout, &mut handle).await.is_err() {
+        handle.abort();
+        let _ = handle.await;
+    }
+}
+
 fn spawn_stdout_pump(
     stdout: tokio::process::ChildStdout,
     dispatcher: Arc<ScriptDispatcher>,
@@ -110,18 +130,22 @@ fn spawn_stdout_pump(
     sink: Arc<Mutex<Option<OutputSink>>>,
 ) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
-        let mut lines = BufReader::new(stdout).lines();
+        let mut reader = BufReader::new(stdout);
 
-        while let Ok(Some(line)) = lines.next_line().await {
-            if let Some(request) = parse_request(&line) {
-                let dispatcher = Arc::clone(&dispatcher);
-                let reply_tx = reply_tx.clone();
+        while let Ok(Some((line, truncated))) =
+            read_bounded_line(&mut reader, MAX_STDOUT_LINE_BYTES).await
+        {
+            if !truncated {
+                if let Some(request) = parse_request(&line) {
+                    let dispatcher = Arc::clone(&dispatcher);
+                    let reply_tx = reply_tx.clone();
 
-                tokio::spawn(async move {
-                    let reply = dispatcher.dispatch(request).await;
-                    let _ = reply_tx.send(encode_reply(&reply)).await;
-                });
-                continue;
+                    tokio::spawn(async move {
+                        let reply = dispatcher.dispatch(request).await;
+                        let _ = reply_tx.send(encode_reply(&reply)).await;
+                    });
+                    continue;
+                }
             }
 
             if let Some(guard) = sink.lock().await.as_mut() {
@@ -129,6 +153,66 @@ fn spawn_stdout_pump(
             }
         }
     })
+}
+
+async fn read_bounded_line(
+    reader: &mut BufReader<tokio::process::ChildStdout>,
+    max_bytes: usize,
+) -> io::Result<Option<(String, bool)>> {
+    let mut line = Vec::new();
+    let mut truncated = false;
+    let mut saw_any = false;
+
+    loop {
+        let available = reader.fill_buf().await?;
+
+        if available.is_empty() {
+            break;
+        }
+
+        saw_any = true;
+        let (consume_len, found_nl) = match available.iter().position(|&b| b == b'\n') {
+            Some(pos) => (pos + 1, true),
+            None => (available.len(), false),
+        };
+
+        let payload_len = if found_nl {
+            consume_len - 1
+        } else {
+            consume_len
+        };
+
+        if line.len() < max_bytes {
+            let room = max_bytes - line.len();
+            let take = payload_len.min(room);
+            line.extend_from_slice(&available[..take]);
+
+            if payload_len > room {
+                truncated = true;
+            }
+        } else if payload_len > 0 {
+            truncated = true;
+        }
+
+        reader.consume(consume_len);
+
+        if found_nl {
+            break;
+        }
+    }
+
+    if !saw_any {
+        return Ok(None);
+    }
+
+    if line.ends_with(b"\r") {
+        line.pop();
+    }
+
+    Ok(Some((
+        String::from_utf8_lossy(&line).into_owned(),
+        truncated,
+    )))
 }
 
 fn spawn_stderr_pump(

@@ -116,6 +116,13 @@ async fn fetch_no_open_redirect(
             from: url.to_string(),
         })?;
 
+        if url.scheme() == "https" && next.scheme() == "http" {
+            return Err(WebError::InvalidRedirect {
+                target: next.to_string(),
+                from: url.to_string(),
+            });
+        }
+
         current = next.to_string();
     }
 
@@ -133,6 +140,15 @@ async fn decode_page(
 ) -> Result<WebPage, WebError> {
     let final_url = response.url;
     let content_type = response.content_type;
+
+    if !is_supported_content_type(&content_type) {
+        return Ok(WebPage {
+            url: final_url,
+            title: String::new(),
+            text: format!("[unsupported content-type: {content_type}]"),
+            truncated: false,
+        });
+    }
 
     let (body, body_truncated) = read_capped(
         response.body,
@@ -157,30 +173,21 @@ async fn decode_page(
         });
     }
 
-    if content_type.contains("json") || content_type.starts_with("text/") || content_type.is_empty()
-    {
-        let (text, text_truncated) = cap_text(&body, config.max_chars);
-
-        return Ok(WebPage {
-            url: final_url,
-            title: String::new(),
-            text,
-            truncated: body_truncated || text_truncated,
-        });
-    }
-
-    let label = if content_type.is_empty() {
-        "unknown"
-    } else {
-        content_type.as_str()
-    };
+    let (text, text_truncated) = cap_text(&body, config.max_chars);
 
     Ok(WebPage {
         url: final_url,
         title: String::new(),
-        text: format!("[unsupported content-type: {label}]"),
-        truncated: false,
+        text,
+        truncated: body_truncated || text_truncated,
     })
+}
+
+fn is_supported_content_type(content_type: &str) -> bool {
+    content_type.is_empty()
+        || content_type.contains("html")
+        || content_type.contains("json")
+        || content_type.starts_with("text/")
 }
 
 fn is_redirect(status: u16) -> bool {

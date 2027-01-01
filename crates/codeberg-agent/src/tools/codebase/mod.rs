@@ -1,5 +1,6 @@
 //! In-process codebase tools backed by any `CodeSearchBackend`.
 
+pub mod batch;
 pub mod batch_lookup;
 pub mod catalog;
 mod hit_types;
@@ -18,6 +19,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
+pub use batch::{is_batchable, BatchTool, BATCH_TOOL, MAX_BATCH_TOOL_CALLS};
 pub use batch_lookup::{BatchLookupTool, MAX_BATCH_CALLS};
 pub use catalog::{build_catalog_tools, BackendToolExecutor, ToolResultSink};
 pub use hits::SearchHit;
@@ -124,14 +126,17 @@ pub fn build_codebase_tools_from_catalog(
     }
 
     if opts.include_search_bundle {
-        executors.push(Arc::new(SearchBundleTool::new(
-            backend,
-            has_hybrid,
-            has_find_symbol,
-            has_get_chunk,
-            opts.timeout,
-            opts.on_search_results,
-        )));
+        executors.push(Arc::new(
+            SearchBundleTool::new(
+                backend,
+                has_hybrid,
+                has_find_symbol,
+                has_get_chunk,
+                opts.timeout,
+                opts.on_search_results,
+            )
+            .with_mode(mode),
+        ));
     }
 
     executors

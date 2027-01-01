@@ -5,6 +5,7 @@ use regex::Regex;
 use std::sync::OnceLock;
 
 const SENTINEL_PREFIX: &str = "\u{0}CB_CODE_";
+const LINK_SENTINEL_PREFIX: &str = "\u{0}CB_LINK_";
 const SENTINEL_SUFFIX: &str = "\u{0}";
 
 /// Extract `<pre>` blocks into fenced Markdown blocks replaced with safe sentinels.
@@ -31,7 +32,8 @@ pub(crate) fn extract_pre_blocks(html: &str) -> (String, Vec<String>) {
 }
 
 /// Convert inline code, links, headings, list items, and block boundaries to Markdown/newlines.
-pub(crate) fn format_inline_and_blocks(html: &str) -> String {
+/// Returns the formatted text and decoded link URLs protected by sentinels against double-decoding.
+pub(crate) fn format_inline_and_blocks(html: &str) -> (String, Vec<String>) {
     static INLINE_CODE_RE: OnceLock<Regex> = OnceLock::new();
     static LINK_RE: OnceLock<Regex> = OnceLock::new();
     static HEADING_RES: OnceLock<Vec<(usize, Regex)>> = OnceLock::new();
@@ -57,6 +59,7 @@ pub(crate) fn format_inline_and_blocks(html: &str) -> String {
         })
         .into_owned();
 
+    let mut links = Vec::new();
     let link_re =
         LINK_RE.get_or_init(|| Regex::new(r"(?is)<a\b([^>]*)>(.*?)</a>").expect("link regex"));
     out = link_re
@@ -64,8 +67,17 @@ pub(crate) fn format_inline_and_blocks(html: &str) -> String {
             let label = collapse_single_line(&tag_re.replace_all(&caps[2], ""));
 
             match extract_href(&caps[1]) {
-                Some(href) if !label.is_empty() => format!("[{label}]({href})"),
-                Some(href) => href,
+                Some(href) => {
+                    let idx = links.len();
+                    links.push(href);
+                    let token = format!("{LINK_SENTINEL_PREFIX}{idx}{SENTINEL_SUFFIX}");
+
+                    if label.is_empty() {
+                        token
+                    } else {
+                        format!("[{label}]({token})")
+                    }
+                }
                 None => label,
             }
         })
@@ -103,12 +115,17 @@ pub(crate) fn format_inline_and_blocks(html: &str) -> String {
     out = br_re.replace_all(&out, "\n").into_owned();
     out = block_close.replace_all(&out, "\n").into_owned();
 
-    tag_re.replace_all(&out, " ").into_owned()
+    (tag_re.replace_all(&out, " ").into_owned(), links)
 }
 
-/// Restore extracted fenced code blocks in place of their sentinels.
-pub(crate) fn restore_code_blocks(input: &str, blocks: &[String]) -> String {
+/// Restore extracted fenced code blocks and link targets in place of their sentinels.
+pub(crate) fn restore_placeholders(input: &str, blocks: &[String], links: &[String]) -> String {
     let mut out = input.to_owned();
+
+    for (idx, link) in links.iter().enumerate() {
+        let token = format!("{LINK_SENTINEL_PREFIX}{idx}{SENTINEL_SUFFIX}");
+        out = out.replace(&token, link);
+    }
 
     for (idx, block) in blocks.iter().enumerate() {
         let token = format!("{SENTINEL_PREFIX}{idx}{SENTINEL_SUFFIX}");

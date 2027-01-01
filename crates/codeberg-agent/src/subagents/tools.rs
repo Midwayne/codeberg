@@ -31,6 +31,7 @@ impl RunSubagentsTool {
 impl ToolExecutor for RunSubagentsTool {
     fn spec(&self) -> ToolSpec {
         let max_tasks = self.runtime.config.max_subagents;
+        let role_names = self.runtime.role_catalog.names();
 
         ToolSpec {
             name: RUN_SUBAGENTS_TOOL.to_owned(),
@@ -48,7 +49,7 @@ impl ToolExecutor for RunSubagentsTool {
                         "type": "array",
                         "minItems": 1,
                         "maxItems": max_tasks,
-                        "items": brief_schema(),
+                        "items": brief_schema(&role_names),
                     }
                 }
             }),
@@ -67,7 +68,11 @@ impl ToolExecutor for RunSubagentsTool {
             }
         };
 
-        if let Err(err) = validate_tasks(&parsed.tasks, self.runtime.config.max_subagents) {
+        if let Err(err) = validate_tasks(
+            &parsed.tasks,
+            self.runtime.config.max_subagents,
+            &self.runtime.role_catalog,
+        ) {
             return error_outcome(err);
         }
 
@@ -93,7 +98,7 @@ impl ToolExecutor for RunSubagentsTool {
     }
 }
 
-/// Single-subagent delegation tool (`run_subagent`).
+/// Single-subagent delegation tool (`run_subagent`), retained for direct programmatic use.
 pub struct RunSubagentTool {
     runtime: Arc<SubagentRuntime>,
 }
@@ -108,12 +113,14 @@ impl RunSubagentTool {
 #[async_trait]
 impl ToolExecutor for RunSubagentTool {
     fn spec(&self) -> ToolSpec {
+        let role_names = self.runtime.role_catalog.names();
+
         ToolSpec {
             name: RUN_SUBAGENT_TOOL.to_owned(),
             title: Some("Run subagent".to_owned()),
             description: "Run one self-contained task on a fresh subagent and return its report."
                 .to_owned(),
-            input_schema: brief_schema(),
+            input_schema: brief_schema(&role_names),
             read_only: false,
         }
     }
@@ -129,7 +136,7 @@ impl ToolExecutor for RunSubagentTool {
             }
         };
 
-        if let Err(err) = validate_brief(&brief) {
+        if let Err(err) = validate_brief(&brief, &self.runtime.role_catalog) {
             return error_outcome(err);
         }
 
@@ -239,11 +246,10 @@ impl ToolExecutor for MessageSubagentTool {
     }
 }
 
-/// Returns `run_subagents`, `run_subagent`, and `message_subagent` bound to `runtime`.
+/// Returns `run_subagents` and `message_subagent` bound to `runtime`.
 pub fn subagent_tools(runtime: Arc<SubagentRuntime>) -> Vec<Arc<dyn ToolExecutor>> {
     vec![
         Arc::new(RunSubagentsTool::new(Arc::clone(&runtime))),
-        Arc::new(RunSubagentTool::new(Arc::clone(&runtime))),
         Arc::new(MessageSubagentTool::new(runtime)),
     ]
 }

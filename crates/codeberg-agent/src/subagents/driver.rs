@@ -3,16 +3,20 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use codeberg_llm::{
-    ContentBlock, LlmProvider, Message, ModelRequest, ModelTarget, ReasoningEffort, SystemBlock,
-    TokenUsage,
-};
-use serde_json::{json, Value};
+use codeberg_llm::{LlmProvider, Message, ModelRequest, ModelTarget, ReasoningEffort, SystemBlock};
+use futures::future::join_all;
+use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
 use crate::tools::core::{ToolCallContext, ToolOutcome, ToolRegistry};
+use crate::tools::mcp_bridge::LOAD_MCP_TOOLS;
 
 use super::config::SubagentError;
+use super::driver_helpers::{
+    accumulate_usage, active_tool_definitions, all_calls_read_only,
+    collect_active_mcp_from_history, collect_text, collect_tool_calls, outcome_to_tool_content,
+    record_loaded_mcp_names,
+};
 use super::progress::SubagentProgressHandle;
 use super::prompt::FINAL_REPORT_REQUEST;
 use super::report::SubagentUsage;
@@ -97,7 +101,7 @@ impl StepDriver for LlmSubagentDriver {
         let mut total_usage = SubagentUsage::default();
         let mut total_tool_calls = 0usize;
         let mut step_index = 0usize;
-        let tool_defs = req.tools.llm_definitions();
+        let mut active_mcp = collect_active_mcp_from_history(&history);
 
         loop {
             if cancel.is_cancelled() {
@@ -117,15 +121,17 @@ impl StepDriver for LlmSubagentDriver {
                 response_messages.push(prompt);
             }
 
+            let tool_defs = if is_final_forced {
+                Vec::new()
+            } else {
+                active_tool_definitions(&req.tools, &active_mcp)
+            };
+
             let model_req = ModelRequest {
                 target: self.target.clone(),
                 system: vec![SystemBlock::new(req.system_prompt.clone())],
                 messages: history.clone(),
-                tools: if is_final_forced {
-                    Vec::new()
-                } else {
-                    tool_defs.clone()
-                },
+                tools: tool_defs,
                 reasoning_effort: self.reasoning_effort,
                 max_tokens: self.max_tokens,
                 temperature: None,
@@ -169,25 +175,23 @@ impl StepDriver for LlmSubagentDriver {
                 });
             }
 
-            for (call_id, name, arguments) in tool_calls {
-                if cancel.is_cancelled() {
-                    return Err(SubagentError::Cancelled);
+            let executed = execute_tool_batch(
+                &req.tools,
+                &req.tool_ctx,
+                tool_calls,
+                progress,
+                &cancel,
+                &mut total_tool_calls,
+            )
+            .await?;
+
+            for (call_id, name, outcome) in executed {
+                if name == LOAD_MCP_TOOLS {
+                    if let ToolOutcome::Ok { ref output, .. } = outcome {
+                        record_loaded_mcp_names(output, &mut active_mcp);
+                    }
                 }
 
-                total_tool_calls += 1;
-                progress.tool(&name, &arguments);
-
-                let child_ctx = ToolCallContext {
-                    tool_call_id: call_id.clone(),
-                    project_id: req.tool_ctx.project_id.clone(),
-                    chat_id: req.tool_ctx.chat_id.clone(),
-                    run_id: req.tool_ctx.run_id.clone(),
-                    cancel: cancel.clone(),
-                    progress_tx: None,
-                    context_store: req.tool_ctx.context_store.clone(),
-                };
-
-                let outcome = req.tools.execute(&name, arguments, &child_ctx).await;
                 let (content, is_error) = outcome_to_tool_content(outcome);
                 let tool_msg = Message::tool_result(call_id, Some(name), content, is_error);
                 history.push(tool_msg.clone());
@@ -199,51 +203,70 @@ impl StepDriver for LlmSubagentDriver {
     }
 }
 
-fn accumulate_usage(total: &mut SubagentUsage, usage: &TokenUsage) {
-    total.input_tokens = total.input_tokens.saturating_add(usage.input_tokens);
-    total.output_tokens = total.output_tokens.saturating_add(usage.output_tokens);
+async fn execute_tool_batch(
+    tools: &ToolRegistry,
+    base_ctx: &ToolCallContext,
+    tool_calls: Vec<(String, String, Value)>,
+    progress: &SubagentProgressHandle,
+    cancel: &CancellationToken,
+    total_tool_calls: &mut usize,
+) -> Result<Vec<(String, String, ToolOutcome)>, SubagentError> {
+    if all_calls_read_only(tools, &tool_calls) {
+        if cancel.is_cancelled() {
+            return Err(SubagentError::Cancelled);
+        }
+
+        let futs = tool_calls.into_iter().map(|(call_id, name, arguments)| {
+            *total_tool_calls += 1;
+            progress.tool(&name, &arguments);
+
+            let child_ctx = build_child_ctx(base_ctx, &call_id, cancel);
+
+            async move {
+                let outcome = tools.execute(&name, arguments, &child_ctx).await;
+                (call_id, name, outcome)
+            }
+        });
+
+        let outcomes = join_all(futs).await;
+
+        if cancel.is_cancelled() {
+            return Err(SubagentError::Cancelled);
+        }
+
+        return Ok(outcomes);
+    }
+
+    let mut outcomes = Vec::with_capacity(tool_calls.len());
+
+    for (call_id, name, arguments) in tool_calls {
+        if cancel.is_cancelled() {
+            return Err(SubagentError::Cancelled);
+        }
+
+        *total_tool_calls += 1;
+        progress.tool(&name, &arguments);
+
+        let child_ctx = build_child_ctx(base_ctx, &call_id, cancel);
+        let outcome = tools.execute(&name, arguments, &child_ctx).await;
+        outcomes.push((call_id, name, outcome));
+    }
+
+    Ok(outcomes)
 }
 
-fn collect_text(content: &[ContentBlock]) -> String {
-    content
-        .iter()
-        .filter_map(|block| match block {
-            ContentBlock::Text { text } => Some(text.as_str()),
-            ContentBlock::Image { .. }
-            | ContentBlock::Reasoning { .. }
-            | ContentBlock::RedactedReasoning { .. }
-            | ContentBlock::ToolCall { .. }
-            | ContentBlock::ToolResult { .. } => None,
-        })
-        .collect::<Vec<_>>()
-        .join("")
-}
-
-fn collect_tool_calls(content: &[ContentBlock]) -> Vec<(String, String, Value)> {
-    content
-        .iter()
-        .filter_map(|block| match block {
-            ContentBlock::ToolCall {
-                id,
-                name,
-                arguments,
-                ..
-            } => Some((id.clone(), name.clone(), arguments.clone())),
-            ContentBlock::Text { .. }
-            | ContentBlock::Image { .. }
-            | ContentBlock::Reasoning { .. }
-            | ContentBlock::RedactedReasoning { .. }
-            | ContentBlock::ToolResult { .. } => None,
-        })
-        .collect()
-}
-
-fn outcome_to_tool_content(outcome: ToolOutcome) -> (Value, bool) {
-    match outcome {
-        ToolOutcome::Ok { output, .. } => (output, false),
-        ToolOutcome::Error { code, message } => (
-            json!({ "error": { "code": code, "message": message } }),
-            true,
-        ),
+fn build_child_ctx(
+    base_ctx: &ToolCallContext,
+    call_id: &str,
+    cancel: &CancellationToken,
+) -> ToolCallContext {
+    ToolCallContext {
+        tool_call_id: call_id.to_owned(),
+        project_id: base_ctx.project_id.clone(),
+        chat_id: base_ctx.chat_id.clone(),
+        run_id: base_ctx.run_id.clone(),
+        cancel: cancel.clone(),
+        progress_tx: None,
+        context_store: base_ctx.context_store.clone(),
     }
 }

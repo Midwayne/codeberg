@@ -168,10 +168,16 @@ impl CanvasStore {
             }
         };
 
+        let scoped_stem = self.chat_id.as_deref().map(|id| format!("chat-{id}"));
         let mut stems: Vec<String> = entries
             .filter_map(Result::ok)
             .filter_map(|entry| entry.file_name().into_string().ok())
             .filter_map(|name| name.strip_suffix(".excalidraw").map(str::to_owned))
+            .filter(|stem| {
+                scoped_stem
+                    .as_deref()
+                    .is_none_or(|expected| stem == expected)
+            })
             .collect();
         stems.sort();
 

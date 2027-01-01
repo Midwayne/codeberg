@@ -4,10 +4,12 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use codeberg_agent::context::{is_spill_preview, ContextStore};
-use codeberg_agent::tools::codebase::{build_codebase_registry, CodebaseToolOptions, SearchHit};
+use codeberg_agent::tools::codebase::{
+    build_codebase_registry, BatchTool, CodebaseToolOptions, SearchHit,
+};
 use codeberg_agent::{
     CodeSearchBackend, CodeSearchCatalog, CodeSearchError, CodeSearchResult, ToolCallContext,
-    ToolOutcome, ToolSpec,
+    ToolExecutor, ToolOutcome, ToolSpec,
 };
 use serde_json::{json, Value};
 use tokio_util::sync::CancellationToken;
@@ -612,4 +614,124 @@ async fn repo_map_combines_trees_and_records_partial_architecture_failure() {
     assert_eq!(output["repos"][0]["repo"], "demo");
     assert_eq!(output["repos"][0]["tree"][0]["path"], "src");
     assert_eq!(output["errors"][0]["stage"], "architecture");
+}
+
+#[tokio::test]
+async fn catalog_on_result_receives_unspilled_value_and_search_bundle_supports_dense_mode() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(ContextStore::open(dir.path()).unwrap());
+    let seen_raw = Arc::new(Mutex::new(Vec::<(String, Value)>::new()));
+    let seen_clone = Arc::clone(&seen_raw);
+
+    let mut mock = MockBackend::with_tools(&["search", "read_file", "get_chunk"]);
+    let calls = Arc::clone(&mock.calls);
+    let huge_body = "z".repeat(40_000);
+    let huge_clone = huge_body.clone();
+
+    mock.handler = Some(Arc::new(move |name, _args, _| match name {
+        "read_file" => Ok(CodeSearchResult::Value(json!({ "content": huge_clone }))),
+        "search" => Ok(CodeSearchResult::Value(json!([hit_json(
+            "repo-a",
+            7,
+            "src/dense.rs",
+            0.91
+        )]))),
+        "get_chunk" => Ok(CodeSearchResult::Value(json!({
+            "body": "fn dense() {}",
+            "truncated": false
+        }))),
+        _ => Err(CodeSearchError::new(404, "NOT_FOUND", "unexpected")),
+    }));
+
+    let opts = CodebaseToolOptions {
+        on_tool_result: Some(Arc::new(move |name, val| {
+            seen_clone
+                .lock()
+                .unwrap()
+                .push((name.to_owned(), val.clone()));
+        })),
+        ..CodebaseToolOptions::default()
+    };
+
+    let registry = build_codebase_registry(Arc::new(mock), opts).await.unwrap();
+    let mut ctx = ToolCallContext::minimal("t-spill", CancellationToken::new());
+    ctx.context_store = Some(Arc::clone(&store));
+
+    let read_out = registry
+        .execute("read_file", json!({ "path": "big.rs" }), &ctx)
+        .await;
+    let ToolOutcome::Ok { output, .. } = read_out else {
+        panic!("expected ok read_file, got {read_out:?}");
+    };
+    assert!(is_spill_preview(output.as_str().expect("spilled string")));
+
+    {
+        let recorded = seen_raw.lock().unwrap();
+        assert_eq!(recorded.len(), 1);
+        assert_eq!(recorded[0].0, "read_file");
+        assert_eq!(
+            recorded[0].1["content"].as_str().unwrap().len(),
+            huge_body.len()
+        );
+    }
+
+    let bundle_out = registry
+        .execute(
+            "search_bundle",
+            json!({ "queries": [{ "repo": "repo-a", "query": "dense" }] }),
+            &ctx,
+        )
+        .await;
+    let ToolOutcome::Ok { output: bundle, .. } = bundle_out else {
+        panic!("expected ok search_bundle, got {bundle_out:?}");
+    };
+    assert_eq!(bundle["evidence"][0]["path"], "src/dense.rs");
+    assert!(calls
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|(name, _)| name == "search"));
+}
+
+#[tokio::test]
+async fn batch_tool_runs_read_only_tools_concurrently_and_isolates_errors() {
+    let mut mock = MockBackend::with_tools(&["read_file", "grep"]);
+    mock.handler = Some(Arc::new(|name, args, _| match name {
+        "read_file" => Ok(CodeSearchResult::Value(json!({ "read": args["path"] }))),
+        "grep" => Ok(CodeSearchResult::Value(
+            json!({ "pattern": args["pattern"] }),
+        )),
+        _ => Err(CodeSearchError::new(404, "NOT_FOUND", "unexpected")),
+    }));
+
+    let registry = build_codebase_registry(Arc::new(mock), CodebaseToolOptions::default())
+        .await
+        .unwrap();
+    let batch = BatchTool::new(registry);
+    let ctx = ToolCallContext::minimal("t-batch", CancellationToken::new());
+
+    let outcome = batch
+        .execute(
+            json!({
+                "calls": [
+                    { "tool": "read_file", "args": { "path": "a.rs" } },
+                    { "tool": "grep", "args": { "pattern": "foo" } },
+                    { "tool": "batch_lookup", "args": {} }
+                ]
+            }),
+            &ctx,
+        )
+        .await;
+
+    let ToolOutcome::Ok { output, .. } = outcome else {
+        panic!("expected ok batch, got {outcome:?}");
+    };
+    let arr = output.as_array().unwrap();
+    assert_eq!(arr.len(), 3);
+    assert_eq!(arr[0]["result"]["read"], "a.rs");
+    assert_eq!(arr[1]["result"]["pattern"], "foo");
+    assert!(arr[2]["error"]
+        .as_str()
+        .unwrap()
+        .contains("unknown or non-batchable"));
 }

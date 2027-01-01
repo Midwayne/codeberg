@@ -167,10 +167,15 @@ impl BrowserSupervisor {
             }
         };
 
+        if entry.worker.is_busy() {
+            return Err(BrowserError::SessionBusy);
+        }
+
         let keep_open = options.keep_open.unwrap_or(options.session_id.is_some());
 
         let worker_result = match entry.worker.run_task(task, keep_open, vision, cancel).await {
             Ok(result) => result,
+            Err(BrowserError::SessionBusy) => return Err(BrowserError::SessionBusy),
             Err(err) => {
                 self.registry.dispose_session(&entry).await;
                 return Err(err);

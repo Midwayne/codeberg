@@ -1,10 +1,11 @@
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use codeberg_agent::tools::browser::{
-    browser_tools, BrowserConfig, BrowserSupervisor, BrowserTaskOptions, BrowserUsage,
-    BrowserUsageSink,
+    browser_headless_enabled, browser_tools, worker_environment, BrowserConfig, BrowserSupervisor,
+    BrowserTaskOptions, BrowserUsage, BrowserUsageSink,
 };
 use codeberg_agent::tools::{ToolCallContext, ToolOutcome, ToolRegistry};
 use serde_json::json;
@@ -35,6 +36,8 @@ for raw in sys.stdin:
     if task.startswith("slow:"):
         time.sleep(30)
         continue
+    if task.startswith("pause:"):
+        time.sleep(0.3)
     state["count"] += 1
     out = {
         "status": "completed",
@@ -71,6 +74,10 @@ fn mock_config(has_vision: bool, usage: Option<Arc<dyn BrowserUsageSink>>) -> Br
         .with_vision(true)
         .with_has_vision(has_vision)
         .with_worker_command(["python3", "-u", "-c", MOCK_BROWSER_WORKER_PY]);
+
+    if let Ok(path) = std::env::var("PATH") {
+        cfg = cfg.with_env_var("PATH", path);
+    }
 
     if let Some(sink) = usage {
         cfg = cfg.with_usage_sink(sink);
@@ -322,4 +329,121 @@ async fn scoped_teardown_by_chat_project_global_disable_and_cancellation() {
 
     assert!(started.elapsed() < Duration::from_secs(5));
     assert_eq!(err.code(), "browser_cancelled");
+}
+
+#[tokio::test]
+async fn busy_session_returns_busy_without_disposing_and_close_aborts_busy_worker() {
+    assert!(!browser_headless_enabled(|_| None));
+    assert!(browser_headless_enabled(|k| (k
+        == "CODEBERG_BROWSER_HEADLESS")
+        .then(|| "1".into())));
+
+    let isolated = worker_environment(&BTreeMap::new(), "openai");
+    assert!(!isolated.contains_key("PATH"));
+    assert!(!isolated.contains_key("OPENAI_API_KEY"));
+
+    let mut missing_uv = BrowserConfig::new("openai", "gpt-5")
+        .with_enabled(true)
+        .with_has_vision(true);
+    missing_uv.uv_bin = "definitely-nonexistent-uv-binary-xyz".to_string();
+    let missing_sup = BrowserSupervisor::new(missing_uv);
+    let spawn_err = missing_sup
+        .run_task(
+            "p",
+            "c",
+            "open",
+            BrowserTaskOptions::default(),
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(spawn_err.code(), "browser_spawn_failed");
+    assert!(spawn_err
+        .to_string()
+        .contains("Install uv, or set CODEBERG_BROWSER_UV"));
+
+    let sup = Arc::new(BrowserSupervisor::new(mock_config(true, None)));
+    let opened = sup
+        .run_task(
+            "p1",
+            "c1",
+            "init",
+            BrowserTaskOptions {
+                session_id: None,
+                keep_open: Some(true),
+            },
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+    let sid = opened.session_id.unwrap();
+
+    let sup_clone = Arc::clone(&sup);
+    let sid_clone = sid.clone();
+    let in_flight = tokio::spawn(async move {
+        sup_clone
+            .run_task(
+                "p1",
+                "c1",
+                "pause:work",
+                BrowserTaskOptions {
+                    session_id: Some(sid_clone),
+                    keep_open: Some(true),
+                },
+                CancellationToken::new(),
+            )
+            .await
+    });
+
+    tokio::time::sleep(Duration::from_millis(60)).await;
+
+    let busy_err = sup
+        .run_task(
+            "p1",
+            "c1",
+            "concurrent",
+            BrowserTaskOptions {
+                session_id: Some(sid.clone()),
+                keep_open: Some(true),
+            },
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(busy_err.code(), "browser_session_busy");
+
+    let finished = in_flight.await.unwrap().unwrap();
+    assert!(finished.result.contains("step=2:"));
+    assert_eq!(sup.list_sessions("p1", "c1").await.len(), 1);
+
+    let sup_slow = Arc::clone(&sup);
+    let sid_slow = sid.clone();
+    let slow_handle = tokio::spawn(async move {
+        sup_slow
+            .run_task(
+                "p1",
+                "c1",
+                "slow:hang",
+                BrowserTaskOptions {
+                    session_id: Some(sid_slow),
+                    keep_open: Some(true),
+                },
+                CancellationToken::new(),
+            )
+            .await
+    });
+
+    tokio::time::sleep(Duration::from_millis(60)).await;
+
+    tokio::time::timeout(Duration::from_secs(3), sup.close_session("p1", "c1", &sid))
+        .await
+        .expect("close_session must not deadlock on busy worker")
+        .unwrap();
+
+    let slow_res = tokio::time::timeout(Duration::from_secs(2), slow_handle)
+        .await
+        .expect("in-flight slow task must abort promptly")
+        .unwrap();
+    assert!(slow_res.is_err());
+    assert!(sup.list_sessions("p1", "c1").await.is_empty());
 }

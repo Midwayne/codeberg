@@ -7,7 +7,8 @@ use async_trait::async_trait;
 use codeberg_mcp::{McpPool, McpServerStatus, NamespacedMcpTool};
 use serde_json::{json, Value};
 
-use super::{McpBridge, LOAD_MCP_TOOLS};
+use super::activation::load_mcp_tools_spec;
+use super::McpBridge;
 use crate::tools::core::{ToolCallContext, ToolExecutor, ToolOutcome, ToolSpec};
 
 pub(super) struct McpToolExecutor {
@@ -98,25 +99,7 @@ impl LoadMcpToolsExecutor {
 #[async_trait]
 impl ToolExecutor for LoadMcpToolsExecutor {
     fn spec(&self) -> ToolSpec {
-        ToolSpec {
-            name: LOAD_MCP_TOOLS.to_string(),
-            description: "Activate MCP tools so they can be called on the next step. \
-                Pass callable names (mcp_<server>_<tool>)."
-                .to_string(),
-            input_schema: json!({
-                "type": "object",
-                "properties": {
-                    "names": {
-                        "type": "array",
-                        "items": { "type": "string" },
-                        "description": "Callable MCP tool names, for example mcp_github_list_issues."
-                    }
-                },
-                "required": ["names"]
-            }),
-            read_only: true,
-            title: None,
-        }
+        load_mcp_tools_spec()
     }
 
     async fn execute(&self, args: Value, ctx: &ToolCallContext) -> ToolOutcome {
@@ -132,6 +115,7 @@ impl ToolExecutor for LoadMcpToolsExecutor {
             .filter_map(|v| v.as_str().map(ToOwned::to_owned))
             .collect();
         let project = self.bridge.resolve_project(ctx);
+        let scope_id = ctx.run_id.as_deref();
         let callable: BTreeSet<String> = self
             .bridge
             .pool()
@@ -141,7 +125,7 @@ impl ToolExecutor for LoadMcpToolsExecutor {
             .map(|t| t.namespaced_name)
             .collect();
 
-        let (loaded, missing) = self.bridge.activate(project, &names, &callable);
+        let (loaded, missing) = self.bridge.activate(project, scope_id, &names, &callable);
         let unavailable: Vec<Value> = self
             .bridge
             .pool()

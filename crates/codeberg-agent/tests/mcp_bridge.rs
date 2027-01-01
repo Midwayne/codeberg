@@ -324,3 +324,90 @@ async fn namespaced_execution_forwards_results_errors_and_cancellation() {
 
     assert_eq!(calls.lock().unwrap().len(), 2);
 }
+
+#[tokio::test]
+async fn scoped_activation_isolates_runs_and_explorer_subagents_from_bridge() {
+    let jira = Arc::new(FakeConnection {
+        tools: vec![
+            McpToolDescriptor {
+                server: "jira".to_string(),
+                name: "search".to_string(),
+                description: Some("Search issues".to_string()),
+                input_schema: json!({ "type": "object" }),
+                read_only_hint: Some(true),
+            },
+            McpToolDescriptor {
+                server: "jira".to_string(),
+                name: "create_issue".to_string(),
+                description: Some("Create issue".to_string()),
+                input_schema: json!({ "type": "object" }),
+                read_only_hint: Some(false),
+            },
+        ],
+        fail_with_error: false,
+        saw_cancel: Arc::new(Mutex::new(false)),
+        calls: Arc::new(Mutex::new(Vec::new())),
+    });
+
+    let mut connections = BTreeMap::new();
+    connections.insert("jira".to_string(), jira);
+
+    let pool = Arc::new(McpPool::with_connector(Arc::new(FakeConnector {
+        connections,
+    })));
+    pool.sync_project("proj-iso", &mcp_config(&["jira"])).await;
+
+    let bridge = Arc::new(McpBridge::new(pool, "proj-iso"));
+    let mut base = ToolRegistry::new();
+    bridge.register_into("proj-iso", &mut base).await;
+
+    let mut run_a_ctx = ctx_for("proj-iso", CancellationToken::new());
+    run_a_ctx.run_id = Some("run-a".to_string());
+
+    let _ = base
+        .execute(
+            LOAD_MCP_TOOLS,
+            json!({ "names": ["mcp_jira_create_issue"] }),
+            &run_a_ctx,
+        )
+        .await;
+
+    assert_eq!(
+        bridge.active_tool_names_for_scope("proj-iso", Some("run-a")),
+        vec!["mcp_jira_create_issue".to_string()]
+    );
+    assert!(bridge
+        .active_tool_names_for_scope("proj-iso", Some("run-b"))
+        .is_empty());
+    assert!(bridge.active_tool_names("proj-iso").is_empty());
+
+    let catalog = codeberg_agent::subagents::RoleCatalog::new();
+    let explorer = codeberg_agent::subagents::derive_role_tools(
+        &codeberg_agent::subagents::SubagentRole::Explorer,
+        &catalog,
+        &base,
+        1,
+        1,
+    );
+
+    let sub_outcome = explorer
+        .execute(
+            LOAD_MCP_TOOLS,
+            json!({ "names": ["mcp_jira_search", "mcp_jira_create_issue"] }),
+            &ctx_for("proj-iso", CancellationToken::new()),
+        )
+        .await;
+
+    let ToolOutcome::Ok { output, .. } = sub_outcome else {
+        panic!("expected ok outcome, got {sub_outcome:?}");
+    };
+
+    assert_eq!(output["loaded"], json!(["mcp_jira_search"]));
+    assert_eq!(output["missing"], json!(["mcp_jira_create_issue"]));
+    assert!(bridge.active_tool_names("proj-iso").is_empty());
+
+    bridge.reset_project("proj-iso");
+    assert!(bridge
+        .active_tool_names_for_scope("proj-iso", Some("run-a"))
+        .is_empty());
+}

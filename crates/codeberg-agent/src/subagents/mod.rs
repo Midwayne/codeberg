@@ -2,6 +2,7 @@
 
 mod config;
 mod driver;
+mod driver_helpers;
 mod interrupted;
 mod names;
 mod progress;
@@ -12,6 +13,7 @@ mod runner;
 mod session_exec;
 mod store;
 mod tool_schemas;
+mod tool_wrappers;
 mod tools;
 mod transcript;
 

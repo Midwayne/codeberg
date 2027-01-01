@@ -1,13 +1,16 @@
 //! Bridge exposing `codeberg_mcp::McpPool` servers as native `ToolExecutor` instances.
 
+mod activation;
 mod executors;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use codeberg_mcp::{is_deferred_mcp_tool, McpPool, McpServerReport, NamespacedMcpTool};
+use codeberg_mcp::{McpPool, McpServerReport, NamespacedMcpTool};
 
+use self::activation::{activate_into, select_active_tool_names};
+pub use self::activation::{McpActivationState, ScopedLoadMcpToolsExecutor};
 use self::executors::{LoadMcpToolsExecutor, McpToolExecutor};
 use crate::tools::core::{ToolCallContext, ToolExecutor, ToolRegistry};
 use crate::tools::script::ScriptMcpProvider;
@@ -15,7 +18,7 @@ use crate::tools::script::ScriptMcpProvider;
 /// Deferred-activation loader tool name matching `agent/src/core/mcp/tools/activation.ts`.
 pub const LOAD_MCP_TOOLS: &str = "load_mcp_tools";
 
-/// Bridges a shared [`McpPool`] into `ToolExecutor`s with per-project dynamic activation.
+/// Bridges a shared [`McpPool`] into `ToolExecutor`s with per-project and per-scope dynamic activation.
 pub struct McpBridge {
     pool: Arc<McpPool>,
     default_project_key: String,
@@ -55,22 +58,54 @@ impl McpBridge {
         self.pool.reports(project_key).await
     }
 
+    /// Builds the internal activation storage key for `project_key` and optional run/session `scope_id`.
+    pub fn scope_key(project_key: &str, scope_id: Option<&str>) -> String {
+        match scope_id.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(scope) => format!("{project_key}\0{scope}"),
+            None => project_key.to_owned(),
+        }
+    }
+
     /// Returns namespaced MCP tools activated via `load_mcp_tools` for `project_key`.
     pub fn active_tool_names(&self, project_key: &str) -> Vec<String> {
+        self.active_tool_names_for_scope(project_key, None)
+    }
+
+    /// Returns namespaced MCP tools activated for `project_key` within optional `scope_id`.
+    pub fn active_tool_names_for_scope(
+        &self,
+        project_key: &str,
+        scope_id: Option<&str>,
+    ) -> Vec<String> {
+        let key = Self::scope_key(project_key, scope_id);
+
         self.activated
             .lock()
             .expect("mcp bridge activation mutex poisoned")
-            .get(project_key)
+            .get(&key)
             .cloned()
             .unwrap_or_default()
     }
 
-    /// Clears activation state for `project_key` (for example after project removal or reload).
+    /// Clears activation state for `project_key` and all of its nested run/session scopes.
     pub fn reset_project(&self, project_key: &str) {
+        let prefix = format!("{project_key}\0");
+        let mut guard = self
+            .activated
+            .lock()
+            .expect("mcp bridge activation mutex poisoned");
+
+        guard.retain(|key, _| key != project_key && !key.starts_with(&prefix));
+    }
+
+    /// Clears activation state for one run/session scope within `project_key`.
+    pub fn reset_scope(&self, project_key: &str, scope_id: &str) {
+        let key = Self::scope_key(project_key, Some(scope_id));
+
         self.activated
             .lock()
             .expect("mcp bridge activation mutex poisoned")
-            .remove(project_key);
+            .remove(&key);
     }
 
     /// Selects tool names to expose on the next model step, keeping non-MCP tools plus
@@ -81,30 +116,38 @@ impl McpBridge {
         all_names: &[String],
         referenced: &[String],
     ) -> Option<Vec<String>> {
-        if !all_names.iter().any(|name| is_deferred_mcp_tool(name)) {
-            return None;
-        }
+        self.select_active_tools_for_scope(project_key, None, all_names, referenced)
+    }
 
-        let mut keep: BTreeSet<&str> = referenced.iter().map(String::as_str).collect();
-        let active = self.active_tool_names(project_key);
-
-        for name in &active {
-            keep.insert(name.as_str());
-        }
-
-        let selected = all_names
-            .iter()
-            .filter(|name| !is_deferred_mcp_tool(name) || keep.contains(name.as_str()))
-            .cloned()
-            .collect();
-
-        Some(selected)
+    /// Scoped variant of [`Self::select_active_tools`] isolated to `scope_id`.
+    pub fn select_active_tools_for_scope(
+        &self,
+        project_key: &str,
+        scope_id: Option<&str>,
+        all_names: &[String],
+        referenced: &[String],
+    ) -> Option<Vec<String>> {
+        let active = self.active_tool_names_for_scope(project_key, scope_id);
+        select_active_tool_names(all_names, &active, referenced)
     }
 
     /// Returns loaded MCP tool names callable from `run_script`: those marked read-only or
     /// belonging to a server in `trusted_servers`, sorted deterministically.
     pub async fn script_callable_mcp_names(&self, project_key: &str) -> Vec<String> {
-        let active: BTreeSet<String> = self.active_tool_names(project_key).into_iter().collect();
+        self.script_callable_mcp_names_for_scope(project_key, None)
+            .await
+    }
+
+    /// Scoped variant of [`Self::script_callable_mcp_names`] isolated to `scope_id`.
+    pub async fn script_callable_mcp_names_for_scope(
+        &self,
+        project_key: &str,
+        scope_id: Option<&str>,
+    ) -> Vec<String> {
+        let active: BTreeSet<String> = self
+            .active_tool_names_for_scope(project_key, scope_id)
+            .into_iter()
+            .collect();
 
         if active.is_empty() {
             return Vec::new();
@@ -177,39 +220,18 @@ impl McpBridge {
     pub(super) fn activate(
         &self,
         project_key: &str,
+        scope_id: Option<&str>,
         names: &[String],
         callable: &BTreeSet<String>,
     ) -> (Vec<String>, Vec<String>) {
+        let key = Self::scope_key(project_key, scope_id);
         let mut guard = self
             .activated
             .lock()
             .expect("mcp bridge activation mutex poisoned");
-        let order = guard.entry(project_key.to_string()).or_default();
+        let order = guard.entry(key).or_default();
 
-        let mut loaded = Vec::new();
-        let mut missing = Vec::new();
-        let mut seen = BTreeSet::new();
-
-        for raw in names {
-            let name = raw.trim();
-
-            if name.is_empty() || !seen.insert(name.to_string()) {
-                continue;
-            }
-
-            if !callable.contains(name) {
-                missing.push(name.to_string());
-                continue;
-            }
-
-            if !order.iter().any(|existing| existing == name) {
-                order.push(name.to_string());
-            }
-
-            loaded.push(name.to_string());
-        }
-
-        (loaded, missing)
+        activate_into(order, names, callable)
     }
 }
 
@@ -217,5 +239,14 @@ impl McpBridge {
 impl ScriptMcpProvider for McpBridge {
     async fn script_mcp_names(&self, project_key: &str) -> Vec<String> {
         self.script_callable_mcp_names(project_key).await
+    }
+
+    async fn script_mcp_names_for_scope(
+        &self,
+        project_key: &str,
+        scope_id: Option<&str>,
+    ) -> Vec<String> {
+        self.script_callable_mcp_names_for_scope(project_key, scope_id)
+            .await
     }
 }

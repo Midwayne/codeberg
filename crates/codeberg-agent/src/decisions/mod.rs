@@ -7,9 +7,12 @@ mod efficiency;
 mod errors;
 mod file_readers;
 mod files;
+mod http_client;
+mod http_parse;
 mod router;
 mod router_provider;
 mod schema;
+mod schema_keywords;
 mod schema_validate;
 mod tool;
 mod types;
@@ -18,7 +21,7 @@ mod validation;
 
 pub use cache::{
     decision_fingerprint, CacheScopePolicy, DecisionCache, DecisionCacheStats,
-    DEFAULT_CACHE_MAX_ENTRIES, DEFAULT_CACHE_TTL,
+    DEFAULT_CACHE_MAX_ENTRIES, DEFAULT_CACHE_MAX_SCOPES, DEFAULT_CACHE_TTL,
 };
 pub use catalog::DecisionCatalog;
 pub use distribution::normalize_distribution;

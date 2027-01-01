@@ -306,4 +306,118 @@ async fn searxng_search_parses_results_caps_count_and_handles_errors() {
     let direct = SearxngProvider::new(&base, 2_000).unwrap();
     let err = direct.search("rust", 2, &cancel).await.unwrap_err();
     assert_eq!(err.code(), "cancelled");
+
+    let bad_scheme = SearxngProvider::new("file:///etc/passwd", 2_000).unwrap_err();
+    assert_eq!(bad_scheme.code(), "unsupported_scheme");
+
+    let ftp_scheme = SearxngProvider::new("ftp://search.example", 2_000).unwrap_err();
+    assert_eq!(ftp_scheme.code(), "unsupported_scheme");
+}
+
+#[tokio::test]
+async fn reqwest_transport_pins_trailing_dot_fqdn_without_fallback() {
+    let (base, hits) = spawn_http_server(|_path| {
+        let body = "<html><head><title>Pinned</title></head><body><p>ok</p></body></html>";
+        (
+            format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            ),
+            None,
+        )
+    })
+    .await;
+
+    let parsed = Url::parse(&base).unwrap();
+    let port = parsed.port().unwrap();
+    let pinned_addr: SocketAddr = format!("127.0.0.1:{port}").parse().unwrap();
+
+    let mut dns = HashMap::new();
+    dns.insert("pinned.invalid".to_owned(), vec![pinned_addr]);
+    let resolver = StaticResolver(dns);
+
+    let cfg = WebConfig {
+        allow_private: true,
+        timeout_ms: 2_000,
+        ..WebConfig::default()
+    };
+
+    let page = fetch_url_with(
+        &format!("http://pinned.invalid.:{port}/page"),
+        &cfg,
+        &resolver,
+        &crate::tools::web::ReqwestTransport,
+        &CancellationToken::new(),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(page.title, "Pinned");
+    assert_eq!(page.text, "ok");
+    assert_eq!(hits.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn blocks_https_to_http_downgrade_redirect_and_skips_binary_body_read() {
+    let mut dns = HashMap::new();
+    dns.insert(
+        "secure.example".to_owned(),
+        vec!["93.184.216.34:443".parse().unwrap()],
+    );
+    let resolver = StaticResolver(dns);
+
+    let downgrade_transport = StubTransport {
+        calls: Mutex::new(Vec::new()),
+        responses: Mutex::new(vec![RawHttpResponse {
+            status: 301,
+            reason: "Moved Permanently".to_owned(),
+            url: "https://secure.example/start".to_owned(),
+            content_type: String::new(),
+            location: Some("http://secure.example/insecure".to_owned()),
+            body: RawBody::Bytes(Vec::new()),
+        }]),
+    };
+
+    let cfg = WebConfig::default();
+    let err = fetch_url_with(
+        "https://secure.example/start",
+        &cfg,
+        &resolver,
+        &downgrade_transport,
+        &CancellationToken::new(),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(err.code(), "invalid_redirect");
+    assert_eq!(downgrade_transport.calls.lock().unwrap().len(), 1);
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+
+    tokio::spawn(async move {
+        if let Ok((mut stream, _)) = listener.accept().await {
+            let mut buf = [0u8; 1024];
+            let _ = stream.read(&mut buf).await;
+            let headers =
+                "HTTP/1.1 200 OK\r\nContent-Type: application/pdf\r\nContent-Length: 999999\r\n\r\n";
+            let _ = stream.write_all(headers.as_bytes()).await;
+            tokio::time::sleep(Duration::from_secs(10)).await;
+        }
+    });
+
+    let bin_cfg = WebConfig {
+        allow_private: true,
+        timeout_ms: 400,
+        ..WebConfig::default()
+    };
+
+    let page = fetch_url(
+        &format!("http://{addr}/file.pdf"),
+        &bin_cfg,
+        &CancellationToken::new(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(page.text, "[unsupported content-type: application/pdf]");
+    assert!(!page.truncated);
 }

@@ -107,7 +107,7 @@ impl ProgressBoard {
     }
 }
 
-/// Emits a `UiStreamChunk::Data { kind: "subagent-progress", .. }` chunk onto `progress_tx`.
+/// Emits a preliminary `UiStreamChunk::ToolOutputAvailable` chunk onto `progress_tx`.
 pub async fn emit_progress_chunk(
     progress_tx: Option<&mpsc::Sender<UiStreamChunk>>,
     tool_call_id: &str,
@@ -117,14 +117,14 @@ pub async fn emit_progress_chunk(
         return;
     };
 
-    let chunk = UiStreamChunk::Data {
-        kind: "subagent-progress".to_owned(),
-        id: Some(tool_call_id.to_owned()),
-        transient: Some(true),
-        data: json!({
-            "toolCallId": tool_call_id,
-            "results": results,
-        }),
+    let chunk = UiStreamChunk::ToolOutputAvailable {
+        tool_call_id: tool_call_id.to_owned(),
+        output: json!({ "results": results }),
+        preliminary: Some(true),
+        dynamic: None,
+        provider_executed: None,
+        tool_metadata: None,
+        provider_metadata: None,
     };
 
     let _ = tx.send(chunk).await;

@@ -22,6 +22,7 @@ pub(crate) fn decode_entities(input: &str) -> String {
             };
 
             return match parsed {
+                Some(0) => String::new(),
                 Some(cp) => char::from_u32(cp)
                     .map(|ch| ch.to_string())
                     .unwrap_or_default(),

@@ -12,7 +12,8 @@ mod tools;
 mod worker;
 
 pub use config::{
-    browser_enabled, browser_vision_enabled, worker_environment, BrowserConfig, BROWSER_USE_VERSION,
+    browser_enabled, browser_headless_enabled, browser_vision_enabled, worker_environment,
+    BrowserConfig, BROWSER_USE_VERSION,
 };
 pub use error::BrowserError;
 pub use protocol::{
