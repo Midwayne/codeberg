@@ -21,6 +21,7 @@ mod session_files;
 pub mod session_page;
 mod session_queries;
 pub mod session_search;
+pub mod session_store;
 mod settings;
 #[cfg(unix)]
 pub mod settings_file;
