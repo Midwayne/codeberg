@@ -15,7 +15,7 @@ use tokio_util::sync::CancellationToken;
 
 #[derive(Clone)]
 pub struct ProjectRegistry {
-    manager: Arc<Mutex<Manager>>,
+    pub(super) manager: Arc<Mutex<Manager>>,
     generation: Arc<AtomicU64>,
 }
 

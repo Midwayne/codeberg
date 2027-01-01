@@ -4,12 +4,14 @@ mod arguments;
 mod batch;
 mod error;
 mod expand;
+pub mod in_process;
 mod resources;
 mod spill;
 mod tools;
 
 pub(crate) use arguments::{number, string};
 pub(crate) use error::{Error, Result, FORBIDDEN, INTERNAL, INVALID, MISSING, NOT_READY};
+pub use in_process::InProcessBackend;
 pub use resources::monitor;
 
 use crate::{
@@ -25,7 +27,7 @@ use axum::{
 use serde_json::{json, Value};
 use std::{collections::HashMap, sync::Arc};
 
-struct Backend {
+pub(crate) struct Backend {
     repos: Vec<Repo>,
     tools: Vec<Value>,
     index: index::LiveIndex,
@@ -40,11 +42,11 @@ pub fn with_worker(config: &str, worker: Option<WorkerConfig>) -> std::io::Resul
     build_router(config, worker, None)
 }
 
-pub(crate) fn build_router(
+pub(crate) fn build_backend(
     config: &str,
     worker: Option<WorkerConfig>,
     parsed_path: Option<std::path::PathBuf>,
-) -> std::io::Result<Router> {
+) -> std::io::Result<Arc<Backend>> {
     let repos = parse_roots(config)?;
 
     let mut tools: Vec<Value> = serde_json::from_str(include_str!("tools.json"))?;
@@ -60,20 +62,34 @@ pub(crate) fn build_router(
         None
     };
 
-    let state = Arc::new(Backend {
+    Ok(Arc::new(Backend {
         _pull,
         repos,
         tools,
         index,
-    });
+    }))
+}
 
-    Ok(Router::new()
+pub(crate) fn router_from_backend(state: Arc<Backend>) -> Router {
+    Router::new()
         .route("/health", get(health))
         .route("/tools", get(list_tools))
         .route("/tools/batch", post(batch::batch))
         .route("/tools/call", post(tools::call))
         .route("/search", get(search))
-        .with_state(state))
+        .with_state(state)
+}
+
+pub(crate) fn build_router(
+    config: &str,
+    worker: Option<WorkerConfig>,
+    parsed_path: Option<std::path::PathBuf>,
+) -> std::io::Result<Router> {
+    Ok(router_from_backend(build_backend(
+        config,
+        worker,
+        parsed_path,
+    )?))
 }
 
 async fn list_tools(State(backend): State<Arc<Backend>>) -> Json<Value> {
@@ -81,39 +97,45 @@ async fn list_tools(State(backend): State<Arc<Backend>>) -> Json<Value> {
 }
 
 async fn health(State(backend): State<Arc<Backend>>) -> Json<Value> {
-    let snapshot = backend.index.snapshot();
-    let ready = backend.index.ready();
-    let mut count = 0;
-    let mut repos = Vec::new();
+    Json(backend.health_value())
+}
 
-    for repo in &backend.repos {
-        let chunks = snapshot.count(&repo.key);
-        count += chunks;
+impl Backend {
+    pub(super) fn health_value(&self) -> Value {
+        let snapshot = self.index.snapshot();
+        let ready = self.index.ready();
+        let mut count = 0;
+        let mut repos = Vec::new();
 
-        repos.push(json!({
-            "key": repo.key,
-            "ready": ready,
-            "chunks": chunks,
-        }));
+        for repo in &self.repos {
+            let chunks = snapshot.count(&repo.key);
+            count += chunks;
+
+            repos.push(json!({
+                "key": repo.key,
+                "ready": ready,
+                "chunks": chunks,
+            }));
+        }
+
+        let mut body = json!({
+            "status": if self.index.failed() { "error" } else { "ok" },
+            "pid": std::process::id(),
+            "ready": ready && !repos.is_empty(),
+            "indexing": self.index.indexing(),
+            "index_backend": index::backend_name(),
+            "vectors_enabled": self.index.vectors,
+            "chunks": count,
+            "repos": repos,
+            "version": include_str!("../../../VERSION").trim()
+        });
+
+        if let Some(progress) = self.index.progress() {
+            body["progress"] = progress;
+        }
+
+        body
     }
-
-    let mut body = json!({
-        "status": if backend.index.failed() { "error" } else { "ok" },
-        "pid": std::process::id(),
-        "ready": ready && !repos.is_empty(),
-        "indexing": backend.index.indexing(),
-        "index_backend": index::backend_name(),
-        "vectors_enabled": backend.index.vectors,
-        "chunks": count,
-        "repos": repos,
-        "version": include_str!("../../../VERSION").trim()
-    });
-
-    if let Some(progress) = backend.index.progress() {
-        body["progress"] = progress;
-    }
-
-    Json(body)
 }
 
 fn search_arguments(params: &HashMap<String, String>) -> Result<Value> {
