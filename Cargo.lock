@@ -423,8 +423,19 @@ dependencies = [
 name = "codeberg-learning"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
+ "chrono",
+ "codeberg-agent",
+ "codeberg-llm",
+ "hex",
  "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
  "thiserror",
+ "tokio",
+ "tokio-util",
+ "uuid",
 ]
 
 [[package]]

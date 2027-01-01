@@ -1,12 +1,22 @@
 //! Codebase Knowledge accumulation and Continuous Learning datasets, jobs, and evaluations.
 //!
 //! Knowledge (accumulating useful codebase findings to improve future answers) and
-//! Learning (collecting reviewed data for post-training, evaluation, and RL) are
-//! intentionally separated into distinct modules.
+//! Learning (collecting reviewed data for post-training, evaluation, and RL) share
+//! settings and storage utilities but remain strictly separated into distinct modules.
 
-use thiserror::Error;
+pub mod error;
+pub mod io;
+pub mod settings;
+pub mod traits;
 
-/// Knowledge domain: codebase study, findings, watches, and prompt retrieval.
+pub use error::LearningError;
+pub use settings::{
+    apply_settings_patch, read_settings, write_settings, DatasetKindsSettings,
+    KnowledgeCategoriesSettings, LearningSettings, KNOWLEDGE_CATEGORIES,
+};
+pub use traits::{KnowledgeController, PortablePack};
+
+/// Knowledge domain: codebase study, findings, watches, dreaming, portable packs, and retrieval.
 pub mod knowledge {
     use serde::{Deserialize, Serialize};
 
@@ -17,7 +27,7 @@ pub mod knowledge {
     }
 }
 
-/// Learning domain: feedback, durable jobs, trajectory datasets, dreaming, and evaluations.
+/// Learning domain: feedback, durable jobs, trajectory datasets, review, and evaluations.
 pub mod learning {
     use serde::{Deserialize, Serialize};
 
@@ -26,14 +36,4 @@ pub mod learning {
     pub struct LearningScope {
         pub project_id: String,
     }
-}
-
-/// Errors raised by Knowledge or Learning workflows.
-#[derive(Debug, Error)]
-pub enum LearningError {
-    #[error("storage error: {0}")]
-    Storage(String),
-
-    #[error("invalid learning configuration: {0}")]
-    Configuration(String),
 }
