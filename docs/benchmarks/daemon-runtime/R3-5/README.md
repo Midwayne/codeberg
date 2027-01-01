@@ -1797,3 +1797,43 @@ callers retain their repository provider and saved data needs no change.
 The full agent and UI check passed with 2307 tests and 23 skipped,
 12 lint tests and the existing Vite chunk warning. All 18 harness
 tests passed.
+
+## Populated command routing
+
+On 05de832b, test whether commit-only refresh makes a direct first
+command read faster than the proxy without slowing either answer.
+Use the scratch launchers from [Command completion cost](#command-completion-cost)
+with the current release tree on Linux. Both arms load the catalog
+before submitting. Use five alternating pairs per run, warm caches
+and isolated projects with a saved finding. Compare paired medians
+with the largest absolute same-build difference for each metric.
+
+```sh
+python -m scripts.perf.runtime_command_deferral "$scratch/base/codeberg" --root "$RELEASE_ROOT" --populated
+python -m scripts.perf.runtime_command_deferral "$scratch/base/codeberg" --root "$RELEASE_ROOT" --populated --candidate "$scratch/candidate/codeberg"
+python -m unittest discover -s scripts/perf
+```
+
+[Control](commands/route-control.json) and
+[comparison](commands/route-comparison.json) in milliseconds.
+
+| Interval | Proxy | Direct | Paired change | Control spread |
+|---|---:|---:|---:|---:|
+| Commands | 66.12 | 1.26 | −64.86 | 169.53 |
+| Submit to text | 139.03 | 212.97 | +73.94 | 48.90 |
+| Submit to save | 176.55 | 247.26 | +89.11 | 53.57 |
+| Launch to text | 783.16 | 740.04 | −27.20 | 598.22 |
+| Launch to save | 819.34 | 787.12 | −33.15 | 587.22 |
+| Follow-up text | 45.27 | 42.52 | +2.25 | 24.58 |
+| Follow-up save | 70.49 | 76.42 | +7.64 | 20.14 |
+
+The command improvement fell inside control variation and both first
+submit intervals regressed beyond it. All fifteen proxy launches had a
+watch before submit. All five direct launches deferred it. Median summed
+CPU was 1090 vs 1110 ms and RSS 139784192 vs 141492224 bytes at the end
+of the comparison. No resource claim. Keep the proxy and discard the
+scratch launcher after testing.
+
+The parent rejected the candidate option. All 18 harness tests and
+40 streamed and saved answers passed. Each launch checked listener and
+reader selection, the built catalog, one watch and the unchanged finding.
