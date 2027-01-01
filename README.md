@@ -10,7 +10,7 @@ It works really well with the setup I have at my workplace.
 Click to watch a 22-second UI walkthrough with sample data: chat, model settings,
 MCP servers, skills, and training review.
 
-The [Rust backend](backend/README.md) handles indexing and search in one process. Build it with `make build`.
+The [Rust backend](backend/README.md) runs indexing, search, the agent harness, and the browser server in one process. Build it with `make build`.
 
 ## Install
 
@@ -22,11 +22,11 @@ curl -fsSL https://github.com/Midwayne/codeberg/releases/latest/download/install
 codeberg
 ```
 
-The installer includes Node, ripgrep, and native libraries; no source build is
-needed. It adds the command to `~/.local/bin` and prints PATH instructions if
-needed. In the browser, add a project and configure your chat model and provider
-credentials. A project is a directory and can hold several repositories. You can
-also open one directly:
+The installer includes the static web UI, ripgrep, and native libraries; no
+source build or Node.js runtime is needed. It adds the command to `~/.local/bin`
+and prints PATH instructions if needed. In the browser, add a project and
+configure your chat model and provider credentials. A project is a directory and
+can hold several repositories. You can also open one directly:
 
 ```sh
 codeberg /path/to/project
@@ -45,7 +45,7 @@ app to switch. You can also stop Codeberg and re-run the installer. Configuratio
 chats, and indexes stay in `~/.codeberg`.
 
 [Developer setup](docs/development.md)
-· [Setup and usage](agent/web-ui/src/docs/content/getting-started.md)
+· [Setup and usage](web-ui/src/docs/content/getting-started.md)
 
 ## Why its search is better
 
@@ -69,7 +69,7 @@ standalone vector index:
   unchanged embeddings. Saved indexes support warm restarts.
 - **Search across repositories.** Query registered repositories together or
   select a subset, with repository, path, and symbol-kind filters to narrow the
-  results. See [projects and repositories](agent/web-ui/src/docs/content/projects.md).
+  results. See [projects and repositories](web-ui/src/docs/content/projects.md).
 - **Keep working during indexing.** When enabled, hybrid search can return lexical matches
   while vectors are unavailable, and reference lookup can fall back to grep.
   File reads and text search remain available during index builds.

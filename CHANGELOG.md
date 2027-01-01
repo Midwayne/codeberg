@@ -19,7 +19,9 @@ are in the git history.
 
 ### Changed
 
-- On Unix, Codeberg now serves the browser UI and local views directly from the Rust backend and starts Node only when model work runs, reclaiming idle workers automatically. Set `CODEBERG_WEB_RUNTIME=node` to use the always-on Node server instead.
+- The Rust backend now runs chat, tools, MCP connections, Knowledge, Learning, and the browser server directly without Node.js at runtime.
+- Release packages no longer bundle Node.js, making downloads smaller and removing Node runtime setup.
+- Codeberg supports native Windows execution without Unix-only barriers.
 - Knowledge watches use project paths directly, and empty Knowledge and evaluation scans skip Git checks.
 - The chat list refreshes faster in projects with many saved conversations.
 - Large chat histories open faster by loading sidebar rows as you scroll.
@@ -70,6 +72,8 @@ are in the git history.
 
 ### Removed
 
+- The Node.js runtime, bundled Node binaries, and runtime-switching toggles.
+- Legacy 2024-11-05 HTTP+SSE MCP transport; configure remote servers with Streamable HTTP instead.
 - The `CBERG_SOCKET`, `CBERG_INDEX_BIN` and `CBERG_GRAPH_MODE` settings, which configured the retired indexer.
 
 ### Fixed
