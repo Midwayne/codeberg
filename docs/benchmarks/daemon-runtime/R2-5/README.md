@@ -199,3 +199,28 @@ unconditional publication. No journal format or performance change.
 The agent and UI check passed with 2308 tests, 23 skips, 12 lint tests
 and the existing Vite chunk warning. This includes guide rendering before
 setup. All 18 harness tests passed.
+
+## Journal closure after a failed checkpoint
+
+Parent a217472c. Require immediate file release when recovery appends
+a restart notice but cannot publish the replacement checkpoint. Use a
+directory at the intended file destination in a fresh fixture to force
+a real rename failure. Track opened handles through the journal test
+instrumentation and check them before teardown.
+
+```sh
+npm test --prefix agent -- src/web/runs/journal-handles.test.ts src/web/runs/recovery.test.ts
+make agent-check
+python -m unittest discover -s scripts/perf
+```
+
+The parent left an open handle after the rejection. Closing in a
+finally block released it while retaining the durable event and
+propagating the rename error. The three focused checks passed in an
+isolated source copy. The change affects the Node recovery path only.
+No format or performance change. Reverting to close only on success
+restores the leak on failed writes.
+
+The parent also failed in the checkout. All 2309 agent and UI tests,
+12 lint tests and 18 harness tests passed with 23 skips and the existing
+Vite chunk warning.
