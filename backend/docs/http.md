@@ -510,7 +510,8 @@ media types return 415. As in the agent, the body is ignored. A permitted
 request sends one empty authenticated POST to the fixed `/check` path.
 It uses the status response filter and limits, including a sanitized
 409 for a refusal. The daemon never retries or falls back after dispatch.
-Omit the check flag to return checks to Node. Restart stays proxied.
+Omit the check flag to return checks to Node. With only status and
+check selected, restart stays proxied.
 
 ### Browser restart requests
 
@@ -521,6 +522,18 @@ currently ready release. A malformed selection returns 400 and requests
 over 4096 bytes return 413 before launcher dispatch. A stale version
 returns 409. Refresh the update status before retrying. A 202 response
 means the launcher accepted the request.
+
+On Unix, `web_update_restart: 1` permits the additional
+`--update-restart-v1` flag after `--update-check-v1`. The browser
+listener then validates the request and sends a single authenticated
+POST to the private `/restart` control. Only the selected version is
+forwarded. Replies use the same filters as update status. The daemon
+does not retry or fall back on failure. A lost reply does not prove
+that a restart was rejected. Check the current release before retrying.
+
+The shipped launcher does not enable this option. Use only with the
+[synthetic restart replay](../../scripts/perf/runtime_update_restart.py).
+Omit the restart flag to restore agent handling on the next launch.
 
 ## Browser model setup
 

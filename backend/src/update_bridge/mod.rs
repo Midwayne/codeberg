@@ -23,6 +23,15 @@ impl UpdateBridge {
         self.response(self.0.check_update().await)
     }
 
+    pub async fn restart(&self, version: Option<&str>) -> BrowserStatus {
+        let mut response = self.response(self.0.restart_update(version).await);
+        if response.status == 200 {
+            response.status = 202;
+        }
+
+        response
+    }
+
     fn response(&self, reply: Option<Reply>) -> BrowserStatus {
         match reply {
             Some(reply) => project(reply, &[&self.0.origin(), &self.0.token]),

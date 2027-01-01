@@ -108,13 +108,16 @@ async fn forward(State(endpoint): State<Endpoint>, mut request: Request) -> Resp
         }
     }
 
-    if let (Some(updates), Some(host)) =
-        (request.extensions().get::<update::BrowserUpdates>(), host)
-    {
+    if let (Some(updates), Some(host)) = (
+        request
+            .extensions()
+            .get::<update::BrowserUpdates>()
+            .cloned(),
+        host,
+    ) {
         if let Some(action) = updates.action(path) {
-            return updates
-                .response(action, request.method(), headers, host)
-                .await;
+            let allowed = same_origin(headers, host);
+            return updates.response(action, request, allowed).await;
         }
     }
 

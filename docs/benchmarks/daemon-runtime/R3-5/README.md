@@ -1409,3 +1409,32 @@ All 12 focused tests, 12 lint tests, 2305 agent and UI tests (23 skipped),
 17 harness tests, both packaged listener replays and the built agent
 selection replay passed. Type checks and builds passed with the existing
 Vite chunk warning. Restoring the parent route loses browser validation.
+
+## Direct restart selection
+
+Parent 8814e04b passed the synthetic agent cases and exited before
+readiness with the proposed Rust option. The claim is equivalent
+selection and refusal handling without repeating a restart request.
+
+```sh
+make check
+cargo build --locked --release --all-features --bin codeberg-d
+python -m scripts.perf.runtime_update_restart "$CARGO_TARGET_DIR/release/codeberg-d" agent/dist/web.js
+python -m scripts.perf.runtime_updates "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+Three Linux pairs ran the same assertions on the built agent and the
+direct listener in separate temporary homes. No calls for wrong method,
+search port, foreign origin, wrong media type, malformed or oversized
+selections. Each service saw exactly six authenticated requests for the
+two legacy forms, matching version at 4096 bytes, stale version, masked
+refusal and failed reply. No body was sent for legacy selections. Version
+bytes matched exactly for the rest. Restart without the new flag restored
+proxy behavior and sent no private restart to the fixture.
+
+Both packaged synthetic listeners, status, check, disconnect, Tools
+ordering and 17 harness tests passed. No real release, restart, launcher
+selection or timing claim. Keep proxying by default. An interrupted
+response leaves the restart outcome unknown and must never trigger replay.
+
+Rust formatting and Clippy passed, with 187 tests passed and one platform skip.

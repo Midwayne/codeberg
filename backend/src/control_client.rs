@@ -33,6 +33,15 @@ impl Handoff {
         send(self, Request::post("/check").body(Body::empty()).ok()?).await
     }
 
+    pub(crate) async fn restart_update(&self, version: Option<&str>) -> Option<Reply> {
+        let body = match version.filter(|value| !value.is_empty()) {
+            Some(value) => Body::from(serde_json::json!({"version": value}).to_string()),
+            None => Body::empty(),
+        };
+
+        send(self, Request::post("/restart").body(body).ok()?).await
+    }
+
     pub(crate) async fn status(&self) -> Option<Reply> {
         send(self, Request::get("/").body(Body::empty()).ok()?).await
     }
