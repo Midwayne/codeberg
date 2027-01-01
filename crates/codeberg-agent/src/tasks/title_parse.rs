@@ -10,9 +10,12 @@ const TITLE_QUESTION_CHARS: usize = 300;
 const SHORT_QUESTION_WORDS: usize = 6;
 const WRAPPERS: &[&str] = &["**", "*", "\"", "'", "`"];
 
-static THINK_BLOCK_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?is)<(think|thinking|reasoning)>.*?</(think|thinking|reasoning)>")
-        .expect("think block regex must compile")
+static THINK_BLOCK_RES: LazyLock<[Regex; 3]> = LazyLock::new(|| {
+    [
+        Regex::new(r"(?is)<think>.*?</think>").expect("think block regex must compile"),
+        Regex::new(r"(?is)<thinking>.*?</thinking>").expect("thinking block regex must compile"),
+        Regex::new(r"(?is)<reasoning>.*?</reasoning>").expect("reasoning block regex must compile"),
+    ]
 });
 static THINK_OPEN_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)<(think|thinking|reasoning)>").expect("think open regex must compile")
@@ -116,7 +119,11 @@ pub fn short_question_title(messages: &[TitleMessage]) -> String {
 
 /// Extracts a clean sidebar title from a model reply.
 pub fn title_from_reply(reply: &str) -> Option<String> {
-    let visible = THINK_BLOCK_RE.replace_all(reply, "");
+    let mut visible = reply.to_owned();
+
+    for re in THINK_BLOCK_RES.iter() {
+        visible = re.replace_all(&visible, "").into_owned();
+    }
 
     if THINK_OPEN_RE.is_match(&visible) {
         return None;

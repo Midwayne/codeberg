@@ -43,11 +43,18 @@ pub enum BudgetPart {
     },
     Reasoning {
         text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        signature: Option<String>,
+    },
+    RedactedReasoning {
+        data: String,
     },
     ToolCall {
         tool_call_id: String,
         tool_name: String,
         input: Value,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        thought_signatures: Vec<String>,
     },
     ToolResult {
         tool_call_id: String,

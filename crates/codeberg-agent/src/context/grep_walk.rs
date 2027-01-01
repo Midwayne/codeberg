@@ -36,27 +36,25 @@ pub fn exceeds_regex_group_depth(pattern: &str) -> bool {
 }
 
 /// Collect readable files under `requested`, honoring allowed roots and walk bounds.
-pub(super) fn collect_files(store: &ContextStore, requested: &str) -> Vec<PathBuf> {
-    let Some(real) = store.resolve(requested) else {
-        return Vec::new();
-    };
-
-    let Ok(meta) = fs::metadata(&real) else {
-        return Vec::new();
-    };
+///
+/// Returns `None` when `requested` cannot be resolved or is neither a file nor directory,
+/// and `Some(vec![])` for an allowed empty directory.
+pub(super) fn collect_files(store: &ContextStore, requested: &str) -> Option<Vec<PathBuf>> {
+    let real = store.resolve(requested)?;
+    let meta = fs::metadata(&real).ok()?;
 
     if meta.is_file() {
-        return vec![real];
+        return Some(vec![real]);
     }
 
     if !meta.is_dir() {
-        return Vec::new();
+        return None;
     }
 
     let mut out = Vec::new();
     walk_files(store, &real, 0, &mut out);
 
-    out
+    Some(out)
 }
 
 fn walk_files(store: &ContextStore, dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
@@ -82,13 +80,25 @@ fn walk_files(store: &ContextStore, dir: &Path, depth: usize, out: &mut Vec<Path
             continue;
         }
 
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+
+        if file_type.is_symlink() {
+            continue;
+        }
+
         let Some(child) = store.resolve(&entry.path().to_string_lossy()) else {
             continue;
         };
 
-        let Ok(meta) = fs::metadata(&child) else {
+        let Ok(meta) = fs::symlink_metadata(&child) else {
             continue;
         };
+
+        if super::safe_io::is_symlink_or_reparse(&meta) {
+            continue;
+        }
 
         if meta.is_dir() {
             walk_files(store, &child, depth + 1, out);

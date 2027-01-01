@@ -71,17 +71,23 @@ fn to_budget_part(block: &ContentBlock) -> BudgetPart {
                 data,
             }
         }
-        ContentBlock::Reasoning { text, .. } => BudgetPart::Reasoning { text: text.clone() },
-        ContentBlock::RedactedReasoning { data } => BudgetPart::Reasoning { text: data.clone() },
+        ContentBlock::Reasoning { text, signature } => BudgetPart::Reasoning {
+            text: text.clone(),
+            signature: signature.clone(),
+        },
+        ContentBlock::RedactedReasoning { data } => {
+            BudgetPart::RedactedReasoning { data: data.clone() }
+        }
         ContentBlock::ToolCall {
             id,
             name,
             arguments,
-            ..
+            thought_signatures,
         } => BudgetPart::ToolCall {
             tool_call_id: id.clone(),
             tool_name: name.clone(),
             input: arguments.clone(),
+            thought_signatures: thought_signatures.clone(),
         },
         ContentBlock::ToolResult {
             call_id,

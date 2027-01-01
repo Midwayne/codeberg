@@ -1,10 +1,10 @@
 //! Bounded text-segment reader rejecting binary or oversized files.
 
-use std::fs::{self, File};
 use std::io::Read;
 use std::path::Path;
 
 use super::limits::{safe_cut_utf8, MAX_FILE_BYTES, MAX_SEGMENT_CHARS};
+use super::safe_io::open_read_nofollow;
 use super::store::ContextError;
 
 /// One bounded segment of a line (1-based line and char column).
@@ -18,18 +18,18 @@ pub(super) struct TextSegment {
 
 /// Read a validated text file into bounded line segments.
 ///
-/// Rejects non-files, files larger than `MAX_FILE_BYTES`, invalid UTF-8, and binary files
-/// containing NUL bytes.
+/// Rejects symlinks, non-files, files larger than `MAX_FILE_BYTES`, invalid UTF-8, and binary
+/// files containing NUL bytes.
 pub(super) fn read_segments(file: &Path) -> Result<Vec<TextSegment>, ContextError> {
-    let meta = fs::metadata(file)?;
+    let handle = open_read_nofollow(file)?;
+    let meta = handle.metadata()?;
 
     if !meta.is_file() || meta.len() > MAX_FILE_BYTES {
         return Err(ContextError::Unreadable(file.display().to_string()));
     }
 
-    let mut handle = File::open(file)?;
     let mut bytes = Vec::with_capacity(meta.len().min(64 * 1024) as usize);
-    handle.read_to_end(&mut bytes)?;
+    handle.take(MAX_FILE_BYTES + 1).read_to_end(&mut bytes)?;
 
     if bytes.len() as u64 > MAX_FILE_BYTES || bytes.contains(&0) {
         return Err(ContextError::Unreadable(file.display().to_string()));

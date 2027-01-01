@@ -6,11 +6,18 @@ use std::time::Duration;
 use codeberg_llm::{LlmProvider, ModelPricing, ModelTarget, ModelTier, ReasoningEffort};
 
 use crate::agent::liveness::ModelLiveness;
-use crate::budget::ModelProfile;
+use crate::budget::{ContextRequestReport, ModelProfile};
 use crate::context::ContextStore;
 use crate::hooks::PromptHook;
 use crate::proactive::{ProactiveConfig, ProactiveTracker};
 use crate::prompts::RecallOptions;
+use crate::tools::ToolSpec;
+
+/// Callback filtering the active tool specifications exposed on each model step.
+pub type ActiveToolsFilter = Arc<dyn Fn(&[ToolSpec]) -> Vec<ToolSpec> + Send + Sync>;
+
+/// Callback receiving a `ContextRequestReport` after each completed model step.
+pub type ContextReportHook = Arc<dyn Fn(ContextRequestReport) + Send + Sync>;
 
 /// Default maximum number of tool calls executed concurrently within one step.
 pub const DEFAULT_MAX_TOOL_CONCURRENCY: usize = 8;
@@ -45,6 +52,9 @@ pub struct AgentLoopConfig {
     pub learning: RecallOptions,
     pub prompt_hooks: Vec<Arc<dyn PromptHook>>,
     pub emit_start_and_finish: bool,
+    pub cache_key_seed: Option<String>,
+    pub active_tools_filter: Option<ActiveToolsFilter>,
+    pub on_context_report: Option<ContextReportHook>,
 }
 
 impl AgentLoopConfig {
@@ -73,6 +83,9 @@ impl AgentLoopConfig {
             learning: RecallOptions::ALL,
             prompt_hooks: Vec::new(),
             emit_start_and_finish: true,
+            cache_key_seed: None,
+            active_tools_filter: None,
+            on_context_report: None,
         }
     }
 }

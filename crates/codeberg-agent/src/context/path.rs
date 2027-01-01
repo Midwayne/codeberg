@@ -5,6 +5,8 @@ use std::path::{Component, Path, PathBuf};
 
 use thiserror::Error;
 
+use super::safe_io::is_symlink_or_reparse;
+
 /// Errors produced by dynamic-context storage or bounded reading.
 #[derive(Debug, Error)]
 pub enum ContextError {
@@ -69,37 +71,60 @@ pub(super) fn safe_rel(rel: &str) -> Result<PathBuf, ContextError> {
     Ok(clean)
 }
 
-/// Create parent directories and verify canonical containment inside `root`.
+/// Create parent directories segment-by-segment without following symlinks and verify containment.
 pub(super) fn prepare_write_path(root: &Path, rel: &str) -> Result<PathBuf, ContextError> {
     let safe = safe_rel(rel)?;
-    let abs = root.join(&safe);
-    let parent = abs
-        .parent()
-        .ok_or_else(|| ContextError::InvalidPath(rel.to_owned()))?;
 
-    fs::create_dir_all(parent)?;
+    let root_meta = fs::symlink_metadata(root)?;
+
+    if is_symlink_or_reparse(&root_meta) || !root_meta.is_dir() {
+        return Err(ContextError::PathDenied(rel.to_owned()));
+    }
 
     let real_root = fs::canonicalize(root)?;
-    let real_parent = fs::canonicalize(parent)?;
+    let components: Vec<_> = safe.components().collect();
+    let Some((file_comp, parent_comps)) = components.split_last() else {
+        return Err(ContextError::InvalidPath(rel.to_owned()));
+    };
+
+    let mut cur = real_root.clone();
+
+    for comp in parent_comps {
+        cur.push(comp.as_os_str());
+
+        match fs::symlink_metadata(&cur) {
+            Ok(meta) => {
+                if is_symlink_or_reparse(&meta) || !meta.is_dir() {
+                    return Err(ContextError::PathDenied(rel.to_owned()));
+                }
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => match fs::create_dir(&cur) {
+                Ok(()) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                    let meta = fs::symlink_metadata(&cur)?;
+
+                    if is_symlink_or_reparse(&meta) || !meta.is_dir() {
+                        return Err(ContextError::PathDenied(rel.to_owned()));
+                    }
+                }
+                Err(e) => return Err(ContextError::Io(e)),
+            },
+            Err(err) => return Err(ContextError::Io(err)),
+        }
+    }
+
+    let real_parent = fs::canonicalize(&cur)?;
 
     if !real_parent.starts_with(&real_root) {
         return Err(ContextError::PathDenied(rel.to_owned()));
     }
 
-    let file_name = abs
-        .file_name()
-        .ok_or_else(|| ContextError::InvalidPath(rel.to_owned()))?;
-    let candidate = real_parent.join(file_name);
+    let candidate = real_parent.join(file_comp.as_os_str());
 
-    // Reject pre-existing symlinks pointing outside the context root.
+    // Reject any pre-existing symlink or Windows reparse point unconditionally on write.
     if let Ok(meta) = fs::symlink_metadata(&candidate) {
-        if meta.file_type().is_symlink() {
-            let target = fs::canonicalize(&candidate)
-                .map_err(|_| ContextError::PathDenied(rel.to_owned()))?;
-
-            if !target.starts_with(&real_root) {
-                return Err(ContextError::PathDenied(rel.to_owned()));
-            }
+        if is_symlink_or_reparse(&meta) {
+            return Err(ContextError::PathDenied(rel.to_owned()));
         }
     }
 

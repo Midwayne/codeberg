@@ -14,7 +14,9 @@ use crate::agent::results::{AgentEventSink, StepUsage};
 use crate::agent::step_fold::StreamFold;
 use crate::agent::step_prepare::{build_model_request, open_with_budget_retry};
 use crate::agent::turn_budget::is_final_step;
-use crate::budget::{ModelUsage, RequestUsage};
+use crate::budget::{
+    context_report, ModelUsage, RequestCheckpoints, RequestUsage, SystemDescription,
+};
 use crate::tools::ToolRegistry;
 
 /// Result of executing one model generation step.
@@ -36,6 +38,7 @@ pub struct StepContext<'a> {
     pub config: &'a AgentLoopConfig,
     pub turn: &'a TurnOptions,
     pub usage_calibrator: &'a Arc<Mutex<RequestUsage>>,
+    pub checkpoints: Option<&'a RequestCheckpoints>,
     pub sink: &'a dyn AgentEventSink,
 }
 
@@ -106,22 +109,36 @@ pub async fn run_step(
 
     if cancelled {
         live_stream.abort();
-        fold.close_open_blocks(ctx.sink).await;
     }
 
-    let response_time_ms = started.elapsed().as_millis() as u64;
+    fold.close_open_blocks(ctx.sink).await;
 
-    if let Some(token_usage) = &fold.usage {
+    let response_time_ms = started.elapsed().as_millis() as u64;
+    let model_usage = fold.usage.as_ref().map(|token_usage| ModelUsage {
+        input_total: Some(token_usage.input_tokens as usize),
+        cache_read: Some(token_usage.cache_read_tokens as usize),
+        cache_write: Some(token_usage.cache_write_tokens as usize),
+        output_total: Some(token_usage.output_tokens as usize),
+    });
+
+    if let Some(usage) = &model_usage {
         let mut guard = ctx.usage_calibrator.lock().await;
-        guard.record(
+        guard.record(&prepared_budget, usage);
+    }
+
+    if let Some(on_report) = &ctx.config.on_context_report {
+        let sys_desc = SystemDescription {
+            stable: ctx.turn.stable_system.clone(),
+            context: ctx.turn.dynamic_system.clone(),
+        };
+        let report = context_report(
             &prepared_budget,
-            &ModelUsage {
-                input_total: Some(token_usage.input_tokens as usize),
-                cache_read: Some(token_usage.cache_read_tokens as usize),
-                cache_write: Some(token_usage.cache_write_tokens as usize),
-                output_total: Some(token_usage.output_tokens as usize),
-            },
+            &ctx.config.profile,
+            &ctx.config.model_spec,
+            &sys_desc,
+            model_usage.as_ref(),
         );
+        on_report(report);
     }
 
     let step_usage = fold.usage.map(|token_usage| {

@@ -1,10 +1,12 @@
 use std::collections::HashSet;
+use std::sync::Arc;
 
 use codeberg_agent::budget::{
-    archive_and_compact, clear_old_tool_results, clear_plan, context_report, context_snapshot,
-    estimate_tokens, evaluate_compaction, fingerprint_message, profile_for, request_limits,
-    split_request, BudgetError, BudgetMessage, BudgetPart, BudgetRequest, BudgetRole,
-    BudgetToolOutput, CacheStrategy, ClearOptions, CompactionDecision, ModelUsage, RequestUsage,
+    archive_and_compact, clear_old_tool_results, clear_plan, compact_request_with_checkpoint,
+    context_report, context_snapshot, estimate_tokens, evaluate_compaction, fingerprint_message,
+    profile_for, profile_for_env, request_limits, split_request, BudgetError, BudgetMessage,
+    BudgetPart, BudgetRequest, BudgetRole, BudgetToolOutput, CacheStrategy, ClearOptions,
+    CompactionDecision, ContextUsageReport, ModelUsage, RequestCheckpoints, RequestUsage,
     ResultState, SystemDescription, CLEAR_BLOCK, KEEP_RESULTS, MIN_CLEAR_CHARS,
 };
 use codeberg_agent::context::{spill_preview, ContextStore};
@@ -276,4 +278,90 @@ async fn compaction_thresholds_splitting_and_archiving() {
     };
     assert!(marker_text.contains("<conversation_summary>"));
     assert!(marker_text.contains("<history_file>"));
+}
+
+#[test]
+fn profile_for_env_and_usage_report_skip_none_serialization() {
+    let overridden = profile_for_env("anthropic:claude-opus-4", |key| match key {
+        "CODEBERG_CONTEXT_WINDOW" => Some("300000".to_owned()),
+        "CODEBERG_CONTEXT_BUDGET" => Some("150000.9".to_owned()),
+        _ => None,
+    });
+    assert_eq!(overridden.context_window, 300_000);
+    assert_eq!(overridden.working_window, Some(150_000));
+
+    let ignored = profile_for_env("anthropic:claude-haiku-4", |key| match key {
+        "CODEBERG_CONTEXT_WINDOW" => Some("0".to_owned()),
+        "CODEBERG_CONTEXT_BUDGET" => Some("-50".to_owned()),
+        _ => None,
+    });
+    assert_eq!(ignored.context_window, 200_000);
+    assert_eq!(ignored.working_window, Some(200_000));
+
+    let usage = ContextUsageReport {
+        input: Some(123),
+        cache_read: None,
+        cache_write: None,
+        output: Some(45),
+    };
+    let value = serde_json::to_value(&usage).unwrap();
+    let obj = value.as_object().unwrap();
+    assert_eq!(obj.get("input"), Some(&json!(123)));
+    assert_eq!(obj.get("output"), Some(&json!(45)));
+    assert!(!obj.contains_key("cacheRead"));
+    assert!(!obj.contains_key("cacheWrite"));
+}
+
+#[tokio::test]
+async fn request_checkpoints_restore_chained_passes_and_invalidate_missing_archives() {
+    let dir = tempdir().unwrap();
+    let store = Arc::new(ContextStore::open(dir.path().join("ctx")).unwrap());
+    let checkpoints = RequestCheckpoints::new(Arc::clone(&store), "anthropic:claude-haiku-4");
+    let other_policy = RequestCheckpoints::new(Arc::clone(&store), "openai:gpt-5");
+
+    let base = BudgetRequest {
+        prompt: vec![
+            text_msg(BudgetRole::System, "sys"),
+            text_msg(BudgetRole::User, &"old q ".repeat(40)),
+            text_msg(BudgetRole::Assistant, &"old a ".repeat(40)),
+            text_msg(BudgetRole::User, "latest question"),
+        ],
+        ..Default::default()
+    };
+
+    let compacted = compact_request_with_checkpoint::<BudgetError, _, _>(
+        &base,
+        &profile_for("anthropic:claude-haiku-4"),
+        Some(250),
+        store.as_ref(),
+        |_, _| async { Ok("Summary one.".to_owned()) },
+    )
+    .await
+    .unwrap();
+    let cp = compacted.checkpoint.expect("checkpoint produced");
+    checkpoints.save(&base, &cp).await;
+
+    // Subsequent step extending the same prefix restores the cached summary.
+    let mut next_step = base.clone();
+    next_step
+        .prompt
+        .push(text_msg(BudgetRole::Assistant, "follow-up answer"));
+    let restored = checkpoints.restore(&next_step).await;
+    assert_eq!(restored.prompt.len(), 4);
+    let marker = match &restored.prompt[1].content[0] {
+        BudgetPart::Text { text } => text.as_str(),
+        other => panic!("expected restored summary text, got {other:?}"),
+    };
+    assert!(marker.contains("Summary one."));
+
+    // Different policy hash does not reuse checkpoints.
+    let untouched = other_policy.restore(&next_step).await;
+    assert_eq!(untouched.prompt.len(), next_step.prompt.len());
+
+    // Removing the referenced archive file invalidates the checkpoint safely.
+    for entry in std::fs::read_dir(store.root().join("history")).unwrap() {
+        std::fs::remove_file(entry.unwrap().path()).unwrap();
+    }
+    let invalidated = checkpoints.restore(&next_step).await;
+    assert_eq!(invalidated.prompt.len(), next_step.prompt.len());
 }

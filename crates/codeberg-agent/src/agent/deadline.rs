@@ -1,5 +1,6 @@
 //! Primed liveness stream wrapper with pre-output retries and idle stall detection.
 
+use std::collections::VecDeque;
 use std::time::Duration;
 
 use codeberg_llm::{LlmError, LlmProvider, ModelEvent, ModelEventStream, ModelRequest};
@@ -12,7 +13,7 @@ use crate::agent::liveness::ModelLiveness;
 
 /// Primed model stream carrying any metadata events buffered before the first output event.
 pub struct LiveModelStream {
-    buffered: Vec<ModelEvent>,
+    buffered: VecDeque<ModelEvent>,
     inner: ModelEventStream,
     attempt_cancel: CancellationToken,
     idle_timeout: Duration,
@@ -22,7 +23,7 @@ pub struct LiveModelStream {
 
 impl LiveModelStream {
     pub(crate) fn new(
-        buffered: Vec<ModelEvent>,
+        buffered: VecDeque<ModelEvent>,
         inner: ModelEventStream,
         attempt_cancel: CancellationToken,
         liveness: ModelLiveness,
@@ -43,17 +44,17 @@ impl LiveModelStream {
         &mut self,
         parent_cancel: &CancellationToken,
     ) -> Result<Option<ModelEvent>, AgentLoopError> {
-        if self.finished {
-            return Ok(None);
-        }
-
         if parent_cancel.is_cancelled() {
             self.abort();
             return Err(AgentLoopError::Cancelled);
         }
 
-        if !self.buffered.is_empty() {
-            return Ok(Some(self.buffered.remove(0)));
+        if let Some(event) = self.buffered.pop_front() {
+            return Ok(Some(event));
+        }
+
+        if self.finished {
+            return Ok(None);
         }
 
         let item = tokio::select! {
@@ -94,6 +95,7 @@ impl LiveModelStream {
     /// Cancels the underlying attempt token and stops polling.
     pub fn abort(&mut self) {
         self.finished = true;
+        self.buffered.clear();
         self.attempt_cancel.cancel();
     }
 }

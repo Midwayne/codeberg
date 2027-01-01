@@ -1,5 +1,6 @@
 //! Single-attempt stream priming until the first output event or request timeout.
 
+use std::collections::VecDeque;
 use std::time::Duration;
 
 use codeberg_llm::{LlmError, LlmProvider, ModelRequest};
@@ -45,7 +46,7 @@ pub(crate) async fn try_prime_once(
         }
     };
 
-    let mut buffered = Vec::new();
+    let mut buffered = VecDeque::new();
 
     loop {
         let next = tokio::select! {
@@ -82,7 +83,7 @@ pub(crate) async fn try_prime_once(
             }
             Some(Ok(event)) => {
                 let output = is_output_event(&event);
-                buffered.push(event);
+                buffered.push_back(event);
 
                 if output {
                     return Ok(LiveModelStream::new(

@@ -17,6 +17,7 @@ pub use cache::{
     OpenAiCacheOptions,
 };
 pub use chat_title::CHAT_TITLE_SYSTEM;
+pub use clock::resolve_local_time_zone;
 pub use database::{
     database_instructions, offers_database, DATABASE_INSTRUCTIONS, DATABASE_QUERY_EXAMPLES,
     DBMCP_SERVER_NAME,
