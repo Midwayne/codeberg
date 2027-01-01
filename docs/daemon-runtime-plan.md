@@ -6,7 +6,7 @@ agent when a user or a due job needs model execution. Keep the first answer
 fast and the machine quiet after the last run finishes.
 
 **Starting point.** Reviewed against `2fbd4d6` (#82). The earlier startup PRs are
-part of the baseline. **Next up is R2-5l.** This is the working tracker for the migration.
+part of the baseline. **Next up is R2-5m (plus parallel R2/R3/R4 tracks).** This is the working tracker for the migration.
 Keep the [performance plan](performance-plan.md), [agent rewrite plan](agent-rewrite-plan.md)
 and [handoff](performance-handoff.md) as the record of earlier experiments.
 
@@ -581,6 +581,7 @@ reason for non-runtime changes. Leave historical rows intact.
 | R2-5i [~] | Codex · parent `a217472c` | Release recovery journal handles when checkpoint replacement fails | [Journal closure after a failed checkpoint](benchmarks/daemon-runtime/R2-5/README.md#journal-closure-after-a-failed-checkpoint) | 2309 tests and 23 skips, 12 lint tests, 18 harness passed | Failed writes still reject and preserve synced events | Revert the finally block. Next R2-5j |
 | R2-5j [~] | Codex · parent `d934ddf8` | Wait for the initial journal and chat saves before reconnecting | [Reconnect during admission](benchmarks/daemon-runtime/R2-5/README.md#reconnect-during-admission) | Eight reconnect cases, four admission runs and four retry runs passed. 2310 tests, 23 skips, 12 lint and 18 harness passed | Readers wait on the initial save. Node retains ownership | Revert the admission helper and lookup changes. Next R2-5k |
 | R2-5k [~] | Antigravity · parent `c4cc336a` | Honor Stop during initial publication without invoking generate | [Stop during admission](benchmarks/daemon-runtime/R2-5/README.md#stop-during-admission) | Eight Stop-during-publication cases, eight reconnect cases and four duplicate-admission runs passed. 2315 tests, 23 skips, 12 lint and 18 harness passed | Zero generator calls on stopped initial saves. Node retains ownership | Revert stop tracking and pre-generation abort guards. Next R2-5l |
+| R2-5l [~] | Antigravity · parent `55dd76f` | Recover interrupted run journals offline in Rust under the project lock | [Offline Rust journal recovery](benchmarks/daemon-runtime/R2-5/README.md#offline-rust-journal-recovery) | Five Rust recovery tests, Clippy, and four Node-vs-Rust parity cases across JSON/SQLite and both listeners passed | Offline parity achieved; Node retains live writes | Revert run_replay recovery, terminal, and salvage submodules. Next R2-5m / R2-6 / R3 / R4-3 |
 
 ### Per-change handoff
 

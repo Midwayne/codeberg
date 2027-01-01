@@ -7,8 +7,12 @@ use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read};
 use std::path::Path;
 
+mod recovery;
 mod retry;
+mod salvage;
+mod terminal;
 
+pub use recovery::{recover_run, RecoveredRun};
 pub use retry::{compare_retry, retry_chunks, RetryIdentity};
 
 const MAX_BYTES: u64 = 32 * 1024 * 1024;

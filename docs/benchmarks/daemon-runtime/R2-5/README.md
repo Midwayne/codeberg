@@ -294,3 +294,27 @@ Vite chunk warning). In the full vitest run, 2314 tests passed with 23 skips
 and one unrelated timeout in `src/core/script/tool.test.ts` (`streams printed
 output to a context file when asked`, 5000 ms limit under parallel load), which
 passed 17/17 on focused retry (2315 passed total). All 18 harness tests passed.
+
+## Offline Rust journal recovery
+
+Parent 55dd76f. Recover an interrupted `"running"` journal offline in Rust under
+the project directory lock: quarantine torn trailing lines (including split
+UTF-8), verify external `.outputs/` payload digests within the 32 MiB budget,
+close open tool calls (with streaming subagent salvage) and text/reasoning
+streams in insertion order, suppress duplicate trailing restart notices, sync
+and close `events.jsonl` before atomically replacing `run.json`, and leave
+already-settled journals untouched.
+
+```sh
+cargo fmt --all --check
+cargo clippy --locked --release --all-targets --all-features -- -D warnings
+cargo test --locked --release --all-features --test run_recovery
+cargo build --locked --release --all-features --example journal_recover_compare
+python -m scripts.perf.runtime_journal_recover "$LAUNCHER" --root "$RELEASE_ROOT"
+```
+
+All 5 Rust integration tests passed with zero Clippy warnings, and all 4
+Node-vs-Rust parity cases (JSON and SQLite stores across Node and Rust
+listeners) produced identical recovered chunks, identical `events.jsonl`
+entries, and idempotent repeat recovery. Node retains live run ownership until
+session/run writers and execution dispatch move together.
