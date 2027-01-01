@@ -83,8 +83,6 @@ Turns and subagents have no overall time limit; they run until they answer or yo
 | Variable | Default | Changes |
 | --- | --- | --- |
 | `CODEBERG_WEB_PORT` | `48088` | Browser UI. |
-| `CODEBERG_WEB_RUNTIME` | Retired | Removed in the pure-Rust runtime (listed temporarily until launcher config cleanup lands). |
-| `CODEBERG_EXECUTION_IDLE_MS` | Retired | Removed in the pure-Rust runtime (listed temporarily until launcher config cleanup lands). |
 | `CODEBERG_HTTP_PORT` | `48080` | Daemon API (`8080` for direct `codeberg-d`). |
 | `CODEBERG_DAEMON_URL` | `http://127.0.0.1:<port>` | Daemon API URL for direct component runs. |
 | `CBERG_POLL_MS` | `1000` | How often an idle indexer wakes for housekeeping, in milliseconds. |

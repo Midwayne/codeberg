@@ -1,4 +1,4 @@
-# Toolchain for the Rust backend, Go launcher and Node agent.
+# Toolchain for the Rust workspace, Go launcher, and static web UI build.
 
 # Cursor checks out the repo at runtime — do not COPY the project here.
 
@@ -28,7 +28,7 @@ RUN curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz" \
     | tar -C /usr/local -xzf -
 ENV PATH="/usr/local/go/bin:${PATH}"
 
-# Node.js 22 (agent/)
+# Node.js 22 (build-time only for web-ui/)
 RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
     && apt-get install -y --no-install-recommends nodejs \
     && rm -rf /var/lib/apt/lists/*

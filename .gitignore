@@ -6,15 +6,15 @@ models/
 *.dylib
 .DS_Store
 .env
-agent/node_modules/
-agent/dist/
+web-ui/node_modules/
+web-ui/dist/
 *.tsbuildinfo
 launcher/bin/
 /dist/
 __pycache__/
 
 # Excalidraw fonts copied from the installed package at build time
-agent/web-ui/public/excalidraw/
+web-ui/public/excalidraw/
 /target/
 # Build output and submodules left by checkouts from before the Rust backend.
 /core/
