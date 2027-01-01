@@ -3,14 +3,18 @@
 use super::non_unix::{open_dir_nofollow, Dir, DirLock};
 use super::symlink_error;
 use percent_encoding::{percent_encode, AsciiSet, NON_ALPHANUMERIC};
-use sha2::{Digest, Sha256};
 use std::fs::{self, File, OpenOptions};
 use std::io;
+#[cfg(windows)]
+use std::os::windows::fs::MetadataExt;
 use std::path::Path;
 use std::time::UNIX_EPOCH;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
 const URI_SAFE: AsciiSet = NON_ALPHANUMERIC.remove(b'/').remove(b'.').remove(b':');
+const DIR_LOCK_NAME: &str = ".codeberg-dir.lock";
+#[cfg(windows)]
+const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
 
 #[cfg(not(unix))]
 pub(super) fn is_loop_errno(_error: &io::Error) -> bool {
@@ -90,6 +94,28 @@ pub(crate) fn encode_path_for_uri(path: &Path) -> String {
     percent_encode(rooted.as_bytes(), &URI_SAFE).to_string()
 }
 
+pub(super) fn is_symlink_or_reparse_point(meta: &fs::Metadata) -> bool {
+    meta.file_type().is_symlink() || is_reparse_point(meta)
+}
+
+#[cfg(windows)]
+fn is_reparse_point(meta: &fs::Metadata) -> bool {
+    meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+}
+
+#[cfg(not(windows))]
+fn is_reparse_point(_meta: &fs::Metadata) -> bool {
+    false
+}
+
+pub(super) fn reject_symlink(meta: &fs::Metadata, context: &str) -> io::Result<()> {
+    if is_symlink_or_reparse_point(meta) {
+        return Err(symlink_error(context));
+    }
+
+    Ok(())
+}
+
 pub(super) fn ensure_contained(parent: &Path, child: &Path) -> io::Result<()> {
     let canonical = fs::canonicalize(child)?;
     if !canonical.starts_with(parent) {
@@ -104,28 +130,42 @@ pub(super) fn ensure_contained(parent: &Path, child: &Path) -> io::Result<()> {
 
 pub(super) fn reject_existing_symlink(target: &Path, name: &str) -> io::Result<()> {
     match fs::symlink_metadata(target) {
-        Ok(meta) if meta.file_type().is_symlink() => Err(symlink_error(name)),
-        Ok(meta) if !meta.is_file() => Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "expected a regular file",
-        )),
-        Ok(_) => Ok(()),
+        Ok(meta) => {
+            reject_symlink(&meta, name)?;
+            if !meta.is_file() {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "expected a regular file",
+                ));
+            }
+            Ok(())
+        }
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(error),
     }
 }
 
 fn open_lock_file(canonical_dir: &Path) -> io::Result<File> {
-    let digest = format!(
-        "{:x}",
-        Sha256::digest(canonical_dir.to_string_lossy().as_bytes())
-    );
-    let lock_path = std::env::temp_dir().join(format!("codeberg-dir-{digest}.lock"));
+    let lock_path = canonical_dir.join(DIR_LOCK_NAME);
+    reject_existing_symlink(&lock_path, DIR_LOCK_NAME)?;
 
-    OpenOptions::new()
+    let file = OpenOptions::new()
         .read(true)
         .write(true)
         .create(true)
         .truncate(false)
-        .open(lock_path)
+        .open(&lock_path)?;
+
+    let meta = fs::symlink_metadata(&lock_path)?;
+    reject_symlink(&meta, DIR_LOCK_NAME)?;
+    if !meta.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "expected a regular file",
+        ));
+    }
+
+    ensure_contained(canonical_dir, &lock_path)?;
+
+    Ok(file)
 }

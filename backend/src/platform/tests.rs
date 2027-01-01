@@ -1,8 +1,8 @@
-#[cfg(unix)]
-use super::is_symlink_error;
 use super::{is_pid_alive, is_safe_segment, non_unix};
+#[cfg(unix)]
+use super::{is_symlink_error, open_dir_nofollow, write_atomic};
 use std::fs;
-use std::io::Write;
+use std::io::{self, Write};
 use std::path::Path;
 use tempfile::tempdir;
 
@@ -64,6 +64,7 @@ fn non_unix_helpers_support_atomic_io_locking_and_pid_checks() {
         .is_none());
 
     let (_locked_dir, lock) = non_unix::lock_dir(&dir_path).unwrap();
+    assert!(dir_path.join(".codeberg-dir.lock").is_file());
     assert!(non_unix::try_lock_dir(&dir_path).is_err());
     drop(lock);
 
@@ -81,6 +82,35 @@ fn non_unix_uri_encoding_handles_windows_paths() {
     let encoded =
         non_unix::encode_path_for_uri(Path::new(r"\\?\C:\Users\me\my chats\sessions.sqlite"));
     assert_eq!(encoded, "/C:/Users/me/my%20chats/sessions.sqlite");
+}
+
+#[test]
+fn non_unix_write_atomic_uses_canonical_dir_path_and_classifies_transient_errors() {
+    let root = tempdir().unwrap();
+    let real_dir = root.path().join("real");
+    let decoy_dir = root.path().join("decoy");
+    fs::create_dir_all(&real_dir).unwrap();
+    fs::create_dir_all(&decoy_dir).unwrap();
+
+    let opened = non_unix::open_dir_nofollow(&real_dir).unwrap();
+    non_unix::write_atomic(&opened, &decoy_dir, "target.json", br#"{"pinned":true}"#).unwrap();
+
+    assert_eq!(
+        fs::read_to_string(real_dir.join("target.json")).unwrap(),
+        r#"{"pinned":true}"#
+    );
+    assert!(!decoy_dir.join("target.json").exists());
+
+    assert!(non_unix::is_transient_replace_error(
+        &io::Error::from_raw_os_error(5)
+    ));
+    assert!(non_unix::is_transient_replace_error(
+        &io::Error::from_raw_os_error(32)
+    ));
+    assert!(!non_unix::is_transient_replace_error(&io::Error::new(
+        io::ErrorKind::NotFound,
+        "missing"
+    )));
 }
 
 #[cfg(unix)]
@@ -115,4 +145,45 @@ fn non_unix_helpers_reject_symlinks() {
         .err()
         .unwrap();
     assert!(is_symlink_error(&write_err));
+
+    let lock_target = root.path().join("lock-test");
+    fs::create_dir_all(&lock_target).unwrap();
+    std::os::unix::fs::symlink(&secret, lock_target.join(".codeberg-dir.lock")).unwrap();
+    let lock_err = non_unix::lock_dir(&lock_target).err().unwrap();
+    assert!(is_symlink_error(&lock_err));
+}
+
+#[cfg(unix)]
+#[test]
+fn unix_write_atomic_renames_via_dir_fd_when_path_is_swapped_to_symlink() {
+    let root = tempdir().unwrap();
+    let original = root.path().join("store");
+    let moved = root.path().join("store-moved");
+    let outside = root.path().join("outside");
+    fs::create_dir_all(&original).unwrap();
+    fs::create_dir_all(&outside).unwrap();
+
+    let dir = open_dir_nofollow(&original).unwrap();
+    fs::rename(&original, &moved).unwrap();
+    std::os::unix::fs::symlink(&outside, &original).unwrap();
+
+    let version = write_atomic(&dir, &original, "pinned.json", br#"{"safe":true}"#).unwrap();
+    assert!(!version.is_empty());
+    assert_eq!(
+        fs::read_to_string(moved.join("pinned.json")).unwrap(),
+        r#"{"safe":true}"#
+    );
+    assert!(!outside.join("pinned.json").exists());
+
+    let leftover_temps: Vec<_> = fs::read_dir(&moved)
+        .unwrap()
+        .flatten()
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_str()
+                .is_some_and(|name| name.starts_with(".codeberg-tmp-"))
+        })
+        .collect();
+    assert!(leftover_temps.is_empty());
 }

@@ -41,12 +41,16 @@ pub fn format_web_title(model_spec: &str, reasoning: Option<&str>) -> String {
 
 /// Resolve `/api/meta` (`title` and `capabilities.learning`), usable even before setup completes.
 pub fn resolve_meta(request: &MetaRequest<'_>) -> LocalViewResult<MetaResponse> {
-    let learning = match &request.learning_root {
-        Some(root) => {
-            let settings = read_learning_settings(root)?.settings;
-            settings.enabled && settings.history && settings.history_capture
+    let learning = if crate::settings::not_disabled("CODEBERG_LEARNING_USE") {
+        match &request.learning_root {
+            Some(root) => {
+                let settings = read_learning_settings(root)?.settings;
+                settings.enabled && settings.history && settings.history_capture
+            }
+            None => false,
         }
-        None => false,
+    } else {
+        false
     };
 
     let title = resolve_default_title(request)?.unwrap_or_else(|| request.fallback_title.clone());
