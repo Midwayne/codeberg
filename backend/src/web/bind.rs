@@ -43,6 +43,9 @@ pub async fn bind(mut args: impl Iterator<Item = OsString>, home: &Path) -> Resu
             {
                 updates = Some(Access::Status)
             }
+            Some("--paired-updates-v1") if updates.is_none() && mode == ToolsMode::ReadWrite => {
+                updates = Some(Access::Status)
+            }
             Some("--update-check-v1") if updates == Some(Access::Status) => {
                 updates = Some(Access::Check)
             }
@@ -82,21 +85,16 @@ pub async fn bind(mut args: impl Iterator<Item = OsString>, home: &Path) -> Resu
         return Err("private web and settings sockets must be distinct".into());
     }
 
-    let (tools, browser_tools) = if delegated {
+    let (search, control) = private::controls(delegated, updates).await?;
+    let (tools, browser_tools) = if let Some(search) = search {
         let mutations = mode == ToolsMode::ReadWrite;
-        let (listener, handler) = private::Listener::tools(parent, home, mutations).await?;
+        let (listener, handler) = private::Listener::tools(parent, home, search, mutations)?;
         (
             Some(listener),
             (mode != ToolsMode::Delegated).then_some(handler),
         )
     } else {
         (None, None)
-    };
-
-    let control = if let Some(access) = updates {
-        Some(private::updates(access).await?)
-    } else {
-        None
     };
 
     let listener = TcpListener::bind(("127.0.0.1", port)).await?;

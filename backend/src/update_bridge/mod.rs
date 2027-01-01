@@ -3,28 +3,45 @@ mod status;
 
 pub use crate::control_client::Reply;
 use crate::control_client::MAX_BODY;
-use crate::control_input;
+use crate::control_input::{self, ControlPair, Handoff};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::io::Read;
+use std::sync::Arc;
 
-pub struct UpdateBridge(control_input::Handoff);
+enum Credentials {
+    Standalone(Handoff),
+    Paired(Arc<ControlPair>),
+}
+
+pub struct UpdateBridge(Credentials);
 
 impl UpdateBridge {
     pub fn read(input: impl Read) -> Result<Self, &'static str> {
-        control_input::read(input).map(Self)
+        control_input::read(input).map(|handoff| Self(Credentials::Standalone(handoff)))
+    }
+
+    pub(crate) fn paired(pair: Arc<ControlPair>) -> Self {
+        Self(Credentials::Paired(pair))
+    }
+
+    fn endpoint(&self) -> &Handoff {
+        match &self.0 {
+            Credentials::Standalone(handoff) => handoff,
+            Credentials::Paired(pair) => &pair.update,
+        }
     }
 
     pub async fn status(&self) -> BrowserStatus {
-        self.response(self.0.status().await)
+        self.response(self.endpoint().status().await)
     }
 
     pub async fn check(&self) -> BrowserStatus {
-        self.response(self.0.check_update().await)
+        self.response(self.endpoint().check_update().await)
     }
 
     pub async fn restart(&self, version: Option<&str>) -> BrowserStatus {
-        let mut response = self.response(self.0.restart_update(version).await);
+        let mut response = self.response(self.endpoint().restart_update(version).await);
         if response.status == 200 {
             response.status = 202;
         }
@@ -33,9 +50,17 @@ impl UpdateBridge {
     }
 
     fn response(&self, reply: Option<Reply>) -> BrowserStatus {
-        match reply {
-            Some(reply) => project(reply, &[&self.0.origin(), &self.0.token]),
-            None => unavailable(),
+        let Some(reply) = reply else {
+            return unavailable();
+        };
+
+        match &self.0 {
+            Credentials::Standalone(handoff) => {
+                project(reply, &[&handoff.origin(), &handoff.token])
+            }
+            Credentials::Paired(pair) => {
+                pair.with_private_values(|private| project(reply, private))
+            }
         }
     }
 }

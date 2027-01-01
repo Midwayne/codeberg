@@ -28,12 +28,12 @@ impl Listener {
         })
     }
 
-    pub(super) async fn tools(
+    pub(super) fn tools(
         directory: &Path,
         home: &Path,
+        search: SearchBridge,
         mutations: bool,
     ) -> crate::Result<(Self, BrowserTools)> {
-        let search = receive(SearchBridge::read, "search").await?;
         let controls = Arc::new(PrivateControls::new(directory, Some(search)));
         let owner = Arc::new(Owner::new(home, controls));
 
@@ -61,9 +61,23 @@ pub(crate) async fn serve(
     Ok(())
 }
 
-pub(super) async fn updates(access: Access) -> crate::Result<BrowserUpdates> {
-    let bridge = receive(UpdateBridge::read, "update").await?;
-    Ok(BrowserUpdates::new(bridge, access))
+/// Read exactly one handoff, even when both browser routes are enabled.
+pub(super) async fn controls(
+    delegated: bool,
+    access: Option<Access>,
+) -> crate::Result<(Option<SearchBridge>, Option<BrowserUpdates>)> {
+    if delegated {
+        let search = receive(SearchBridge::read, "search").await?;
+        let updates = access.map(|mode| BrowserUpdates::new(search.updates(), mode));
+        return Ok((Some(search), updates));
+    }
+
+    if let Some(mode) = access {
+        let bridge = receive(UpdateBridge::read, "update").await?;
+        return Ok((None, Some(BrowserUpdates::new(bridge, mode))));
+    }
+
+    Ok((None, None))
 }
 
 // A stalled stdin must not hold Tokio shutdown after the startup deadline.

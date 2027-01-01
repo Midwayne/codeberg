@@ -1438,3 +1438,34 @@ selection or timing claim. Keep proxying by default. An interrupted
 response leaves the restart outcome unknown and must never trigger replay.
 
 Rust formatting and Clippy passed, with 187 tests passed and one platform skip.
+
+## Paired update access
+
+Parent 705a1579 refused a combined launch. The existing Tools stdin
+handoff already covers both controls. Sharing that validated pair should
+allow independent update selection without a second pipe or a second
+copy of either credential. Both projectors must exclude both origins
+and both tokens, including refusal text.
+
+```sh
+make check
+cargo build --locked --release --all-features --bin codeberg-d
+python -m scripts.perf.runtime_paired_updates "$CARGO_TARGET_DIR/release/codeberg-d"
+```
+
+Three Linux runs started four fresh homes each, with status only,
+status and check, all update actions and finally Tools without updates.
+The fixture observed only selected calls. The final launch restored
+the proxy path to an intentionally absent agent. All six restart
+dispatches on the fully selected path matched the standalone contract.
+Each of four sensitive values in turn was withheld from Tools, check
+and restart replies. No credentials reached captured daemon output.
+No actual service, install, restart or performance measurement.
+
+Both listener suites, Tools ordering, direct reads, mutations and the
+paired agent stack, isolated update checks and restart, packaged Node
+and Rust update fixtures and 17 harness tests passed. This option
+remains off in the shipped launcher. Agent cancellation is still needed
+for browser shutdown.
+
+Rust formatting, Clippy and 187 tests passed with one platform skip.

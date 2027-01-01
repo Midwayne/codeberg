@@ -474,6 +474,21 @@ the switch is off but cleanup could not be confirmed. Reload settings
 and restart Codeberg to stop remaining tasks. Do not retry the request
 through a second writer.
 
+### Optional paired updates
+
+The Unix capability `web_paired_updates: 1` permits the daemon option
+`--paired-updates-v1` after `--tools-mutations-v1`. This selects update
+status from the same private Tools handoff. Do not send another stdin
+payload or combine it with `--update-status-v1`. Both response filters
+reject messages containing either control token or either loopback origin.
+
+Add `--update-check-v1` and then `--update-restart-v1` to opt into those
+actions in order. Unselected actions still require the agent. To return
+all update routes to Node, omit all three update options and restore the
+agent's update control configuration. The shipped launcher leaves this
+mode off. Test with the [paired replay](../../scripts/perf/runtime_paired_updates.py)
+and disposable controls only.
+
 ## Browser update status
 
 On Unix, `web_update_status: 1` in `--capabilities` permits a private
