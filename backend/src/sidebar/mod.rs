@@ -80,7 +80,7 @@ impl Metadata {
 #[cfg(test)]
 mod recovery_tests {
     use super::{json_recovery, sqlite_recovery};
-    use std::fs::File;
+    use crate::session_files::lock_session_directory;
     use std::io::ErrorKind;
     use tempfile::tempdir;
 
@@ -89,8 +89,7 @@ mod recovery_tests {
         let project = tempdir().unwrap();
         let other = tempdir().unwrap();
 
-        let admission = File::open(project.path()).unwrap();
-        admission.try_lock().unwrap();
+        let admission = lock_session_directory(project.path()).unwrap();
 
         assert!(json_recovery(other.path()).unwrap().is_empty());
         let error = json_recovery(project.path()).unwrap_err();
@@ -103,6 +102,6 @@ mod recovery_tests {
         drop(admission);
         assert!(sqlite_recovery(project.path()).is_err());
         assert!(json_recovery(project.path()).unwrap().is_empty());
-        File::open(project.path()).unwrap().try_lock().unwrap();
+        let _ = lock_session_directory(project.path()).unwrap();
     }
 }

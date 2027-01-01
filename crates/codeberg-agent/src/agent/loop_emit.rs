@@ -94,7 +94,7 @@ pub(crate) async fn finalize_turn(
 
     let total_out: u64 = step_usages.iter().map(|u| u.usage.output_tokens).sum();
     let tps =
-        (total_ms > 0 && total_out > 0).then(|| (total_out as f64) / (total_ms as f64 / 1_000.0));
+        (total_ms > 0 && total_out > 0).then_some((total_out as f64) / (total_ms as f64 / 1_000.0));
 
     AgentRunResult {
         text,

@@ -1,4 +1,6 @@
-use super::{is_pid_alive, is_safe_segment, is_symlink_error, non_unix};
+#[cfg(unix)]
+use super::is_symlink_error;
+use super::{is_pid_alive, is_safe_segment, non_unix};
 use std::fs;
 use std::io::Write;
 use std::path::Path;

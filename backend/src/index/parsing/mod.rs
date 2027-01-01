@@ -60,12 +60,13 @@ impl Parsers {
         graph: bool,
     ) -> io::Result<Option<Parsed>> {
         let Input { ext, language } = input;
+        let rel = crate::workspace::posix_path(rel);
         let data: &str = text;
         let source = Text {
-            path: rel,
+            path: &rel,
             data,
             text,
-            shared: (repo.key.as_str().into(), rel.into()),
+            shared: (repo.key.as_str().into(), rel.as_path().into()),
             ext,
         };
 

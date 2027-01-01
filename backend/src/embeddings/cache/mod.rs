@@ -218,7 +218,16 @@ impl Cache {
             (key, values)
         });
 
-        file::rewrite(path, &self.header, records)?;
+        let temp = file::write_temp(path, &self.header, records)?;
+
+        // Windows refuses replacing a file with an active memory mapping.
+        self.stored = Stored::empty(self.dim);
+        if let Err(err) = temp.persist(path) {
+            if let Ok(reopened) = Stored::open(path, &self.header, self.dim) {
+                self.stored = reopened;
+            }
+            return Err(err.error);
+        }
 
         if let Some(legacy) = self.legacy.take() {
             let _ = std::fs::remove_file(legacy);

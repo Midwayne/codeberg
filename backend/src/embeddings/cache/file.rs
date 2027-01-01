@@ -150,12 +150,12 @@ pub(super) fn append<'a>(
     file.sync_all()
 }
 
-/// Write a complete file next to `path`, then move it into place.
-pub(super) fn rewrite<'a>(
+/// Write a complete cache file to a synced temp file beside `path`.
+pub(super) fn write_temp<'a>(
     path: &Path,
     header: &[u8; HEADER],
     records: impl Iterator<Item = (&'a DocumentKey, &'a [u8])>,
-) -> io::Result<()> {
+) -> io::Result<tempfile::NamedTempFile> {
     let parent = path.parent().unwrap_or_else(|| Path::new("."));
     std::fs::create_dir_all(parent)?;
 
@@ -170,7 +170,6 @@ pub(super) fn rewrite<'a>(
     out.flush()?;
     drop(out);
     temp.as_file().sync_all()?;
-    temp.persist(path).map_err(|e| e.error)?;
 
-    Ok(())
+    Ok(temp)
 }

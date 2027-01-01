@@ -7,7 +7,6 @@ publish.workspace = true
 [dependencies]
 async-trait = "0.1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
-codeberg-agent = { path = "../codeberg-agent" }
 codeberg-llm = { path = "../codeberg-llm" }
 hex = "0.4"
 serde.workspace = true

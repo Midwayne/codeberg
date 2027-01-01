@@ -1,5 +1,5 @@
 //! Agent-only Tools operations. Never merge this router into the public web listener.
-use super::{ChangeError, Owner, PrivateControls, SettingsError};
+use super::{Owner, PrivateControls};
 use axum::body::Bytes;
 use axum::extract::{rejection::BytesRejection, DefaultBodyLimit, State};
 use axum::http::{header, HeaderMap, StatusCode, Uri};
@@ -92,39 +92,4 @@ fn invalid_command() -> Response {
         "invalid_tools_command",
         "Check the private Tools request.",
     )
-}
-
-impl SettingsError {
-    /// Both HTTP boundaries report the same status and user-facing explanation.
-    pub fn details(&self) -> (StatusCode, &'static str, &str) {
-        let unavailable = StatusCode::SERVICE_UNAVAILABLE;
-        match self {
-            SettingsError::Rejected(ChangeError::BadRequest(message)) => {
-                (StatusCode::BAD_REQUEST, "invalid_tool_change", message)
-            }
-            SettingsError::Rejected(ChangeError::InvalidFile(message)) => {
-                (unavailable, "invalid_tool_settings", message)
-            }
-            SettingsError::Changed => (
-                StatusCode::CONFLICT,
-                "settings_changed",
-                "Reload Tools before saving again.",
-            ),
-            SettingsError::Storage => (
-                unavailable,
-                "settings_storage",
-                "Check storage and reload Tools before retrying.",
-            ),
-            SettingsError::Interrupted => (
-                unavailable,
-                "settings_interrupted",
-                "Save unconfirmed. Reload Tools before retrying.",
-            ),
-            SettingsError::CancellationUnconfirmed => (
-                unavailable,
-                "browser_cleanup_unconfirmed",
-                "Browser Use is off. Restart Codeberg to ensure all browser tasks have stopped.",
-            ),
-        }
-    }
 }

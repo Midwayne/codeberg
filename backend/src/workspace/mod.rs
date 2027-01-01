@@ -16,6 +16,7 @@ use crate::api::{number, string, Result, MISSING};
 pub(crate) use files::{binary, decode, read, skip_dir, walk, Walk};
 pub(crate) use git::git;
 pub(crate) use grep::{preview, search_roots as grep_owned};
+pub(crate) use paths::posix_path;
 pub(crate) use scan::PathFilter;
 use serde::Serialize;
 use serde_json::{json, Value};

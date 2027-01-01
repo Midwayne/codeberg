@@ -462,7 +462,7 @@ fn disambiguates_truncated_long_tool_name_collisions() {
 fn handles_dbmcp_spec_yaml_fallback_explicit_spec_and_disabled_warning_suppression() {
     let home = PathBuf::from("/cfg");
     let yaml = home.join("spec.yaml");
-    let custom = PathBuf::from("/home/me/custom.yml");
+    let custom = PathBuf::from("/home/me").join("custom.yml");
     let bin = PathBuf::from("/opt/dbmcp");
     let existing: BTreeSet<PathBuf> = [yaml.clone(), custom.clone(), bin.clone()]
         .into_iter()

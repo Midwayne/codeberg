@@ -3,6 +3,7 @@
 use super::{agent_environment, propose, ChangeError, Preferences, Proposal};
 use crate::managed_search::{Operation, PublicStatus};
 use crate::settings_file::{self, Destination};
+use axum::http::StatusCode;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -24,6 +25,42 @@ pub enum SettingsError {
     Interrupted,
     /// The off switch is durable but Node did not confirm worker cleanup.
     CancellationUnconfirmed,
+}
+
+impl SettingsError {
+    /// Both HTTP boundaries report the same status and user-facing explanation.
+    pub fn details(&self) -> (StatusCode, &'static str, &str) {
+        let unavailable = StatusCode::SERVICE_UNAVAILABLE;
+
+        match self {
+            SettingsError::Rejected(ChangeError::BadRequest(message)) => {
+                (StatusCode::BAD_REQUEST, "invalid_tool_change", message)
+            }
+            SettingsError::Rejected(ChangeError::InvalidFile(message)) => {
+                (unavailable, "invalid_tool_settings", message)
+            }
+            SettingsError::Changed => (
+                StatusCode::CONFLICT,
+                "settings_changed",
+                "Reload Tools before saving again.",
+            ),
+            SettingsError::Storage => (
+                unavailable,
+                "settings_storage",
+                "Check storage and reload Tools before retrying.",
+            ),
+            SettingsError::Interrupted => (
+                unavailable,
+                "settings_interrupted",
+                "Save unconfirmed. Reload Tools before retrying.",
+            ),
+            SettingsError::CancellationUnconfirmed => (
+                unavailable,
+                "browser_cleanup_unconfirmed",
+                "Browser Use is off. Restart Codeberg to ensure all browser tasks have stopped.",
+            ),
+        }
+    }
 }
 
 enum Transition {
