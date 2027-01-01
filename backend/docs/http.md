@@ -393,6 +393,26 @@ An unknown project returns 404, an offline directory returns 503, and a
 an active browser deletion, status requests go through Node's deletion
 checks. Project mutations and retries still go through the agent.
 
+### Built-in command catalog
+
+The Unix capability `web_commands: 1` permits `--command-catalog-v1 SHA256`
+after `--local-projects-v1`. The shipped launcher leaves it off. Use the
+[isolated reader](../../scripts/perf/runtime_command_reader.py) with a
+matching agent build. Never enable it for custom command overrides.
+
+Verify the agent bundle against `sha256` in `web.protocol.json`, copy
+`web.commands.json` to `commands-v1.json` in the private socket directory
+and supply the manifest's `commandsSha256` as 64 lowercase hex digits.
+The daemon reads a regular file of at most 1 MiB once at startup. An
+invalid digest argument prevents startup. Missing, linked, mismatched
+or invalid catalogs leave the route with Node.
+
+For a known selected or default project, `GET /api/commands` returns
+the uncached built-in list without opening a project handler. Unknown
+or unavailable selections, active deletions and other methods fall
+back to Node. The search API has no such route. Omit the option and
+digest on restart to restore agent handling.
+
 ### Private citation reader
 
 On Unix, `web_source_reader: 1` advertises the optional daemon flag

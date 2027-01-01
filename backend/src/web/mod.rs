@@ -6,6 +6,7 @@ mod assets_test;
 mod bind;
 #[cfg(test)]
 mod catalog_test;
+mod commands;
 mod models;
 #[cfg(test)]
 mod models_test;

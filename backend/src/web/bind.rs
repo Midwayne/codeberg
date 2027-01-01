@@ -1,4 +1,6 @@
-use super::{models, private, router, setup, source::SourceReader, update::Access};
+use super::{
+    commands::Commands, models, private, router, setup, source::SourceReader, update::Access,
+};
 use crate::{Browser, Result};
 use std::ffi::OsString;
 use std::os::unix::fs::MetadataExt;
@@ -31,10 +33,11 @@ pub async fn bind(mut args: impl Iterator<Item = OsString>, home: &Path) -> Resu
     let mut catalog = false;
     let mut write = false;
     let mut source = false;
+    let mut commands = None;
     let mut updates = None;
     let mut mode = ToolsMode::Local;
 
-    for flag in args {
+    while let Some(flag) = args.next() {
         match flag.to_str() {
             Some("--empty-setup-v1") if local_projects && !empty_setup => empty_setup = true,
             Some("--model-catalog-v1") if local_projects && !catalog => catalog = true,
@@ -57,6 +60,10 @@ pub async fn bind(mut args: impl Iterator<Item = OsString>, home: &Path) -> Resu
             }
             Some("--tools-reader-v1") if mode == ToolsMode::Delegated => mode = ToolsMode::Read,
             Some("--tools-mutations-v1") if mode == ToolsMode::Read => mode = ToolsMode::ReadWrite,
+            Some("--command-catalog-v1") if local_projects && commands.is_none() => {
+                let digest = args.next().ok_or("missing command catalog digest")?;
+                commands = Some(Commands::digest(digest)?);
+            }
             Some("--source-reader-v1") if local_projects && !source => source = true,
             Some("--model-writer-v1") if catalog && !write => write = true,
             _ => return Err("unexpected setup option".into()),
@@ -107,6 +114,8 @@ pub async fn bind(mut args: impl Iterator<Item = OsString>, home: &Path) -> Resu
         .then(|| private::Listener::models(parent, home))
         .transpose()?;
     let snapshot = parent.join("models-v1.json");
+    let commands = commands.and_then(|digest| Commands::load(parent, &digest));
+
     let mut router = router(path, port, root);
     if catalog {
         router = router.layer(axum::Extension(models::CatalogFiles {
@@ -121,6 +130,10 @@ pub async fn bind(mut args: impl Iterator<Item = OsString>, home: &Path) -> Resu
 
     if let Some(handler) = browser_tools {
         router = router.layer(axum::Extension(handler));
+    }
+
+    if let Some(catalog) = commands {
+        router = router.layer(axum::Extension(catalog));
     }
 
     if source {

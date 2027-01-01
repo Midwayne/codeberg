@@ -40,6 +40,7 @@ async fn start() -> Result<()> {
                 "web_update_restart": u8::from(cfg!(unix)),
                 "web_update_check": u8::from(cfg!(unix)),
                 "web_update_status": u8::from(cfg!(unix)),
+                "web_commands": u8::from(cfg!(unix)),
                 "web_source_reader": u8::from(cfg!(unix)),
                 "web_projects": u8::from(cfg!(unix)),
                 "web_empty_setup": u8::from(cfg!(unix)),
