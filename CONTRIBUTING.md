@@ -11,7 +11,7 @@ and `make web-ui-check` for the static browser UI. See the
 
 ## Submitting changes
 
-1. Branch off `main`.
+1. Branch off `master`.
 2. Run `make check` (and embedding tests if you changed embeddings).
 3. Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/):
    e.g. `feat(watch): coalesce rename events`, `fix(chunk): stable ids on delete`.

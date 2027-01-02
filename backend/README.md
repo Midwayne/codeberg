@@ -37,8 +37,6 @@ embedding worker prepares vectors.
 
 ### Find the matching tests
 
-The [migration coverage map](docs/test-coverage.md) links the former Go and C suites to their current checks.
-
 [API tests](tests/api/) share request helpers in [main.rs](tests/api/main.rs).
 The [graph quality test](src/index/graph/quality_tests.rs) reads the
 [original scenarios](tests/fixtures/graph_quality/cases.txt). The [integration scripts](tests/integration/) exercise the running binary
