@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Dialog } from '@/components/dialog';
-import { Message } from '@/components/chat/message';
-import { applyTheme } from '@/lib/themes';
-import { trackMotionInput } from '@/lib/motion-input';
-import '@/index.css';
-import '@/motion.css';
+import { Dialog } from '@/shared/ui/dialog';
+import { Message } from '@/features/chat/messages/message';
+import { applyTheme } from '@/features/themes/themes';
+import { trackMotionInput } from '@/shared/ui/motion-input';
+import '@/styles/index.css';
+import '@/styles/motion.css';
 
 applyTheme('dark');
 trackMotionInput();

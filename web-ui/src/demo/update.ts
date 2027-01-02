@@ -1,4 +1,4 @@
-import type { UpdateState, UpdateStatus } from '@/shared/update/types.js';
+import type { UpdateState, UpdateStatus } from '@/features/update/types';
 
 export const DEMO_UPDATE_STATES = ['current', 'downloading', 'ready', 'available', 'error'] as const satisfies UpdateState[];
 

@@ -1,4 +1,4 @@
-import type { ScheduleSummary } from '@/shared/schedules/summary';
+import type { ScheduleSummary } from '@/features/schedules/summary';
 
 /** `?subagents=background`: the agent detached its subagents and went to sleep until they finish. */
 export const sleepingDemo = new URLSearchParams(location.search).get('subagents') === 'background';

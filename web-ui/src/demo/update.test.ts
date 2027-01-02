@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import type { UpdateStatus } from '@/shared/update/types.js';
-import { waitForRestart } from '../update/restart';
+import type { UpdateStatus } from '@/features/update/types';
+import { waitForRestart } from '@/features/update/restart';
 import { setDemoUpdate, updateDemoResponse } from './update';
 
 async function load(): Promise<UpdateStatus> {

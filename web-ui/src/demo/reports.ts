@@ -1,6 +1,6 @@
-import { USAGE_KINDS, type UsageRecord, type UsageReport } from '@/shared/usage';
-import { summarizeUsage } from '@/shared/usage/summary';
-import type { ResourceSample, ResourceUsage } from '../lib/resources';
+import { USAGE_KINDS, type UsageRecord, type UsageReport } from '@/features/usage/types';
+import { summarizeUsage } from '@/features/usage/summary';
+import type { ResourceSample, ResourceUsage } from '@/features/settings/resources';
 
 const demoTokens = {
   chat: { inputTokens: 12000, outputTokens: 2400 },

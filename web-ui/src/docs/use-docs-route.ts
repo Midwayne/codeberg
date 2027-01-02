@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState, type MouseEvent } from 'react';
-import { instantMotion } from '../lib/motion-input';
+import { instantMotion } from '@/shared/ui/motion-input';
 import { docsDestination, fragmentId, topicMotion, type TopicMotion } from './routing';
 
 type DocsRoute = { path: string; motion: TopicMotion; hash: string; focus: boolean };

@@ -3,8 +3,8 @@ import type { UIMessage } from 'ai';
 import { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
-import { Chat } from '@/components/chat/chat';
-import '@/index.css';
+import { Chat } from '@/features/chat/chat';
+import '@/styles/index.css';
 
 // Production React; synthetic history and no LLM calls. Access counting proves
 // that edits do not revisit transcript content, independently of noisy timings.

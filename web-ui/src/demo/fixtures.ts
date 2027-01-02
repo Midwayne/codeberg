@@ -1,7 +1,7 @@
-import { DEFAULT_LEARNING_SETTINGS } from '@/shared/learning/preferences';
-import type { ModelSettings } from '../lib/models';
-import type { ProjectCatalog } from '../lib/project-api';
-import type { ReviewDashboard, ReviewExample } from '../lib/training';
+import { DEFAULT_LEARNING_SETTINGS } from '@/features/learning/settings/preferences';
+import type { ModelSettings } from '@/features/models/models';
+import type { ProjectCatalog } from '@/features/projects/project-api';
+import type { ReviewDashboard, ReviewExample } from '@/features/learning/review/training';
 
 export const projects: ProjectCatalog = {
   defaultId: 'demo',

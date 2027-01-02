@@ -16,7 +16,7 @@ const R = 600;
 const SIZE = 1000;
 const LIMIT = 0.005;
 
-const css = await readFile(new URL('../src/index.css', import.meta.url), 'utf8');
+const css = await readFile(new URL('../src/styles/index.css', import.meta.url), 'utf8');
 const shape = css.match(/--corner-shape:\s*superellipse\(([\d.]+)\)/)?.[1];
 const scale = css.match(/@supports[^{]*\{\s*:root\s*\{\s*--corner-scale:\s*([\d.]+)/)?.[1];
 

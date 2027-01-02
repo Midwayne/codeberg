@@ -1,13 +1,13 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
-import { DocsLink } from '../components/docs-link';
-import { ProjectShellView } from '../components/projects';
+import { DocsLink } from '@/shared/ui/docs-link';
+import { ProjectShellView } from '@/features/projects/projects';
 import { DocsPage } from './page';
 import { DocsArticle } from './article';
 import { docPages, findDocPage, documentHeadings } from './catalog';
 import { parseDocBlocks } from './blocks';
 import { readingMinutes } from './body';
-import { diagramNames } from './diagrams/registry';
+import { diagramNames } from '@/docs/diagrams/registry';
 
 it('offers documentation without leaving an active conversation', () => {
   const html = renderToStaticMarkup(<DocsLink />);

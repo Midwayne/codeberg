@@ -1,0 +1,115 @@
+import { LoadingBoundary } from '@/shared/ui/loading';
+import { ProjectDetails } from './project-details';
+
+import { useEffect, useState } from 'react';
+import { CopyButton, ErrorNotice } from '@/shared/ui/ui';
+import { useProjectApi, type ProjectCatalog } from './project-api';
+import type { ProjectListProps } from './projects';
+import { errorMessage } from '@/shared/api/errors';
+import { requestProjectCatalog } from './project-catalog-request';
+
+export function ProjectsPanel() {
+  const { project: selectedProject, onProjectRenamed, onProjectDeleted } = useProjectApi();
+  const [catalog, setCatalog] = useState<ProjectCatalog>();
+  const [error, setError] = useState('');
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    setError('');
+    void requestProjectCatalog(controller.signal)
+      .then((value) => {
+        if (!controller.signal.aborted) setCatalog(value);
+      })
+      .catch((reason: unknown) => {
+        if (!controller.signal.aborted) setError(errorMessage(reason));
+      });
+    return () => controller.abort();
+  }, [retry]);
+  return (
+    <section className="space-y-6" aria-labelledby="projects-heading">
+      <ProjectsHeading />
+      {error && (
+        <ErrorNotice title="Could not load projects" detail={error} onRetry={() => setRetry((value) => value + 1)} />
+      )}
+      <LoadingBoundary loading={!catalog && !error} label="Loading projects…" kind="list">
+        <div className="space-y-6">
+          {catalog?.projects.length === 0 && (
+            <p className="text-sm leading-6 text-muted-foreground">
+              No projects yet. Use Add project in the chat sidebar to choose a project directory.
+            </p>
+          )}
+          <ProjectList
+            catalog={catalog}
+            selectedProject={selectedProject}
+            setCatalog={setCatalog}
+            onProjectRenamed={onProjectRenamed}
+            onProjectDeleted={onProjectDeleted}
+          />
+          <ProjectCatalogLocation catalog={catalog} />
+        </div>
+      </LoadingBoundary>
+    </section>
+  );
+}
+
+type ProjectCatalogLocationProps = { catalog: ProjectCatalog | undefined };
+
+function ProjectCatalogLocation({ catalog }: ProjectCatalogLocationProps) {
+  return (
+    catalog?.catalogPath && (
+      <div className="space-y-2 border-t border-border pt-5">
+        <p className="text-sm font-medium">Project catalog</p>
+        <div className="flex min-w-0 items-start justify-between gap-3">
+          <code className="min-w-0 break-all text-xs leading-6 text-muted-foreground select-all">
+            {catalog.catalogPath}
+          </code>
+          <CopyButton text={catalog.catalogPath} label="Copy project catalog path" />
+        </div>
+        <p className="text-xs leading-5 text-muted-foreground">
+          Maps project names and directories to their IDs. Renaming keeps your chats and indexed data in place.
+        </p>
+      </div>
+    )
+  );
+}
+
+function ProjectList({ catalog, selectedProject, setCatalog, onProjectRenamed, onProjectDeleted }: ProjectListProps) {
+  return (
+    <div className="divide-y divide-border">
+      {catalog?.projects.map((project) => (
+        <ProjectDetails
+          key={project.id}
+          project={project}
+          current={project.id === selectedProject?.id}
+          onDeleted={(next) => {
+            setCatalog(next);
+            onProjectDeleted?.(next);
+          }}
+          onRenamed={(updated) => {
+            setCatalog(
+              (current) =>
+                current && {
+                  ...current,
+                  projects: current.projects.map((project) => (project.id === updated.id ? updated : project)),
+                },
+            );
+            onProjectRenamed?.(updated);
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
+function ProjectsHeading() {
+  return (
+    <div className="space-y-2">
+      <h2 id="projects-heading" data-projects-heading tabIndex={-1} className="settings-panel-heading text-lg font-semibold focus-visible:outline-2 focus-visible:outline-ring">
+        Projects
+      </h2>
+      <p className="max-w-prose text-sm leading-6 text-muted-foreground">
+        Rename or delete projects and find their config files.
+      </p>
+    </div>
+  );
+}

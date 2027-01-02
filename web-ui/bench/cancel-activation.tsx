@@ -1,15 +1,15 @@
 import { Suspense, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
-import { ProjectChats } from '@/sessions/project-chat-registry';
-import { createWorkspaceChat, type WorkspaceChat } from '@/sessions/workspace-chat';
-import { useChatRegistry } from '@/sessions/use-chat-registry';
-import { useChatTransitions } from '@/sessions/use-chat-transitions';
-import type { ChatLoad } from '@/sessions/chat-resume';
-import { ChatLoadSurface } from '@/components/workspace/chat-load-surface';
-import '@/index.css';
-import '@/loading.css';
-import '@/motion.css';
+import { ProjectChats } from '@/features/sessions/project-chat-registry';
+import { createWorkspaceChat, type WorkspaceChat } from '@/features/sessions/workspace-chat';
+import { useChatRegistry } from '@/features/sessions/use-chat-registry';
+import { useChatTransitions } from '@/features/sessions/use-chat-transitions';
+import type { ChatLoad } from '@/features/sessions/chat-resume';
+import { ChatLoadSurface } from '@/features/workspace/chat-load-surface';
+import '@/styles/index.css';
+import '@/styles/loading.css';
+import '@/styles/motion.css';
 
 const registry = new ProjectChats();
 for (const id of ['previous', 'other']) {

@@ -3,8 +3,8 @@ import { DocsChecklist } from './checklist';
 import { DocsCards, DocsDetails } from './disclosure';
 import { DocsMarkdown } from './markdown';
 import { DocsTabs } from './tabs';
-import { DocsFlow } from './diagrams/flow';
-import { DocsDiagram } from './diagrams/registry';
+import { DocsFlow } from '@/docs/diagrams/flow';
+import { DocsDiagram } from '@/docs/diagrams/registry';
 
 /** Render a page's Markdown, turning `::: kind` containers into interactive blocks. */
 export function DocsBody({ page, content }: { page: string; content: string }) {

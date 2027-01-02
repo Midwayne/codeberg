@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { UIMessage } from 'ai';
-import { Chat, type ChatProps } from '@/components/chat/chat';
-import { ProjectApiContext } from '@/lib/project-api';
-import '@/index.css';
-import '@/loading.css';
+import { Chat, type ChatProps } from '@/features/chat/chat';
+import { ProjectApiContext } from '@/features/projects/project-api';
+import '@/styles/index.css';
+import '@/styles/loading.css';
 
 const initial: UIMessage[] = [{ id: 'question', role: 'user', parts: [{ type: 'text', text: 'Explain the source.' }] }];
 const paragraph = 'A source finding with enough content to exercise the scrolling transcript.\n\n';
