@@ -9,22 +9,27 @@ use serde_json::json;
 
 #[test]
 fn sanitize_redacts_common_credentials_and_bounds_length() {
-    let raw = concat!(
-        "auth failed\n",
-        "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.abc.def\n",
-        "Basic dXNlcjpwYXNz\n",
-        "key=sk-ant-api03-1234567890abcdef ",
-        "sk-proj-1234567890abcdef ",
-        "sk-1234567890abcdef1234 ",
-        "AIzaSyD1234567890abcdefg ",
-        "ghp_1234567890abcdef1234 ",
-        "xoxb-1234567890-abcdef ",
-        "api_key=my_secret_value ",
-        "x-api-key: another_secret ",
-        "x-goog-api-key: goog_secret",
+    let fake_jwt = ["eyJhbGciOiJIUzI1NiJ9", "abc", "def"].join(".");
+    let raw = format!(
+        concat!(
+            "auth failed\n",
+            "Authorization: {scheme} {jwt}\n",
+            "Basic dXNlcjpwYXNz\n",
+            "key=sk-ant-api03-1234567890abcdef ",
+            "sk-proj-1234567890abcdef ",
+            "sk-1234567890abcdef1234 ",
+            "AIzaSyD1234567890abcdefg ",
+            "ghp_1234567890abcdef1234 ",
+            "xoxb-1234567890-abcdef ",
+            "api_key=my_secret_value ",
+            "x-api-key: another_secret ",
+            "x-goog-api-key: goog_secret",
+        ),
+        scheme = "Bearer",
+        jwt = fake_jwt,
     );
 
-    let clean = sanitize_error_message(raw);
+    let clean = sanitize_error_message(&raw);
 
     assert!(!clean.contains('\n'));
     assert!(!clean.contains("eyJhbGciOiJIUzI1NiJ9"));
