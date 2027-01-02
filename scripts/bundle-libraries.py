@@ -67,8 +67,11 @@ def is_system(path):
 def bundle(root):
     library_dir = root / "libexec" / "lib"
     library_dir.mkdir(parents=True, exist_ok=True)
-    binaries = [root / "libexec/core/build/bin/codeberg-d",
-                root / "libexec/runtime/bin/rg", root / "libexec/runtime/bin/node"]
+    candidates = [
+        root / "libexec/core/build/bin/codeberg-d",
+        root / "libexec/bin/rg",
+    ]
+    binaries = [path for path in candidates if path.exists()]
     queue = binaries.copy()
     resolved = {}
     libraries = {}

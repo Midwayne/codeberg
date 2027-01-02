@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, develop]
   pull_request:
 
 permissions:
@@ -31,34 +31,25 @@ jobs:
       - name: Lint, vet, and test launcher
         run: make launcher-check
 
-  agent:
-    name: Agent + web UI on Node ${{ matrix.node }} (lint, typecheck, test, build)
+  web-ui:
+    name: Web UI (lint, typecheck, test, build)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        # The oldest supported Node and the one releases bundle.
-        node: ['22', '26']
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
 
+      # Node.js is build-time-only to compile and test the static web-ui/dist bundle.
       - uses: actions/setup-node@v7
         with:
-          node-version: ${{ matrix.node }}
+          node-version: '22'
           cache: npm
-          cache-dependency-path: |
-            agent/package-lock.json
-            agent/web-ui/package-lock.json
-
-      - name: Install agent dependencies
-        run: npm ci --prefix agent
+          cache-dependency-path: web-ui/package-lock.json
 
       - name: Install web UI dependencies
-        run: npm ci --prefix agent/web-ui
+        run: npm ci --prefix web-ui
 
-      - name: Check agent and web UI
-        run: make agent-check
+      - name: Check web UI
+        run: make web-ui-check
 
   backend-macos:
     name: Rust backend on macOS (format, Clippy, tests)
@@ -73,6 +64,31 @@ jobs:
           rustup update stable --no-self-update
           rustup default stable
           make check
+
+  backend-windows:
+    name: Rust backend and Go launcher on Windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: launcher/go.mod
+          cache: false
+
+      - name: Check and test Rust workspace on Windows
+        shell: pwsh
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          cargo check --locked --workspace --all-targets
+          cargo test --locked --workspace --exclude codeberg-d
+          cargo test --locked -p codeberg-d --lib
+
+      - name: Test Go launcher on Windows
+        working-directory: launcher
+        run: go test ./...
 
   index-providers:
     name: Index provider integration (usearch + qdrant + pgvector)
@@ -127,21 +143,6 @@ jobs:
           CBERG_TEST_QDRANT_URL: http://127.0.0.1:6333
           CBERG_TEST_POSTGRES_URL: postgresql://postgres:test@127.0.0.1:5432/codeberg
         run: python3 backend/tests/integration/providers.py target/release/codeberg-d
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '26'
-          cache: npm
-          cache-dependency-path: agent/package-lock.json
-
-      - name: Test the agent with the release Rust worker
-        working-directory: agent
-        env:
-          CODEBERG_AGENT_WORKER: ${{ github.workspace }}/target/release/codeberg-d
-        run: |
-          npm ci
-          test -x "$CODEBERG_AGENT_WORKER"
-          npx vitest run local-worker.test sessions/native.test sessions/copy.test history-native history-storage context/ native-batch native-search journal-batch
 
       # Only this differential test uses the retired implementations.
       - uses: actions/checkout@v7

@@ -119,7 +119,7 @@ pub(crate) fn search_roots(
             .flatten()
             .filter(|entry| entry.file_type().is_some_and(|kind| kind.is_file()))
             .map(|entry| entry.into_path())
-            .filter(|file| filter.matches(relative(file, repo)));
+            .filter(|file| filter.matches(&relative(file, repo)));
 
         while hits.len() < limit {
             let batch: Vec<_> = files.by_ref().take(BATCH).collect();
@@ -138,8 +138,8 @@ pub(crate) fn search_roots(
     Ok(hits)
 }
 
-fn relative<'a>(file: &'a Path, repo: &Repo) -> &'a Path {
-    file.strip_prefix(&repo.root).unwrap_or(file)
+fn relative(file: &Path, repo: &Repo) -> PathBuf {
+    super::posix_path(file.strip_prefix(&repo.root).unwrap_or(file))
 }
 
 /// Search `files` in parallel and append their hits in path order.
@@ -148,7 +148,7 @@ fn search(grep: &Grep, repo: &Repo, files: &[PathBuf], limit: usize, hits: &mut 
 
     let found: Vec<_> = files
         .par_iter()
-        .map(|file| grep.file(file, repo, relative(file, repo), remaining))
+        .map(|file| grep.file(file, repo, &relative(file, repo), remaining))
         .collect();
 
     for file_hits in found {

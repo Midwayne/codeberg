@@ -1,6 +1,6 @@
 use super::discovery::discover;
 use super::{project_id, Catalog, Manager, Project, ProjectRegistry, Runtime};
-use crate::api::build_router;
+use crate::api::{build_backend, router_from_backend};
 use crate::workspace::{parse_roots, Repo};
 use crate::WorkerConfig;
 use axum::Router;
@@ -140,8 +140,10 @@ impl Manager {
         data.default_id = id.clone();
         self.startup_id = Some(id.clone());
 
-        let router = build_router(config, self.worker.clone(), Some(self.parsed_path(&id)))?;
-        self.active.insert(id, Runtime::initialized(router));
+        let backend = build_backend(config, self.worker.clone(), Some(self.parsed_path(&id)))?;
+        let router = router_from_backend(Arc::clone(&backend));
+        self.active
+            .insert(id, Runtime::initialized(router, backend));
 
         self.save(data)
             .map_err(|_| io::Error::other("could not persist startup project"))

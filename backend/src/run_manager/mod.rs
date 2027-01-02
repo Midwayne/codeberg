@@ -213,5 +213,7 @@ impl ProjectRuns {
         for run in runs {
             run.wait_done().await;
         }
+
+        self.session_hook.on_close().await;
     }
 }

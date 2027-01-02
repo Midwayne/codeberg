@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"strings"
-	"syscall"
 )
 
 // RestartedEnv marks a launcher started by an in-app restart, so it does not
@@ -65,7 +64,7 @@ func (m *Manager) Exec(args []string) error {
 		}
 	}
 
-	return syscall.Exec(target, append([]string{name}, args...), env)
+	return execReplace(target, name, args, env)
 }
 
 // execPaths is what a restart runs and the argv[0] it gives it. The command

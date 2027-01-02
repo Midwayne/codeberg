@@ -15,13 +15,15 @@ func TestRustSourceBackend(t *testing.T) {
 	if first.target != "build-rust" || !first.needed {
 		t.Fatalf("unexpected build %+v", first)
 	}
-	dir := filepath.Join(c.Repo, "target", "release")
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	daemon := c.BackendArtifacts(c.Repo).DaemonBin
+	if err := os.MkdirAll(filepath.Dir(daemon), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "codeberg-d"), nil, 0755); err != nil {
+
+	if err := os.WriteFile(daemon, nil, 0o755); err != nil {
 		t.Fatal(err)
 	}
+
 	if sourceComponents(c, false)[0].needed || !sourceComponents(c, true)[0].needed {
 		t.Fatal("only a forced rebuild should require rebuilding the Rust daemon")
 	}

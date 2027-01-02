@@ -17,13 +17,14 @@ use codeberg_d::session_store::{
 use serde_json::{json, Value};
 use std::sync::Arc;
 
-const VALID_EFFORTS: [&str; 7] = [
+const VALID_EFFORTS: [&str; 8] = [
     "provider-default",
     "none",
     "minimal",
     "low",
     "medium",
     "high",
+    "xhigh",
     "max",
 ];
 

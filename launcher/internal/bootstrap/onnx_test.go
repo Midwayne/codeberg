@@ -1,3 +1,5 @@
+//go:build unix
+
 package bootstrap
 
 import (
@@ -24,8 +26,7 @@ func sourceFixture(t *testing.T) (*config.Config, config.Artifacts) {
 
 	c := &config.Config{Repo: t.TempDir(), Home: t.TempDir()}
 	a := c.BackendArtifacts(c.Repo)
-	for _, path := range []string{a.DaemonBin, a.WebScript,
-		filepath.Join(c.Repo, "agent", "web-ui", "dist", "index.html")} {
+	for _, path := range []string{a.DaemonBin, filepath.Join(a.WebUIDir, "index.html")} {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -38,14 +39,20 @@ func sourceFixture(t *testing.T) (*config.Config, config.Artifacts) {
 	return c, a
 }
 
-func stubSourceBuild(t *testing.T, build func(string, string, string) error) *[]bool {
+type depsRequest struct {
+	onnx  bool
+	webUI bool
+}
+
+func stubSourceBuild(t *testing.T, build func(string, string, string) error) *[]depsRequest {
 	t.Helper()
 
 	originalDeps, originalBuild := ensureBuildDeps, buildComponent
 	t.Cleanup(func() { ensureBuildDeps, buildComponent = originalDeps, originalBuild })
-	var requests []bool
-	ensureBuildDeps = func(_ io.Writer, onnx bool) error {
-		requests = append(requests, onnx)
+
+	var requests []depsRequest
+	ensureBuildDeps = func(_ io.Writer, onnx, webUI bool) error {
+		requests = append(requests, depsRequest{onnx: onnx, webUI: webUI})
 
 		return nil
 	}
@@ -90,8 +97,8 @@ func TestSourceLaunchRebuildsONNXAfterNoVectorBuild(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if len(targets) != 1 || targets[0] != "build-rust" || len(*requests) != 1 || !(*requests)[0] || models != 1 {
-				t.Fatalf("ONNX was not restored: targets=%v prerequisites=%v model setups=%d", targets, *requests, models)
+			if len(targets) != 1 || targets[0] != "build-rust" || len(*requests) != 1 || !(*requests)[0].onnx || (*requests)[0].webUI || models != 1 {
+				t.Fatalf("ONNX was not restored: targets=%v prerequisites=%+v model setups=%d", targets, *requests, models)
 			}
 
 			if err := Ensure(c, false); err != nil {
@@ -102,6 +109,32 @@ func TestSourceLaunchRebuildsONNXAfterNoVectorBuild(t *testing.T) {
 				t.Fatal("an ONNX-capable binary must be reused on subsequent launches")
 			}
 		})
+	}
+}
+
+func TestSourceBuildRequestsNpmOnlyWhenWebUIMissing(t *testing.T) {
+	c, a := sourceFixture(t)
+	if err := os.Remove(filepath.Join(a.WebUIDir, "index.html")); err != nil {
+		t.Fatal(err)
+	}
+
+	var targets []string
+	requests := stubSourceBuild(t, func(_, target, _ string) error {
+		targets = append(targets, target)
+
+		return nil
+	})
+
+	if err := Ensure(c, false); err != nil {
+		t.Fatal(err)
+	}
+
+	if len(*requests) != 1 || !(*requests)[0].webUI || (*requests)[0].onnx {
+		t.Fatalf("expected needWebUI=true, needONNX=false; got %+v", *requests)
+	}
+
+	if len(targets) != 1 || targets[0] != "build-web-ui" {
+		t.Fatalf("expected only build-web-ui target; got %v", targets)
 	}
 }
 
@@ -143,6 +176,6 @@ func TestWorkerEmbeddingDoesNotProbeONNX(t *testing.T) {
 	withPrepareModel(t, func(*config.Config, string) error { return nil })
 
 	if err := Ensure(c, false); err != nil || len(*requests) != 0 {
-		t.Fatalf("worker embeddings unexpectedly checked ONNX: err=%v prerequisites=%v", err, *requests)
+		t.Fatalf("worker embeddings unexpectedly checked ONNX: err=%v prerequisites=%+v", err, *requests)
 	}
 }

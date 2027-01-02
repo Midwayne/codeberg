@@ -1,9 +1,9 @@
 //! Verified content-addressed reads, shared history storage, and torn-line quarantine.
 use super::payloads::{reject_symlink, sha256_hex, write_atomic_synced};
+use crate::platform::{self, Dir};
 use crate::session_files::{directory, regular, valid_digest};
-use rustix::fs::{openat, Mode, OFlags};
 use serde_json::Value;
-use std::fs::{self, File};
+use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
@@ -112,17 +112,8 @@ pub fn read_complete_lines(run_dir: &Path, max_bytes: usize) -> io::Result<Vec<S
         .collect())
 }
 
-fn truncate_events_file(folder: &File, len: u64) -> io::Result<()> {
-    let flags = OFlags::RDWR | OFlags::CLOEXEC | OFlags::NOFOLLOW;
-    let file = File::from(openat(folder, "events.jsonl", flags, Mode::empty())?);
-
-    if !file.metadata()?.is_file() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "events.jsonl is not a regular file",
-        ));
-    }
-
+fn truncate_events_file(folder: &Dir, len: u64) -> io::Result<()> {
+    let file = platform::open_file_rw_nofollow(folder, "events.jsonl")?;
     file.set_len(len)?;
     file.sync_all()?;
 

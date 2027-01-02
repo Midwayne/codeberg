@@ -1,6 +1,6 @@
 // Package bootstrap makes sure the components and the embedding model exist
 // before a run. It works two ways: a prebuilt *dist* install (Homebrew / a
-// release tarball) ships the binaries and agent ready to run, so bootstrap just
+// release tarball) ships the binaries and web UI ready to run, so bootstrap just
 // fetches the model; otherwise it builds from the source checkout via the repo's
 // Makefile and downloads the model with the repo's fetch-model.sh.
 package bootstrap

@@ -1,3 +1,5 @@
+//go:build unix
+
 package update
 
 import (
@@ -134,7 +136,7 @@ func TestInstallVerifiesUnpacksAndSwitchesCommand(t *testing.T) {
 func TestInstallKeepsCurrentReleaseOnBadDownload(t *testing.T) {
 	for name, installer := range map[string]*Installer{
 		"checksum mismatch":  installFixture(t, "v1.1.0", releaseArchive(t, ""), strings.Repeat("0", 64)),
-		"incomplete release": installFixture(t, "v1.1.0", releaseArchive(t, "libexec/runtime/bin/node"), ""),
+		"incomplete release": installFixture(t, "v1.1.0", releaseArchive(t, "libexec/web-ui/dist/index.html"), ""),
 	} {
 		t.Run(name, func(t *testing.T) {
 			before := linkTarget(t, installer.Link)
@@ -318,5 +320,46 @@ func TestInstallGoesAheadWhereTheReleasesLockIsUnavailable(t *testing.T) {
 
 	if _, err := installer.Install(context.Background(), "v1.1.0", func(float64) {}); err != nil {
 		t.Fatalf("an unavailable lock failed the update: %v", err)
+	}
+}
+
+func TestAPinWrittenWhileRunningStopsUpdatesAndRestarts(t *testing.T) {
+	installer := installFixture(t, "v1.1.0", releaseArchive(t, ""), "")
+	before := linkTarget(t, installer.Link)
+
+	pin := filepath.Join(installer.Releases, pinName)
+	if err := os.WriteFile(pin, []byte("v1.0.0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Nothing is downloaded while pinned (a download would panic), and
+	// neither a download nor a reused release moves the command.
+	client := installer.Client
+	installer.Client = nil
+	if _, err := installer.Install(context.Background(), "v1.1.0", func(float64) {}); asPinned(err) != "v1.0.0" {
+		t.Fatalf("Install while pinned = %v", err)
+	}
+	installer.Client = client
+	payload := filepath.Join(t.TempDir(), "payload")
+	if err := unpackForTest(payload, releaseArchive(t, "")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := installer.place(context.Background(), payload, filepath.Join(installer.Releases, "v1.1.0-x")); asPinned(err) == "" {
+		t.Fatalf("placing a release while pinned = %v", err)
+	}
+	if after := linkTarget(t, installer.Link); after != before {
+		t.Fatalf("the command moved to %s despite the pin", after)
+	}
+
+	// A restart asked for before the pin starts the pinned version instead.
+	ready := filepath.Join(installer.Releases, "v1.1.0-ready", "bin", "codeberg")
+	if path, name := execPaths(ready, installer.Link); path != installer.Link || name != installer.Link {
+		t.Fatalf("restart would run %s", path)
+	}
+	if err := os.Remove(pin); err != nil {
+		t.Fatal(err)
+	}
+	if path, _ := execPaths(ready, installer.Link); path != ready {
+		t.Fatalf("an unpinned restart would run %s", path)
 	}
 }

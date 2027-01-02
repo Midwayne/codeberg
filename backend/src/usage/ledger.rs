@@ -1,8 +1,8 @@
 use super::Result;
+use crate::platform::Dir;
 use crate::session_files::{directory, regular};
 use serde_json::Value;
 use std::cmp::Reverse;
-use std::fs::File;
 use std::io::{BufRead, BufReader, ErrorKind, Read};
 use std::ops::Range;
 use std::path::Path;
@@ -51,7 +51,7 @@ pub(super) fn rows(dir: &Path, start: &str, end: &str, kind: &str) -> Result<Vec
 }
 
 fn read_month(
-    folder: &File,
+    folder: &Dir,
     name: &str,
     window: Range<i64>,
     kind: &str,

@@ -9,9 +9,10 @@ use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 
 fn read_manifest(root: &Path, name: &str) -> Option<String> {
+    let canonical_root = root.canonicalize().ok()?;
     let path = root.join(name).canonicalize().ok()?;
 
-    if !path.starts_with(root) {
+    if !path.starts_with(&canonical_root) {
         return None;
     }
 
@@ -190,6 +191,7 @@ impl<'a> Providers<'a> {
                             continue;
                         };
 
+                        let dir = workspace::posix_path(dir);
                         let key = match dir.to_str() {
                             Some("") => module.clone(),
                             _ => format!("{module}/{}", dir.display()),

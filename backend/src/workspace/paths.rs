@@ -20,6 +20,19 @@ pub(crate) fn relative(path: &str) -> Result<PathBuf> {
     Ok(clean)
 }
 
+/// Normalize relative repository paths to POSIX `/` separators on every OS.
+pub(crate) fn posix_path(path: &Path) -> PathBuf {
+    let mut parts = Vec::new();
+
+    for component in path.components() {
+        if let Component::Normal(part) = component {
+            parts.push(part.to_string_lossy().replace('\\', "/"));
+        }
+    }
+
+    PathBuf::from(parts.join("/"))
+}
+
 /// Resolve an existing path, following symlinks only while they stay inside root.
 pub(crate) fn existing(root: &Path, path: &str) -> Result<PathBuf> {
     let full = root.join(relative(path)?);

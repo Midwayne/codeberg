@@ -6,8 +6,8 @@ use super::fs_ops::{
     open_subdir_nofollow, write_atomic_checked,
 };
 use super::types::{CachedMeta, SessionMeta, SessionRecord};
+use crate::platform::Dir;
 use std::collections::HashMap;
-use std::fs::File;
 use std::io::{BufReader, Read};
 use std::path::Path;
 use std::sync::Mutex;
@@ -15,7 +15,7 @@ use std::sync::Mutex;
 const MAX_SIDECAR_BYTES: u64 = 1024 * 1024;
 
 pub(crate) fn load_stored_record(
-    dir_fd: &File,
+    dir_fd: &Dir,
     id: &str,
 ) -> Result<Option<(SessionRecord, String)>, SessionError> {
     let file_name = format!("{id}.json");
@@ -37,7 +37,7 @@ pub(crate) fn load_stored_record(
 }
 
 pub(crate) fn store_sidecar(
-    dir_fd: &File,
+    dir_fd: &Dir,
     dir_path: &Path,
     cache: &Mutex<HashMap<String, CachedMeta>>,
     id: &str,
@@ -56,7 +56,7 @@ pub(crate) fn store_sidecar(
     }
 }
 
-pub(crate) fn read_sidecar_file(dir_fd: &File, id: &str) -> Option<CachedMeta> {
+pub(crate) fn read_sidecar_file(dir_fd: &Dir, id: &str) -> Option<CachedMeta> {
     let meta_fd = open_subdir_nofollow(dir_fd, ".meta").ok()?;
     let file = open_regular_nofollow(&meta_fd, &format!("{id}.json")).ok()??;
 
@@ -73,7 +73,7 @@ pub(crate) fn read_sidecar_file(dir_fd: &File, id: &str) -> Option<CachedMeta> {
 }
 
 pub(crate) fn read_meta_checked(
-    dir_fd: &File,
+    dir_fd: &Dir,
     dir_path: &Path,
     cache: &Mutex<HashMap<String, CachedMeta>>,
     id: &str,
@@ -131,7 +131,7 @@ pub(crate) fn read_meta_checked(
 }
 
 pub(crate) fn has_saved_run_checked(
-    dir_fd: &File,
+    dir_fd: &Dir,
     cache: &Mutex<HashMap<String, CachedMeta>>,
     meta: &SessionMeta,
 ) -> Result<bool, SessionError> {
@@ -158,7 +158,7 @@ pub(crate) fn has_saved_run_checked(
 }
 
 pub(crate) fn remember_saved_run_checked(
-    dir_fd: &File,
+    dir_fd: &Dir,
     dir_path: &Path,
     cache: &Mutex<HashMap<String, CachedMeta>>,
     meta: &SessionMeta,

@@ -64,7 +64,7 @@ func (c *Config) addEmbedding(e map[string]string) {
 
 	if c.usesPythonWorker() {
 		model, _ := embedding.Lookup(c.Embedding)
-		e["CBERG_EMBED_PYTHON"] = filepath.Join(model.VenvPath(c.Home), "bin", "python")
+		e["CBERG_EMBED_PYTHON"] = deps.VenvPython(model.VenvPath(c.Home))
 	}
 
 	putIf(e, "CBERG_LLAMA_SERVER", os.Getenv("CBERG_LLAMA_SERVER"))
@@ -79,7 +79,8 @@ func (c *Config) usesPythonWorker() bool {
 	return false
 }
 
-// AgentEnv builds the environment overlay for the Node agent.
+// AgentEnv builds the agent-scope environment overlay merged into
+// StandaloneDaemonEnv.
 func (c *Config) AgentEnv() map[string]string {
 	e := map[string]string{
 		KeyModel:     c.Model,
@@ -93,7 +94,7 @@ func (c *Config) AgentEnv() map[string]string {
 		putIf(e, KeyIndexPath, c.IndexPath)
 	}
 
-	// codeberg-web reads this for its local HTTP listener.
+	// codeberg-d reads this for its standalone web listener.
 	putIf(e, KeyWebPort, c.WebPort)
 
 	// Pass the master switch and optional external endpoint. The browser server
@@ -143,14 +144,11 @@ func (c *Config) rootRecords() string {
 	return strings.Join(records, "\n")
 }
 
-// StandaloneDaemonEnv builds the daemon environment for standalone web mode:
-// daemon-scope settings plus the agent execution settings and provider keys
-// the daemon forwards to its on-demand Node worker.
+// StandaloneDaemonEnv builds the daemon environment for pure-Rust standalone
+// web mode: daemon-scope settings plus agent settings and provider keys.
 func (c *Config) StandaloneDaemonEnv() map[string]string {
 	e := c.AgentEnv()
 	maps.Copy(e, c.DaemonEnv())
-
-	putIf(e, KeyExecutionIdleMS, c.ExecutionIdleMS)
 
 	if c.DaemonURL == "" {
 		delete(e, KeyDaemonURL)

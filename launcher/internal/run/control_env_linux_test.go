@@ -19,7 +19,7 @@ test -z "${CODEBERG_UPDATE_CONTROL_TOKEN+x}${CODEBERG_UPDATE_CONTROL_URL+x}" || 
 test -z "${CODEBERG_SEARCH_CONTROL_TOKEN+x}${CODEBERG_SEARCH_CONTROL_URL+x}" || exit 2
 
 case "$1" in
-  --capabilities) printf '{"web_socket":1}' ;;
+  --capabilities) printf '{"web_standalone":1}' ;;
   http:*) printf 'ok' > "$OPENER_RECORD" ;;
 esac
 `
@@ -39,7 +39,8 @@ esac
 		t.Error("capability probe rejected the inherited environment")
 	}
 
-	cmd, err := startDaemon(executable, directory, &config.Config{}, io.Discard, webRuntime{})
+	artifacts := config.Artifacts{DaemonBin: executable, WebUIDir: filepath.Join(directory, "web-ui", "dist")}
+	cmd, err := startDaemon(artifacts, directory, &config.Config{}, io.Discard, webRuntime{})
 	if err != nil {
 		t.Fatal(err)
 	}

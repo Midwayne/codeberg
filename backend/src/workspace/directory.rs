@@ -73,7 +73,7 @@ impl<'a> Tree<'a> {
             }
 
             self.nodes.push(json!({
-                "path": path.strip_prefix(self.root).unwrap_or(&path),
+                "path": super::posix_path(path.strip_prefix(self.root).unwrap_or(&path)),
                 "depth": depth,
                 "is_dir": kind.is_dir(),
             }));

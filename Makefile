@@ -1,11 +1,10 @@
 # Codeberg builds the unified Rust backend by default.
 ROOT       := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 DAEMON     := $(ROOT)/backend
-AGENT      := $(ROOT)/agent
+WEB_UI     := $(ROOT)/web-ui
 LAUNCHER   := $(ROOT)/launcher
 BIN        := $(ROOT)/target/release
 DAEMON_ENV ?= $(DAEMON)/.env
-AGENT_ENV  ?= $(AGENT)/.env
 # Packaging (see the `dist` target). DISTDIR is where the self-contained payload
 # is assembled. DIST_PREFIX optionally bakes an absolute payload path into the
 # launcher (for an in-place install at a known prefix); left empty the build is
@@ -23,16 +22,17 @@ DBMCP      := $(ROOT)/third_party/multi-db-mcp-server
 DBMCP_BIN  := $(ROOT)/build/dbmcp
 
 .PHONY: build build-rust build-daemon test clean rebuild submodules help check set-version \
-        daemon-test daemon-lint daemon-check launcher-lint launcher-check build-agent build-web-ui build-dbmcp update-dbmcp \
-        agent-test agent-check dist format run-daemon run-agent-web demo test-index-providers
+        daemon-test daemon-lint daemon-check launcher-lint launcher-check build-web-ui build-dbmcp update-dbmcp \
+        web-ui-test web-ui-check dist format run-daemon run-web demo test-index-providers
 
 help:
 	@echo "make build           Build target/release/codeberg-d with ONNX support"
-	@echo "make run-daemon      Start the backend using backend/.env"
+	@echo "make run-daemon      Start the backend API using backend/.env"
+	@echo "make run-web         Start the pure-Rust browser server (codeberg-d --web-standalone-v1)"
 	@echo "make test [TEST=...] Run Rust tests, optionally matching a name"
-	@echo "make check           Format check, Clippy and backend tests"
+	@echo "make check           Format check, Clippy and Rust tests"
 	@echo "make launcher-check  Lint, vet and test the CLI"
-	@echo "make agent-check     Check the agent and web UI after installing npm dependencies"
+	@echo "make web-ui-check    Lint, typecheck, test and build the web UI"
 	@echo "make demo            Run the full app with a scripted model"
 	@echo "make dist            Build a relocatable installation"
 
@@ -72,9 +72,6 @@ launcher-lint:
 launcher-check: launcher-lint
 	cd $(LAUNCHER) && go vet ./... && go test ./...
 
-build-agent:
-	cd $(AGENT) && npm ci && npm run build
-
 # dbmcp is the built-in database MCP server (third_party/multi-db-mcp-server).
 # GOTOOLCHAIN=auto downloads the Go version pinned by that submodule's go.mod
 # when the system toolchain is older. The binary is gitignored under build/.
@@ -91,29 +88,26 @@ update-dbmcp:
 	git -C $(ROOT) submodule update --init --remote third_party/multi-db-mcp-server
 	$(MAKE) build-dbmcp
 
-# The browser chat SPA served by `codeberg` / codeberg-web. The server
-# resolves it at agent/web-ui/dist (a sibling of agent/dist/web.js), so building
-# it here lets the server use the rich UI instead of the fallback page.
+# The browser chat SPA served by `codeberg` / `codeberg-d --web-standalone-v1`.
+# Node.js is build-time-only; the compiled static bundle ships in web-ui/dist.
 build-web-ui:
-	cd $(AGENT)/web-ui && npm ci && npm run build
+	cd $(WEB_UI) && npm ci && npm run build
 
-agent-test:
-	cd $(AGENT) && npm ci && npm test
+web-ui-test:
+	cd $(WEB_UI) && npm ci && npm test
 
-agent-check:
-	cd $(AGENT) && npm run lint && npm run test:lint && npm run typecheck && npm test && npm run build
-	cd $(AGENT)/web-ui && npm run lint && npm run typecheck && npm run build
+web-ui-check:
+	cd $(WEB_UI) && npm run lint && npm run typecheck && npm test && npm run build
 
 # --- Package -----------------------------------------------------------------
 
 # `make dist` assembles a self-contained, relocatable tree the launcher runs
-# from without a source checkout or build toolchain — the input to
-# scripts/package-release.sh, which adds bundled runtimes and native libraries:
+# from without a source checkout, build toolchain, or Node.js runtime — the
+# input to scripts/package-release.sh, which adds native libraries:
 #
 #   <DISTDIR>/bin/codeberg                                       the launcher
-#   <DISTDIR>/libexec/core/build/bin/codeberg-d                  Rust backend
-#   <DISTDIR>/libexec/agent/dist/*.js + .../agent/node_modules   node resolves up from dist/
-#   <DISTDIR>/libexec/agent/web-ui/dist                          browser SPA (sibling of dist/web.js)
+#   <DISTDIR>/libexec/core/build/bin/codeberg-d                  Rust backend + browser runtime
+#   <DISTDIR>/libexec/web-ui/dist                                static browser SPA
 #   <DISTDIR>/libexec/build/dbmcp                                built-in database MCP server
 #   <DISTDIR>/libexec/scripts/fetch-model.sh                     runtime model download
 #
@@ -123,17 +117,15 @@ agent-check:
 #
 #   make dist DISTDIR=/assemble/here [DIST_PREFIX=/baked/runtime/path]
 #
-dist: build-daemon build-agent build-web-ui build-dbmcp
+dist: build-daemon build-web-ui build-dbmcp
 	@echo "› assembling dist into $(DISTDIR)"
 	rm -rf "$(DISTDIR)"
-	mkdir -p "$(DISTDIR)/bin" "$(DISTDIR)/libexec/core/build/bin" "$(DISTDIR)/libexec/agent/web-ui" "$(DISTDIR)/libexec/scripts" "$(DISTDIR)/libexec/build"
+	mkdir -p "$(DISTDIR)/bin" "$(DISTDIR)/libexec/core/build/bin" "$(DISTDIR)/libexec/web-ui" "$(DISTDIR)/libexec/scripts" "$(DISTDIR)/libexec/build"
 	cp "$(BIN)/codeberg-d" "$(DISTDIR)/libexec/core/build/bin/"
-	cp -R "$(AGENT)/dist" "$(DISTDIR)/libexec/agent/dist"
-	cp -R "$(AGENT)/web-ui/dist" "$(DISTDIR)/libexec/agent/web-ui/dist"
-	cp "$(AGENT)/package.json" "$(AGENT)/package-lock.json" "$(DISTDIR)/libexec/agent/"
-	cd "$(DISTDIR)/libexec/agent" && npm ci --omit=dev --no-audit --no-fund
+	cp -R "$(WEB_UI)/dist" "$(DISTDIR)/libexec/web-ui/dist"
 	cp "$(ROOT)/scripts/fetch-model.sh" "$(DISTDIR)/libexec/scripts/"
-	cp "$(ROOT)/scripts/embedding_setup.py" "$(ROOT)/scripts/embedding_worker.py" "$(DISTDIR)/libexec/scripts/"
+	cp "$(ROOT)/scripts/embedding_setup.py" "$(DISTDIR)/libexec/scripts/"
+	cp "$(ROOT)/scripts/embedding_worker.py" "$(DISTDIR)/libexec/scripts/"
 	cp "$(ROOT)/scripts/embedding_gemma_mlx.py" "$(DISTDIR)/libexec/scripts/"
 	cp "$(DBMCP_BIN)" "$(DISTDIR)/libexec/build/dbmcp"
 	cd "$(LAUNCHER)" && go build \
@@ -148,17 +140,18 @@ run-daemon: build-daemon
 	echo "› codeberg-d  http=:$${CODEBERG_HTTP_PORT:-8080}"; \
 	exec "$(BIN)/codeberg-d"
 
-# Serve the browser chat UI. Builds the SPA too so the rich UI shows (without it
-# the server still works, falling back to an embedded page). Port: CODEBERG_WEB_PORT.
-run-agent-web:
-	@test -f $(AGENT)/dist/web.js || $(MAKE) build-agent
-	@test -f $(AGENT)/web-ui/dist/index.html || $(MAKE) build-web-ui
-	@$(call load_env,$(AGENT_ENV)); \
-	if [ -z "$${CODEBERG_MODEL:-}" ]; then echo "error: set CODEBERG_MODEL=provider:model in $(AGENT_ENV) (e.g. anthropic:claude-haiku-4-5) plus the matching API key"; exit 1; fi; \
-	cd $(AGENT) && exec node dist/web.js
+# Serve the pure-Rust browser runtime and static SPA directly (zero Node.js).
+# Port: CODEBERG_WEB_PORT (default 48088).
+run-web: build-daemon
+	@test -f $(WEB_UI)/dist/index.html || $(MAKE) build-web-ui
+	@$(call load_env,$(DAEMON_ENV)); \
+	echo "› codeberg-d --web-standalone-v1  web=:$${CODEBERG_WEB_PORT:-48088}"; \
+	CODEBERG_WEB_ROOT="$${CODEBERG_WEB_ROOT:-$(ROOT)/web-ui/dist}" \
+	exec "$(BIN)/codeberg-d" --web-standalone-v1 "$${CODEBERG_WEB_PORT:-48088}"
 
-# Daemon + codeberg-web + Vite hot reload, with the scripted `demo` model instead
-# of an LLM, in a separate home (build/demo-home) and ports (48190–48192).
+# Pure-Rust standalone server serving web-ui/dist (pass ARGS=--dev-ui for Vite
+# hot reload), with the scripted `demo` model instead of an LLM, in a separate
+# home (build/demo-home) and ports (48190–48192).
 demo:
 	./scripts/demo.sh $(ARGS)
 

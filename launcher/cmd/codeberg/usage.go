@@ -6,10 +6,10 @@ import (
 )
 
 // usageText is the top-level help printed by `codeberg help` and on bad usage.
-const usageText = `codeberg — launch the code-search stack (core + daemon + browser agent)
+const usageText = `codeberg — launch the code-search stack (Rust daemon + browser UI)
 
-One command builds anything missing, starts the daemon (which brings up the C
-indexer), waits for it to be healthy, and opens the agent chat — like claude.
+One command builds anything missing, starts codeberg-d, waits for it to be
+healthy, and opens the browser chat — like claude.
 
 USAGE
   codeberg [flags]               boot everything and open the browser chat

@@ -1,4 +1,4 @@
-//! Native standalone tool settings and unmanaged update route handlers.
+//! Native standalone tool settings, browser supervisor hub, and unmanaged update handlers.
 use super::http_util::{json_ok, json_status, require_same_origin};
 use crate::web::{accepts_json, text, update::BrowserUpdates, JSON_HEADERS};
 use axum::body::to_bytes;
@@ -6,27 +6,131 @@ use axum::extract::Request;
 use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
+use codeberg_agent::tools::browser::{BrowserConfig, BrowserSupervisor};
 use codeberg_d::managed_search::{Operation, PublicStatus, SearchBridge};
 use codeberg_d::tool_settings::{Controls, Owner, SettingsError};
 use serde_json::{json, Value};
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 const TOOL_BODY_LIMIT: usize = 4096;
 
-/// Tool controls adapter for standalone mode without a legacy Node `c.sock`.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct BrowserKey {
+    project_id: String,
+    chat_id: String,
+    model_key: String,
+    provider: String,
+    model: String,
+    vision: bool,
+    has_vision: bool,
+    headless: bool,
+}
+
+/// Shared registry of active `BrowserSupervisor` instances supporting session reuse and teardown.
+#[derive(Default)]
+pub(crate) struct BrowserHub {
+    supervisors: Mutex<HashMap<BrowserKey, Arc<BrowserSupervisor>>>,
+}
+
+impl BrowserHub {
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    pub(crate) fn get_or_create(
+        &self,
+        project_id: &str,
+        chat_id: &str,
+        model_key: &str,
+        config: BrowserConfig,
+    ) -> Arc<BrowserSupervisor> {
+        let key = BrowserKey {
+            project_id: project_id.to_owned(),
+            chat_id: chat_id.to_owned(),
+            model_key: model_key.to_owned(),
+            provider: config.provider.clone(),
+            model: config.model.clone(),
+            vision: config.vision,
+            has_vision: config.has_vision,
+            headless: config.headless,
+        };
+
+        let mut guard = self
+            .supervisors
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+
+        Arc::clone(
+            guard
+                .entry(key)
+                .or_insert_with(|| Arc::new(BrowserSupervisor::new(config))),
+        )
+    }
+
+    pub(crate) async fn shutdown_all(&self) {
+        let active: Vec<Arc<BrowserSupervisor>> = {
+            let mut guard = self
+                .supervisors
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            guard.drain().map(|(_, sup)| sup).collect()
+        };
+
+        for supervisor in active {
+            supervisor.shutdown_all().await;
+        }
+    }
+
+    pub(crate) async fn close_chat(&self, project_id: &str, chat_id: &str) {
+        let active =
+            self.take_matching(|key| key.project_id == project_id && key.chat_id == chat_id);
+
+        for supervisor in active {
+            supervisor.close_chat(project_id, chat_id).await;
+        }
+    }
+
+    pub(crate) async fn close_project(&self, project_id: &str) {
+        let active = self.take_matching(|key| key.project_id == project_id);
+
+        for supervisor in active {
+            supervisor.close_project(project_id).await;
+        }
+    }
+
+    fn take_matching(
+        &self,
+        predicate: impl Fn(&BrowserKey) -> bool,
+    ) -> Vec<Arc<BrowserSupervisor>> {
+        let mut guard = self
+            .supervisors
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let keys: Vec<BrowserKey> = guard.keys().filter(|key| predicate(key)).cloned().collect();
+
+        keys.into_iter()
+            .filter_map(|key| guard.remove(&key))
+            .collect()
+    }
+}
+
+/// Tool controls adapter for standalone mode.
 pub(crate) struct StandaloneControls {
     search: Option<SearchBridge>,
+    browsers: Arc<BrowserHub>,
 }
 
 impl StandaloneControls {
-    pub(crate) fn new(search: Option<SearchBridge>) -> Self {
-        Self { search }
+    pub(crate) fn new(search: Option<SearchBridge>, browsers: Arc<BrowserHub>) -> Self {
+        Self { search, browsers }
     }
 }
 
 impl Controls for StandaloneControls {
     async fn cancel_browsers(&self) -> Result<(), SettingsError> {
+        self.browsers.shutdown_all().await;
         Ok(())
     }
 
@@ -41,11 +145,19 @@ pub(crate) struct StandaloneTools {
 }
 
 impl StandaloneTools {
-    pub(crate) fn new(home: &Path, search: Option<SearchBridge>) -> Self {
-        let controls = Arc::new(StandaloneControls::new(search));
+    pub(crate) fn new(
+        home: &Path,
+        search: Option<SearchBridge>,
+        browsers: Arc<BrowserHub>,
+    ) -> Self {
+        let controls = Arc::new(StandaloneControls::new(search, browsers));
         let owner = Arc::new(Owner::new(home, controls));
 
         Self { owner }
+    }
+
+    pub(crate) async fn environment(&self) -> BTreeMap<&'static str, String> {
+        self.owner.environment().await
     }
 
     pub(crate) async fn handle(&self, request: Request) -> Response {
@@ -102,6 +214,7 @@ pub(crate) async fn handle_update(
     } else {
         Method::POST
     };
+
     if *request.method() != expected {
         return text(StatusCode::METHOD_NOT_ALLOWED, "method not allowed");
     }

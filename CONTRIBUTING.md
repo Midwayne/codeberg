@@ -5,8 +5,8 @@ Add a regression test first and confirm that it fails for the expected reason.
 Keep the [HTTP contract](backend/docs/http.md) and user-facing documentation
 in sync with behavior. Record user-visible changes in `CHANGELOG.md`.
 
-Run `make check` for the Rust backend, `make launcher-check` for the Go CLI
-and `make agent-check` for the TypeScript agent and browser UI. See the
+Run `make check` for the Rust workspace, `make launcher-check` for the Go CLI,
+and `make web-ui-check` for the static browser UI. See the
 [backend guide](backend/README.md) for live provider and model tests.
 
 ## Submitting changes

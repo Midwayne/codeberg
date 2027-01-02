@@ -1,13 +1,13 @@
 //! Read only ordinary files below the configured UI directory. A missing
-//! index delegates the embedded, model-titled fallback page to the agent.
+//! index lets the standalone router serve its minimal HTML fallback page.
 use axum::body::Body;
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
+use codeberg_d::platform::{self, Dir};
 use percent_encoding::percent_decode_str;
-use rustix::fs::{openat, Mode, OFlags};
 use std::fs::File;
 use std::io::{self, ErrorKind};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use tokio_util::io::ReaderStream;
 
 const IMMUTABLE: &str = "public, max-age=31536000, immutable";
@@ -72,7 +72,7 @@ fn missing() -> Response {
 }
 
 fn lookup(root: &Path, path: &str) -> io::Result<Option<Asset>> {
-    let directory = match File::open(root) {
+    let directory = match platform::open_root_dir(root) {
         Ok(directory) => directory,
         Err(error) if error.kind() == ErrorKind::NotFound && !path.starts_with("assets/") => {
             return Ok(None)
@@ -103,19 +103,51 @@ fn lookup(root: &Path, path: &str) -> io::Result<Option<Asset>> {
 
 // Resolve each component relative to its open parent. NOFOLLOW protects
 // intermediate directories as well as the final file during concurrent swaps.
-fn open_file(directory: &File, path: &str) -> io::Result<Option<File>> {
-    let mut current = directory.try_clone()?;
-    let flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW | OFlags::NONBLOCK;
+fn open_file(directory: &Dir, path: &str) -> io::Result<Option<File>> {
+    let components: Vec<&str> = Path::new(path)
+        .components()
+        .filter_map(|component| match component {
+            Component::Normal(part) => part.to_str(),
+            _ => None,
+        })
+        .collect();
 
-    for component in Path::new(path).components() {
-        current = match openat(&current, component.as_os_str(), flags, Mode::empty()) {
-            Ok(fd) => File::from(fd),
-            Err(rustix::io::Errno::NOENT | rustix::io::Errno::NOTDIR) => return Ok(None),
-            Err(error) => return Err(error.into()),
-        };
+    let Some((last, parents)) = components.split_last() else {
+        return Ok(None);
+    };
+
+    if components.len() != Path::new(path).components().count() {
+        return Ok(None);
     }
 
-    Ok(current.metadata()?.is_file().then_some(current))
+    let mut current = None;
+    for part in parents {
+        let parent = current.as_ref().unwrap_or(directory);
+        let next = match platform::open_subdir_nofollow(parent, part) {
+            Ok(dir) => dir,
+            Err(error)
+                if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) =>
+            {
+                return Ok(None);
+            }
+            Err(error) => return Err(error),
+        };
+        current = Some(next);
+    }
+
+    let parent = current.as_ref().unwrap_or(directory);
+    match platform::open_regular_nofollow(parent, last) {
+        Ok(file) => Ok(Some(file)),
+        Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+            Ok(None)
+        }
+        Err(error)
+            if error.kind() == ErrorKind::InvalidInput && !platform::is_symlink_error(&error) =>
+        {
+            Ok(None)
+        }
+        Err(error) => Err(error),
+    }
 }
 
 fn content_type(path: &str) -> &'static str {

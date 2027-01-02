@@ -1,10 +1,10 @@
 use super::{summaries, Candidate, Metadata};
+use crate::platform::{file_version, Dir};
 use crate::session_files::{json_directory, lock_session_directory, regular, subdirectory};
 use serde::Deserialize;
 use serde_json::Value;
-use std::fs::{self, File};
+use std::fs;
 use std::io::{self, BufReader, Read};
-use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
 #[derive(Deserialize)]
@@ -77,11 +77,9 @@ fn snapshots(dir: &Path, purpose: Purpose) -> io::Result<Vec<Sidecar>> {
     Ok(rows.into_iter().map(|(_, row)| row).collect())
 }
 
-fn metadata(store: &File, cache: Option<&File>, name: &str) -> Option<Sidecar> {
+fn metadata(store: &Dir, cache: Option<&Dir>, name: &str) -> Option<Sidecar> {
     let chat = regular(store, name).ok()?;
-    let info = chat.metadata().ok()?;
-    let nanos = i128::from(info.mtime()) * 1_000_000_000 + i128::from(info.mtime_nsec());
-    let version = format!("{}:{}:{nanos}", info.ino(), info.size());
+    let version = file_version(&chat).ok()?;
     let id = name.strip_suffix(".json")?;
 
     if let Some(sidecar) = cache.and_then(|dir| cached(dir, name)) {
@@ -99,7 +97,7 @@ fn metadata(store: &File, cache: Option<&File>, name: &str) -> Option<Sidecar> {
     })
 }
 
-fn cached(cache: &File, name: &str) -> Option<Sidecar> {
+fn cached(cache: &Dir, name: &str) -> Option<Sidecar> {
     let file = regular(cache, name).ok()?;
     let mut bytes = Vec::new();
     file.take(1024 * 1024 + 1).read_to_end(&mut bytes).ok()?;

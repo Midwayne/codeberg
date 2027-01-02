@@ -1,131 +1,73 @@
-//! Safe `O_NOFOLLOW` filesystem primitives, atomic writes, and checked unlinks.
+//! Safe symlink-resistant filesystem primitives, atomic writes, and checked unlinks.
 use super::error::SessionError;
-use rustix::fs::{mkdirat, openat, statat, unlinkat, AtFlags, FileType, Mode, OFlags};
-use std::fs::{self, File};
-use std::io::{self, Write};
-use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+use crate::platform::{self, Dir};
+use std::fs::File;
+use std::io;
 use std::path::Path;
-use tempfile::NamedTempFile;
 
-const DIR_FLAGS: OFlags = OFlags::RDONLY
-    .union(OFlags::CLOEXEC)
-    .union(OFlags::NOFOLLOW)
-    .union(OFlags::DIRECTORY);
-
-const FILE_FLAGS: OFlags = OFlags::RDONLY
-    .union(OFlags::CLOEXEC)
-    .union(OFlags::NOFOLLOW)
-    .union(OFlags::NONBLOCK);
-
-pub(crate) fn map_errno(errno: rustix::io::Errno, context: &str) -> SessionError {
-    if errno == rustix::io::Errno::LOOP {
+fn map_io(error: io::Error, context: &str) -> SessionError {
+    if platform::is_symlink_error(&error) {
         return SessionError::Symlink(format!("refusing to follow symlink at {context}"));
     }
 
-    SessionError::Io(io::Error::from(errno))
+    SessionError::Io(error)
 }
 
-pub(crate) fn ensure_root_dir(dir: &Path) -> Result<File, SessionError> {
-    match fs::symlink_metadata(dir) {
-        Ok(meta) if meta.file_type().is_symlink() => {
-            return Err(SessionError::Symlink(format!(
-                "session directory '{}' is a symlink",
-                dir.display()
-            )));
-        }
-        Ok(meta) if !meta.is_dir() => {
-            return Err(SessionError::Io(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "session path is not a directory",
-            )));
-        }
-        Ok(_) => {}
-        Err(err) if err.kind() == io::ErrorKind::NotFound => {
-            fs::DirBuilder::new()
-                .recursive(true)
-                .mode(0o700)
-                .create(dir)?;
-        }
-        Err(err) => return Err(SessionError::Io(err)),
-    }
-
-    open_dir_nofollow(dir)
+pub(crate) fn ensure_root_dir(dir: &Path) -> Result<Dir, SessionError> {
+    platform::ensure_dir_nofollow(dir).map_err(|error| map_io(error, &dir.display().to_string()))
 }
 
-pub(crate) fn open_dir_nofollow(dir: &Path) -> Result<File, SessionError> {
-    rustix::fs::open(dir, DIR_FLAGS, Mode::empty())
-        .map(File::from)
-        .map_err(|errno| map_errno(errno, &dir.display().to_string()))
+pub(crate) fn open_dir_nofollow(dir: &Path) -> Result<Dir, SessionError> {
+    platform::open_dir_nofollow(dir).map_err(|error| map_io(error, &dir.display().to_string()))
 }
 
-pub(crate) fn ensure_subdir_nofollow(parent: &File, name: &str) -> Result<File, SessionError> {
-    match mkdirat(parent, name, Mode::from_raw_mode(0o700)) {
-        Ok(()) | Err(rustix::io::Errno::EXIST) => {}
-        Err(errno) => return Err(map_errno(errno, name)),
-    }
-
-    open_subdir_nofollow(parent, name)
+pub(crate) fn ensure_subdir_nofollow(parent: &Dir, name: &str) -> Result<Dir, SessionError> {
+    platform::ensure_subdir_nofollow(parent, name).map_err(|error| map_io(error, name))
 }
 
-pub(crate) fn open_subdir_nofollow(parent: &File, name: &str) -> Result<File, SessionError> {
-    openat(parent, name, DIR_FLAGS, Mode::empty())
-        .map(File::from)
-        .map_err(|errno| map_errno(errno, name))
+pub(crate) fn open_subdir_nofollow(parent: &Dir, name: &str) -> Result<Dir, SessionError> {
+    platform::open_subdir_nofollow(parent, name).map_err(|error| map_io(error, name))
 }
 
 pub(crate) fn open_regular_nofollow(
-    parent: &File,
+    parent: &Dir,
     name: &str,
 ) -> Result<Option<File>, SessionError> {
-    let file = match openat(parent, name, FILE_FLAGS, Mode::empty()) {
-        Ok(fd) => File::from(fd),
-        Err(rustix::io::Errno::NOENT) => return Ok(None),
-        Err(errno) => return Err(map_errno(errno, name)),
-    };
-
-    if !file.metadata()?.is_file() {
-        return Err(SessionError::Symlink(format!(
-            "expected regular file at '{name}'"
-        )));
+    match platform::open_regular_nofollow(parent, name) {
+        Ok(file) => Ok(Some(file)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(map_io(error, name)),
     }
-
-    Ok(Some(file))
 }
 
 pub(crate) fn file_version(file: &File) -> io::Result<String> {
-    let info = file.metadata()?;
-    let nanos = i128::from(info.mtime()) * 1_000_000_000 + i128::from(info.mtime_nsec());
-
-    Ok(format!("{}:{}:{nanos}", info.ino(), info.size()))
+    platform::file_version(file)
 }
 
-pub(crate) fn entry_version(parent: &File, name: &str) -> Result<Option<String>, SessionError> {
-    let stat = match statat(parent, name, AtFlags::SYMLINK_NOFOLLOW) {
-        Ok(stat) => stat,
-        Err(rustix::io::Errno::NOENT) => return Ok(None),
-        Err(errno) => return Err(map_errno(errno, name)),
+pub(crate) fn entry_version(parent: &Dir, name: &str) -> Result<Option<String>, SessionError> {
+    let Some(meta) = platform::entry_meta_nofollow(parent, name).map_err(|e| map_io(e, name))?
+    else {
+        return Ok(None);
     };
 
-    let kind = FileType::from_raw_mode(stat.st_mode);
-    if kind == FileType::Symlink {
+    if meta.is_symlink {
         return Err(SessionError::Symlink(format!(
             "refusing to access symlink '{name}'"
         )));
     }
 
-    if kind != FileType::RegularFile {
+    if !meta.is_regular {
         return Err(SessionError::Io(io::Error::new(
             io::ErrorKind::InvalidInput,
             format!("expected regular file at '{name}'"),
         )));
     }
 
-    let nanos = i128::from(stat.st_mtime) * 1_000_000_000 + i128::from(stat.st_mtime_nsec);
-    Ok(Some(format!("{}:{}:{nanos}", stat.st_ino, stat.st_size)))
+    Ok(Some(meta.version))
 }
 
 pub(crate) fn write_atomic_checked(
-    parent_fd: &File,
+    parent_fd: &Dir,
     parent_path: &Path,
     name: &str,
     bytes: &[u8],
@@ -141,27 +83,17 @@ pub(crate) fn write_atomic_checked(
         }
     }
 
-    let mut temp = NamedTempFile::new_in(parent_path)?;
-    temp.write_all(bytes)?;
-    temp.as_file().sync_all()?;
-
-    let version = file_version(temp.as_file())?;
-
-    temp.persist(parent_path.join(name))
-        .map_err(|err| SessionError::Io(err.error))?;
-    parent_fd.sync_all()?;
-
-    Ok(version)
+    platform::write_atomic(parent_fd, parent_path, name, bytes).map_err(|error| map_io(error, name))
 }
 
 pub(crate) fn unlink_primary_checked(
-    parent_fd: &File,
+    parent_fd: &Dir,
     name: &str,
     expected_revision: Option<&str>,
 ) -> Result<Option<u64>, SessionError> {
-    let stat = match statat(parent_fd, name, AtFlags::SYMLINK_NOFOLLOW) {
-        Ok(stat) => stat,
-        Err(rustix::io::Errno::NOENT) => {
+    let meta = match platform::entry_meta_nofollow(parent_fd, name) {
+        Ok(Some(meta)) => meta,
+        Ok(None) => {
             if expected_revision.is_some() {
                 return Err(SessionError::Conflict(
                     "chat changed during delete, reload before retrying".to_owned(),
@@ -169,31 +101,26 @@ pub(crate) fn unlink_primary_checked(
             }
             return Ok(None);
         }
-        Err(errno) => return Err(map_errno(errno, name)),
+        Err(error) => return Err(map_io(error, name)),
     };
 
-    if FileType::from_raw_mode(stat.st_mode) == FileType::Symlink {
+    if meta.is_symlink {
         return Err(SessionError::Symlink(format!(
             "refusing to unlink symlink '{name}'"
         )));
     }
 
     if let Some(expected) = expected_revision {
-        let nanos = i128::from(stat.st_mtime) * 1_000_000_000 + i128::from(stat.st_mtime_nsec);
-        if format!("{}:{}:{nanos}", stat.st_ino, stat.st_size) != expected {
+        if meta.version != expected {
             return Err(SessionError::Conflict(
                 "chat changed during delete, reload before retrying".to_owned(),
             ));
         }
     }
 
-    match unlinkat(parent_fd, name, AtFlags::empty()) {
-        Ok(()) => {}
-        Err(rustix::io::Errno::NOENT) => return Ok(None),
-        Err(errno) => return Err(map_errno(errno, name)),
+    match platform::unlink_nofollow(parent_fd, name) {
+        Ok(Some(removed)) => Ok(Some(removed.size)),
+        Ok(None) => Ok(None),
+        Err(error) => Err(map_io(error, name)),
     }
-
-    let _ = parent_fd.sync_all();
-
-    Ok(Some(stat.st_size as u64))
 }

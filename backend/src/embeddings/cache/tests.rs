@@ -16,6 +16,8 @@ fn damaged_records_cost_only_their_own_vector() {
     cache.save([[1; 32], [2; 32]].iter()).unwrap();
 
     let path = cache.path.clone().unwrap();
+    drop(cache);
+
     let mut bytes = std::fs::read(&path).unwrap();
     *bytes.last_mut().unwrap() ^= 1;
     std::fs::write(&path, &bytes).unwrap();
@@ -29,6 +31,7 @@ fn damaged_records_cost_only_their_own_vector() {
     };
     assert_eq!(recovered.entries.len(), 1);
     assert_eq!(recovered.vector(&kept), Some(value.clone()));
+    drop(recovered);
 
     // A partial record is ignored, and the legacy index is never touched.
     std::fs::write(&path, &bytes[..bytes.len() - 1]).unwrap();
@@ -119,6 +122,7 @@ fn another_models_file_is_replaced_rather_than_appended_to() {
     let mut first = open(&base);
     first.insert([1; 32], &[0.5, 0.25]);
     first.save([[1; 32]].iter()).unwrap();
+    drop(first);
 
     let mut other = Cache::open(Some(base.clone()), "other", 2);
     other.insert([2; 32], &[0.25, 0.5]);

@@ -42,7 +42,7 @@ impl ExecutionStream {
     }
 }
 
-/// Dependency-inverted execution backend (mock in tests, Node worker supervisor in production).
+/// Dependency-inverted execution backend (mock in tests, native executor in production).
 pub trait RunExecutor: Send + Sync {
     fn start(&self, request: ExecutionRequest) -> BoxFuture<'_, Result<ExecutionStream, RunError>>;
 }
@@ -54,7 +54,7 @@ pub async fn execute_run(
     on_finish: impl FnOnce(),
 ) {
     let mut close_hook: Option<Box<dyn FnOnce() -> BoxFuture<'static, ()> + Send>> = None;
-    let outcome = run_execution_body(&run, executor.as_ref(), &mut close_hook).await;
+    let outcome = run_execution_body(&run, executor.as_ref(), &session_hook, &mut close_hook).await;
 
     if let Err(error) = outcome {
         if run.abort_reason().is_none() {
@@ -81,6 +81,7 @@ pub async fn execute_run(
 async fn run_execution_body(
     run: &Arc<RunHandle>,
     executor: &dyn RunExecutor,
+    session_hook: &Arc<dyn RunSessionHook>,
     close_hook: &mut Option<Box<dyn FnOnce() -> BoxFuture<'static, ()> + Send>>,
 ) -> Result<(), String> {
     check_aborted(run)?;
@@ -96,12 +97,12 @@ async fn run_execution_body(
     check_aborted(run)?;
 
     let request = ExecutionRequest {
-        chat_id: record.chat_id,
-        run_id: record.id,
-        request_id: record.request_id,
-        messages,
-        selection: record.selection,
-        trigger: record.trigger,
+        chat_id: record.chat_id.clone(),
+        run_id: record.id.clone(),
+        request_id: record.request_id.clone(),
+        messages: messages.clone(),
+        selection: record.selection.clone(),
+        trigger: record.trigger.clone(),
         signal: run.abort_signal(),
     };
 
@@ -112,7 +113,10 @@ async fn run_execution_body(
 
     *close_hook = stream.on_close;
 
-    consume_stream(run, stream.events).await?;
+    consume_stream(run, stream.events, || {
+        session_hook.on_first_output(&record, &messages);
+    })
+    .await?;
 
     run.update_record(|record| {
         if record.status == RunStatus::Running {
@@ -170,7 +174,16 @@ async fn settle_interrupted_run(run: &RunHandle) {
         }
     }
 
-    let record = run.record();
-    let final_chunk = terminal_chunk(record.status, record.error.as_deref());
-    let _ = run.publish_chunk(final_chunk).await;
+    let has_terminal = existing.iter().any(|c| {
+        matches!(
+            c.get("type").and_then(Value::as_str),
+            Some("error" | "abort" | "finish")
+        )
+    });
+
+    if !has_terminal {
+        let record = run.record();
+        let final_chunk = terminal_chunk(record.status, record.error.as_deref());
+        let _ = run.publish_chunk(final_chunk).await;
+    }
 }

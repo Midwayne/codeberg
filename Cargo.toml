@@ -1,3 +1,21 @@
 [workspace]
-members = ["backend"]
+members = [
+    "backend",
+    "crates/codeberg-llm",
+    "crates/codeberg-mcp",
+    "crates/codeberg-agent",
+    "crates/codeberg-learning",
+]
 resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace.dependencies]
+genai = { version = "0.7", default-features = false, features = ["native-tls", "system-proxy"] }
+rmcp = { version = "3.17", default-features = false, features = ["client", "transport-child-process", "transport-streamable-http-client-reqwest", "reqwest-native-tls"] }
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = { version = "1", features = ["raw_value"] }
+thiserror = "2"

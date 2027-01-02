@@ -13,59 +13,39 @@ import (
 
 func reportRuntime(c *config.Config) {
 	if _, prebuilt := c.ResolveRoot(); prebuilt {
-		reportPrebuiltNode(c)
+		fmt.Println("Prebuilt runtime (build tools and Node.js are not required)")
 	} else {
-		reportToolchains()
+		writeToolchains(os.Stdout)
 	}
 
 	writeWebRuntimeReport(os.Stdout, c)
 }
 
-func reportPrebuiltNode(c *config.Config) {
-	fmt.Println("Prebuilt runtime (build tools are not required):")
-	node, err := c.NodeBinary()
-	if err != nil {
-		fmt.Println("  ✘ Node runtime missing — reinstall the release")
-	} else if err := deps.CheckNode(node); err != nil {
-		fmt.Printf("  ✘ %v\n", err)
-	} else {
-		fmt.Printf("  ✓ node %s\n", node)
-	}
-}
-
-func reportToolchains() {
-	fmt.Println("Toolchains:")
-	for _, tool := range []string{"go", "node", "npm", "make", "cargo", "git"} {
+func writeToolchains(w io.Writer) {
+	fmt.Fprintln(w, "Toolchains:")
+	for _, tool := range []string{"go", "make", "cargo", "git"} {
 		if path, err := exec.LookPath(tool); err == nil {
-			fmt.Printf("  ✓ %-12s %s\n", tool, path)
+			fmt.Fprintf(w, "  ✓ %-12s %s\n", tool, path)
 		} else {
-			fmt.Printf("  ✘ %-12s not found — `codeberg build` auto-installs it (brew/apt)\n", tool)
+			fmt.Fprintf(w, "  ✘ %-12s not found — `codeberg build` auto-installs it (brew/apt)\n", tool)
 		}
 	}
 
-	if deps.OnnxPresent() {
-		fmt.Println("  ✓ onnxruntime installed (vector embeddings available)")
+	if path, err := exec.LookPath("npm"); err == nil {
+		fmt.Fprintf(w, "  ✓ %-12s %s (build-time only for web-ui/dist)\n", "npm", path)
 	} else {
-		fmt.Println("  • onnxruntime not found — needed only for ONNX embedding models")
+		fmt.Fprintf(w, "  • %-12s not found — needed at build time only to compile web-ui/dist (Node.js >=22)\n", "npm")
+	}
+
+	if deps.OnnxPresent() {
+		fmt.Fprintln(w, "  ✓ onnxruntime installed (vector embeddings available)")
+	} else {
+		fmt.Fprintln(w, "  • onnxruntime not found — needed only for ONNX embedding models")
 	}
 }
 
 func writeWebRuntimeReport(w io.Writer, c *config.Config) {
 	fmt.Fprintln(w, "\nWeb runtime:")
-
-	mode, ok := config.NormalizeWebRuntime(c.WebRuntime)
-	switch {
-	case !ok:
-		fmt.Fprintf(w, "  ✘ %s=%q (invalid — use node, rust, or standalone)\n", config.KeyWebRuntime, c.WebRuntime)
-	case c.WebRuntime != "" && c.WebRuntime != mode:
-		fmt.Fprintf(w, "  ✓ %s=%s (normalized to %s)\n", config.KeyWebRuntime, c.WebRuntime, mode)
-	default:
-		fmt.Fprintf(w, "  ✓ %s=%s\n", config.KeyWebRuntime, mode)
-	}
-
-	if c.ExecutionIdleMS != "" {
-		fmt.Fprintf(w, "  • %s=%s\n", config.KeyExecutionIdleMS, c.ExecutionIdleMS)
-	}
 
 	root, _ := c.ResolveRoot()
 	if root == "" {
@@ -73,33 +53,17 @@ func writeWebRuntimeReport(w io.Writer, c *config.Config) {
 	}
 
 	artifacts := c.BackendArtifacts(root)
-	writeStandaloneArtifacts(w, mode == "standalone", artifacts, run.ProbeWebRuntime(artifacts))
+	status := run.ProbeWebRuntime(artifacts)
+	writeStandaloneStatus(w, artifacts, status)
 }
 
-func writeStandaloneArtifacts(w io.Writer, required bool, artifacts config.Artifacts, status run.WebRuntimeStatus) {
-	mark := "•"
-	if required {
-		mark = "✘"
-	}
-
+func writeStandaloneStatus(w io.Writer, artifacts config.Artifacts, status run.WebRuntimeStatus) {
 	switch {
 	case !status.DaemonPresent:
 		fmt.Fprintf(w, "  ✘ codeberg-d missing (%s) — run `codeberg build`\n", artifacts.DaemonBin)
 	case status.DaemonStandalone:
 		fmt.Fprintln(w, "  ✓ codeberg-d advertises web_standalone")
 	default:
-		fmt.Fprintf(w, "  %s codeberg-d does not advertise web_standalone (update or set %s=node)\n",
-			mark, config.KeyWebRuntime)
-	}
-
-	switch {
-	case status.ExecutionValid:
-		fmt.Fprintf(w, "  ✓ execution worker ready (%s)\n", artifacts.ExecutionScript)
-	case status.ExecutionPresent:
-		fmt.Fprintf(w, "  %s execution worker manifest mismatch (%s) — rebuild agent or set %s=node\n",
-			mark, artifacts.ExecutionScript, config.KeyWebRuntime)
-	default:
-		fmt.Fprintf(w, "  %s execution worker missing (%s) — run `codeberg build`\n",
-			mark, artifacts.ExecutionScript)
+		fmt.Fprintln(w, "  ✘ codeberg-d does not advertise web_standalone — run `codeberg build` or update")
 	}
 }

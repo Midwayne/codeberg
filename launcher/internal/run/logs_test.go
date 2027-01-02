@@ -25,3 +25,23 @@ func TestOpenLogAppendsWithoutTruncating(t *testing.T) {
 		t.Fatalf("log = %q, err = %v", data, err)
 	}
 }
+
+func TestOpenLogsOmitsUnusedWebLog(t *testing.T) {
+	home := t.TempDir()
+
+	logs, err := openLogs(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logs.Close()
+
+	for _, name := range []string{"daemon.log", "searxng.log"} {
+		if _, err := os.Stat(filepath.Join(home, "logs", name)); err != nil {
+			t.Fatalf("expected %s to exist: %v", name, err)
+		}
+	}
+
+	if _, err := os.Stat(filepath.Join(home, "logs", "web.log")); !os.IsNotExist(err) {
+		t.Fatalf("web.log should not be created, stat err = %v", err)
+	}
+}

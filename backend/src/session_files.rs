@@ -1,64 +1,51 @@
 //! Relative opens for the read-only session comparisons.
-use percent_encoding::{percent_encode, NON_ALPHANUMERIC};
+use crate::platform::{self, encode_path_for_uri, entry_meta_nofollow, try_lock_dir, Dir, DirLock};
 use rusqlite::{Connection, OpenFlags};
-use rustix::fs::{openat, Mode, OFlags};
 use std::fs::{self, File};
 use std::io;
-use std::os::unix::ffi::OsStrExt;
+use std::ops::Deref;
 use std::path::{Path, PathBuf};
 
-const FLAGS: OFlags = OFlags::RDONLY
-    .union(OFlags::CLOEXEC)
-    .union(OFlags::NOFOLLOW)
-    .union(OFlags::NONBLOCK);
+/// Directory handle paired with its exclusive advisory lock guard.
+pub(crate) struct LockedDir {
+    dir: Dir,
+    _lock: DirLock,
+}
 
-pub(crate) fn directory(dir: &Path) -> io::Result<File> {
-    Ok(File::from(rustix::fs::open(
-        dir,
-        FLAGS | OFlags::DIRECTORY,
-        Mode::empty(),
-    )?))
+impl Deref for LockedDir {
+    type Target = Dir;
+
+    fn deref(&self) -> &Self::Target {
+        &self.dir
+    }
+}
+
+pub(crate) fn directory(dir: &Path) -> io::Result<Dir> {
+    platform::open_dir_nofollow(dir)
 }
 
 /// Cooperating offline operations hold the session directory until they finish.
 /// This advisory lock cannot exclude a live Node writer or directory replacement.
-pub(crate) fn lock_session_directory(dir: &Path) -> io::Result<File> {
-    let folder = directory(dir)?;
-    folder.try_lock()?;
-
-    Ok(folder)
+pub(crate) fn lock_session_directory(dir: &Path) -> io::Result<LockedDir> {
+    let (dir, lock) = try_lock_dir(dir)?;
+    Ok(LockedDir { dir, _lock: lock })
 }
 
-pub(crate) fn json_directory(dir: &Path) -> io::Result<File> {
+pub(crate) fn json_directory(dir: &Path) -> io::Result<Dir> {
     let folder = directory(dir)?;
 
-    match rustix::fs::statat(
-        &folder,
-        "sessions.sqlite",
-        rustix::fs::AtFlags::SYMLINK_NOFOLLOW,
-    ) {
-        Err(rustix::io::Errno::NOENT) => Ok(folder),
-        Err(error) => Err(error.into()),
-        Ok(_) => Err(io::ErrorKind::InvalidInput.into()),
+    match entry_meta_nofollow(&folder, "sessions.sqlite")? {
+        None => Ok(folder),
+        Some(_) => Err(io::ErrorKind::InvalidInput.into()),
     }
 }
 
-pub(crate) fn subdirectory(dir: &File, name: &str) -> io::Result<File> {
-    Ok(File::from(openat(
-        dir,
-        name,
-        FLAGS | OFlags::DIRECTORY,
-        Mode::empty(),
-    )?))
+pub(crate) fn subdirectory(dir: &Dir, name: &str) -> io::Result<Dir> {
+    platform::open_subdir_nofollow(dir, name)
 }
 
-pub(crate) fn regular(dir: &File, name: &str) -> io::Result<File> {
-    let file = File::from(openat(dir, name, FLAGS, Mode::empty())?);
-    if !file.metadata()?.is_file() {
-        return Err(io::ErrorKind::InvalidInput.into());
-    }
-
-    Ok(file)
+pub(crate) fn regular(dir: &Dir, name: &str) -> io::Result<File> {
+    platform::open_regular_nofollow(dir, name)
 }
 
 fn sqlite_path(dir: &Path) -> Result<PathBuf, Box<dyn std::error::Error>> {
@@ -98,8 +85,7 @@ pub(crate) fn sqlite_snapshot(dir: &Path) -> Result<Connection, Box<dyn std::err
         }
     }
 
-    const SAFE: percent_encoding::AsciiSet = NON_ALPHANUMERIC.remove(b'/').remove(b'.');
-    let encoded = percent_encode(path.as_os_str().as_bytes(), &SAFE);
+    let encoded = encode_path_for_uri(&path);
     let uri = format!("file:{encoded}?immutable=1");
     Ok(Connection::open_with_flags(
         uri,

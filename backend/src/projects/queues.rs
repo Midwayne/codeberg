@@ -1,8 +1,8 @@
 //! Presence checks for stopped synthetic catalogs. Never initialize a handler.
 use super::Catalog;
+use crate::platform::Dir;
 use crate::session_files::{directory, regular, subdirectory};
 use serde::Serialize;
-use std::fs::File;
 use std::io;
 use std::path::Path;
 
@@ -39,7 +39,7 @@ pub fn discover_queues(home: &Path) -> io::Result<QueueDiscovery> {
     Ok(discovery)
 }
 
-fn has_queue(projects: &File, id: &str) -> io::Result<bool> {
+fn has_queue(projects: &Dir, id: &str) -> io::Result<bool> {
     let Some(project) = optional(subdirectory(projects, id))? else {
         return Ok(false);
     };
@@ -57,9 +57,9 @@ fn has_queue(projects: &File, id: &str) -> io::Result<bool> {
     Ok(scheduled || jobs)
 }
 
-fn optional(file: io::Result<File>) -> io::Result<Option<File>> {
-    match file {
-        Ok(file) => Ok(Some(file)),
+fn optional<T>(result: io::Result<T>) -> io::Result<Option<T>> {
+    match result {
+        Ok(value) => Ok(Some(value)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
     }

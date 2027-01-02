@@ -10,9 +10,11 @@ use axum::body::{to_bytes, Body};
 use axum::extract::Request;
 use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
+use codeberg_d::platform;
 use codeberg_d::schedules::now_unix_ms;
 use serde_json::{json, Value};
-use std::fs;
+use std::io;
+use std::path::Path;
 use std::sync::Arc;
 use tower::ServiceExt;
 
@@ -179,12 +181,12 @@ async fn execute_cleanup(
 
             for cat in &learning_cats {
                 for target in scan_learning_files(&learning_dir, cat, cutoff) {
-                    match fs::remove_file(&target.path) {
-                        Ok(()) => {
+                    match unlink_cleanup_target(&target.path) {
+                        Ok(Some(_)) => {
                             d += 1;
                             b = b.saturating_add(target.size);
                         }
-                        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+                        Ok(None) => {}
                         Err(_) => f += 1,
                     }
                 }
@@ -211,4 +213,28 @@ async fn execute_cleanup(
         "categories": categories,
         "deletedChatIds": deleted_chat_ids,
     }))
+}
+
+fn unlink_cleanup_target(path: &Path) -> io::Result<Option<platform::EntryMeta>> {
+    let Some(parent) = path.parent() else {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "missing parent directory",
+        ));
+    };
+
+    let Some(file_name) = path.file_name().and_then(|name| name.to_str()) else {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "invalid cleanup filename",
+        ));
+    };
+
+    let dir = match platform::open_dir_nofollow(parent) {
+        Ok(dir) => dir,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(err) => return Err(err),
+    };
+
+    platform::unlink_nofollow(&dir, file_name)
 }

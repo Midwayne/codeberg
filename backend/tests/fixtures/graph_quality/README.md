@@ -38,14 +38,9 @@ Run from the repository root:
 make test TEST=resolve_legacy_graph_fixtures
 ```
 
-Use `--report-only` for a baseline comparison. The
-[all-language measurement report](../../../../docs/benchmarks/graph-quality/all-languages.md) records
-the parent/current results, method, runtime cost, and reproduction steps.
-
-`CBERG_GRAPH_QUALITY_CASES` can select a different manifest, including the frozen
-initial Go/TS/JS manifest in `docs/benchmarks/graph-quality/initial-cases.txt`.
-The current default covers all nine source languages. The
-[review-fix evaluation](../../../../docs/benchmarks/graph-quality/review-fixes.md)
-adds lexical shadowing and local-class/import regressions. The workspace engine test
-adds cross-repository call and unrelated-provider checks in all nine languages;
-document/config chunking is checked separately in `test_graph_extract`.
+Use `--report-only` for a baseline comparison. `CBERG_GRAPH_QUALITY_CASES` can
+select a different manifest. The current default covers all nine source
+languages, including lexical shadowing and local-class/import regressions. The
+workspace engine test adds cross-repository call and unrelated-provider checks
+in all nine languages; document/config chunking is checked separately in
+`test_graph_extract`.

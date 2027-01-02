@@ -52,6 +52,7 @@ pub(crate) async fn handle_chat_submit(
     };
 
     let empty_input = messages.is_empty() && history.as_ref().is_none_or(Vec::is_empty);
+
     if empty_input || messages.iter().any(|msg| !valid_ui_message(msg)) {
         return text(
             StatusCode::BAD_REQUEST,
@@ -78,7 +79,18 @@ pub(crate) async fn handle_chat_submit(
         .and_then(Value::as_str)
         .map(str::to_owned);
 
-    let selection = resolve_chat_selection(hub, body.get("model")).await;
+    let selection = match resolve_chat_selection(hub, body.get("model")).await {
+        Ok(selection) => selection,
+        Err((status, message)) => return text(status, &message),
+    };
+
+    let supported_inputs = selection_inputs(selection.as_ref());
+
+    if let Err(error_message) =
+        super::bridges::native_exec::attachments::validate_chat_files(&messages, &supported_inputs)
+    {
+        return text(StatusCode::BAD_REQUEST, &error_message);
+    }
 
     let input = RunInput {
         chat_id,
@@ -214,4 +226,13 @@ fn split_chat_action(path: &str) -> Option<(&str, &str)> {
     }
 
     Some((chat_id, action))
+}
+
+fn selection_inputs(selection: Option<&Value>) -> Vec<&str> {
+    selection
+        .and_then(|sel| sel.get("inputs"))
+        .and_then(Value::as_array)
+        .map(|items| items.iter().filter_map(Value::as_str).collect())
+        .filter(|items: &Vec<&str>| !items.is_empty())
+        .unwrap_or_else(|| vec!["text"])
 }

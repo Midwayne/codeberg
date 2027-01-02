@@ -916,3 +916,79 @@ async fn graceful_shutdown_aborts_active_runs_and_rejects_new_admissions() {
         .unwrap();
     assert_eq!(after_close.status, 503);
 }
+
+#[tokio::test]
+async fn failed_or_aborted_run_with_existing_terminal_chunk_does_not_emit_duplicate() {
+    let dir = TempDir::new().unwrap();
+    let (executor, mut calls) = ScriptedExecutor::channel_driven();
+    let runs = Arc::new(ProjectRuns::new(dir.path().to_path_buf(), executor.clone()));
+
+    let error_run = runs
+        .admit(base_input("chat-err", "req-err", "Trigger error chunk"))
+        .await
+        .unwrap();
+    let err_call = calls.recv().await.unwrap();
+
+    err_call
+        .tx
+        .send(ExecutionEvent::Chunk(json!({
+            "type": "text-start",
+            "id": "t1",
+        })))
+        .await
+        .unwrap();
+    err_call
+        .tx
+        .send(ExecutionEvent::Chunk(json!({
+            "type": "error",
+            "errorText": "upstream provider failed",
+        })))
+        .await
+        .unwrap();
+    drop(err_call.tx);
+
+    let err_chunks = runs.stream(&error_run, 0).unwrap().collect_all().await;
+    assert_eq!(error_run.status(), RunStatus::Failed);
+
+    let error_count = err_chunks
+        .iter()
+        .filter(|chunk| chunk["type"] == "error")
+        .count();
+    assert_eq!(error_count, 1, "chunks: {err_chunks:?}");
+    assert!(err_chunks
+        .iter()
+        .any(|c| c == &json!({ "type": "text-end", "id": "t1" })));
+
+    let abort_run = runs
+        .admit(base_input("chat-abort", "req-abort", "Trigger abort chunk"))
+        .await
+        .unwrap();
+    let abort_call = calls.recv().await.unwrap();
+
+    abort_call
+        .tx
+        .send(ExecutionEvent::Chunk(json!({
+            "type": "abort",
+            "reason": "client stopped",
+        })))
+        .await
+        .unwrap();
+    drop(abort_call.tx);
+
+    let abort_chunks = runs.stream(&abort_run, 0).unwrap().collect_all().await;
+    assert_eq!(abort_run.status(), RunStatus::Stopped);
+
+    let abort_count = abort_chunks
+        .iter()
+        .filter(|chunk| chunk["type"] == "abort")
+        .count();
+    assert_eq!(abort_count, 1, "chunks: {abort_chunks:?}");
+    assert_eq!(
+        settled_chunks(dir.path(), "chat-abort", abort_run.id(), 0)
+            .unwrap()
+            .len(),
+        1
+    );
+
+    runs.close().await;
+}

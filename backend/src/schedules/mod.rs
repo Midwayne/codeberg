@@ -26,7 +26,6 @@ pub use background::{
 pub use cadence::{next_due_at, now_unix_ms, reserve_schedule, MAX_CHAT_SCHEDULES};
 pub use error::ScheduleError;
 pub use runner::ProjectScheduler;
-#[cfg(unix)]
 pub use store::discover_pending_queues;
 pub use store::{project_sessions_dir, ScheduleStore, QUEUE_FILE, SCHEDULES_DIR};
 pub use types::{

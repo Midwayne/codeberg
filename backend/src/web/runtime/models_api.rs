@@ -2,7 +2,7 @@
 use super::http_util::{api_error, json_ok, map_local_view_error};
 use super::hub::RuntimeHub;
 use super::models_write::{put_models, validate_choice};
-use super::models_yaml::{load_catalog, missing_provider_entries, CatalogError};
+use super::models_yaml::{load_catalog, CatalogError};
 use crate::web::text;
 use axum::extract::Request;
 use axum::http::{Method, StatusCode};
@@ -39,21 +39,11 @@ pub(crate) async fn handle_setup(hub: &Arc<RuntimeHub>, request: Request) -> Res
                 let _ = loaded.catalog.resolve(&saved);
                 json!({ "ready": true })
             }
-            Err(CatalogError::NoAvailableProviders { providers }) => {
+            Err(CatalogError::NoAvailableProviders { missing }) => {
                 let detail =
                     "models.yml contains no providers available with the current credentials";
-                if providers.is_empty() {
-                    return json!({
-                        "ready": false,
-                        "reason": "no-model",
-                        "detail": detail,
-                        "providers": [],
-                    });
-                }
-
-                let missing = missing_provider_entries(&providers, env.providers);
                 let reason = if missing.is_empty() {
-                    "invalid-config"
+                    "no-model"
                 } else {
                     "missing-credentials"
                 };
@@ -138,43 +128,76 @@ pub(crate) async fn handle_meta(
     }
 }
 
-/// Resolves the model selection sent to the execution worker for chat or theme tasks.
+/// Resolves the model selection passed to native chat or theme execution.
+/// Returns `400 Bad Request` when an explicit per-chat `model` is invalid.
 pub(crate) async fn resolve_chat_selection(
     hub: &Arc<RuntimeHub>,
     requested_model: Option<&Value>,
-) -> Option<Value> {
+) -> Result<Option<Value>, (StatusCode, String)> {
     let home = hub.home.clone();
     let env = hub.env.clone();
-    let requested = requested_model.cloned();
+    let requested = requested_model.filter(|value| !value.is_null()).cloned();
 
     tokio::task::spawn_blocking(move || {
-        let loaded = load_catalog(&home, &env).ok()?;
-        let saved = read_saved_choices(&home).ok()?;
+        let loaded = match load_catalog(&home, &env) {
+            Ok(loaded) => loaded,
+            Err(_) if requested.is_none() => return Ok(None),
+            Err(CatalogError::NoAvailableProviders { .. }) => {
+                return Err((
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "models.yml contains no providers available with the current credentials"
+                        .to_owned(),
+                ));
+            }
+            Err(CatalogError::InvalidConfig(msg)) => return Err((StatusCode::BAD_REQUEST, msg)),
+        };
+
+        let saved = read_saved_choices(&home).map_err(|msg| (StatusCode::BAD_REQUEST, msg))?;
         let resolved = loaded.catalog.resolve(&saved);
 
-        let chat = requested
-            .as_ref()
-            .and_then(|value| validate_choice(value, &loaded.models).ok())
-            .unwrap_or_else(|| resolved["chat"].clone());
+        let chat = match requested.as_ref() {
+            Some(value) => validate_choice(value, &loaded.models)?,
+            None => resolved["chat"].clone(),
+        };
 
-        let key = chat["key"].as_str()?;
-        let entry = loaded.models.iter().find(|item| item["key"] == key)?;
+        let Some(key) = chat["key"].as_str() else {
+            return Ok(None);
+        };
+        let Some(entry) = loaded.models.iter().find(|item| item["key"] == key) else {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                "unknown or unavailable model".to_owned(),
+            ));
+        };
 
-        Some(json!({
+        let decision_model = resolved["decisions"].as_str().and_then(|dk| {
+            loaded
+                .decision_models
+                .iter()
+                .find(|d| d["key"] == dk)
+                .cloned()
+        });
+
+        Ok(Some(json!({
             "key": key,
             "effort": chat["effort"],
             "model": entry["model"],
             "contextWindow": entry["contextWindow"],
             "inputs": entry["inputs"],
-            "decisionModel": resolved["decisions"].as_str().and_then(|dk| {
-                loaded.decision_models.iter().find(|d| d["key"] == dk).cloned()
-            }),
+            "pricing": entry.get("pricing").cloned().unwrap_or(Value::Null),
+            "overrides": entry.get("overrides").cloned().unwrap_or(Value::Null),
+            "decisionModel": decision_model,
+            "summary": resolved["summary"],
             "subagents": resolved["subagents"],
-        }))
+        })))
     })
     .await
-    .ok()
-    .flatten()
+    .map_err(|_| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Could not resolve model selection.".to_owned(),
+        )
+    })?
 }
 
 async fn get_models(hub: &Arc<RuntimeHub>) -> Response {
@@ -204,7 +227,7 @@ async fn get_models(hub: &Arc<RuntimeHub>) -> Response {
     }
 }
 
-fn read_saved_choices(home: &Path) -> Result<Value, String> {
+pub(crate) fn read_saved_choices(home: &Path) -> Result<Value, String> {
     let bytes = read(&home.join("model-settings.json"))
         .map_err(|err| format!("Cannot read model-settings.json: {err}"))?;
 
@@ -214,6 +237,7 @@ fn read_saved_choices(home: &Path) -> Result<Value, String> {
             let parsed: Value = serde_json::from_slice(&bytes).map_err(|_| {
                 "Invalid model-settings.json. Repair the JSON or restore a backup.".to_owned()
             })?;
+
             if parsed.is_object() {
                 Ok(parsed)
             } else {

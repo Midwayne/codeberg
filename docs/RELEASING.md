@@ -13,7 +13,7 @@ release version. Rebuild the binaries after editing it.
 
    This rewrites `VERSION`. Run `make build` to rebuild the backend.
 
-3. Run the full gate: `make check` (and embedding tests if the embed path changed).
+3. Run the full gate: `make check`, `make launcher-check`, and `make web-ui-check` (and embedding tests if the embed path changed).
 4. Commit (`chore(release): v0.2.0`) and tag:
 
    ```sh

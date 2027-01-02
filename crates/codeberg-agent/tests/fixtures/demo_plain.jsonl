@@ -1,0 +1,76 @@
+{"type":"start"}
+{"type":"start-step"}
+{"type":"reasoning-start","id":"demo-0"}
+{"type":"reasoning-delta","id":"demo-0","delta":"Writing a sa"}
+{"type":"reasoning-delta","id":"demo-0","delta":"mple answer "}
+{"type":"reasoning-delta","id":"demo-0","delta":"that covers "}
+{"type":"reasoning-delta","id":"demo-0","delta":"the common m"}
+{"type":"reasoning-delta","id":"demo-0","delta":"arkdown part"}
+{"type":"reasoning-delta","id":"demo-0","delta":"s."}
+{"type":"reasoning-end","id":"demo-0"}
+{"type":"text-start","id":"demo-1"}
+{"type":"text-delta","id":"demo-1","delta":"## Demo answ"}
+{"type":"text-delta","id":"demo-1","delta":"er\n\nThis rep"}
+{"type":"text-delta","id":"demo-1","delta":"ly comes fro"}
+{"type":"text-delta","id":"demo-1","delta":"m the **demo"}
+{"type":"text-delta","id":"demo-1","delta":" agent**, a "}
+{"type":"text-delta","id":"demo-1","delta":"scripted mod"}
+{"type":"text-delta","id":"demo-1","delta":"el that need"}
+{"type":"text-delta","id":"demo-1","delta":"s no API key"}
+{"type":"text-delta","id":"demo-1","delta":". It streams"}
+{"type":"text-delta","id":"demo-1","delta":" the same me"}
+{"type":"text-delta","id":"demo-1","delta":"ssage parts "}
+{"type":"text-delta","id":"demo-1","delta":"a real model"}
+{"type":"text-delta","id":"demo-1","delta":" would, so t"}
+{"type":"text-delta","id":"demo-1","delta":"he chat UI b"}
+{"type":"text-delta","id":"demo-1","delta":"ehaves as us"}
+{"type":"text-delta","id":"demo-1","delta":"ual.\n\n> No t"}
+{"type":"text-delta","id":"demo-1","delta":"ool was call"}
+{"type":"text-delta","id":"demo-1","delta":"ed for this "}
+{"type":"text-delta","id":"demo-1","delta":"reply.\n\n### "}
+{"type":"text-delta","id":"demo-1","delta":"Section 1\n1."}
+{"type":"text-delta","id":"demo-1","delta":" A numbered "}
+{"type":"text-delta","id":"demo-1","delta":"step with `i"}
+{"type":"text-delta","id":"demo-1","delta":"nline code`."}
+{"type":"text-delta","id":"demo-1","delta":"\n2. Another "}
+{"type":"text-delta","id":"demo-1","delta":"step that li"}
+{"type":"text-delta","id":"demo-1","delta":"nks to [the "}
+{"type":"text-delta","id":"demo-1","delta":"docs](/docs)"}
+{"type":"text-delta","id":"demo-1","delta":".\n\n| Part | "}
+{"type":"text-delta","id":"demo-1","delta":"Rendered as "}
+{"type":"text-delta","id":"demo-1","delta":"|\n| --- | --"}
+{"type":"text-delta","id":"demo-1","delta":"- |\n| Reason"}
+{"type":"text-delta","id":"demo-1","delta":"ing | Thinki"}
+{"type":"text-delta","id":"demo-1","delta":"ng panel |\n|"}
+{"type":"text-delta","id":"demo-1","delta":" Tool call |"}
+{"type":"text-delta","id":"demo-1","delta":" Tool card |"}
+{"type":"text-delta","id":"demo-1","delta":"\n| Text | Ma"}
+{"type":"text-delta","id":"demo-1","delta":"rkdown |\n\n``"}
+{"type":"text-delta","id":"demo-1","delta":"`ts\nexport f"}
+{"type":"text-delta","id":"demo-1","delta":"unction gree"}
+{"type":"text-delta","id":"demo-1","delta":"t(name: stri"}
+{"type":"text-delta","id":"demo-1","delta":"ng): string "}
+{"type":"text-delta","id":"demo-1","delta":"{\n  return `"}
+{"type":"text-delta","id":"demo-1","delta":"Hello, ${nam"}
+{"type":"text-delta","id":"demo-1","delta":"e}`;\n}\n```\n\n"}
+{"type":"text-delta","id":"demo-1","delta":"### Try thes"}
+{"type":"text-delta","id":"demo-1","delta":"e\n- Include "}
+{"type":"text-delta","id":"demo-1","delta":"**long** for"}
+{"type":"text-delta","id":"demo-1","delta":" a reply tha"}
+{"type":"text-delta","id":"demo-1","delta":"t scrolls.\n-"}
+{"type":"text-delta","id":"demo-1","delta":" Include **p"}
+{"type":"text-delta","id":"demo-1","delta":"lain** to sk"}
+{"type":"text-delta","id":"demo-1","delta":"ip the tool "}
+{"type":"text-delta","id":"demo-1","delta":"call.\n- Incl"}
+{"type":"text-delta","id":"demo-1","delta":"ude **think*"}
+{"type":"text-delta","id":"demo-1","delta":"* to watch t"}
+{"type":"text-delta","id":"demo-1","delta":"he thinking "}
+{"type":"text-delta","id":"demo-1","delta":"state for ab"}
+{"type":"text-delta","id":"demo-1","delta":"out 10 secon"}
+{"type":"text-delta","id":"demo-1","delta":"ds.\n- Includ"}
+{"type":"text-delta","id":"demo-1","delta":"e **fail** t"}
+{"type":"text-delta","id":"demo-1","delta":"o see the er"}
+{"type":"text-delta","id":"demo-1","delta":"ror state."}
+{"type":"text-end","id":"demo-1"}
+{"type":"finish-step"}
+{"type":"finish","finishReason":"stop"}

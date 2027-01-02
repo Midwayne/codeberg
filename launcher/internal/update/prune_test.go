@@ -1,3 +1,5 @@
+//go:build unix
+
 package update
 
 import (
@@ -50,42 +52,6 @@ func TestPruneReleasesKeepsOnlyWhatRunsOrStarts(t *testing.T) {
 			t.Fatalf("%s was removed", filepath.Base(dir))
 		}
 	}
-}
-
-func releasesForTest(t *testing.T) (string, func(name string) string) {
-	root, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	releases := filepath.Join(root, "releases")
-	if err := os.Mkdir(releases, 0o755); err != nil {
-		t.Fatal(err)
-	}
-
-	release := func(name string) string {
-		dir := filepath.Join(releases, name)
-		if err := os.MkdirAll(filepath.Join(dir, "bin"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, "bin", "codeberg"), nil, 0o755); err != nil {
-			t.Fatal(err)
-		}
-
-		// Last used long ago, unless a test renews it.
-		lease := filepath.Join(dir, leaseName)
-		old := time.Now().Add(-2 * leaseTerm)
-		if err := os.WriteFile(lease, nil, 0o644); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Chtimes(lease, old, old); err != nil {
-			t.Fatal(err)
-		}
-
-		return dir
-	}
-
-	return releases, release
 }
 
 func TestPruneKeepsReleasesALauncherLeasedRecently(t *testing.T) {

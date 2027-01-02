@@ -1,14 +1,12 @@
 //! Symlink-safe synchronous disk I/O for `<sessions_dir>/.jobs/<chat_id>/<job_id>.json`.
 
-use super::fs_ops::{ensure_nested_dir, open_dir_nofollow, with_project_lock, write_json_atomic};
+use super::fs_ops::{
+    ensure_nested_dir, open_dir_nofollow, open_subdir_nofollow, read_regular_nofollow,
+    with_project_lock, write_json_atomic,
+};
 use super::{is_valid_background_job_id, is_valid_id, BackgroundJob, ScheduleError, JOBS_DIR};
 use std::fs;
 use std::path::Path;
-
-#[cfg(not(unix))]
-use super::fs_ops::read_regular_path;
-#[cfg(unix)]
-use super::fs_ops::{open_subdir_nofollow, read_regular_nofollow};
 
 pub(crate) fn read_job(
     sessions_dir: &Path,
@@ -85,7 +83,6 @@ pub(crate) fn scan_jobs(
     Ok(records)
 }
 
-#[cfg(unix)]
 fn read_job_unlocked(
     sessions_dir: &Path,
     chat_id: &str,
@@ -105,24 +102,6 @@ fn read_job_unlocked(
 
     let file_name = format!("{id}.json");
     let Some(bytes) = read_regular_nofollow(&chat_dir, &file_name)? else {
-        return Ok(None);
-    };
-
-    parse_job(&bytes, chat_id, id).map(Some)
-}
-
-#[cfg(not(unix))]
-fn read_job_unlocked(
-    sessions_dir: &Path,
-    chat_id: &str,
-    id: &str,
-) -> Result<Option<BackgroundJob>, ScheduleError> {
-    let path = sessions_dir
-        .join(JOBS_DIR)
-        .join(chat_id)
-        .join(format!("{id}.json"));
-
-    let Some(bytes) = read_regular_path(&path)? else {
         return Ok(None);
     };
 

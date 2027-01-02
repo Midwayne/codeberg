@@ -28,6 +28,24 @@ fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(joined)
 }
 
+/// Join a slash-separated import specifier onto `base` using OS separators so
+/// Windows `\\?\` verbatim paths never contain literal `/`.
+fn join_slash_path(base: &Path, spec: &str) -> PathBuf {
+    let mut out = base.to_path_buf();
+
+    for segment in spec.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." => {
+                out.pop();
+            }
+            part => out.push(part),
+        }
+    }
+
+    out
+}
+
 /// A JavaScript or TypeScript module: the exact file, its TypeScript source
 /// when the import names emitted JavaScript, or an extensionless file or index.
 fn js_file<'a>(index: &'a Index, candidate: &Path) -> Option<&'a Source> {
@@ -41,24 +59,17 @@ fn js_file<'a>(index: &'a Index, candidate: &Path) -> Option<&'a Source> {
 
     let exact = std::iter::once(candidate.to_path_buf());
     let swapped = swaps.iter().map(|ext| candidate.with_extension(ext));
-    let suffixed = [
-        ".ts",
-        ".tsx",
-        ".js",
-        ".jsx",
-        ".mjs",
-        ".cjs",
-        "/index.ts",
-        "/index.tsx",
-        "/index.js",
-        "/index.jsx",
-    ]
-    .iter()
-    .map(|suffix| with_suffix(candidate, suffix));
+    let suffixed = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]
+        .iter()
+        .map(|suffix| with_suffix(candidate, suffix));
+    let indexes = ["index.ts", "index.tsx", "index.js", "index.jsx"]
+        .iter()
+        .map(|name| candidate.join(name));
 
     exact
         .chain(swapped)
         .chain(suffixed)
+        .chain(indexes)
         .find_map(|path| index.files.get(&path).map(AsRef::as_ref))
 }
 
@@ -81,12 +92,11 @@ fn python_relative<'a>(index: &'a Index, file: &Path, import: &Import) -> Vec<(&
         dir.pop();
     }
 
-    let rest = import.module[dots..].replace('.', "/");
-    let module = if rest.is_empty() {
-        dir.clone()
-    } else {
-        dir.join(rest)
-    };
+    let mut module = dir;
+    for segment in import.module[dots..].split('.').filter(|s| !s.is_empty()) {
+        module.push(segment);
+    }
+
     let find = |base: &Path| {
         [with_suffix(base, ".py"), base.join("__init__.py")]
             .into_iter()
@@ -118,7 +128,7 @@ impl Import {
         let found: Vec<_> = match lang {
             "rs" => return rust::targets(index, self, file, &repo.root, &providers.crates),
             "py" if relative => return python_relative(index, file, self),
-            "js" if relative => js_file(index, &canonical(&parent.join(&self.module)))
+            "js" if relative => js_file(index, &canonical(&join_slash_path(parent, &self.module)))
                 .into_iter()
                 .collect(),
             "js" => {
@@ -129,13 +139,13 @@ impl Import {
                     .filter_map(|package| {
                         js_file(
                             index,
-                            &canonical(&package.root.join(package.entry(subpath))),
+                            &canonical(&join_slash_path(&package.root, &package.entry(subpath))),
                         )
                     })
                     .collect()
             }
             "c" | "rb" => {
-                let path = canonical(&parent.join(&self.module));
+                let path = canonical(&join_slash_path(parent, &self.module));
                 let ruby = (lang == "rb").then(|| with_suffix(&path, ".rb"));
 
                 std::iter::once(path)

@@ -75,9 +75,9 @@ pub(super) fn run(repos: &[Repo], repo: &Repo, args: &Value) -> Result<Value> {
 
     for entry in walk(&repo.root, repos, Walk::Files).flatten() {
         let file = entry.path();
-        let path = file.strip_prefix(&repo.root).unwrap_or(file);
+        let path = super::posix_path(file.strip_prefix(&repo.root).unwrap_or(file));
 
-        if !entry.file_type().is_some_and(|kind| kind.is_file()) || !filter.matches(path) {
+        if !entry.file_type().is_some_and(|kind| kind.is_file()) || !filter.matches(&path) {
             continue;
         }
 

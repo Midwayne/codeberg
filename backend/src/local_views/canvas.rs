@@ -9,12 +9,11 @@ use super::io::{
 };
 use super::io_write::{now_iso8601, write_bytes_atomic};
 use super::{LocalViewError, LocalViewResult};
+use crate::platform;
 use lock::{acquire_lock, compute_etag};
 use normalize::{normalize_arrow_bindings, portable_app_state};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::fs;
-use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use validate::{validate_canvas_name, validate_scene};
 
@@ -192,6 +191,33 @@ impl CanvasService {
         })
     }
 
+    /// Copy `parent_id`'s scene into `chat_id` once when a conversation branches.
+    pub fn fork_chat_scene(&self, chat_id: &str, parent_id: &str) -> LocalViewResult<()> {
+        let target_name = scoped_chat_name(chat_id)?;
+        let parent_name = scoped_chat_name(parent_id)?;
+
+        self.with_lock(|| {
+            if self.read_scene_by_name(&target_name).is_ok() {
+                return Ok(());
+            }
+
+            let mut parent = match self.read_scene_by_name(&parent_name) {
+                Ok(scene) => scene,
+                Err(err) if err.status == axum::http::StatusCode::NOT_FOUND => return Ok(()),
+                Err(err) => return Err(err),
+            };
+
+            if let Some(obj) = parent.as_object_mut() {
+                obj.insert("name".to_owned(), Value::String(target_name.clone()));
+                obj.insert("revision".to_owned(), Value::from(0));
+                obj.insert("updatedAt".to_owned(), Value::String(now_iso8601()));
+            }
+
+            validate_scene(&parent)?;
+            self.write_scene(&target_name, &parent)
+        })
+    }
+
     fn read_scene_by_name(&self, name: &str) -> LocalViewResult<Value> {
         validate_canvas_name(name)?;
 
@@ -231,13 +257,9 @@ impl CanvasService {
     }
 
     fn with_lock<T>(&self, action: impl FnOnce() -> LocalViewResult<T>) -> LocalViewResult<T> {
-        fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(&self.root)
-            .map_err(|error| {
-                LocalViewError::unavailable(format!("Cannot prepare canvas: {error}"))
-            })?;
+        platform::create_dir_private(&self.root).map_err(|error| {
+            LocalViewError::unavailable(format!("Cannot prepare canvas: {error}"))
+        })?;
 
         let _guard = acquire_lock(&self.root.join(".write-lock"))?;
         action()

@@ -5,13 +5,14 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"syscall"
 	"time"
 )
 
 // lockPoll is how often a launcher retries the releases lock while another
 // holds it.
 const lockPoll = 50 * time.Millisecond
+
+var errLockBusy = errors.New("lock held by another process")
 
 // lockReleases serializes pruning with placing or reusing a release, across
 // every launcher sharing releases, so a release is never chosen while it is
@@ -24,13 +25,13 @@ func lockReleases(ctx context.Context, releases string) (unlock func(), err erro
 	}
 
 	for {
-		err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		err := tryLockFile(file)
 		if err == nil {
 			// Closing the file releases the lock.
 			return func() { _ = file.Close() }, nil
 		}
 
-		if !errors.Is(err, syscall.EWOULDBLOCK) {
+		if !errors.Is(err, errLockBusy) {
 			_ = file.Close()
 
 			return nil, err
@@ -47,7 +48,7 @@ func lockReleases(ctx context.Context, releases string) (unlock func(), err erro
 }
 
 // lockForInstall is lockReleases for an install, which goes ahead unlocked
-// where the lock is unavailable, as on a file system without flock, or not
+// where the lock is unavailable, as on a file system without locking, or not
 // needed: pruning, which takes it too, never runs on a network file system.
 func lockForInstall(ctx context.Context, releases string) (unlock func(), err error) {
 	if networkFilesystem(releases) {

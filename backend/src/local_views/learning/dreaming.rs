@@ -127,7 +127,7 @@ fn load_dreaming_report(learning_root: &Path, id: &str) -> Option<Value> {
 
 fn latest_dreaming_receipt(
     learning_root: &Path,
-    dreaming_dir: &fs::File,
+    dreaming_dir: &crate::platform::Dir,
     id: &str,
     base: &Value,
 ) -> Option<(String, Value)> {

@@ -1,144 +1,21 @@
-//! Loopback browser traffic is separate from the search API. Only the
-//! launcher chooses the private destination, never the HTTP request.
+//! Loopback browser listener serving the standalone Rust runtime and UI assets.
 mod assets;
 #[cfg(test)]
 mod assets_test;
 mod bind;
-#[cfg(test)]
-mod catalog_test;
-mod commands;
-mod models;
-#[cfg(test)]
-mod models_test;
-pub(crate) mod private;
-mod projects;
-mod proxy;
 pub(crate) mod runtime;
-mod setup;
-#[cfg(test)]
-mod setup_test;
-mod source;
-#[cfg(test)]
-mod status_test;
-#[cfg(test)]
-mod tests;
-mod tools;
 mod update;
-mod writer;
-#[cfg(test)]
-mod writer_test;
 
-use axum::extract::{Request, State};
-use axum::http::{header, HeaderMap, HeaderName, Method, StatusCode};
+use axum::http::{header, HeaderMap, HeaderName, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::{Json, Router};
-pub use bind::{bind, bind_standalone};
+use axum::Json;
+pub use bind::bind_standalone;
 use serde_json::json;
-use std::path::PathBuf;
 
 const JSON_HEADERS: [(HeaderName, &str); 2] = [
     (header::CACHE_CONTROL, "no-store"),
     (header::CONTENT_TYPE, "application/json; charset=utf-8"),
 ];
-
-#[derive(Clone)]
-struct Endpoint {
-    socket: PathBuf,
-    hosts: [String; 2],
-    root: Option<PathBuf>,
-    deletions: projects::Deletions,
-}
-
-fn router(socket: PathBuf, port: u16, root: Option<PathBuf>) -> Router {
-    Router::new().fallback(forward).with_state(Endpoint {
-        socket,
-        root,
-        deletions: projects::Deletions::default(),
-        hosts: [format!("127.0.0.1:{port}"), format!("localhost:{port}")],
-    })
-}
-
-async fn forward(State(endpoint): State<Endpoint>, mut request: Request) -> Response {
-    let headers = request.headers();
-    let host = headers
-        .get(header::HOST)
-        .and_then(|value| value.to_str().ok());
-
-    if !endpoint
-        .hosts
-        .iter()
-        .any(|name| Some(name.as_str()) == host)
-        || headers.get_all(header::HOST).iter().count() != 1
-        || request.uri().authority().is_some()
-        || request.method() == Method::CONNECT
-        || headers.contains_key(header::UPGRADE)
-        || !valid_connection(headers)
-    {
-        return error(
-            StatusCode::BAD_REQUEST,
-            "invalid_web_request",
-            "Open the local Codeberg URL in your browser.",
-        );
-    }
-
-    let path = request.uri().path();
-    if request.method() == Method::GET && !path.starts_with("/api/") {
-        if let Some(root) = endpoint.root {
-            if let Some(response) = assets::serve(root, path).await {
-                return response;
-            }
-        }
-    }
-
-    if request.method() == Method::GET && path == "/api/setup" {
-        if let Some(setup) = request.extensions().get::<setup::EmptySetup>().cloned() {
-            if let Some(response) = setup.response().await {
-                return response;
-            }
-        }
-    }
-
-    if path == "/api/settings/tools" {
-        if let (Some(tools), Some(host)) = (
-            request.extensions().get::<tools::BrowserTools>().cloned(),
-            host,
-        ) {
-            if tools.accepts(request.method()) {
-                let allowed = same_origin(headers, host);
-                return tools.response(request, allowed).await;
-            }
-        }
-    }
-
-    if let (Some(updates), Some(host)) = (
-        request
-            .extensions()
-            .get::<update::BrowserUpdates>()
-            .cloned(),
-        host,
-    ) {
-        if let Some(action) = updates.action(path) {
-            let allowed = same_origin(headers, host);
-            return updates.response(action, request, allowed).await;
-        }
-    }
-
-    let _deletion = endpoint.deletions.track(&request);
-    if let Some(response) = projects::route(&mut request, &endpoint.deletions).await {
-        return response;
-    }
-
-    // Preserve Host, Origin and project headers for Node's route-specific
-    // authorization and error responses. Never retry a potentially sent write.
-    match proxy::send(&endpoint.socket, request).await {
-        Ok(response) => response,
-        Err(()) => error(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "web_unavailable",
-            "Check the web server and reload before retrying.",
-        ),
-    }
-}
 
 fn valid_connection(headers: &HeaderMap) -> bool {
     headers.get_all(header::CONNECTION).iter().all(|value| {

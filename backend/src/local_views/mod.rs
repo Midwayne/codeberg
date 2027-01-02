@@ -1,7 +1,6 @@
 //! Read-only local views, extensions, canvas, themes, learning, and metadata services.
 //!
-//! Serves browser pages, settings panels, and read-only dashboards directly in Rust
-//! without starting an external Node worker process.
+//! Serves browser pages, settings panels, and read-only dashboards directly in Rust.
 
 pub mod canvas;
 pub mod extensions;

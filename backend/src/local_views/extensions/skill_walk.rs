@@ -5,11 +5,12 @@ use super::super::io::{
 use super::super::LocalViewResult;
 use super::skill_parse::parse_skill_document;
 use super::{check_cancelled, ExtensionsQuery};
+use crate::platform::Dir;
 use serde::Serialize;
 use serde_json::Value;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashSet};
-use std::fs::{self, File};
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
@@ -30,6 +31,16 @@ pub fn discover_skills(
     include_disabled: bool,
     cancel: Option<&AtomicBool>,
 ) -> LocalViewResult<Vec<SkillEntry>> {
+    discover_skill_paths(query, include_disabled, cancel)
+        .map(|items| items.into_iter().map(|(entry, _)| entry).collect())
+}
+
+/// Discover `SKILL.md` files along with their resolved file paths.
+pub fn discover_skill_paths(
+    query: &ExtensionsQuery,
+    include_disabled: bool,
+    cancel: Option<&AtomicBool>,
+) -> LocalViewResult<Vec<(SkillEntry, PathBuf)>> {
     check_cancelled(cancel)?;
 
     let disabled = match &query.project_home {
@@ -46,7 +57,7 @@ pub fn discover_skills(
         roots.push((project_home.join("skills"), "project"));
     }
 
-    let mut by_name: BTreeMap<String, SkillEntry> = BTreeMap::new();
+    let mut by_name: BTreeMap<String, (SkillEntry, PathBuf)> = BTreeMap::new();
 
     for (root, scope) in roots {
         check_cancelled(cancel)?;
@@ -58,12 +69,12 @@ pub fn discover_skills(
         walk_skills(&root, &root_dir, 0, scope, &disabled, cancel, &mut by_name)?;
     }
 
-    let mut skills: Vec<SkillEntry> = by_name
+    let mut skills: Vec<(SkillEntry, PathBuf)> = by_name
         .into_values()
-        .filter(|skill| include_disabled || skill.enabled)
+        .filter(|(skill, _)| include_disabled || skill.enabled)
         .collect();
 
-    skills.sort_by(|left, right| compare_names(&left.name, &right.name));
+    skills.sort_by(|(left, _), (right, _)| compare_names(&left.name, &right.name));
 
     Ok(skills)
 }
@@ -90,12 +101,12 @@ pub(super) fn read_disabled_names(project_home: &Path, kind: &str) -> HashSet<St
 
 fn walk_skills(
     path: &Path,
-    dir: &File,
+    dir: &Dir,
     depth: usize,
     scope: &'static str,
     disabled: &HashSet<String>,
     cancel: Option<&AtomicBool>,
-    out: &mut BTreeMap<String, SkillEntry>,
+    out: &mut BTreeMap<String, (SkillEntry, PathBuf)>,
 ) -> LocalViewResult<()> {
     check_cancelled(cancel)?;
     if depth > MAX_SKILL_DEPTH {
@@ -161,12 +172,15 @@ fn walk_skills(
             let enabled = !disabled.contains(&parsed.name);
             out.insert(
                 parsed.name.clone(),
-                SkillEntry {
-                    name: parsed.name,
-                    description: parsed.description,
-                    enabled,
-                    scope,
-                },
+                (
+                    SkillEntry {
+                        name: parsed.name,
+                        description: parsed.description,
+                        enabled,
+                        scope,
+                    },
+                    path.join(name),
+                ),
             );
         }
     }

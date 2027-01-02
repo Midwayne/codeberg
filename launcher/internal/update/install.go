@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -17,10 +18,9 @@ var (
 	releaseExecutables = []string{
 		"bin/codeberg",
 		"libexec/core/build/bin/codeberg-d",
-		"libexec/runtime/bin/node",
-		"libexec/runtime/bin/rg",
+		"libexec/bin/rg",
 	}
-	releaseFiles = []string{"libexec/agent/dist/web.js", "libexec/agent/web-ui/dist/index.html"}
+	releaseFiles = []string{"libexec/web-ui/dist/index.html"}
 )
 
 // Installer downloads a verified release into Releases and points Link at it,
@@ -174,7 +174,7 @@ func validateRelease(ctx context.Context, release string) error {
 func missingReleaseFile(release string) string {
 	for _, name := range releaseExecutables {
 		info, err := os.Stat(filepath.Join(release, name))
-		if err != nil || !info.Mode().IsRegular() || info.Mode()&0o111 == 0 {
+		if err != nil || !info.Mode().IsRegular() || (runtime.GOOS != "windows" && info.Mode()&0o111 == 0) {
 			return name
 		}
 	}

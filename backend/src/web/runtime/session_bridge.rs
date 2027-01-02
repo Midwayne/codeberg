@@ -1,4 +1,5 @@
 //! `RunSessionHook` adapter over `SessionStore` with compact-history restoration.
+use super::titling::{RunTitles, TitleRunnerConfig};
 use codeberg_d::run_manager::{
     BoxFuture, RunError, RunInput, RunJournalWriter, RunRecord, RunSessionHook, SettledRunSnapshot,
 };
@@ -8,19 +9,25 @@ use codeberg_d::session_store::{
 };
 use serde_json::Value;
 use std::collections::HashMap;
+use std::sync::Arc;
 
 const RELOAD_HISTORY_MSG: &str =
     "Chat history changed in another tab. Reload this chat before sending a follow-up.";
 
-/// Bridges `run_manager::RunSessionHook` to `session_store::SessionStore`.
+/// Bridges `run_manager::RunSessionHook` to `session_store::SessionStore` and auto-titling.
 pub(crate) struct StoreSessionHook {
     store: SessionStore,
     gate: WriteGate,
+    titles: Arc<RunTitles>,
 }
 
 impl StoreSessionHook {
-    pub(crate) fn new(store: SessionStore, gate: WriteGate) -> Self {
-        Self { store, gate }
+    pub(crate) fn new(store: SessionStore, gate: WriteGate, title_cfg: TitleRunnerConfig) -> Self {
+        Self {
+            store,
+            gate,
+            titles: Arc::new(RunTitles::new(title_cfg)),
+        }
     }
 }
 
@@ -55,6 +62,10 @@ impl RunSessionHook for StoreSessionHook {
 
             Ok(())
         })
+    }
+
+    fn on_first_output(&self, record: &RunRecord, messages: &[Value]) {
+        self.titles.start(self.store.clone(), record, messages);
     }
 
     fn on_run_settled<'a>(
@@ -97,7 +108,22 @@ impl RunSessionHook for StoreSessionHook {
             .await
             .map_err(session_to_run_err)?;
 
+            self.titles
+                .apply(
+                    self.store.clone(),
+                    &snapshot.record.chat_id,
+                    &snapshot.record.id,
+                    snapshot.record.status,
+                )
+                .await;
+
             Ok(())
+        })
+    }
+
+    fn on_close(&self) -> BoxFuture<'_, ()> {
+        Box::pin(async move {
+            self.titles.close().await;
         })
     }
 

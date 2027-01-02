@@ -5,7 +5,12 @@ edition = "2021"
 publish = false
 
 [dependencies]
+async-trait = "0.1"
 axum = "0.8"
+codeberg-agent = { path = "../crates/codeberg-agent" }
+codeberg-learning = { path = "../crates/codeberg-learning" }
+codeberg-llm = { path = "../crates/codeberg-llm" }
+codeberg-mcp = { path = "../crates/codeberg-mcp" }
 hyper = { version = "1", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 globset = "0.4"

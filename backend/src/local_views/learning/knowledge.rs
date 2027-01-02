@@ -7,9 +7,13 @@ use super::super::redact::redact_str;
 use super::super::LocalViewResult;
 use super::events::{interaction_revisions, read_events};
 use super::{read_learning_settings, KNOWLEDGE_CATEGORIES};
+use codeberg_learning::knowledge::{
+    check_commit_freshness_sync, project_dreaming, DreamingStatus, DreamingStore,
+    KnowledgeArtifact as CanonicalArtifact, RepositoryVersion,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::path::Path;
 
@@ -22,21 +26,51 @@ pub struct KnowledgeArtifact {
     pub title: String,
     pub body: String,
     pub status: String,
-    pub confidence: f64,
+    #[serde(deserialize_with = "deserialize_confidence")]
+    pub confidence: Value,
     #[serde(default)]
     pub source_interactions: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_revision: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_revisions: Option<HashMap<String, String>>,
-    #[serde(default)]
-    pub source_commits: Vec<Value>,
+    #[serde(default, deserialize_with = "deserialize_source_commits")]
+    pub source_commits: Value,
     #[serde(default)]
     pub updated_at: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub user_confirmed_notes: Option<Vec<Value>>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
+}
+
+fn deserialize_confidence<'de, D>(deserializer: D) -> Result<Value, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = Value::deserialize(deserializer)?;
+
+    match &value {
+        Value::String(label) if matches!(label.as_str(), "low" | "medium" | "high") => Ok(value),
+        Value::Number(num) if num.as_f64().is_some_and(f64::is_finite) => Ok(value),
+        _ => Err(serde::de::Error::custom(
+            "confidence must be low, medium, high, or a finite number",
+        )),
+    }
+}
+
+fn deserialize_source_commits<'de, D>(deserializer: D) -> Result<Value, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = Value::deserialize(deserializer)?;
+
+    match &value {
+        Value::Object(_) | Value::Array(_) => Ok(value),
+        _ => Err(serde::de::Error::custom(
+            "source_commits must be an object map or legacy array",
+        )),
+    }
 }
 
 /// Read-only snapshot of saved Knowledge findings (strictly distinct from Learning datasets).
@@ -46,15 +80,25 @@ pub struct KnowledgeFindingsView {
     pub fresh: Vec<KnowledgeArtifact>,
 }
 
-/// Read saved Knowledge findings across all categories and filter fresh source-verified findings.
+/// Read saved Knowledge findings across all categories with dreaming projection applied.
 pub fn read_knowledge_findings(learning_root: &Path) -> LocalViewResult<KnowledgeFindingsView> {
-    let all = load_knowledge_artifacts(learning_root)?;
+    read_knowledge_findings_with_repos(learning_root, None)
+}
+
+/// Read saved Knowledge findings applying dreaming projection and optional repository commit freshness.
+pub fn read_knowledge_findings_with_repos(
+    learning_root: &Path,
+    repos: Option<&[RepositoryVersion]>,
+) -> LocalViewResult<KnowledgeFindingsView> {
+    let base_all = load_knowledge_artifacts(learning_root)?;
     let events = read_events(learning_root)?;
     let revisions = interaction_revisions(&events);
 
+    let all = apply_dreaming_projection(learning_root, base_all, &revisions, repos);
+
     let fresh = all
         .iter()
-        .filter(|artifact| is_feedback_fresh(artifact, &revisions))
+        .filter(|artifact| is_artifact_fresh(artifact, &revisions, repos))
         .map(strip_user_notes)
         .collect();
 
@@ -99,6 +143,76 @@ pub fn read_codebase_study_status(learning_root: &Path, available: bool) -> Loca
     }
 
     Ok(record)
+}
+
+fn apply_dreaming_projection(
+    learning_root: &Path,
+    artifacts: Vec<KnowledgeArtifact>,
+    revisions: &HashMap<String, String>,
+    repos: Option<&[RepositoryVersion]>,
+) -> Vec<KnowledgeArtifact> {
+    let Ok(reports) = DreamingStore::new(learning_root).list() else {
+        return artifacts;
+    };
+
+    if !reports.iter().any(|r| r.status == DreamingStatus::Applied) {
+        return artifacts;
+    }
+
+    let fresh_ids: BTreeSet<String> = artifacts
+        .iter()
+        .filter(|artifact| is_artifact_fresh(artifact, revisions, repos))
+        .map(|artifact| artifact.id.clone())
+        .collect();
+
+    let mut typed = Vec::with_capacity(artifacts.len());
+    let mut passthrough = Vec::new();
+
+    for artifact in artifacts {
+        if let Some(canonical) = to_canonical(&artifact) {
+            typed.push(canonical);
+        } else {
+            passthrough.push(artifact);
+        }
+    }
+
+    let (projected, _) = project_dreaming(&typed, &reports, &fresh_ids);
+    let mut out: Vec<KnowledgeArtifact> = projected
+        .into_iter()
+        .filter_map(|item| from_canonical(&item))
+        .collect();
+    out.extend(passthrough);
+    out.sort_by(|left, right| left.id.cmp(&right.id));
+    out
+}
+
+fn is_artifact_fresh(
+    artifact: &KnowledgeArtifact,
+    revisions: &HashMap<String, String>,
+    repos: Option<&[RepositoryVersion]>,
+) -> bool {
+    if !is_feedback_fresh(artifact, revisions) {
+        return false;
+    }
+
+    let Some(repo_versions) = repos else {
+        return true;
+    };
+
+    to_canonical(artifact)
+        .is_some_and(|canonical| check_commit_freshness_sync(&canonical, repo_versions).fresh)
+}
+
+fn to_canonical(artifact: &KnowledgeArtifact) -> Option<CanonicalArtifact> {
+    serde_json::to_value(artifact)
+        .ok()
+        .and_then(|val| serde_json::from_value(val).ok())
+}
+
+fn from_canonical(artifact: &CanonicalArtifact) -> Option<KnowledgeArtifact> {
+    serde_json::to_value(artifact)
+        .ok()
+        .and_then(|val| serde_json::from_value(val).ok())
 }
 
 fn load_knowledge_artifacts(learning_root: &Path) -> LocalViewResult<Vec<KnowledgeArtifact>> {
@@ -171,10 +285,12 @@ fn is_feedback_fresh(artifact: &KnowledgeArtifact, revisions: &HashMap<String, S
 
 fn strip_user_notes(artifact: &KnowledgeArtifact) -> KnowledgeArtifact {
     let mut clean = artifact.clone();
+
     if clean
         .user_confirmed_notes
         .as_ref()
         .is_some_and(|notes| !notes.is_empty())
+        || clean.body.contains(USER_NOTES_HEADING)
     {
         clean.user_confirmed_notes = None;
         clean.body = clean

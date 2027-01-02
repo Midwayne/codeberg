@@ -3,15 +3,13 @@
 # `codeberg config init` writes a shorter starter; this file is the full reference.
 #
 # Precedence (highest first): CLI flags > process environment > this file > defaults.
-# The launcher injects daemon-scope and agent-scope vars into the right child
-# process; codeberg-d never receives the LLM API key.
+# The launcher injects daemon-scope and agent-scope vars into codeberg-d.
 #
 # Direct development without the launcher:
 #   backend/.env.example  — run `make run-daemon` / codeberg-d
-#   agent/.env.example   — run `make run-agent` / codeberg-web
 #
 # Keys marked "env only" are not read from this file by the launcher today; export
-# them in the shell (or use backend/.env / agent/.env when running components alone).
+# them in the shell (or use backend/.env when running codeberg-d alone).
 
 # =============================================================================
 # Required (launcher)
@@ -27,7 +25,7 @@
 CODEBERG_MODEL=anthropic:claude-haiku-4-5
 
 # Optional browser model catalog: $CODEBERG_HOME/models.yml. Define providers,
-# models, context_window and efforts there; see docs/models.md. When present,
+# models, context_window and efforts there; see web-ui/src/docs/content/models.md. When present,
 # CODEBERG_MODEL can be omitted and the first available entry is used.
 
 # Collect graded browser feedback and run durable background knowledge jobs.
@@ -130,20 +128,16 @@ CODEBERG_MODEL=anthropic:claude-haiku-4-5
 # CBERG_EMBED_BATCH=16
 
 # =============================================================================
-# Agent / chat (agent scope)
+# Chat and browser UI
 # =============================================================================
 
-# Daemon the agent queries over HTTP (default http://127.0.0.1:<CODEBERG_HTTP_PORT>).
+# Daemon base URL (default http://127.0.0.1:<CODEBERG_HTTP_PORT>).
 # CODEBERG_DAEMON_URL=http://127.0.0.1:48080
 
 # Browser UI listen port (default 48088).
 # CODEBERG_WEB_PORT=48088
-# Browser runtime: standalone (default on Unix, on-demand Node), node (default on Windows / rollback), or rust (proxy).
-# CODEBERG_WEB_RUNTIME=standalone
-# Idle timeout in ms before standalone mode stops an unused Node worker (default 300000).
-# CODEBERG_EXECUTION_IDLE_MS=300000
 
-# Static files for codeberg-web (default: agent/web-ui/dist beside the bundle).
+# Static files for the browser UI (default: web-ui/dist beside the checkout or libexec).
 # env only:
 # CODEBERG_WEB_ROOT=/path/to/web-ui/dist
 
@@ -152,7 +146,7 @@ CODEBERG_MODEL=anthropic:claude-haiku-4-5
 # CODEBERG_CONTEXT_WINDOW=32768
 
 # =============================================================================
-# Web tools — web_search + fetch_url (agent scope)
+# Web tools — web_search + fetch_url
 # =============================================================================
 
 # Master switch — on by default. Set false to disable all web access.
@@ -171,7 +165,7 @@ CODEBERG_MODEL=anthropic:claude-haiku-4-5
 # fetch_url: allow localhost/private hosts (SSRF guard off). env only:
 # CODEBERG_WEB_ALLOW_PRIVATE=1
 
-# Tuning knobs (sensible defaults). env only unless running agent with agent/.env:
+# Tuning knobs (sensible defaults). env only:
 # CODEBERG_WEB_MAX_BYTES=1500000
 # CODEBERG_WEB_MAX_CHARS=20000
 # CODEBERG_WEB_TIMEOUT_MS=15000
@@ -205,7 +199,7 @@ CODEBERG_MODEL=anthropic:claude-haiku-4-5
 #   } } }
 #
 # Full example: launcher/internal/config/mcp.json.example
-# See docs/mcp.md.
+# See web-ui/src/docs/content/mcps.md.
 
 # Master switch — on by default. Set false to disable all MCP servers.
 # CODEBERG_MCP_USE=true

@@ -1,0 +1,95 @@
+{"type":"start"}
+{"type":"start-step"}
+{"type":"reasoning-start","id":"demo-0"}
+{"type":"reasoning-delta","id":"demo-0","delta":"The user ask"}
+{"type":"reasoning-delta","id":"demo-0","delta":"ed about \"ch"}
+{"type":"reasoning-delta","id":"demo-0","delta":"unking\". I'l"}
+{"type":"reasoning-delta","id":"demo-0","delta":"l grep the p"}
+{"type":"reasoning-delta","id":"demo-0","delta":"roject befor"}
+{"type":"reasoning-delta","id":"demo-0","delta":"e answering."}
+{"type":"reasoning-end","id":"demo-0"}
+{"type":"text-start","id":"demo-1"}
+{"type":"text-delta","id":"demo-1","delta":"Searching th"}
+{"type":"text-delta","id":"demo-1","delta":"e project fo"}
+{"type":"text-delta","id":"demo-1","delta":"r `chunking`"}
+{"type":"text-delta","id":"demo-1","delta":"."}
+{"type":"text-end","id":"demo-1"}
+{"type":"tool-input-available","toolCallId":"demo-myd7nep5","toolName":"grep","input":{"pattern":"chunking","literal":true,"limit":5}}
+{"type":"tool-output-available","toolCallId":"demo-myd7nep5","output":""}
+{"type":"finish-step"}
+{"type":"start-step"}
+{"type":"reasoning-start","id":"aitxt-qsJE9ehpopWmiLZLzdWS93U8"}
+{"type":"reasoning-delta","id":"aitxt-qsJE9ehpopWmiLZLzdWS93U8","delta":"Writing a sa"}
+{"type":"reasoning-delta","id":"aitxt-qsJE9ehpopWmiLZLzdWS93U8","delta":"mple answer "}
+{"type":"reasoning-delta","id":"aitxt-qsJE9ehpopWmiLZLzdWS93U8","delta":"that covers "}
+{"type":"reasoning-delta","id":"aitxt-qsJE9ehpopWmiLZLzdWS93U8","delta":"the common m"}
+{"type":"reasoning-delta","id":"aitxt-qsJE9ehpopWmiLZLzdWS93U8","delta":"arkdown part"}
+{"type":"reasoning-delta","id":"aitxt-qsJE9ehpopWmiLZLzdWS93U8","delta":"s."}
+{"type":"reasoning-end","id":"aitxt-qsJE9ehpopWmiLZLzdWS93U8"}
+{"type":"text-start","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"## Demo answ"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"er\n\nThis rep"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"ly comes fro"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"m the **demo"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":" agent**, a "}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"scripted mod"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"el that need"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"s no API key"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":". It streams"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":" the same me"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"ssage parts "}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"a real model"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":" would, so t"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"he chat UI b"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"ehaves as us"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"ual.\n\n### Wh"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"at the searc"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"h returned\n`"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"``json\n\"\"\n``"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"`\n\n### Secti"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"on 1\n1. A nu"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"mbered step "}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"with `inline"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":" code`.\n2. A"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"nother step "}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"that links t"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"o [the docs]"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"(/docs).\n\n| "}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"Part | Rende"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"red as |\n| -"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"-- | --- |\n|"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":" Reasoning |"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":" Thinking pa"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"nel |\n| Tool"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":" call | Tool"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":" card |\n| Te"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"xt | Markdow"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"n |\n\n```ts\ne"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"xport functi"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"on greet(nam"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"e: string): "}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"string {\n  r"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"eturn `Hello"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":", ${name}`;\n"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"}\n```\n\n### T"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"ry these\n- I"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"nclude **lon"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"g** for a re"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"ply that scr"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"olls.\n- Incl"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"ude **plain*"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"* to skip th"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"e tool call."}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"\n- Include *"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"*think** to "}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"watch the th"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"inking state"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":" for about 1"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"0 seconds.\n-"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":" Include **f"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"ail** to see"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":" the error s"}
+{"type":"text-delta","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo","delta":"tate."}
+{"type":"text-end","id":"aitxt-G2f29p3pft8jTs5anKZ9Lxgo"}
+{"type":"finish-step"}
+{"type":"finish","finishReason":"stop"}

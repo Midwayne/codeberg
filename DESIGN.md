@@ -103,7 +103,7 @@ This document records the existing web UI after a scoped refinement of chat and 
 - Readable compact text with larger touch controls.
 - Flat bordered surfaces; native disclosures, inputs, and dialogs.
 
-Scope: `agent/web-ui/`. The frontmatter records the default **Dark** theme. `src/lib/theme-palettes.ts` is authoritative for Light, Kanagawa, Tokyo Night, Catppuccin Mocha, Dracula, Nord, and Gruvbox; `src/index.css` provides the pre-JavaScript fallback. All themes use the same semantic roles. See [settings documentation](docs/settings.md) for selection and persistence.
+Scope: `web-ui/`. The frontmatter records the default **Dark** theme. `src/lib/theme-palettes.ts` is authoritative for Light, Kanagawa, Tokyo Night, Catppuccin Mocha, Dracula, Nord, and Gruvbox; `src/index.css` provides the pre-JavaScript fallback. All themes use the same semantic roles. See [configuration guide](web-ui/src/docs/content/configuration.md) for selection and persistence.
 
 ## Colors
 
