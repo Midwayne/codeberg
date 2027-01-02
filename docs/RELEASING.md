@@ -18,7 +18,7 @@ release version. Rebuild the binaries after editing it.
 
    ```sh
    git tag v0.2.0
-   git push origin main --tags
+   git push origin master --tags
    ```
 
 Pre-v1 releases use `v0.MINOR.PATCH` tags matching the `VERSION` file (including

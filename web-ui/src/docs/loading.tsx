@@ -1,4 +1,4 @@
-import { LoadingBoundary } from '../components/loading';
+import { LoadingBoundary } from '@/shared/ui/loading';
 import { DocsGrid, DocsHeader } from './shell';
 
 export function DocsLoading() {

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
-import type { DocStep } from '../blocks';
-import { DocsMarkdown } from '../markdown';
+import type { DocStep } from '@/docs/blocks';
+import { DocsMarkdown } from '@/docs/markdown';
 import { PlayToggle, useAutoplay, useInterval } from './motion';
 
 type FlowProps = { title: string; steps: DocStep[]; loop?: number };

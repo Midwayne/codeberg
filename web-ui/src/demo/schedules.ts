@@ -1,5 +1,5 @@
-import type { ScheduleSummary } from '@/shared/schedules/summary';
-import { scheduledFollowUpMessage } from '@/shared/schedules/messages';
+import type { ScheduleSummary } from '@/features/schedules/summary';
+import { scheduledFollowUpMessage } from '@/features/schedules/messages';
 import { sleepingDemo, sleepingDemoJob, sleepingDemoProgress } from './sleeping';
 import { transcriptChat } from './transcript';
 

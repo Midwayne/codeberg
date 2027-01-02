@@ -24,7 +24,7 @@ points and shared types.
 | Trace a graph edge | [Graph queries](src/index/graph/mod.rs) | [Imports](src/index/graph/imports.rs), [name resolution](src/index/graph/resolve.rs) and [change impact](src/index/graph/changes.rs) |
 | Adjust search results | [Search](src/index/search/mod.rs) | [Ranking](src/index/search/rank.rs) and [hybrid search](src/index/search/hybrid.rs) |
 | Change vector storage | [USearch and provider selection](src/index/vectors/mod.rs) | [Remote namespaces](src/index/vectors/remote.rs), [Qdrant](src/index/vectors/qdrant.rs) and [pgvector](src/index/vectors/pgvector.rs) |
-| Change embedding inference | [Embedding lifecycle](src/embeddings/mod.rs) | [ONNX](src/embeddings/onnx.rs), [worker protocol](src/embeddings/process.rs) and [cache](src/embeddings/cache.rs) |
+| Change embedding inference | [Embedding lifecycle](src/embeddings/mod.rs) | [ONNX](src/embeddings/onnx.rs), [worker protocol](src/embeddings/process.rs) and [cache](src/embeddings/cache/mod.rs) |
 
 ### Follow a request
 
@@ -36,8 +36,6 @@ publishes the parsed snapshot first so symbol queries can run while the
 embedding worker prepares vectors.
 
 ### Find the matching tests
-
-The [migration coverage map](docs/test-coverage.md) links the former Go and C suites to their current checks.
 
 [API tests](tests/api/) share request helpers in [main.rs](tests/api/main.rs).
 The [graph quality test](src/index/graph/quality_tests.rs) reads the

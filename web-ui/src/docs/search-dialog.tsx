@@ -1,6 +1,6 @@
 import { Search, X } from 'lucide-react';
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { Dialog } from '../components/dialog';
+import { Dialog } from '@/shared/ui/dialog';
 import { searchDocs, type DocSearchHit } from './search';
 import { DocsSearchResults } from './search-results';
 import './search.css';

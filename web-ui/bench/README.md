@@ -25,20 +25,6 @@ switches each, using 200 messages per chat with markdown, SQL, tables and tool
 results. It checks zero loading screens, transcript reads and history requests
 after warming each working set, including Pinned and Recent groups.
 
-On local desktop Chromium, parent `241e652` retained three views. Median elapsed
-time until the selected chat was ready, measured with the same production fixture:
-
-| Working set | Three retained views | Eight retained views |
-| --- | ---: | ---: |
-| Four pinned chats | 361.85 ms | 12.97 ms |
-| Four chats across both groups | 358.93 ms | 14.27 ms |
-| Eight chats across both groups | — | 19.39 ms |
-
-The four-chat baseline rebuilt transcripts and showed loading on all 100 switches;
-the updated runs did neither. This trades more retained DOM for faster navigation,
-with eviction still bounded at eight views. These synthetic desktop timings are
-comparative measurements, not a device-independent latency guarantee.
-
 Run `node bench/check-switching.mjs` with the plain fixture URL to verify ninth-chat
 eviction, draft recovery, background answers, cleanup, first-load feedback,
 cancellation, retry and stale responses on desktop and phone widths. Run
@@ -52,8 +38,7 @@ With the same development server, open `/bench/dialogs.html`. This fixture rende
 the real assistant message with its `content-visibility: auto` containment and a
 long destination URL; it makes no model calls. Click **the page directly** and
 check that **Open external link?** is a centered native modal outside the message,
-with its heading, full scrollable destination, and actions visible. The original
-renderer clips the confirmation to the short message's bounds.
+with its heading, full scrollable destination, and actions visible.
 
 Check Dark and Light on desktop and phone widths. Cancel starts focused; Tab stays
 inside the modal. Cancel, Escape, the close button, and the backdrop dismiss it
@@ -67,15 +52,9 @@ From `web-ui`, run `node bench/check-corners.mjs` with Playwright
 available (see `PLAYWRIGHT_MODULE` and `CHROMIUM_EXECUTABLE` above). It needs
 no server.
 
-The claim: the `--corner-shape` and supported `--corner-scale` values in
-`src/index.css` draw corners within 0.5% of the corner radius of Apple's
-continuous corner, the measured `UIBezierPath roundedRect` path. The check
-renders a 600px corner in Chromium, reads its anti-aliased edge per row and
-column, and reports the worst distance from Apple's curve. Set
-`CORNER_SWEEP=1` to also fit every `superellipse(1.20)`–`superellipse(1.50)`
-at its best scale.
-
-On Chromium, `superellipse(1.34)` at 1.21x measured 0.29% (0.04px at a 12px
-corner). The sweep's best was the same shape at 1.209x, 0.27%, which is within
-measurement noise; other shapes were worse, up to 0.48% at the ends of the
-range. The previous `squircle` at 1.5x measured 7.1% and fails the check.
+The check verifies that `--corner-shape` and `--corner-scale` in
+`src/styles/index.css` stay within 0.5% of the corner radius of Apple's
+continuous corner (`UIBezierPath roundedRect`). It renders a 600px corner in
+Chromium, reads its anti-aliased edge per row and column, and reports the worst
+distance from Apple's curve. Set `CORNER_SWEEP=1` to fit every
+`superellipse(1.20)`–`superellipse(1.50)` at its best scale.

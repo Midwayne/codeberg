@@ -1,4 +1,4 @@
-import type { ChatContextStats } from '../lib/context-stats';
+import type { ChatContextStats } from '@/features/chat/activity/context-stats';
 import { transcriptChat } from './transcript';
 
 const CONTEXT_PATH = /^\/api\/sessions\/([^/]+)\/context$/;

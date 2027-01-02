@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Pause, Play } from 'lucide-react';
-import { useMediaQuery } from '../../lib/use-media-query';
+import { useMediaQuery } from '@/shared/hooks/use-media-query';
 
 /**
  * Diagrams animate only while on screen, never when the system asks for reduced

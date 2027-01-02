@@ -11,8 +11,8 @@ import { DocsSearchDialog } from './search-dialog';
 import './styles.css';
 import './motion.css';
 import './blocks.css';
-import './diagrams/diagrams.css';
-import './diagrams/visuals.css';
+import '@/docs/diagrams/diagrams.css';
+import '@/docs/diagrams/visuals.css';
 
 type DocsPageProps = {
   path?: string;

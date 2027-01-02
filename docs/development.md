@@ -138,8 +138,7 @@ reload in place). Server logs are in `build/demo-home/logs`.
 For browser hot reload, keep `make run-web` running, then run
 `npm run dev --prefix web-ui` in another terminal. Vite proxies API requests
 to `http://127.0.0.1:48088`, or to `CODEBERG_API_URL` when set. See the
-[web UI guide](../web-ui/README.md) and [UI demo](../web-ui/demo/README.md) for
-more development options.
+[web UI guide](../web-ui/README.md) for more development options.
 
 ## Verification
 
