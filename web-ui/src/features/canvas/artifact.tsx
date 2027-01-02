@@ -4,7 +4,7 @@ import { CanvasConversation } from './conversation';
 import { canvasUrl } from './api';
 import { useProjectApi } from '@/features/projects/project-api';
 import { useCanvasSettings } from './use-settings';
-import type { ToolView } from '@/features/chat/messages/message';
+import type { ToolView } from '@/features/chat/messages/types';
 import { ToolError } from '@/features/chat/tools/tool-status';
 import './motion.css';
 

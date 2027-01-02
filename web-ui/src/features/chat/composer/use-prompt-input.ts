@@ -1,27 +1,11 @@
 import { useEffect, useState, type RefObject } from 'react';
 
-import type { CatalogModel } from '@/features/models/models';
-
 import { usePromptCommands, usePromptKeyboard } from './use-prompt-commands';
 import { inputFor } from './prompt-file-utils';
 import { useDictation, useFollowDictation, userEdit } from './use-dictation';
+import type { PromptInputOptions } from './types';
 
-/** Per-message choices sent with the text, such as the Diagram toggle. */
-export type PromptSendOptions = { diagram?: boolean };
-
-export type PromptInputOptions = {
-  value: string;
-  onValueChange: (value: string) => void;
-  inputRef?: RefObject<HTMLTextAreaElement | null>;
-  busy: boolean;
-  disabled?: boolean;
-  inputs: CatalogModel['inputs'];
-  /** Offer the Diagram toggle: the canvas is enabled for this project. */
-  diagrams?: boolean;
-  onSend: (text: string, files: FileList, options?: PromptSendOptions) => void;
-  onSteer?: (text: string, files: FileList, options?: PromptSendOptions) => void;
-  onStop: () => void;
-};
+export type { PromptInputOptions, PromptSendOptions } from './types';
 
 export function usePromptInput({
   value,

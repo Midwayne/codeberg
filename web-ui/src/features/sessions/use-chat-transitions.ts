@@ -1,20 +1,10 @@
 import { useCallback, useEffect } from 'react';
 import { newSessionId } from './sessions';
-import type { CreateChat, WorkspaceChat } from './workspace-chat';
-import { createChatResume, type ChatLoad } from './chat-resume';
+import { createChatResume } from './chat-resume';
 import { restoreChatSelection } from './chat-activation';
+import type { ChatTransitionsOptions } from './types';
 
-export type ChatTransitionsOptions = {
-  transitionIntent: React.RefObject<number>;
-  chats: React.RefObject<Map<string, WorkspaceChat>>;
-  renderedViews: React.RefObject<ReadonlySet<WorkspaceChat>>;
-  setActive: React.Dispatch<React.SetStateAction<WorkspaceChat>>;
-  setLoad: React.Dispatch<React.SetStateAction<ChatLoad | undefined>>;
-  api: typeof fetch;
-  refresh: () => Promise<void>;
-  createChat: CreateChat;
-  sessionId: string;
-};
+export type { ChatTransitionsOptions } from './types';
 
 export function useChatTransitions(options: ChatTransitionsOptions) {
   const { transitionIntent, chats, renderedViews, setActive, setLoad, api, refresh, createChat, sessionId } = options;

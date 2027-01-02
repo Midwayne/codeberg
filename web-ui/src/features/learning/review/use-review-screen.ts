@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { proposedEvidence, type ReviewExample, type ReviewSummary } from './training';
-import { prepareReviewDecision } from './training-review-model';
+import { prepareReviewDecision, type ReviewDecision as Decision } from './training-review-model';
 import { useProjectApi } from '@/features/projects/project-api';
 import { useLoadedLearningSettings } from '@/features/learning/settings/use-learning-settings';
 import { useTrainingReview } from './use-training-review';
 import { useMediaQuery } from '@/shared/hooks/use-media-query';
-
-import type { Decision } from './training-review';
 
 export function useReviewScreen() {
   const review = useTrainingReview();

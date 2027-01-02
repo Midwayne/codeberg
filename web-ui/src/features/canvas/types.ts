@@ -1,5 +1,19 @@
 import { HttpError } from '@/shared/api/http-error';
-import type { ARROWHEADS } from './styles';
+
+export const ARROWHEADS = [
+  'arrow',
+  'bar',
+  'dot',
+  'circle',
+  'circle_outline',
+  'triangle',
+  'triangle_outline',
+  'diamond',
+  'diamond_outline',
+  'crowfoot_one',
+  'crowfoot_many',
+  'crowfoot_one_or_many',
+] as const;
 
 export interface Element {
   id: string;
@@ -64,7 +78,7 @@ export interface ElementInput {
   locked?: boolean;
 }
 
-export type Arrowhead = typeof ARROWHEADS[number];
+export type Arrowhead = (typeof ARROWHEADS)[number];
 
 export interface SceneInput {
   background?: string;

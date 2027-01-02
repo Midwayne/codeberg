@@ -1,4 +1,4 @@
-import type { WorkspaceChat, WorkspaceChatSave } from './workspace-chat';
+import type { WorkspaceChat, WorkspaceChatSave } from './types';
 
 export function canReloadChat(chat: WorkspaceChat): boolean {
   const queue = chat.turns.getSnapshot();

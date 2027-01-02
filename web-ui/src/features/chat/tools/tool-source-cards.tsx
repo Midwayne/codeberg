@@ -3,13 +3,12 @@ import { useState } from 'react';
 import { Response } from '@/features/chat/messages/response';
 
 import { Collapsible, CopyButton } from '@/shared/ui/ui';
-import type { HybridHit } from './evidence-extract';
 import { formatLineRange } from './search-hit';
 import { langFromPath } from '@/shared/utils/utils';
 
-import type { HitListProps, SourceCardProps } from './tool-views';
+import type { DisplayHit, HitListProps, SourceCardProps } from './types';
 
-export type DisplayHit = HybridHit;
+export type { DisplayHit };
 
 /** Hits rendered at once; a long result grows a page at a time so it stays quick and its height stays put. */
 export const HIT_PAGE = 25;

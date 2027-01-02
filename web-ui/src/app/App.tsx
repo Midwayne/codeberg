@@ -1,22 +1,19 @@
-import { ProjectChatsProvider } from '@/features/sessions/project-chats';
-import { WorkspaceHeader } from '@/features/workspace/workspace-header';
+import { lazy, useEffect, useRef, useState, type ReactNode } from 'react';
+
 import { ChatBackdrop } from '@/features/chat/chat-backdrop';
-import { useWorkspaceMeta } from './use-workspace-meta';
-import { ProjectShell } from '@/features/projects/projects';
-
-import type { ReactNode } from 'react';
-
-import { lazy, useEffect, useRef, useState } from 'react';
-
-import { Workspace } from '@/features/workspace/workspace';
 import { ModelSettingsPanel } from '@/features/models/model-settings';
+import { ProjectShell } from '@/features/projects/projects';
+import { ScheduleWorkspaceProvider } from '@/features/schedules/schedule-workspace';
+import { ProjectChatsProvider } from '@/features/sessions/project-chats';
+import { WhatsNew } from '@/features/whats-new/whats-new';
+import { Workspace } from '@/features/workspace/workspace';
+import { WorkspaceHeader } from '@/features/workspace/workspace-header';
+import { useMediaQuery } from '@/shared/hooks/use-media-query';
 import { LoadingBoundary } from '@/shared/ui/loading';
 import { LoadingSuspense } from '@/shared/ui/loading-suspense';
 import { MotionPresence } from '@/shared/ui/motion-presence';
 
-import { useMediaQuery } from '@/shared/hooks/use-media-query';
-import { ScheduleWorkspaceProvider } from '@/features/schedules/schedule-workspace';
-import { WhatsNew } from '@/features/whats-new/whats-new';
+import { useWorkspaceMeta } from './use-workspace-meta';
 
 // Secondary screens load only when opened; the chat stays on the critical path.
 const Settings = lazy(() => import('@/features/settings/settings').then((module) => ({ default: module.Settings })));
@@ -39,14 +36,21 @@ type ProjectWorkspaceProps = { toolbar: ReactNode; loading: boolean; notice: Rea
 function ProjectWorkspace(props: ProjectWorkspaceProps) {
   const state = useProjectWorkspace(props);
 
-  return <ScheduleWorkspaceProvider enabled={!props.loading} onOpenChat={() => {
+  const handleOpenChat = () => {
     state.setSettingsOpen(false);
     state.setTrainingOpen(false);
     state.setModelsOpen(false);
+
     if (state.settingsOpen) state.settingsButton.current?.focus();
 
     if (!state.desktop) state.setSidebarOpen(false);
-  }}><ProjectWorkspaceView {...state} /></ScheduleWorkspaceProvider>;
+  };
+
+  return (
+    <ScheduleWorkspaceProvider enabled={!props.loading} onOpenChat={handleOpenChat}>
+      <ProjectWorkspaceView {...state} />
+    </ScheduleWorkspaceProvider>
+  );
 }
 
 type ProjectWorkspaceOptions = {

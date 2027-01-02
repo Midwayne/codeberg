@@ -6,9 +6,9 @@ import { UpdateButton } from '@/features/update/update-button';
 import { ChatScheduledRunsButton } from './chat-scheduled-runs';
 import { LearningIndicator } from '@/features/workspace/learning-indicator/learning-indicator';
 
-import type { ProjectWorkspaceView, useProjectWorkspace } from '@/app/App';
+import type { WorkspaceHeaderState } from './types';
 
-type WorkspaceHeaderProps = { state: Parameters<typeof ProjectWorkspaceView>[0] };
+type WorkspaceHeaderProps = { state: WorkspaceHeaderState };
 
 export function WorkspaceHeader({ state }: WorkspaceHeaderProps) {
   return (
@@ -41,7 +41,7 @@ export function WorkspaceHeader({ state }: WorkspaceHeaderProps) {
   );
 }
 
-type ScreenLabelProps = { state: ReturnType<typeof useProjectWorkspace> };
+type ScreenLabelProps = { state: WorkspaceHeaderState };
 
 /** Names Settings and Training review; chats show their model in the composer instead. */
 function ScreenLabel({ state }: ScreenLabelProps) {
@@ -54,7 +54,7 @@ function ScreenLabel({ state }: ScreenLabelProps) {
   );
 }
 
-type TrainingButtonProps = { state: ReturnType<typeof useProjectWorkspace> };
+type TrainingButtonProps = { state: WorkspaceHeaderState };
 
 function TrainingButton({ state }: TrainingButtonProps) {
   return (
@@ -78,7 +78,7 @@ function TrainingButton({ state }: TrainingButtonProps) {
   );
 }
 
-type ModelsButtonProps = { state: ReturnType<typeof useProjectWorkspace> };
+type ModelsButtonProps = { state: WorkspaceHeaderState };
 
 function ModelsButton({ state }: ModelsButtonProps) {
   return (
@@ -99,7 +99,7 @@ function ModelsButton({ state }: ModelsButtonProps) {
   );
 }
 
-type SettingsButtonProps = { state: ReturnType<typeof useProjectWorkspace> };
+type SettingsButtonProps = { state: WorkspaceHeaderState };
 
 function SettingsButton({ state }: SettingsButtonProps) {
   return (
@@ -123,7 +123,7 @@ function SettingsButton({ state }: SettingsButtonProps) {
   );
 }
 
-type SearchButtonProps = { state: ReturnType<typeof useProjectWorkspace> };
+type SearchButtonProps = { state: WorkspaceHeaderState };
 
 function SearchButton({ state }: SearchButtonProps) {
   return (

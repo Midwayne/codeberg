@@ -1,16 +1,11 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { UIMessage } from 'ai';
 import { clampTooltipTop, collectUserMarkers, type ContentMarker, type MarkerLayout } from './rail-model';
 
 import { useRailLayout } from './use-rail-layout';
 import { useRailNavigation } from './use-rail-navigation';
+import type { MessageRailOptions } from './types';
 
-export type MessageRailOptions = {
-  scrollRef: { current: HTMLElement | null };
-  messages: UIMessage[];
-  /** Fired before a tick scrolls the transcript, so the parent can pause pin-to-bottom. */
-  onNavigate?: () => void;
-};
+export type { MessageRailOptions } from './types';
 
 export function useMessageRail({ scrollRef, messages, onNavigate }: MessageRailOptions) {
   const users = useMemo(() => collectUserMarkers(messages), [messages]);

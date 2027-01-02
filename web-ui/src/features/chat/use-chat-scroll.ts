@@ -1,20 +1,13 @@
-import type { UseChatHelpers } from '@ai-sdk/react';
-import type { UIMessage } from 'ai';
-
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 
 import { MESSAGE_ID_ATTR } from '@/features/chat/rail/rail-model';
 import { useRetainedScroll } from './use-retained-scroll';
 import { observeChatBottom } from './chat-bottom';
+import type { ChatScrollOptions } from './types';
 
-import type { useChatView } from './chat';
+export type { ChatScrollOptions };
 
 const HOLD_MS = 700;
-
-export type ChatScrollOptions = Pick<Parameters<typeof useChatView>[0], 'jump'> & {
-  messages: UIMessage[];
-  status: UseChatHelpers<UIMessage>['status'];
-};
 
 export function useChatScroll({ jump, messages }: ChatScrollOptions) {
   const scrollRef = useRef<HTMLDivElement>(null);

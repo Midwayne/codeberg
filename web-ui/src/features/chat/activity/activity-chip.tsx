@@ -5,7 +5,7 @@ import { useActivitySelection } from './activity-selection';
 import { detachedSubagents, isSubagentActivity, settled, type DetachedSubagents } from '@/features/chat/tools/background-subagents';
 import { useSubagentProgress } from '@/features/chat/tools/detached-subagent-run';
 import { cn } from '@/shared/utils/utils';
-import type { AnyPart, ToolView } from '@/features/chat/messages/message';
+import type { AnyPart, ToolView } from '@/features/chat/messages/types';
 
 export function isToolPart(part: AnyPart): boolean {
   return part.type === 'dynamic-tool' || part.type.startsWith('tool-');

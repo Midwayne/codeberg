@@ -2,17 +2,12 @@ import { Pencil } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CopyButton } from '@/shared/ui/ui';
 import type { Project } from './project-api';
-import type { ProjectRenameProps } from './projects';
 import { ProjectConfigFiles } from './project-config-files';
 import { ProjectDelete } from './project-delete';
 import { RenameProjectForm } from './project-rename';
+import type { ProjectDetailsProps, ProjectRenameProps } from './types';
 
-export type ProjectDetailsProps = {
-  project: Project;
-  current?: boolean;
-  onRenamed: (project: Project) => void;
-  onDeleted?: (catalog: import('./project-api').ProjectCatalog) => void;
-};
+export type { ProjectDetailsProps } from './types';
 
 export function ProjectDetails(state: ProjectDetailsProps) {
   const { current = false } = state;

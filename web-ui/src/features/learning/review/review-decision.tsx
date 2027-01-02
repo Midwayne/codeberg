@@ -1,10 +1,9 @@
-import type { ReviewDetailView } from './review-detail';
-
 import { ArrowRight, Check, CircleHelp, ShieldCheck, Sparkles } from 'lucide-react';
 
+import type { ReviewDetailViewState } from './types';
 import { VerifiedSources } from './review-verified-sources';
 
-type ReviewDecisionFormProps = { state: Parameters<typeof ReviewDetailView>[0] };
+type ReviewDecisionFormProps = { state: ReviewDetailViewState };
 
 export function ReviewDecisionForm({ state }: ReviewDecisionFormProps) {
   return state.row.state === 'ready' && state.row.eligible ? (

@@ -1,8 +1,8 @@
-import type { PromptInputView } from './prompt-input';
+import type { usePromptInput } from './use-prompt-input';
 import { clipboardImages, MAX_FILE_SIZE } from './prompt-file-utils';
 import { editsDraft } from './use-dictation';
 
-type PromptTextareaProps = { state: Parameters<typeof PromptInputView>[0] };
+type PromptTextareaProps = { state: ReturnType<typeof usePromptInput> };
 
 export function PromptTextarea({ state }: PromptTextareaProps) {
   return (

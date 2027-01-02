@@ -4,8 +4,6 @@ import { useChatSearch, type ChatSearchOptions } from './use-chat-search';
 
 import { Search, X } from 'lucide-react';
 
-import type { ChatSearchResult } from './chat-search-api';
-
 type ChatSearchProps = ChatSearchOptions;
 
 export function ChatSearch(props: ChatSearchProps) {
@@ -30,12 +28,7 @@ export function ChatSearchView(state: ChatSearchViewProps) {
   );
 }
 
-export type ChatSearchResultButtonProps = Pick<Parameters<typeof ChatSearchResults>[0], 'state'> & {
-  hit: ChatSearchResult;
-  position: number;
-};
-
-type ChatSearchInputProps = { state: Parameters<typeof ChatSearchView>[0] };
+type ChatSearchInputProps = { state: ChatSearchViewProps };
 
 function ChatSearchInput({ state }: ChatSearchInputProps) {
   return (

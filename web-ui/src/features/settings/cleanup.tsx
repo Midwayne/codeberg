@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { previewCleanup, type CleanupCategory, type CleanupPreview } from './resources';
 import { ErrorNotice } from '@/shared/ui/ui';
 import { Reveal } from '@/shared/ui/reveal';
-import type { CleanupPreviewErrorProps } from './settings';
+import type { CleanupPreviewErrorProps } from './types';
 import { useCleanupRemoval } from './use-cleanup-removal';
 
 export function CleanupPanel() {
@@ -103,25 +103,6 @@ export function CleanupPanelView(state: CleanupPanelViewProps) {
     </section>
   );
 }
-
-export type CleanupConfirmationProps = Pick<
-  Parameters<typeof CleanupPanelView>[0],
-  'confirming' | 'count' | 'selected' | 'busy' | 'remove' | 'setConfirming'
->;
-
-export type CleanupSelectionProps = Pick<
-  Parameters<typeof CleanupPanelView>[0],
-  | 'preview'
-  | 'previewError'
-  | 'days'
-  | 'setDays'
-  | 'setConfirming'
-  | 'setResult'
-  | 'setError'
-  | 'selected'
-  | 'setSelected'
-  | 'busy'
->;
 
 function CleanupPreviewError({ state }: CleanupPreviewErrorProps) {
   return (

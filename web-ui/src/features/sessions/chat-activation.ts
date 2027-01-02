@@ -1,7 +1,6 @@
 import { startTransition } from 'react';
 
-import type { WorkspaceChat } from './workspace-chat';
-import type { ChatTransitionsOptions } from './use-chat-transitions';
+import type { ChatTransitionsOptions, WorkspaceChat } from './types';
 
 type ActivationOptions = Pick<ChatTransitionsOptions, 'transitionIntent' | 'setActive' | 'setLoad'>;
 type SelectionOptions = Pick<ChatTransitionsOptions, 'chats' | 'sessionId' | 'setActive'>;

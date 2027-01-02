@@ -1,6 +1,6 @@
-import type { ReviewDecisionForm } from './review-decision';
+import type { ReviewDetailViewState } from './types';
 
-type VerifiedSourcesProps = Pick<Parameters<typeof ReviewDecisionForm>[0], 'state'>;
+type VerifiedSourcesProps = { state: ReviewDetailViewState };
 
 export function VerifiedSources({ state }: VerifiedSourcesProps) {
   return (

@@ -2,7 +2,9 @@ import { GitBranch, MessageSquarePlus } from 'lucide-react';
 
 import { cn } from '@/shared/utils/utils';
 import { IconButton } from '@/shared/ui/ui';
-import type { SidebarHeaderProps } from './session-sidebar';
+import type { useSessionSidebar } from './use-session-sidebar';
+
+type SidebarHeaderProps = { state: ReturnType<typeof useSessionSidebar> };
 
 export function SidebarHeader({ state }: SidebarHeaderProps) {
   return (

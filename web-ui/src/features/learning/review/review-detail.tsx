@@ -1,29 +1,9 @@
 import { useEffect, useId, useRef } from 'react';
-import { KIND_LABELS, exampleAnswer, type ReviewExample, type ReviewSummary } from './training';
+import { KIND_LABELS, exampleAnswer } from './training';
 
-import type { Decision } from './training-review';
 import { collectReviewEvidence } from './review-evidence';
 import { ReviewDecisionForm } from './review-decision';
-
-type ReviewDetailProps = {
-  trainingEnabled?: boolean;
-  evalEnabled?: boolean;
-  row: ReviewSummary;
-  example: ReviewExample;
-  destination: 'training' | 'eval';
-  onDestination: (value: 'training' | 'eval') => void;
-  verified: string[];
-  onVerified: (path: string) => void;
-  otherPaths: string;
-  onOtherPaths: (value: string) => void;
-  expected: string;
-  onExpected: (value: string) => void;
-  saving: boolean;
-  error?: string;
-  canNext?: boolean;
-  onDecide: (decision: Decision) => void;
-  onNext: () => void;
-};
+import type { ReviewDetailProps } from './types';
 
 export function ReviewDetail(props: ReviewDetailProps) {
   const state = useReviewDetail(props);

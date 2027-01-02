@@ -1,11 +1,10 @@
 import { canReloadChat } from './chat-reload';
 import { readSession } from './sessions';
-import type { ChatTransitionsOptions } from './use-chat-transitions';
 import { activateChat, restoreChatSelection } from './chat-activation';
-import type { WorkspaceChat } from './workspace-chat';
 import { errorMessage } from '@/shared/api/errors';
+import type { ChatTransitionsOptions, WorkspaceChat } from './types';
 
-export type ChatLoad = { id: string; status: 'loading' } | { id: string; status: 'error'; message: string };
+export type { ChatLoad } from './types';
 
 export function createChatResume(options: ChatTransitionsOptions) {
   const { transitionIntent, chats, renderedViews, setActive, setLoad } = options;

@@ -4,11 +4,9 @@ import { useEffect, useId, useState, type ReactNode } from 'react';
 import { CanvasLink } from '@/features/canvas/chat-actions';
 import { useCanvasSettings } from '@/features/canvas/use-settings';
 import { loadChatActionsOpen, saveChatActionsOpen } from './chat-actions-tray';
-import type { ChatView } from './chat';
+import type { ChatViewState } from './types';
 import { PinnedMessages } from '@/features/chat/rail/pinned-messages';
 import { scrollToMessage } from '@/features/chat/rail/use-rail-navigation';
-
-type ChatViewState = Parameters<typeof ChatView>[0];
 
 /**
  * What the floating actions show. The transcript uses `visible` to leave room for them on

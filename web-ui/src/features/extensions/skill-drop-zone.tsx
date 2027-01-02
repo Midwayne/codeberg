@@ -1,10 +1,10 @@
 import { Upload } from 'lucide-react';
 
-import type { SkillImportView } from './skill-import';
+import type { useSkillImport } from './use-skill-import';
 import { buttonClass as button } from '@/shared/ui/button-styles';
 
 type SkillDropZoneProps = Pick<
-  Parameters<typeof SkillImportView>[0],
+  ReturnType<typeof useSkillImport>,
   'busy' | 'depth' | 'setDragging' | 'preview' | 'dragging' | 'input'
 >;
 

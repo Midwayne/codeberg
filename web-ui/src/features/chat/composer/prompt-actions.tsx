@@ -1,8 +1,10 @@
 import { ArrowRight, CornerUpRight, ListPlus, Square } from 'lucide-react';
 
-import type { PromptInputViewProps } from './prompt-input';
+import type { usePromptInput } from './use-prompt-input';
 
-export function PromptAction({ state }: { state: PromptInputViewProps }) {
+type PromptInputState = ReturnType<typeof usePromptInput>;
+
+export function PromptAction({ state }: { state: PromptInputState }) {
   const label = state.busy ? 'Queue follow-up' : 'Send';
 
   return (
@@ -20,7 +22,7 @@ export function PromptAction({ state }: { state: PromptInputViewProps }) {
   );
 }
 
-export function PromptSteer({ state }: { state: PromptInputViewProps }) {
+export function PromptSteer({ state }: { state: PromptInputState }) {
   if (!state.busy || !state.steer) return null;
 
   return (

@@ -1,19 +1,17 @@
-import type { CleanupPanelView } from './cleanup';
+import { ArrowLeft, ChevronRight } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+
 import { OpenConfigDirectory } from './config-directory';
 import { SettingsNavigation, SettingsPanels } from './settings-navigation';
 import { sections } from './settings-styles';
-
-import { ArrowLeft, ChevronRight } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import type { SettingsSectionId } from './types';
 
 import './settings.css';
 
 type SettingsProps = { onClose: () => void; onLearningSaved?: () => void; backLabel?: string };
 
-type SectionId = (typeof sections)[number]['id'];
-
 export function Settings({ onClose, onLearningSaved, backLabel = 'Back to chats' }: SettingsProps) {
-  const [section, setSection] = useState<SectionId>('appearance');
+  const [section, setSection] = useState<SettingsSectionId>('appearance');
   const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -43,7 +41,7 @@ export function Settings({ onClose, onLearningSaved, backLabel = 'Back to chats'
   );
 }
 
-type SettingsTitleProps = { section: SectionId; ref: React.Ref<HTMLHeadingElement> };
+type SettingsTitleProps = { section: SettingsSectionId; ref: React.Ref<HTMLHeadingElement> };
 
 /* A breadcrumb title: the muted parent, then the open section. */
 function SettingsTitle({ section, ref }: SettingsTitleProps) {
@@ -57,8 +55,6 @@ function SettingsTitle({ section, ref }: SettingsTitleProps) {
     </h1>
   );
 }
-
-export type CleanupPreviewErrorProps = { state: Parameters<typeof CleanupPanelView>[0] };
 
 export { ResourceUsageView } from './resource-usage';
 

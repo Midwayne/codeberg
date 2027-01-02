@@ -1,6 +1,4 @@
-import type { ResourceUsageView } from './resource-usage';
-
-import { formatBytes, type ResourceSample } from './resources';
+import { formatBytes, type ResourceSample, type ResourceUsage } from './resources';
 import { ResourceChart } from './resource-chart';
 
 type MetricProps = { label: string; value: string; detail: string };
@@ -53,7 +51,8 @@ export function ResourceMetrics({ current, percentage, percent }: ResourceMetric
   );
 }
 
-type MeasuredProcessesProps = Pick<Parameters<typeof ResourceUsageView>[0], 'usage'> & {
+type MeasuredProcessesProps = {
+  usage: ResourceUsage;
   current: ResourceSample | null;
   scopes: Record<
     'managed-stack' | 'web-and-daemon' | 'daemon-process-tree' | 'web-process-tree' | 'web-process',
@@ -112,7 +111,8 @@ function ProcessTable({ current }: ProcessTableProps) {
   );
 }
 
-type ResourceHistoryProps = Pick<Parameters<typeof ResourceUsageView>[0], 'range'> & {
+type ResourceHistoryProps = {
+  range: number;
   rows: ResourceSample[];
   percentage: (value: number) => string;
   end: number;

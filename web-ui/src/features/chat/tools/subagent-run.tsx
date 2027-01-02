@@ -2,7 +2,7 @@ import { Loader2, Network } from 'lucide-react';
 
 import { subagentView } from './subagents';
 import { cn } from '@/shared/utils/utils';
-import type { ToolView } from '@/features/chat/messages/message';
+import type { ToolView } from '@/features/chat/messages/types';
 import { SubagentRowView } from './subagent-row';
 import { useNow } from '@/shared/hooks/use-elapsed';
 

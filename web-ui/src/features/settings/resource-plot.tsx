@@ -1,19 +1,5 @@
-import type { ResourceChartView } from './resource-chart';
-
-type ResourcePlotProps = Pick<
-  Parameters<typeof ResourceChartView>[0],
-  | 'title'
-  | 'active'
-  | 'tooltipId'
-  | 'point'
-  | 'setActiveTimestamp'
-  | 'latest'
-  | 'navigate'
-  | 'points'
-  | 'rows'
-  | 'x'
-  | 'y'
->;
+import type { ResourceSample } from './resources';
+import type { ResourcePlotProps } from './types';
 
 export function ResourcePlot({
   title,
@@ -55,10 +41,10 @@ export function ResourcePlot({
   );
 }
 
-type ResourceTooltipProps = Pick<
-  Parameters<typeof ResourceChartView>[0],
-  'active' | 'tooltipId' | 'x' | 'title' | 'format' | 'value'
->;
+type ResourceTooltipProps = Pick<ResourcePlotProps, 'active' | 'tooltipId' | 'x' | 'title'> & {
+  format: (value: number) => string;
+  value: (row: ResourceSample) => number;
+};
 
 export function ResourceTooltip({ active, tooltipId, x, title, format, value }: ResourceTooltipProps) {
   return (

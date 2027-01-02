@@ -2,7 +2,9 @@ import { useState } from 'react';
 
 import { Dialog } from '@/shared/ui/ui';
 import { MotionPresence } from '@/shared/ui/motion-presence';
-import type { SidebarRenameProps } from './session-sidebar';
+import type { useSessionSidebar } from './use-session-sidebar';
+
+type SidebarRenameProps = { state: ReturnType<typeof useSessionSidebar> };
 
 /** Mirrors the server's limit so an overlong title is stopped while typing. */
 const MAX_TITLE_LENGTH = 200;

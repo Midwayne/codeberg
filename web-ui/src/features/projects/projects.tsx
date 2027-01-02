@@ -1,16 +1,14 @@
 import { NoProjects } from './no-projects';
 import { useProjectDeletionFocus } from './use-project-deletion-focus';
-import type { useAddProject } from './project-add';
 import { AddProjectDialog } from './project-add-dialog';
 
-import { ProjectDetails } from './project-details';
 import { useProjectShell, type ProjectShellOptions } from './use-project-shell';
 
 import { useContext } from 'react';
 import { ProjectChatsContext } from '@/features/sessions/project-chats';
 
 import { ErrorNotice } from '@/shared/ui/ui';
-import { ProjectApiContext, type Project, type ProjectCatalog } from './project-api';
+import { ProjectApiContext, type ProjectCatalog } from './project-api';
 
 type ProjectShellProps = ProjectShellOptions;
 
@@ -81,25 +79,6 @@ function ProjectScope({ state }: { state: ProjectShellViewProps }) {
     </ProjectApiContext.Provider>
   );
 }
-
-export type AddProjectViewProps = ReturnType<typeof useAddProject>;
-
-export type ProjectListProps = {
-  catalog: ProjectCatalog | undefined;
-  selectedProject: Project | undefined;
-  setCatalog: React.Dispatch<React.SetStateAction<ProjectCatalog | undefined>>;
-  onProjectDeleted: ((catalog: ProjectCatalog) => void) | undefined;
-  onProjectRenamed: ((project: Project) => void) | undefined;
-};
-
-export type ProjectRenameProps = Pick<
-  Parameters<typeof ProjectDetails>[0],
-  'project' | 'onRenamed'
-> & {
-  editing: boolean;
-  setEditing: React.Dispatch<React.SetStateAction<boolean>>;
-  setSaved: React.Dispatch<React.SetStateAction<boolean>>;
-};
 
 export { ProjectDetails } from './project-details';
 

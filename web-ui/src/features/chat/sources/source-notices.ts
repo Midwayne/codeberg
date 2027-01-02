@@ -1,5 +1,17 @@
 import { HttpError } from '@/shared/api/http';
-import type { CitedSource } from './use-cited-source';
+
+/** The file behind a citation, as `/api/source` returns it. */
+export type CitedSource = {
+  repo: string;
+  path: string;
+  content: string;
+  startLine: number;
+  totalLines: number;
+  /** Set when the read limit cut the content short, possibly mid-line. */
+  truncated?: boolean;
+  /** Other repos holding the same path; the server picked the one whose copy has the cited lines. */
+  alsoIn?: string[];
+};
 
 /*
  * Citations in older answers point at the code as it was then. These explain, in the

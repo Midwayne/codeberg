@@ -1,5 +1,3 @@
-import type { usePromptInput } from './use-prompt-input';
-
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
 
 import { commandQuery, matchCommands, type PromptCommand } from '@/features/chat/commands';
@@ -7,8 +5,7 @@ import { useCommands } from '@/features/chat/use-commands';
 
 import { isComposingKey } from './prompt-keyboard';
 import { MAX_HEIGHT } from './prompt-file-utils';
-
-type PromptCommandsOptions = Pick<Parameters<typeof usePromptInput>[0], 'inputRef' | 'value'>;
+import type { PromptCommandsOptions, PromptInputOptions } from './types';
 
 export function usePromptCommands({ inputRef, value }: PromptCommandsOptions) {
   const [activeIndex, setActiveIndex] = useState(0);
@@ -63,7 +60,7 @@ function resizePrompt(element: HTMLTextAreaElement) {
   element.style.height = `${Math.min(element.scrollHeight, MAX_HEIGHT)}px`;
 }
 
-type PromptKeyboardOptions = { setValue: Parameters<typeof usePromptInput>[0]['onValueChange'] } & {
+type PromptKeyboardOptions = { setValue: PromptInputOptions['onValueChange'] } & {
   setDismissed: React.Dispatch<React.SetStateAction<boolean>>;
   ref: RefObject<HTMLTextAreaElement | null>;
   menuOpen: boolean;

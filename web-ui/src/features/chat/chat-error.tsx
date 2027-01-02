@@ -1,8 +1,8 @@
 import { AlertTriangle } from 'lucide-react';
 
-import type { ChatView } from './chat';
+import type { ChatViewState } from './types';
 
-type ChatErrorProps = { state: Parameters<typeof ChatView>[0] };
+type ChatErrorProps = { state: ChatViewState };
 
 export function ChatError({ state }: ChatErrorProps) {
   return (

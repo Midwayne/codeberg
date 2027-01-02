@@ -1,6 +1,6 @@
 import { FileCode, FileSearch, GitBranch, Search } from 'lucide-react';
 
-import type { ToolView } from '@/features/chat/messages/message';
+import type { ToolView } from '@/features/chat/messages/types';
 
 import {
   extractFindReferences,
@@ -19,7 +19,7 @@ import type {
   GrepResultsProps,
   FindReferencesResultsProps,
   TracePathResultsProps,
-} from './tool-views';
+} from './types';
 import { HitList } from './tool-source-cards';
 import { GenericTool } from './tool-status';
 

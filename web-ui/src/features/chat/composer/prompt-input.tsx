@@ -31,7 +31,7 @@ export function PromptInput({ accessory, ...props }: PromptInputProps) {
   return <PromptInputView {...state} accessory={accessory} />;
 }
 
-export type PromptInputViewProps = ReturnType<typeof usePromptInput> & { accessory?: ReactNode };
+type PromptInputViewProps = ReturnType<typeof usePromptInput> & { accessory?: ReactNode };
 
 export function PromptInputView(state: PromptInputViewProps) {
   return (

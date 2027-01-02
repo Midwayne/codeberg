@@ -2,7 +2,7 @@ import { control, button } from './project-styles';
 import { X } from 'lucide-react';
 import { Dialog, IconButton } from '@/shared/ui/ui';
 import type { Project } from './project-api';
-import type { AddProjectViewProps } from './projects';
+import type { AddProjectViewProps } from './types';
 import { ProjectDirectoryField } from './project-directory';
 import { useAddProject, type AddProjectProps } from './use-add-project';
 

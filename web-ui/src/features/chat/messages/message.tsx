@@ -9,18 +9,9 @@ import { memo } from 'react';
 
 import { cn } from '@/shared/utils/utils';
 
-export type AnyPart = UIMessage['parts'][number];
+import type { AnyPart, AttachmentProps, MessageActionsProps, PartProps, ReasoningProps, ToolView } from './types';
 
-/** Loose view over the tool-part union (`tool-<name>` and `dynamic-tool`). */
-export interface ToolView {
-  type: string;
-  toolName?: string;
-  toolCallId?: string;
-  state?: string;
-  input?: unknown;
-  output?: unknown;
-  errorText?: string;
-}
+export type { AnyPart, AttachmentProps, MessageActionsProps, PartProps, ReasoningProps, ToolView };
 
 type MessageProps = {
   message: UIMessage;
@@ -86,19 +77,3 @@ export const Message = memo(function Message({
     </div>
   );
 });
-
-export type AttachmentProps = { file: Extract<AnyPart, { type: 'file' }> };
-
-export type PartProps = { part: AnyPart };
-
-export type ReasoningProps = { text: string };
-
-export type MessageActionsProps = {
-  message: UIMessage;
-  onRegenerate?: () => void;
-  onBranch?: () => void;
-  conversationId?: string;
-  learningEnabled: boolean;
-  pinned?: boolean;
-  onTogglePin?: () => void;
-};

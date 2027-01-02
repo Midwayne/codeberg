@@ -1,22 +1,11 @@
 import { useEffect, useState } from 'react';
 
 import { readJson } from '@/shared/api/http';
-import { sourceErrorMessage } from './source-notices';
+import { sourceErrorMessage, type CitedSource } from './source-notices';
 import { useProjectApi } from '@/features/projects/project-api';
 import type { Citation } from './citations';
 
-/** The file behind a citation, as `/api/source` returns it. */
-export type CitedSource = {
-  repo: string;
-  path: string;
-  content: string;
-  startLine: number;
-  totalLines: number;
-  /** Set when the read limit cut the content short, possibly mid-line. */
-  truncated?: boolean;
-  /** Other repos holding the same path; the server picked the one whose copy has the cited lines. */
-  alsoIn?: string[];
-};
+export type { CitedSource } from './source-notices';
 
 export type CitedSourceState =
   | { status: 'loading' }

@@ -2,10 +2,10 @@ import { LoadingBoundary } from '@/shared/ui/loading';
 import { ArrowLeft } from 'lucide-react';
 
 import { ErrorNotice } from '@/shared/ui/ui';
-import type { TrainingReviewView, SelectedReviewDetailProps } from './training-review';
 import { ReviewDetail } from './review-detail';
+import type { ReviewScreenState, SelectedReviewDetailProps } from './types';
 
-type ReviewSelectionProps = { state: Parameters<typeof TrainingReviewView>[0] };
+type ReviewSelectionProps = { state: ReviewScreenState };
 
 export function ReviewSelection({ state }: ReviewSelectionProps) {
   return (

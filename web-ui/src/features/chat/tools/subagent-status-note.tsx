@@ -1,7 +1,7 @@
 import { Network } from 'lucide-react';
 
 import { subagentView } from './subagents';
-import type { ToolView } from '@/features/chat/messages/message';
+import type { ToolView } from '@/features/chat/messages/types';
 
 type SubagentStatusNoteProps = {
   name: string;

@@ -5,58 +5,19 @@ import { RunTransport } from './run-transport';
 import { TurnQueue } from './turn-queue';
 import { chatPersistence } from './workspace-persistence';
 import { persistingTransport } from './persisting-transport';
-import type { ChatSaveState } from './chat-save-state';
 import { reloadWorkspaceChat } from './chat-reload';
-import type { SaveSessionInput } from './sessions';
 import type { ModelSelection } from '@/features/models/models';
 import { ChatModelChoice, chatModelTransport } from './chat-model';
 import { emitSceneEvent, sceneEventForFinish } from '@/features/themes/scene/scene-events';
 
-export type WorkspaceChatSave = SaveSessionInput;
+import type { ChatOrigin, WorkspaceChat, WorkspaceChatSave } from './types';
 
-/** Where a chat forked, so its view can mark the copied part of the transcript. */
-interface ChatBranchOrigin {
-  parentTitle: string;
-  messageCount: number;
-  /** Set once the arrival animation has played, so reopening the chat stays still. */
-  announced?: boolean;
-}
-
-export interface WorkspaceChat {
-  id: string;
-  title?: string;
-  parentId?: string;
-  /** Present only on a chat branched during this page session. */
-  branch?: ChatBranchOrigin;
-  chat: Chat<UIMessage>;
-  /** This chat's own model; the next message runs on it. */
-  model: ChatModelChoice;
-  /** Choose this chat's model, or `null` to follow the default, and save it with the chat. */
-  setModel: (model: ModelSelection | null) => Promise<void>;
-  turns: TurnQueue;
-  persistence: ChatSaveState;
-  /** Unsent text belongs to this tab's session, independently of retained DOM. */
-  draft: { text: string };
-  readonly disposed: boolean;
-  readonly createdAt: number;
-  dispose: () => Promise<void>;
-  /** Write the current transcript through the same queue as turn saves. */
-  save: () => Promise<void>;
-  reload: (record: WorkspaceChatSave) => Promise<boolean>;
-}
-
-/** Opens a chat in the project registry; `model` restores its own model choice. */
-export type CreateChat = (
-  id: string,
-  messages: UIMessage[],
-  parentId?: string,
-  title?: string,
-  origin?: ChatOrigin,
-) => WorkspaceChat;
-
-/** A chat's own model, and whether it came from a record the server already has. */
-/** `serverRun`: a server run owns the saved messages, so sends need no browser save first. */
-export type ChatOrigin = { model?: ModelSelection | null; saved?: boolean; serverRun?: boolean };
+export type {
+  ChatOrigin,
+  CreateChat,
+  WorkspaceChat,
+  WorkspaceChatSave,
+} from './types';
 
 interface CreateWorkspaceChatOptions {
   id: string;

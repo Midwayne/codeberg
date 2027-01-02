@@ -7,12 +7,9 @@ import { EvaluationResults } from '@/features/learning/settings/evaluation-resul
 import { useReviewScreen } from './use-review-screen';
 import { RefreshCw } from 'lucide-react';
 
-import type { ReviewExample, ReviewSummary } from './training';
-import type { ReviewDecision } from './training-review-model';
-
 import { ErrorNotice, IconButton } from '@/shared/ui/ui';
 
-export type Decision = ReviewDecision;
+export type { Decision, SelectedReviewDetailProps } from './types';
 
 export function TrainingReview() {
   const state = useReviewScreen();
@@ -74,10 +71,6 @@ function ReviewContent({ state }: { state: TrainingReviewViewProps }) {
     </LoadingBoundary>
   );
 }
-
-export type SelectedReviewDetailProps = {
-  state: ReturnType<typeof useReviewScreen> & { selected: ReviewSummary; example: ReviewExample };
-};
 
 type ReviewHeaderProps = { state: Parameters<typeof TrainingReviewView>[0] };
 

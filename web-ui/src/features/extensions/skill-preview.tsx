@@ -1,12 +1,18 @@
 import { FileText, X } from 'lucide-react';
 
-import type { SkillImportView, SkillPreviewRowProps } from './skill-import';
+import type { SkillFile } from './skill-files';
+import type { useSkillImport } from './use-skill-import';
 import { buttonClass as button } from '@/shared/ui/button-styles';
 
 type SkillPreviewListProps = Pick<
-  Parameters<typeof SkillImportView>[0],
+  ReturnType<typeof useSkillImport>,
   'files' | 'scopeLabel' | 'busy' | 'setFiles' | 'ready' | 'importFiles'
 >;
+
+type SkillPreviewRowProps = Pick<SkillPreviewListProps, 'busy' | 'setFiles'> & {
+  index: number;
+  file: SkillFile;
+};
 
 export function SkillPreviewList({ files, scopeLabel, busy, setFiles, ready, importFiles }: SkillPreviewListProps) {
   return (

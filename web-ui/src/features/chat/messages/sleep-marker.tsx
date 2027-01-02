@@ -3,7 +3,7 @@ import { AlarmClock, ChevronDown, Moon } from 'lucide-react';
 import { useScheduleWorkspace } from '@/features/schedules/schedule-workspace';
 import { sleepView, type SleepView } from '@/features/schedules/sleep';
 import { cn } from '@/shared/utils/utils';
-import type { ToolView } from './message';
+import type { ToolView } from './types';
 import { ToolPending } from '@/features/chat/tools/tool-status';
 import { useNow } from '@/shared/hooks/use-elapsed';
 

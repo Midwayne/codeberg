@@ -4,9 +4,8 @@ import { DATASET_KINDS } from './preferences';
 import type { LearningSettings } from './learning-settings-api';
 import { KIND_LABELS } from '@/features/learning/review/training';
 
-import type { LearningSettingsView } from './learning-settings';
-
-type HistorySettingsProps = Pick<Parameters<typeof LearningSettingsView>[0], 'settings'> & {
+type HistorySettingsProps = {
+  settings: LearningSettings;
   locked: boolean;
   set: (key: keyof LearningSettings, value: boolean) => void;
 };
@@ -49,7 +48,9 @@ export function HistorySettings({ settings, locked, set }: HistorySettingsProps)
   );
 }
 
-type DatasetSettingsProps = Pick<Parameters<typeof LearningSettingsView>[0], 'settings' | 'onChange'> & {
+type DatasetSettingsProps = {
+  settings: LearningSettings;
+  onChange: (settings: LearningSettings) => void;
   locked: boolean;
   set: (key: keyof LearningSettings, value: boolean) => void;
 };

@@ -1,8 +1,10 @@
-import type { useReviewDetail } from './review-detail';
+import { proposedEvidence, type EvidencePreview, type ReviewExample, type ReviewSummary } from './training';
 
-import { proposedEvidence, type EvidencePreview } from './training';
-
-type ReviewEvidenceOptions = Pick<Parameters<typeof useReviewDetail>[0], 'example' | 'destination' | 'row'>;
+type ReviewEvidenceOptions = {
+  example: ReviewExample;
+  destination: 'training' | 'eval';
+  row: ReviewSummary;
+};
 
 export function collectReviewEvidence({ example, destination, row }: ReviewEvidenceOptions) {
   const evidence = proposedEvidence(example, 'proposed_evidence');

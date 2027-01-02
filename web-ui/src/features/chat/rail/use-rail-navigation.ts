@@ -1,9 +1,8 @@
-import type { useMessageRail } from './use-message-rail';
-
 import { useCallback, type WheelEvent } from 'react';
 
-import { MESSAGE_ID_ATTR, nearestMarkerId, type MarkerLayout } from './rail-model';
+import { MESSAGE_ID_ATTR, nearestMarkerId } from './rail-model';
 import { prefersReducedMotion } from '@/shared/ui/motion-input';
+import type { RailNavigationOptions } from './types';
 
 function flashMessage(el: HTMLElement): void {
   el.classList.remove('message-flash');
@@ -26,11 +25,6 @@ export function scrollToMessage(root: HTMLElement, id: string, beforeScroll?: ()
 
   return true;
 }
-
-type RailNavigationOptions = Pick<Parameters<typeof useMessageRail>[0], 'scrollRef' | 'onNavigate'> & {
-  railRef: React.RefObject<HTMLElement | null>;
-  laid: MarkerLayout[];
-};
 
 export function useRailNavigation({ scrollRef, onNavigate, railRef, laid }: RailNavigationOptions) {
   const jumpTo = useCallback(

@@ -7,7 +7,13 @@ import { cn } from '@/shared/utils/utils';
 
 import { Dialog } from '@/shared/ui/ui';
 import { MotionPresence } from '@/shared/ui/motion-presence';
-import type { SidebarMenuProps, SidebarDeleteProps } from './session-sidebar';
+import type { useSessionSidebar } from './use-session-sidebar';
+
+type SidebarState = ReturnType<typeof useSessionSidebar>;
+
+type SidebarMenuProps = { state: SidebarState };
+
+type SidebarDeleteProps = { state: SidebarState };
 
 type DeleteChatDialogProps = {
   title: string;

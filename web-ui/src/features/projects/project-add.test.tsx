@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 
 import { AddProjectView } from './project-add';
-import type { AddProjectViewProps } from './projects';
+import type { AddProjectViewProps } from './types';
 
 const teamA = { id: 'p-1', name: 'Team A', roots: [{ key: 'team-a', root: '/work/team-a' }] };
 

@@ -8,7 +8,7 @@
     "dev": "node scripts/canvas-assets.mjs && vite",
     "build": "node scripts/canvas-assets.mjs && vite build",
     "preview": "vite preview",
-    "lint": "eslint src --max-warnings 0",
+    "lint": "eslint src --max-warnings 0 && node scripts/check-architecture.mjs",
     "test": "vitest run",
     "typecheck": "node node_modules/typescript7/bin/tsc --noEmit",
     "demo": "node scripts/canvas-assets.mjs && vite --host 127.0.0.1 --port 5176 --strictPort"

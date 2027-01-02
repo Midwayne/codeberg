@@ -1,5 +1,5 @@
 import { isCanvasDrawing } from '@/features/canvas/conversation';
-import { getToolName } from 'ai';
+import { getToolName, type UIMessage } from 'ai';
 import { Brain } from 'lucide-react';
 
 import { ActivityChip, isToolPart } from '@/features/chat/activity/activity-chip';
@@ -9,14 +9,7 @@ import { Collapsible } from '@/shared/ui/ui';
 import { userPromptText } from '@/features/chat/rail/rail-model';
 import { cn } from '@/shared/utils/utils';
 import { staysVisible } from '@/features/chat/tools/background-subagents';
-import type {
-  AttachmentProps,
-  AnyPart,
-  ToolView,
-  PartProps,
-  ReasoningProps,
-  Message,
-} from './message';
+import type { AttachmentProps, AnyPart, ToolView, PartProps, ReasoningProps } from './types';
 
 function Attachment({ file }: AttachmentProps) {
   const name = file.filename ?? file.mediaType;
@@ -65,7 +58,8 @@ function Reasoning({ text }: ReasoningProps) {
   );
 }
 
-type MessageBodyProps = Pick<Parameters<typeof Message>[0], 'message'> & {
+type MessageBodyProps = {
+  message: UIMessage;
   isUser: boolean;
   activityKey: string;
   firstActivityIndex: number;

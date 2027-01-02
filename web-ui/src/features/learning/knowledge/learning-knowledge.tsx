@@ -3,8 +3,6 @@ import { Components, SubSettings, Toggle } from '@/features/learning/settings/le
 import { KNOWLEDGE_CATEGORIES } from '@/features/learning/settings/preferences';
 import type { LearningSettings } from '@/features/learning/settings/learning-settings-api';
 
-import type { LearningSettingsView } from '@/features/learning/settings/learning-settings';
-
 const categoryLabels = {
   services: 'Services',
   flows: 'Flows',
@@ -13,7 +11,9 @@ const categoryLabels = {
   procedures: 'Procedures',
 };
 
-type KnowledgeSettingsProps = Pick<Parameters<typeof LearningSettingsView>[0], 'settings' | 'onChange'> & {
+type KnowledgeSettingsProps = {
+  settings: LearningSettings;
+  onChange: (settings: LearningSettings) => void;
   locked: boolean;
   set: (key: keyof LearningSettings, value: boolean) => void;
 };

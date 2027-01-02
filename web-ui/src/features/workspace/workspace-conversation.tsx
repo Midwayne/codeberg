@@ -2,11 +2,8 @@ import { useCallback, useLayoutEffect, useRef } from 'react';
 
 import { ChatViews } from './chat-views';
 import { ChatLoadSurface } from './chat-load-surface';
-import type { WorkspaceViewProps } from './workspace';
+import type { WorkspaceConversationProps } from './types';
 import { VisibleScheduleChat } from './chat-scheduled-runs';
-
-type WorkspaceConversationProps = Pick<WorkspaceViewProps,
-  'active' | 'renderedViews' | 'load' | 'sessions' | 'resume' | 'cancelResume' | 'learningEnabled' | 'chatModels' | 'branchFrom' | 'jump' | 'sessionId'>;
 
 export function WorkspaceConversation(state: WorkspaceConversationProps) {
   const onBranch = useBranchAction(state.branchFrom);

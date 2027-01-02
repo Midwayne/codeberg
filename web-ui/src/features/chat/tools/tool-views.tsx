@@ -9,7 +9,6 @@ import { detachedSubagents, statusSubagents } from './background-subagents';
 import { DetachedSubagentRun } from './detached-subagent-run';
 import { SubagentStatusNote } from './subagent-status-note';
 import { SleepMarker } from '@/features/chat/messages/sleep-marker';
-import type { DisplayHit } from './tool-source-cards';
 import {
   SearchResults,
   HybridSearchResults,
@@ -19,12 +18,52 @@ import {
   FindReferencesResults,
   TracePathResults,
 } from './tool-search-results';
-import type { ReactNode } from 'react';
 import { getToolName } from 'ai';
 
-import type { ToolView } from '@/features/chat/messages/message';
+import type { ToolView } from '@/features/chat/messages/types';
 
 import { isSpillPreview } from './tool-output';
+import type {
+  ChunkDetailProps,
+  ChunkHitsProps,
+  FileContentProps,
+  FileListProps,
+  FindReferencesResultsProps,
+  GenericToolProps,
+  GrepResultsProps,
+  HitListProps,
+  HybridSearchResultsProps,
+  JsonBlockProps,
+  ReposListProps,
+  SearchResultsProps,
+  SourceCardProps,
+  SpilledOutputProps,
+  TextOutputProps,
+  ToolErrorProps,
+  ToolPendingProps,
+  TracePathResultsProps,
+} from './types';
+
+export type {
+  ChunkDetailProps,
+  ChunkHitsProps,
+  FileContentProps,
+  FileListProps,
+  FindReferencesResultsProps,
+  GenericToolProps,
+  GrepResultsProps,
+  HitListProps,
+  HybridSearchResultsProps,
+  JsonBlockProps,
+  ReposListProps,
+  SearchResultsProps,
+  SourceCardProps,
+  SpilledOutputProps,
+  TextOutputProps,
+  ToolErrorProps,
+  ToolPendingProps,
+  TracePathResultsProps,
+};
 
 /** Dispatch to a rich renderer when we know the tool shape; otherwise JSON. */
 type ToolViewRouterProps = { part: ToolView };
@@ -61,42 +100,6 @@ export function ToolViewRouter({ part }: ToolViewRouterProps) {
 
   return <CompletedTool name={name} part={part} />;
 }
-
-export type SpilledOutputProps = { name: string; output: string };
-
-export type ToolPendingProps = { name: string; part: ToolView };
-
-export type ToolErrorProps = { name: string; message: string };
-
-export type SearchResultsProps = { part: ToolView };
-
-export type HybridSearchResultsProps = { part: ToolView };
-
-export type ChunkHitsProps = { title: string; part: ToolView };
-
-export type ChunkDetailProps = { part: ToolView };
-
-export type GrepResultsProps = { title: string; part: ToolView };
-
-export type FindReferencesResultsProps = { part: ToolView };
-
-export type TracePathResultsProps = { part: ToolView };
-
-export type FileContentProps = { part: ToolView };
-
-export type FileListProps = { title: string; part: ToolView };
-
-export type ReposListProps = { part: ToolView };
-
-export type TextOutputProps = { title: string; part: ToolView };
-
-export type GenericToolProps = { part: ToolView; name: string };
-
-export type HitListProps = { icon: ReactNode; title: string; hits: DisplayHit[] };
-
-export type SourceCardProps = { hit: DisplayHit };
-
-export type JsonBlockProps = { label: string; value: unknown };
 
 type CompletedToolProps = { name: string; part: ToolView };
 

@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { Mic } from 'lucide-react';
 
-import type { PromptInputViewProps } from './prompt-input';
+import type { usePromptInput } from './use-prompt-input';
 
 import './prompt-dictation.css';
+
+type PromptInputState = ReturnType<typeof usePromptInput>;
 
 const BARS = [0, 1, 2, 3];
 
@@ -12,7 +14,7 @@ const BARS = [0, 1, 2, 3];
  * Starting blooms the button and turns the mic into sound bars that dance
  * while words arrive; stopping folds them back into the mic (see the CSS).
  */
-export function PromptDictation({ state }: { state: PromptInputViewProps }) {
+export function PromptDictation({ state }: { state: PromptInputState }) {
   // The start and stop bursts play only after a click, never on first render.
   const [armed, setArmed] = useState(false);
 

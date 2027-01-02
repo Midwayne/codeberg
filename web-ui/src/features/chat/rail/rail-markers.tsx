@@ -1,8 +1,10 @@
 import { promptPreview } from './rail-model';
 import { cn } from '@/shared/utils/utils';
-import type { MessageRailView } from './message-rail';
+import type { useMessageRail } from './use-message-rail';
 
-type RailMarkersProps = { state: Parameters<typeof MessageRailView>[0] };
+type RailViewState = NonNullable<ReturnType<typeof useMessageRail>>;
+
+type RailMarkersProps = { state: RailViewState };
 
 export function RailMarkers({ state }: RailMarkersProps) {
   return state.laid.map((m, i) => {
@@ -44,7 +46,7 @@ export function RailMarkers({ state }: RailMarkersProps) {
   });
 }
 
-type RailTooltipProps = { state: Parameters<typeof MessageRailView>[0] };
+type RailTooltipProps = { state: RailViewState };
 
 export function RailTooltip({ state }: RailTooltipProps) {
   return (

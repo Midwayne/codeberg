@@ -9,7 +9,7 @@ import {
 } from './background-subagents';
 import { startPoll } from '@/shared/api/poll';
 import { useProjectApi } from '@/features/projects/project-api';
-import type { ToolView } from '@/features/chat/messages/message';
+import type { ToolView } from '@/features/chat/messages/types';
 import { SubagentRun } from './subagent-run';
 
 /** How often a running detached run refreshes, and how long to wait after a failed read. */

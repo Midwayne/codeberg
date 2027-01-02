@@ -1,8 +1,4 @@
-import type { SessionSummary } from '@/features/sessions/sessions';
-import type { ChatLoad } from '@/features/sessions/chat-resume';
-import type { ChatReadiness } from '@/features/sessions/use-chat-readiness';
 import { useChatMessagesWhile } from '@/features/sessions/use-chat-readiness';
-import type { WorkspaceChat } from '@/features/sessions/workspace-chat';
 
 import { ChatSearch } from '@/features/workspace/search/chat-search';
 import { SessionSidebar } from '@/features/workspace/sidebar/session-sidebar';
@@ -13,28 +9,9 @@ import { emitSceneEvent } from '@/features/themes/scene/scene-events';
 import { IconButton } from '@/shared/ui/ui';
 import { X } from 'lucide-react';
 
-import type { useWorkspaceView, WorkspaceView } from './workspace';
+import type { WorkspaceSearchProps, WorkspaceSidebarProps } from './types';
 import { useScheduleWorkspace } from '@/features/schedules/schedule-workspace';
 import { isActiveSchedule } from '@/features/schedules/schedule-summary';
-
-type WorkspaceSidebarProps = Pick<
-  Parameters<typeof useWorkspaceView>[0],
-  'projectControls' | 'onSidebarClose'
-> & {
-  desktop: boolean;
-  sessions: SessionSummary[];
-  sessionError: string;
-  load?: ChatLoad;
-  sessionId: string;
-  active: WorkspaceChat;
-  readiness: ChatReadiness;
-  resume: (id: string) => Promise<void>;
-  startNew: () => void;
-  branchFrom: (throughIndex: number) => Promise<void>;
-  remove: (id: string) => Promise<void>;
-  setFlags: (id: string, flags: { pinned?: boolean; archived?: boolean }) => Promise<void>;
-  rename: (id: string, title: string) => Promise<void>;
-};
 
 export function WorkspaceSidebar({
   projectControls,
@@ -91,11 +68,6 @@ function CloseChatsButton({ onClick }: { onClick: () => void }) {
     </IconButton>
   );
 }
-
-type WorkspaceSearchProps = Pick<
-  Parameters<typeof WorkspaceView>[0],
-  'searchOpen' | 'onSearchClose' | 'sessionId' | 'sessions' | 'active' | 'setJump' | 'resume'
->;
 
 export function WorkspaceSearch({
   searchOpen,

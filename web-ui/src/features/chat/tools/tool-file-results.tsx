@@ -4,7 +4,7 @@ import { Response } from '@/features/chat/messages/response';
 import { Collapsible } from '@/shared/ui/ui';
 import { langFromPath } from '@/shared/utils/utils';
 
-import type { FileContentProps, FileListProps, ReposListProps, TextOutputProps } from './tool-views';
+import type { FileContentProps, FileListProps, ReposListProps, TextOutputProps } from './types';
 
 export function FileContent({ part }: FileContentProps) {
   const out = part.output as { content?: string; start_line?: number; end_line?: number } | string;

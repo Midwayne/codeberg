@@ -3,7 +3,7 @@ import type { ChatInit, UIMessage } from 'ai';
 import { deriveTitle } from './sessions';
 import { ChatSaveState } from './chat-save-state';
 import { interruptedMessages } from './interrupted-messages';
-import type { WorkspaceChatSave } from './workspace-chat';
+import type { WorkspaceChatSave } from './types';
 import type { ChatModelChoice } from './chat-model';
 
 type PersistenceOptions = {

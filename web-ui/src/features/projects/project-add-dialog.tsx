@@ -1,12 +1,7 @@
 import { requestProjectCatalog } from './project-catalog-request';
-import type { ProjectShellView } from './projects';
 import { AddProject } from './project-add';
 import { MotionPresence } from '@/shared/ui/motion-presence';
-
-type AddProjectDialogProps = Pick<
-  Parameters<typeof ProjectShellView>[0],
-  'adding' | 'project' | 'setAdding' | 'setCatalog' | 'select'
->;
+import type { AddProjectDialogProps } from './types';
 
 export function AddProjectDialog({ adding, project, setAdding, setCatalog, select }: AddProjectDialogProps) {
   return (

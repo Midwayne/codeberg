@@ -1,9 +1,9 @@
-import type { AddProjectView } from './project-add';
-
 import { Folder } from 'lucide-react';
 
+import type { AddProjectViewProps } from './types';
+
 type ProjectDirectoryFieldProps = Pick<
-  Parameters<typeof AddProjectView>[0],
+  AddProjectViewProps,
   'choosing' | 'busy' | 'chooseFolder' | 'directoryInput' | 'root' | 'setRoot'
 >;
 

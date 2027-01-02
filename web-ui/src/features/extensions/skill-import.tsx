@@ -5,8 +5,6 @@ import { SkillPreviewList } from './skill-preview';
 import { useSkillImport, type SkillImportOptions } from './use-skill-import';
 import { SuccessNotice } from '@/shared/ui/success-notice';
 
-import type { SkillFile } from './skill-files';
-
 /** scopeControl picks where skills land; it sits in the import card's header. */
 type SkillImportProps = SkillImportOptions & { scopeControl?: ReactNode };
 
@@ -63,8 +61,3 @@ export function SkillImportView(state: SkillImportViewProps) {
     </section>
   );
 }
-
-export type SkillPreviewRowProps = Pick<Parameters<typeof SkillPreviewList>[0], 'busy' | 'setFiles'> & {
-  index: number;
-  file: SkillFile;
-};

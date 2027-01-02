@@ -8,14 +8,12 @@ import { AppearancePanel } from '@/features/themes/appearance';
 import { ProjectsPanel } from '@/features/projects/project-list';
 import { Fragment } from 'react';
 
-import type { Settings } from './settings';
 import { ResourceUsagePanel } from './resource-usage';
 import { CleanupPanel } from './cleanup';
 import { ModelUsagePanel } from '@/features/usage/model-usage';
 import { ScheduledRunsPanel } from '@/features/schedules/scheduled-runs';
 import { UpdatesPanel } from '@/features/update/updates-panel';
-
-type SettingsSection = (typeof sections)[number]['id'];
+import type { SettingsSectionId as SettingsSection } from './types';
 
 type SettingsNavigationProps = {
   section: SettingsSection;
@@ -48,8 +46,9 @@ export function SettingsNavigation({ section, setSection }: SettingsNavigationPr
   );
 }
 
-type SettingsPanelsProps = Pick<Parameters<typeof Settings>[0], 'onLearningSaved'> & {
+type SettingsPanelsProps = {
   section: SettingsSection;
+  onLearningSaved?: () => void;
 };
 
 export function SettingsPanels({ section, onLearningSaved }: SettingsPanelsProps) {

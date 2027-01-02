@@ -4,7 +4,7 @@ import { GitBranch, Pin, RefreshCw } from 'lucide-react';
 import { CopyButton, IconButton } from '@/shared/ui/ui';
 
 import { cn } from '@/shared/utils/utils';
-import type { MessageActionsProps, AnyPart } from './message';
+import type { MessageActionsProps, AnyPart } from './types';
 
 export function MessageActions({
   message,

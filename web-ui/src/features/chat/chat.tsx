@@ -2,10 +2,7 @@ import { ChatError } from './chat-error';
 import { canvasAnchor } from '@/features/canvas/conversation';
 import { useChatScroll } from './use-chat-scroll';
 import { useProjectApi } from '@/features/projects/project-api';
-import type { UseChatHelpers } from '@ai-sdk/react';
-import type { UIMessage } from 'ai';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import type { TurnQueue } from '@/features/sessions/turn-queue';
 import { useTurnQueue } from '@/features/chat/composer/use-turn-queue';
 import { WorkingStatus } from '@/features/chat/loader/working-status';
 
@@ -17,41 +14,24 @@ import { ChatActions, useChatActionsVisibility } from './chat-actions';
 import { useMessagePins } from '@/features/chat/rail/use-message-pins';
 import { ChatEmptyState } from './chat-empty';
 
-import { chatModelEntry, type ChatModels, type ModelSelection } from '@/features/models/models';
-import type { ChatModelChoice } from '@/features/sessions/chat-model';
+import { chatModelEntry } from '@/features/models/models';
 import { useChatModel } from './use-chat-model';
 import { historyInputs } from '@/features/chat/composer/prompt-file-utils';
 import { useSceneEvents } from './use-scene-events';
+import type { ChatProps, ChatViewState } from './types';
+
+export type { ChatProps };
 
 // Each retained workspace view subscribes to its own session with `useChat`.
 // `Chat` presents those helpers. Branching is a session
 // operation: this component only reports the message index to branch through.
-export type ChatProps = {
-  chat: UseChatHelpers<UIMessage>;
-  turns?: TurnQueue;
-  onBranch?: (throughIndex: number) => void;
-  sessionId: string;
-  learningEnabled: boolean;
-  /** The catalog and default; absent until loaded. */
-  chatModels?: ChatModels;
-  /** This chat's own model choice; without it the chat follows the default. */
-  model?: ChatModelChoice;
-  onModelChange?: (model: ModelSelection | null) => Promise<void>;
-  jump?: { messageId: string; nonce: number };
-  draftStore?: { text: string };
-  /** Marks where a chat branched during this page session. */
-  branch?: { parentTitle: string; messageCount: number };
-};
-
 export function Chat(props: ChatProps) {
   const state = useChatView(props);
 
   return <ChatView {...state} />;
 }
 
-type ChatViewOptions = ChatProps;
-
-export function useChatView({ chat, turns, onBranch, sessionId, learningEnabled, chatModels, model, onModelChange, jump, draftStore, branch }: ChatViewOptions) {
+export function useChatView({ chat, turns, onBranch, sessionId, learningEnabled, chatModels, model, onModelChange, jump, draftStore, branch }: ChatProps): ChatViewState {
   const { ready } = useProjectApi();
   const { messages, status, error } = chat;
   const queue = useTurnQueue(turns, chat);

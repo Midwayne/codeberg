@@ -1,5 +1,5 @@
 import { ChevronDown } from 'lucide-react';
-import type { ProjectDetailsProps } from './project-details';
+import type { ProjectDetailsProps } from './types';
 
 type ProjectConfigFilesProps = { state: ProjectDetailsProps };
 

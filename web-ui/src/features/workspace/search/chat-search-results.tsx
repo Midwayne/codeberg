@@ -1,10 +1,19 @@
 import { MessageSquare } from 'lucide-react';
 
 import { cn } from '@/shared/utils/utils';
+import type { ChatSearchResult } from './chat-search-api';
 import { emptyScopeMessage } from './chat-search-scope';
-import type { ChatSearchView, ChatSearchResultButtonProps } from './chat-search';
+import type { useChatSearch } from './use-chat-search';
 
-export type ChatSearchResultsProps = { state: Parameters<typeof ChatSearchView>[0] };
+type ChatSearchResultsState = NonNullable<ReturnType<typeof useChatSearch>>;
+
+export type ChatSearchResultsProps = { state: ChatSearchResultsState };
+
+type ChatSearchResultButtonProps = {
+  state: ChatSearchResultsState;
+  hit: ChatSearchResult;
+  position: number;
+};
 
 export function ChatSearchResults({ state }: ChatSearchResultsProps) {
   let index = 0;

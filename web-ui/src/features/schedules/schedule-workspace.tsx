@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
+
 import { useScheduledRuns } from './use-scheduled-runs';
 
 export type ScheduleWorkspace = ReturnType<typeof useScheduledRuns> & {
@@ -11,10 +12,20 @@ export type ScheduleWorkspace = ReturnType<typeof useScheduledRuns> & {
 
 const ScheduleWorkspaceContext = createContext<ScheduleWorkspace | undefined>(undefined);
 
-export function ScheduleWorkspaceProvider({ enabled, children, onOpenChat }: {
-  enabled: boolean; children: ReactNode; onOpenChat: () => void;
-}) {
-  return enabled ? <ConnectedScheduleWorkspace onOpenChat={onOpenChat}>{children}</ConnectedScheduleWorkspace> : children;
+type ScheduleWorkspaceProviderProps = {
+  enabled: boolean;
+  children: ReactNode;
+  onOpenChat: () => void;
+};
+
+export function ScheduleWorkspaceProvider({ enabled, children, onOpenChat }: ScheduleWorkspaceProviderProps) {
+  if (!enabled) return children;
+
+  return (
+    <ConnectedScheduleWorkspace onOpenChat={onOpenChat}>
+      {children}
+    </ConnectedScheduleWorkspace>
+  );
 }
 
 function ConnectedScheduleWorkspace({ children, onOpenChat }: { children: ReactNode; onOpenChat: () => void }) {
@@ -27,9 +38,11 @@ function ConnectedScheduleWorkspace({ children, onOpenChat }: { children: ReactN
     onOpenChat();
   };
 
-  return <ScheduleWorkspaceContext.Provider value={{ ...schedules, requestedChat, openChat, visibleChatId, setVisibleChatId }}>
-    {children}
-  </ScheduleWorkspaceContext.Provider>;
+  return (
+    <ScheduleWorkspaceContext.Provider value={{ ...schedules, requestedChat, openChat, visibleChatId, setVisibleChatId }}>
+      {children}
+    </ScheduleWorkspaceContext.Provider>
+  );
 }
 
 export function useScheduleWorkspace() {

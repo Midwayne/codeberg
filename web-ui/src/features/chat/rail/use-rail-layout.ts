@@ -1,25 +1,12 @@
-import type { useMessageRail } from './use-message-rail';
 import { useCallback, useEffect, useLayoutEffect, useMemo } from 'react';
 
 import {
   activeMarkerId,
   layoutMarkers,
-  type ContentMarker,
-  type UserMarker,
 } from './rail-model';
 
 import { measureMarkers } from './rail-geometry';
-
-type RailLayoutOptions = Pick<Parameters<typeof useMessageRail>[0], 'scrollRef' | 'messages'> & {
-  setActiveId: React.Dispatch<React.SetStateAction<string | null>>;
-  markersRef: React.RefObject<ContentMarker[]>;
-  railRef: React.RefObject<HTMLElement | null>;
-  setTrackHeight: React.Dispatch<React.SetStateAction<number>>;
-  users: UserMarker[];
-  setContentMarkers: React.Dispatch<React.SetStateAction<(ContentMarker & { fraction: number })[]>>;
-  contentMarkers: (ContentMarker & { fraction: number })[];
-  trackHeight: number;
-};
+import type { RailLayoutOptions } from './types';
 
 export function useRailLayout({
   scrollRef,

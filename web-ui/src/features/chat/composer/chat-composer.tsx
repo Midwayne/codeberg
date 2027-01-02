@@ -1,11 +1,11 @@
-import type { ChatView } from '@/features/chat/chat';
+import type { ChatViewState } from '@/features/chat/types';
 import { ChatModelPicker } from '@/features/chat/chat-model-picker';
 import { ContextMeter } from '@/features/chat/activity/context-meter';
 import { PromptInput } from './prompt-input';
 import { QueuedFollowUps } from './queued-follow-ups';
 import { useCanvasSettings } from '@/features/canvas/use-settings';
 
-type ChatComposerProps = { state: Parameters<typeof ChatView>[0] };
+type ChatComposerProps = { state: ChatViewState };
 
 export function ChatComposer({ state }: ChatComposerProps) {
   const { enabled: canvasEnabled } = useCanvasSettings();

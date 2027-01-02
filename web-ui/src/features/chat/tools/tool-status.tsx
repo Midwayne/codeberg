@@ -9,7 +9,7 @@ import type {
   ToolErrorProps,
   GenericToolProps,
   JsonBlockProps,
-} from './tool-views';
+} from './types';
 
 export function SpilledOutput({ name, output }: SpilledOutputProps) {
   return (

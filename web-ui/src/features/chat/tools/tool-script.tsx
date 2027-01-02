@@ -2,7 +2,7 @@ import { SquareTerminal } from 'lucide-react';
 
 import { Collapsible } from '@/shared/ui/ui';
 
-import type { ToolView } from '@/features/chat/messages/message';
+import type { ToolView } from '@/features/chat/messages/types';
 
 type ScriptOutput = {
   exit_code?: number | null;

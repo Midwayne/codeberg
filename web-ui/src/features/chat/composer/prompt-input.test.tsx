@@ -2,12 +2,13 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
 import { clipboardImages, PromptInput } from './prompt-input';
-import { createPromptSubmit } from './use-prompt-input';
+import { createPromptSubmit, type usePromptInput } from './use-prompt-input';
 import { PromptFiles } from './prompt-files';
 import { PromptDictation } from './prompt-dictation';
 import { PromptTextarea } from './prompt-textarea';
 import { userEdit } from './use-dictation';
-import type { PromptInputViewProps } from './prompt-input';
+
+type PromptInputViewProps = ReturnType<typeof usePromptInput>;
 
 describe('PromptInput attachments', () => {
   it('groups attachments behind a compact file count with named removal controls', () => {

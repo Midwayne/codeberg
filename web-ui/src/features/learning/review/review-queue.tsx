@@ -1,8 +1,8 @@
 import { KIND_LABELS, type ReviewDashboard, type ReviewSummary } from './training';
 
-import type { TrainingReviewView } from './training-review';
+import type { ReviewScreenState } from './types';
 
-type ReviewQueueProps = { state: Parameters<typeof TrainingReviewView>[0] & { dashboard: ReviewDashboard } };
+type ReviewQueueProps = { state: ReviewScreenState & { dashboard: ReviewDashboard } };
 
 export function ReviewQueue({ state }: ReviewQueueProps) {
   return (

@@ -1,15 +1,20 @@
 import { CanvasError, type Element, type ElementInput } from './types';
 
+export { ARROWHEADS } from './types';
+
 /** Excalidraw font family IDs by readable name. */
 export const FONTS = {
-  excalifont: 5, nunito: 6, 'comic-shanns': 8, 'lilita-one': 7,
-  virgil: 1, helvetica: 2, cascadia: 3, 'liberation-sans': 9,
+  excalifont: 5,
+  nunito: 6,
+  'comic-shanns': 8,
+  'lilita-one': 7,
+  virgil: 1,
+  helvetica: 2,
+  cascadia: 3,
+  'liberation-sans': 9,
 } as const;
 
 export type FontName = keyof typeof FONTS;
-
-export const ARROWHEADS = ['arrow', 'bar', 'dot', 'circle', 'circle_outline', 'triangle', 'triangle_outline',
-  'diamond', 'diamond_outline', 'crowfoot_one', 'crowfoot_many', 'crowfoot_one_or_many'] as const;
 
 export const ARROW_TYPES = ['straight', 'curved', 'elbow'] as const;
 

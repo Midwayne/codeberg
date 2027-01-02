@@ -1,12 +1,14 @@
 import { Workflow } from 'lucide-react';
 
-import type { PromptInputViewProps } from './prompt-input';
+import type { usePromptInput } from './use-prompt-input';
+
+type PromptInputState = ReturnType<typeof usePromptInput>;
 
 /**
  * Ask for a diagram with this message. Only then does the agent get the
  * canvas tools and drawing instructions, so other messages cost fewer tokens.
  */
-export function PromptDiagram({ state }: { state: PromptInputViewProps }) {
+export function PromptDiagram({ state }: { state: PromptInputState }) {
   if (!state.diagrams) return null;
 
   return (

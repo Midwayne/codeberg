@@ -4,7 +4,7 @@ import { ProjectDetails } from './project-details';
 import { useEffect, useState } from 'react';
 import { CopyButton, ErrorNotice } from '@/shared/ui/ui';
 import { useProjectApi, type ProjectCatalog } from './project-api';
-import type { ProjectListProps } from './projects';
+import type { ProjectListProps } from './types';
 import { errorMessage } from '@/shared/api/errors';
 import { requestProjectCatalog } from './project-catalog-request';
 

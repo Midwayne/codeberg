@@ -130,14 +130,6 @@ function SessionRows({ state, rows }: SessionGroupsProps & { rows: GroupProps['g
   ));
 }
 
-export type SidebarMenuProps = { state: Parameters<typeof SessionSidebarView>[0] };
-
-export type SidebarDeleteProps = { state: Parameters<typeof SessionSidebarView>[0] };
-
-export type SidebarRenameProps = { state: Parameters<typeof SessionSidebarView>[0] };
-
-export type SidebarHeaderProps = { state: Parameters<typeof SessionSidebarView>[0] };
-
 export { DeleteChatDialog } from './sidebar-actions';
 
 export { RenameChatDialog } from './rename-chat-dialog';

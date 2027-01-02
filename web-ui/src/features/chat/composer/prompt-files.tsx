@@ -1,11 +1,13 @@
 import { ChevronDown, Paperclip, X } from 'lucide-react';
 
-import type { PromptInputView } from './prompt-input';
+import type { usePromptInput } from './use-prompt-input';
 import { inputFor, MAX_FILE_SIZE } from './prompt-file-utils';
 
 export { PromptAction } from './prompt-actions';
 
-type PromptAttachmentsProps = { state: Parameters<typeof PromptInputView>[0] };
+type PromptInputState = ReturnType<typeof usePromptInput>;
+
+type PromptAttachmentsProps = { state: PromptInputState };
 
 export function PromptAttachments({ state }: PromptAttachmentsProps) {
   return (
@@ -49,7 +51,7 @@ export function PromptAttachments({ state }: PromptAttachmentsProps) {
   );
 }
 
-type PromptFilesProps = { state: Parameters<typeof PromptInputView>[0] };
+type PromptFilesProps = { state: PromptInputState };
 
 export function PromptFiles({ state }: PromptFilesProps) {
   return (

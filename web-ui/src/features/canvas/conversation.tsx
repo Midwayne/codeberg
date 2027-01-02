@@ -1,6 +1,6 @@
 import { createContext } from 'react';
 import type { UIMessage } from 'ai';
-import type { ToolView } from '@/features/chat/messages/message';
+import type { ToolView } from '@/features/chat/messages/types';
 
 export const CanvasConversation = createContext<{ chatId: string; anchor?: string; editing?: boolean }>({ chatId: '' });
 
