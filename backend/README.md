@@ -24,7 +24,7 @@ points and shared types.
 | Trace a graph edge | [Graph queries](src/index/graph/mod.rs) | [Imports](src/index/graph/imports.rs), [name resolution](src/index/graph/resolve.rs) and [change impact](src/index/graph/changes.rs) |
 | Adjust search results | [Search](src/index/search/mod.rs) | [Ranking](src/index/search/rank.rs) and [hybrid search](src/index/search/hybrid.rs) |
 | Change vector storage | [USearch and provider selection](src/index/vectors/mod.rs) | [Remote namespaces](src/index/vectors/remote.rs), [Qdrant](src/index/vectors/qdrant.rs) and [pgvector](src/index/vectors/pgvector.rs) |
-| Change embedding inference | [Embedding lifecycle](src/embeddings/mod.rs) | [ONNX](src/embeddings/onnx.rs), [worker protocol](src/embeddings/process.rs) and [cache](src/embeddings/cache.rs) |
+| Change embedding inference | [Embedding lifecycle](src/embeddings/mod.rs) | [ONNX](src/embeddings/onnx.rs), [worker protocol](src/embeddings/process.rs) and [cache](src/embeddings/cache/mod.rs) |
 
 ### Follow a request
 
